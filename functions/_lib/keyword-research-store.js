@@ -12,6 +12,7 @@ export function ensureKeywordResearchTables() {
       await query(`CREATE TABLE IF NOT EXISTS keyword_research_searches (
         id bigint UNSIGNED NOT NULL AUTO_INCREMENT,
         user_id varchar(128) NOT NULL,
+        project_id varchar(255) NOT NULL DEFAULT '',
         mode varchar(16) NOT NULL,
         query varchar(512) NOT NULL,
         location_code int NOT NULL,
@@ -24,6 +25,15 @@ export function ensureKeywordResearchTables() {
         PRIMARY KEY (id),
         KEY idx_kw_search_user_time (user_id, created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`);
+      // Tables created before projects were tracked need the column added once.
+      const [hasProject] = await query(
+        `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'keyword_research_searches' AND COLUMN_NAME = 'project_id'`
+      );
+      if (!Number(hasProject?.n)) {
+        await query("ALTER TABLE keyword_research_searches ADD COLUMN project_id varchar(255) NOT NULL DEFAULT '' AFTER user_id");
+        await query("ALTER TABLE keyword_research_searches ADD KEY idx_kw_search_user_project (user_id, project_id, id)");
+      }
       await query(`CREATE TABLE IF NOT EXISTS keyword_research_results (
         id bigint UNSIGNED NOT NULL AUTO_INCREMENT,
         search_id bigint UNSIGNED NOT NULL,
@@ -51,13 +61,13 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const nullableInt = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value)));
 
 /** Insert one search and its rows; resolves with the new search id. */
-export async function saveKeywordSearch({ userId, mode, query: term, locationCode, languageCode, source, estimated, cost, results }) {
+export async function saveKeywordSearch({ userId, projectId = "", mode, query: term, locationCode, languageCode, source, estimated, cost, results }) {
   await ensureKeywordResearchTables();
   const header = await insert(
     `INSERT INTO keyword_research_searches
-       (user_id, mode, query, location_code, language_code, source, estimated, cost, result_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [String(userId), mode, String(term).slice(0, 512), Number(locationCode), languageCode, source, estimated ? 1 : 0, num(cost), results.length]
+       (user_id, project_id, mode, query, location_code, language_code, source, estimated, cost, result_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [String(userId), String(projectId || "").slice(0, 255), mode, String(term).slice(0, 512), Number(locationCode), languageCode, source, estimated ? 1 : 0, num(cost), results.length]
   );
   const searchId = Number(header.insertId);
 
@@ -87,13 +97,13 @@ export async function saveKeywordSearch({ userId, mode, query: term, locationCod
   return searchId;
 }
 
-/** The user's most recent saved search (header + rows), or null if they have none. */
-export async function loadLatestKeywordSearch(userId) {
+/** The user's most recent saved search for a project (header + rows), or null. */
+export async function loadLatestKeywordSearch(userId, projectId = "") {
   await ensureKeywordResearchTables();
   const rows = await query(
     `SELECT id, mode, query, location_code, language_code, source, estimated, cost, result_count, created_at
-       FROM keyword_research_searches WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
-    [String(userId)]
+       FROM keyword_research_searches WHERE user_id = ? AND project_id = ? ORDER BY id DESC LIMIT 1`,
+    [String(userId), String(projectId || "").slice(0, 255)]
   );
   const search = rows[0];
   if (!search) return null;
@@ -104,6 +114,7 @@ export async function loadLatestKeywordSearch(userId) {
       query: search.query,
       location_code: Number(search.location_code),
       language_code: search.language_code,
+      project_id: projectId || "",
       source: search.source,
       estimated: Boolean(search.estimated),
       cost: Number(search.cost),

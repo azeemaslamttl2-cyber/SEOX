@@ -31,7 +31,8 @@ export function parseResearchInput(body) {
   if (!/^[a-z]{2,3}$/.test(language) || language !== location.language) {
     return { error: "Language is required or invalid for the selected country.", status: 422 };
   }
-  return { mode, query, location, language };
+  const projectId = String(body?.project_id ?? "").trim().slice(0, 255);
+  return { mode, query, location, language, projectId };
 }
 
 const defaultDeps = {
@@ -52,7 +53,7 @@ function failure(error, status, code) {
  *
  * Resolves { ok: true, body } or { ok: false, error, status, code }.
  */
-export async function runKeywordResearch({ mode, query, location, language, userId, env }, deps = {}) {
+export async function runKeywordResearch({ mode, query, location, language, userId, projectId = "", env }, deps = {}) {
   const d = { ...defaultDeps, ...deps };
 
   let apiKey = "";
@@ -83,6 +84,7 @@ export async function runKeywordResearch({ mode, query, location, language, user
   try {
     searchId = await d.saveKeywordSearch({
       userId,
+      projectId,
       mode,
       query,
       locationCode: location.code,

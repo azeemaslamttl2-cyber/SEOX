@@ -92,6 +92,18 @@ test("DataForSEO is no longer called by keyword research", async () => {
   assert.equal(/dataforseo|proxy\.js/i.test(source.replace(/DATAFORSEO_LOCATIONS/g, "")), false);
 });
 
+test("the project id is saved with the search and parsed from the request", async () => {
+  const store = fakeStore();
+  await runKeywordResearch({ ...baseArgs, projectId: "proj-9" }, {
+    ...store,
+    resolveDeepSeekApiKey: async () => "key",
+    generateKeywordsWithDeepSeek: async () => [{ keyword: "seo" }],
+  });
+  assert.equal(store.saved[0].projectId, "proj-9");
+  assert.equal(parseResearchInput({ country: "Pakistan", language: "en", seed_keywords: "x", project_id: " p1 " }).projectId, "p1");
+  assert.equal(parseResearchInput({ country: "Pakistan", language: "en", seed_keywords: "x" }).projectId, "");
+});
+
 test("a missing DeepSeek key returns a clear 503", async () => {
   const outcome = await runKeywordResearch(baseArgs, { ...fakeStore(), resolveDeepSeekApiKey: async () => "" });
   assert.equal(outcome.ok, false);

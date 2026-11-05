@@ -10,6 +10,7 @@ import {
   Search,
   TrendingUp,
 } from "lucide-react";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import {
   DATAFORSEO_LOCATIONS,
   downloadCsv,
@@ -36,6 +37,10 @@ export default function KeywordResearch() {
   const [apiCost, setApiCost] = useState(0);
   const [estimated, setEstimated] = useState(false);
   const searchStartedRef = useRef(false);
+  const projectIdRef = useRef("");
+  const { project } = useSelectedProjectDomain();
+  const projectId = String(project?.id || project?.project_id || "");
+  projectIdRef.current = projectId;
 
   const location =
     DATAFORSEO_LOCATIONS.find((item) => String(item.code) === countryCode) ||
@@ -55,12 +60,20 @@ export default function KeywordResearch() {
     [sortedResults, visibleCount]
   );
 
-  // Coming back to the page restores the last saved search from the database.
+  // Opening the page, or switching project in the top bar, restores that
+  // project's last saved search from the database (or clears the page).
   useEffect(() => {
     let cancelled = false;
+    searchStartedRef.current = false;
+    setResults([]);
+    setQuery("");
+    setApiCost(0);
+    setEstimated(false);
+    setSearched(false);
+    setError("");
     (async () => {
       try {
-        const response = await fetch("/api/keywords/research-search");
+        const response = await fetch(`/api/keywords/research-search?project_id=${encodeURIComponent(projectId)}`);
         const data = await response.json().catch(() => ({}));
         if (cancelled || searchStartedRef.current || !response.ok || !data.found) return;
         setMode(data.mode === "domain" ? "domain" : "seed");
@@ -77,7 +90,7 @@ export default function KeywordResearch() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [projectId]);
 
   // A new search, or a re-sort, starts again from the first page.
   useEffect(() => {
@@ -91,6 +104,7 @@ export default function KeywordResearch() {
     const term = query.trim();
     if (!term) return;
 
+    const searchProjectId = projectId;
     searchStartedRef.current = true;
     setIsLoading(true);
     setError("");
@@ -108,6 +122,7 @@ export default function KeywordResearch() {
           mode,
           seed_keywords: mode === "seed" ? term : undefined,
           domain: mode === "domain" ? term : undefined,
+          project_id: projectId,
           country: String(location.code),
           language: location.language,
         }),
@@ -118,13 +133,15 @@ export default function KeywordResearch() {
         throw new Error(data.message || data.status_message || data.error || "Keyword research failed");
       }
 
+      // The project was switched while this search ran; it is saved under its own project.
+      if (projectIdRef.current !== searchProjectId) return;
       setResults(data.results || []);
       setApiCost(Number(data.cost || 0));
       setEstimated(Boolean(data.estimated));
     } catch (err) {
-      setError(err?.message || "Keyword research failed");
+      if (projectIdRef.current === searchProjectId) setError(err?.message || "Keyword research failed");
     } finally {
-      setIsLoading(false);
+      if (projectIdRef.current === searchProjectId) setIsLoading(false);
     }
   }
 

@@ -27,7 +27,8 @@ export async function onRequest({ request, env }) {
   if (request.method === "GET") {
     try {
       configureMysqlConnection(env);
-      const latest = await loadLatestKeywordSearch(user.uid);
+      const projectId = new URL(request.url).searchParams.get("project_id") || "";
+      const latest = await loadLatestKeywordSearch(user.uid, projectId.trim());
       if (!latest) return json({ success: true, found: false });
       return json({
         success: true,
