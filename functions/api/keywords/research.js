@@ -1,7 +1,5 @@
-import proxyHandler from "../../_handlers/proxy.js";
 import { configureMysqlConnection, queryOne } from "../../_lib/mysql.js";
-import { describeDataForSeoError } from "../../_lib/dataforseo-errors.js";
-import { DATAFORSEO_LOCATIONS } from "../../../src/lib/keywordTools.js";
+import { parseResearchInput, runKeywordResearch } from "../../_lib/keyword-research-service.js";
 
 const MAX_TOKEN_LENGTH = 512;
 
@@ -11,26 +9,6 @@ function json(payload, status = 200) {
 
 function error(message, status = 400) {
   return json({ success: false, error: message }, status);
-}
-
-function findLocation(value) {
-  const raw = String(value || "").trim();
-  if (!raw) return null;
-  return DATAFORSEO_LOCATIONS.find(
-    (item) => String(item.code) === raw || item.country.toLowerCase() === raw.toLowerCase()
-  ) || null;
-}
-
-function responseAdapter() {
-  let statusCode = 200;
-  let body = {};
-  return {
-    status(code) { statusCode = code; return this; },
-    setHeader() { return this; },
-    json(payload) { body = payload; return this; },
-    end() { return this; },
-    result() { return { statusCode, body }; },
-  };
 }
 
 export async function onRequest({ request, env }) {
@@ -52,53 +30,14 @@ export async function onRequest({ request, env }) {
     );
     if (!admin) return error("Invalid admin token.", 401);
 
-    const mode = String(body?.mode || (body?.domain ? "domain" : "seed")).trim().toLowerCase();
-    if (mode !== "seed" && mode !== "domain") return error("Mode must be seed or domain.", 400);
+    const input = parseResearchInput(body);
+    if (input.error) return error(input.error, input.status);
 
-    const query = String(
-      mode === "domain"
-        ? body?.domain ?? body?.seed_keywords ?? ""
-        : body?.seed_keywords ?? body?.keyword ?? ""
-    ).trim();
-    if (!query) return error(mode === "domain" ? "Domain is required." : "Seed keywords are required.", 400);
-
-    const location = findLocation(body?.country);
-    if (!location) return error("Country is required or invalid.", 422);
-
-    const language = String(body?.language || "").trim().toLowerCase();
-    if (!language) return error("Language is required.", 400);
-    if (!/^[a-z]{2,3}$/.test(language) || language !== location.language) {
-      return error("Language is required or invalid for the selected country.", 422);
+    const outcome = await runKeywordResearch({ ...input, userId: admin.id, env });
+    if (!outcome.ok) {
+      return json({ success: false, error: outcome.error, code: outcome.code }, outcome.status);
     }
-
-    const response = responseAdapter();
-    await proxyHandler(
-      {
-        method: "POST",
-        headers: {},
-        body: {
-          service: "dataforseo",
-          action: mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
-          ...(mode === "domain" ? { domain: query } : { keyword: query }),
-          location_code: location.code,
-          language_code: language,
-        },
-        env,
-        internalAdminAuthorized: true,
-      },
-      response
-    );
-    const result = response.result();
-    if (result.statusCode >= 400 || result.body?.error) {
-      const described = describeDataForSeoError({
-        httpStatus: result.statusCode,
-        statusCode: result.body?.status_code,
-        statusMessage: result.body?.status_message,
-        fallback: result.body?.message || result.body?.error,
-      });
-      return json({ success: false, error: described.message, code: described.code }, described.status);
-    }
-    return json({ success: true, data: result.body });
+    return json({ success: true, data: outcome.body });
   } catch (caught) {
     return error(caught?.message || "Keyword research failed.", caught?.status || 500);
   }

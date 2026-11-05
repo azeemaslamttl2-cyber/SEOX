@@ -34,6 +34,7 @@ export default function KeywordResearch() {
   const [sortDirection, setSortDirection] = useState("desc");
   const [copied, setCopied] = useState(false);
   const [apiCost, setApiCost] = useState(0);
+  const [estimated, setEstimated] = useState(false);
 
   const location =
     DATAFORSEO_LOCATIONS.find((item) => String(item.code) === countryCode) ||
@@ -69,18 +70,20 @@ export default function KeywordResearch() {
     setError("");
     setSearched(true);
     setResults([]);
+    setEstimated(false);
 
     try {
-      const response = await fetch("/api/proxy", {
+      // Searches DataForSEO (DeepSeek if it is unavailable), saves the result to
+      // the database, and returns the saved rows.
+      const response = await fetch("/api/keywords/research-search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          service: "dataforseo",
-          action: mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
-          keyword: mode === "seed" ? term : undefined,
+          mode,
+          seed_keywords: mode === "seed" ? term : undefined,
           domain: mode === "domain" ? term : undefined,
-          location_code: location.code,
-          language_code: location.language,
+          country: String(location.code),
+          language: location.language,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -91,6 +94,7 @@ export default function KeywordResearch() {
 
       setResults(data.results || []);
       setApiCost(Number(data.cost || 0));
+      setEstimated(Boolean(data.estimated));
     } catch (err) {
       setError(err?.message || "Keyword research failed");
     } finally {
@@ -216,6 +220,12 @@ export default function KeywordResearch() {
           <div className="app-alert app-alert-error mt-4">
             <AlertCircle className="h-4 w-4" />
             {error}
+          </div>
+        )}
+        {estimated && !error && (
+          <div className="app-alert mt-4">
+            <AlertCircle className="h-4 w-4" />
+            DataForSEO was unavailable, so these keywords and their volume, CPC and competition figures are AI estimates from DeepSeek, not measured data.
           </div>
         )}
       </div>
