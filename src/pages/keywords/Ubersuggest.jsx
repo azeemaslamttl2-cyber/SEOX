@@ -20,6 +20,7 @@ import {
   fetchAutocompleteBatch,
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 
 const categoryIcons = {
   questions: MessageCircleQuestion,
@@ -40,6 +41,38 @@ export default function Ubersuggest() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const regionRef = useRef(null);
+  const { project } = useSelectedProjectDomain();
+  const projectId = String(project?.id || project?.project_id || "");
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const searchStartedRef = useRef(false);
+
+  // Opening the page, or switching project in the top bar, restores that
+  // project's last saved results from the database (or clears the page).
+  useEffect(() => {
+    let cancelled = false;
+    searchStartedRef.current = false;
+    setResults(null);
+    setQuery("");
+    setError("");
+    setIsLoading(false);
+    setProgress(0);
+    (async () => {
+      try {
+        const response = await fetch(`/api/keywords/ubersuggest-search?project_id=${encodeURIComponent(projectId)}`);
+        const data = await response.json().catch(() => ({}));
+        if (cancelled || searchStartedRef.current || !response.ok || !data.found) return;
+        setQuery(data.keyword || "");
+        if (AUTOCOMPLETE_REGIONS.some((item) => item.gl === data.region_code)) setRegionCode(data.region_code);
+        setResults(data.data || null);
+      } catch {
+        // Nothing saved for this project yet; the page simply starts empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   const region = AUTOCOMPLETE_REGIONS.find((item) => item.gl === regionCode) || AUTOCOMPLETE_REGIONS[0];
   const filteredRegions = useMemo(() => {
@@ -75,6 +108,8 @@ export default function Ubersuggest() {
     const seed = query.trim();
     if (!seed) return;
 
+    const searchProjectId = projectId;
+    searchStartedRef.current = true;
     setIsLoading(true);
     setProgress(0);
     setError("");
@@ -112,12 +147,32 @@ export default function Ubersuggest() {
           ])
         );
       });
-      setResults(nextResults);
+
+      // Save to the database, then show what was saved. If saving fails the
+      // fetched ideas are still shown.
+      let shown = nextResults;
+      try {
+        const saveResponse = await fetch("/api/keywords/ubersuggest-search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: searchProjectId, keyword: seed, region_code: region.gl, data: nextResults }),
+        });
+        const saved = await saveResponse.json().catch(() => ({}));
+        if (saveResponse.ok && saved.saved && saved.data) shown = saved.data;
+      } catch {
+        // Keep the fetched ideas.
+      }
+
+      // The project was switched while this ran; it is saved under its own project.
+      if (projectIdRef.current !== searchProjectId) return;
+      setResults(shown);
     } catch (err) {
-      setError(err?.message || "Could not fetch Ubersuggest keyword ideas");
+      if (projectIdRef.current === searchProjectId) setError(err?.message || "Could not fetch Ubersuggest keyword ideas");
     } finally {
-      setIsLoading(false);
-      setProgress(100);
+      if (projectIdRef.current === searchProjectId) {
+        setIsLoading(false);
+        setProgress(100);
+      }
     }
   }
 
