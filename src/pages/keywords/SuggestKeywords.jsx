@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -18,6 +18,7 @@ import {
   fetchAutocompleteBatch,
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 
 export default function SuggestKeywords() {
   const [keyword, setKeyword] = useState("");
@@ -30,6 +31,38 @@ export default function SuggestKeywords() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const { project } = useSelectedProjectDomain();
+  const projectId = String(project?.id || project?.project_id || "");
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const generateStartedRef = useRef(false);
+
+  // Opening the page, or switching project in the top bar, restores that
+  // project's last saved suggestions from the database (or clears the page).
+  useEffect(() => {
+    let cancelled = false;
+    generateStartedRef.current = false;
+    setResults(null);
+    setKeyword("");
+    setError("");
+    setIsLoading(false);
+    setProgress(0);
+    (async () => {
+      try {
+        const response = await fetch(`/api/keywords/suggest-search?project_id=${encodeURIComponent(projectId)}`);
+        const data = await response.json().catch(() => ({}));
+        if (cancelled || generateStartedRef.current || !response.ok || !data.found) return;
+        setKeyword(data.keyword || "");
+        if (AUTOCOMPLETE_REGIONS.some((item) => item.gl === data.region_code)) setRegionCode(data.region_code);
+        setResults({ suggestions: data.suggestions || [], letters: data.letters || {}, numbers: data.numbers || {} });
+      } catch {
+        // Nothing saved for this project yet; the page simply starts empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   const region = AUTOCOMPLETE_REGIONS.find((item) => item.gl === regionCode) || AUTOCOMPLETE_REGIONS[0];
   const allKeywords = useMemo(() => {
@@ -45,6 +78,8 @@ export default function SuggestKeywords() {
     const seed = keyword.trim();
     if (!seed) return;
 
+    const searchProjectId = projectId;
+    generateStartedRef.current = true;
     setIsLoading(true);
     setProgress(0);
     setError("");
@@ -67,16 +102,39 @@ export default function SuggestKeywords() {
         onProgress: setProgress,
       });
 
-      setResults({
+      const generated = {
         suggestions: base,
         letters: Object.fromEntries(ALPHABET.map((letter) => [letter.toUpperCase(), fetched[letter.toUpperCase()] || []])),
         numbers: Object.fromEntries(NUMBERS.map((number) => [number, fetched[number] || []])),
-      });
+      };
+
+      // Save to the database, then show what was saved. If saving fails the
+      // generated suggestions are still shown.
+      let shown = generated;
+      try {
+        const saveResponse = await fetch("/api/keywords/suggest-search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: searchProjectId, keyword: seed, region_code: region.gl, ...generated }),
+        });
+        const saved = await saveResponse.json().catch(() => ({}));
+        if (saveResponse.ok && saved.saved) {
+          shown = { suggestions: saved.suggestions, letters: saved.letters, numbers: saved.numbers };
+        }
+      } catch {
+        // Keep the generated suggestions.
+      }
+
+      // The project was switched while this ran; it is saved under its own project.
+      if (projectIdRef.current !== searchProjectId) return;
+      setResults(shown);
     } catch (err) {
-      setError(err?.message || "Could not fetch keyword suggestions");
+      if (projectIdRef.current === searchProjectId) setError(err?.message || "Could not fetch keyword suggestions");
     } finally {
-      setIsLoading(false);
-      setProgress(100);
+      if (projectIdRef.current === searchProjectId) {
+        setIsLoading(false);
+        setProgress(100);
+      }
     }
   }
 

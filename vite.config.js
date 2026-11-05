@@ -46,6 +46,7 @@ import { onRequest as backlinkCleanerOnRequest } from "./functions/api/off-page/
 import { onRequest as backlinkIndexerOnRequest } from "./functions/api/off-page/backlink-indexer.js";
 import { onRequest as keywordResearchOnRequest } from "./functions/api/keywords/research.js";
 import { onRequest as keywordResearchSearchOnRequest } from "./functions/api/keywords/research-search.js";
+import { onRequest as keywordSuggestSearchOnRequest } from "./functions/api/keywords/suggest-search.js";
 import { onRequest as ubersuggestOnRequest } from "./functions/api/keywords/ubersuggest.js";
 import { onRequest as contentOutlineOnRequest } from "./functions/api/content/outline.js";
 import { onRequest as aiHelperOnRequest } from "./functions/api/content/ai-helper.js";
@@ -1456,6 +1457,18 @@ function registerBacklinkIndexerMiddleware(server) {
 }
 
 function registerKeywordResearchMiddleware(server) {
+  server.middlewares.use("/api/keywords/suggest-search", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/suggest-search");
+      const response = await keywordSuggestSearchOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "Keyword suggestions request failed.",
+      });
+    }
+  });
   server.middlewares.use("/api/keywords/research-search", async (req, res) => {
     try {
       const request = await createWebRequest(req, "/api/keywords/research-search");

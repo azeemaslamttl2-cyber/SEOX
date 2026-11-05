@@ -71,6 +71,7 @@ export default function KeywordResearch() {
     setEstimated(false);
     setSearched(false);
     setError("");
+    setIsLoading(false);
     (async () => {
       try {
         const response = await fetch(`/api/keywords/research-search?project_id=${encodeURIComponent(projectId)}`);
