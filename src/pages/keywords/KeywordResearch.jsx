@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
@@ -35,6 +35,7 @@ export default function KeywordResearch() {
   const [copied, setCopied] = useState(false);
   const [apiCost, setApiCost] = useState(0);
   const [estimated, setEstimated] = useState(false);
+  const searchStartedRef = useRef(false);
 
   const location =
     DATAFORSEO_LOCATIONS.find((item) => String(item.code) === countryCode) ||
@@ -54,6 +55,30 @@ export default function KeywordResearch() {
     [sortedResults, visibleCount]
   );
 
+  // Coming back to the page restores the last saved search from the database.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/keywords/research-search");
+        const data = await response.json().catch(() => ({}));
+        if (cancelled || searchStartedRef.current || !response.ok || !data.found) return;
+        setMode(data.mode === "domain" ? "domain" : "seed");
+        setQuery(data.query || "");
+        setCountryCode(String(data.location_code));
+        setResults(data.results || []);
+        setApiCost(Number(data.cost || 0));
+        setEstimated(Boolean(data.estimated));
+        setSearched(true);
+      } catch {
+        // No saved search to restore; the page simply starts empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // A new search, or a re-sort, starts again from the first page.
   useEffect(() => {
     setVisibleCount(KEYWORD_PAGE_SIZE);
@@ -66,6 +91,7 @@ export default function KeywordResearch() {
     const term = query.trim();
     if (!term) return;
 
+    searchStartedRef.current = true;
     setIsLoading(true);
     setError("");
     setSearched(true);

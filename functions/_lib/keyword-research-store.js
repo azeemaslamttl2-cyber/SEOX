@@ -87,6 +87,32 @@ export async function saveKeywordSearch({ userId, mode, query: term, locationCod
   return searchId;
 }
 
+/** The user's most recent saved search (header + rows), or null if they have none. */
+export async function loadLatestKeywordSearch(userId) {
+  await ensureKeywordResearchTables();
+  const rows = await query(
+    `SELECT id, mode, query, location_code, language_code, source, estimated, cost, result_count, created_at
+       FROM keyword_research_searches WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
+    [String(userId)]
+  );
+  const search = rows[0];
+  if (!search) return null;
+  return {
+    search: {
+      id: Number(search.id),
+      mode: search.mode,
+      query: search.query,
+      location_code: Number(search.location_code),
+      language_code: search.language_code,
+      source: search.source,
+      estimated: Boolean(search.estimated),
+      cost: Number(search.cost),
+      created_at: search.created_at,
+    },
+    results: await loadKeywordSearch(search.id),
+  };
+}
+
 /** Read a saved search back in the shape the research API has always returned. */
 export async function loadKeywordSearch(searchId) {
   await ensureKeywordResearchTables();
