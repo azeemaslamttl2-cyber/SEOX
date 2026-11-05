@@ -170,6 +170,30 @@ export function findProblemResources(lighthouseResults = []) {
   return { ...buckets, all: publicRecords };
 }
 
+// Alt-text problems come from the HTML crawl, not Lighthouse, so merge them in separately.
+function addMissingAltResources(problems, urls = []) {
+  const description = "This image has no alt attribute or its alt text is empty.";
+  for (const url of [...new Set((urls || []).filter(Boolean))]) {
+    const existing = problems.all.find((item) => item.resource_url === url);
+    if (existing) {
+      if (!existing.problems.some((problem) => problem.type === "missing_alt_text")) {
+        existing.problems.push({ type: "missing_alt_text", description, details: {} });
+      }
+      continue;
+    }
+    const record = {
+      resource_url: url,
+      resource_type: "image",
+      problems: [{ type: "missing_alt_text", description, details: {} }],
+      details: {},
+      recommended_action: "Add a descriptive alt attribute to this image.",
+    };
+    problems.images.push(record);
+    problems.all.push(record);
+  }
+  return problems;
+}
+
 function problemSummary(problems) {
   const counts = Object.fromEntries(Object.entries(problems).filter(([bucket]) => bucket !== "all").map(([bucket, items]) => [
     bucket,
@@ -187,7 +211,7 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
   const audits = desktopLhr.audits || mobileLhr.audits || {};
   const audit = crawlData?.audit || {};
   const resources = Array.isArray(crawlData?.resources) ? crawlData.resources : [];
-  const problems = findProblemResources([mobileLhr, desktopLhr]);
+  const problems = addMissingAltResources(findProblemResources([mobileLhr, desktopLhr]), audit.missingImageAltUrls);
   const cdnHits = collectCdnHits(resources);
   const mobileScore = scoreFromCategory(mobileData) || Math.max(0, Math.min(100, 100 - Math.round((crawlData?.loadTime || 0) / 100)));
   const desktopScore = scoreFromCategory(desktopData) || mobileScore;
@@ -252,6 +276,7 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
     resourceDetails: resourceData && Object.keys(resourceData).length ? resourceData : problems,
     problems,
     problematic_resources: problems.all,
+    missing_alt_images: [...new Set((audit.missingImageAltUrls || []).filter(Boolean))],
     problem_summary: problemSummary(problems),
   };
 

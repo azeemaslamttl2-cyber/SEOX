@@ -77,6 +77,23 @@ test("speed result exposes only resources with detected performance problems", (
   assert.equal(result.resources, undefined);
 });
 
+test("speed result returns the URLs of images missing alt text", () => {
+  const result = buildSpeedResult(
+    "https://example.com/",
+    { lighthouseResult: { audits: {} } },
+    {},
+    { loadTime: 100, resources: [], audit: { missingImageAltCount: 3, missingImageAltUrls: ["https://example.com/a.jpg", "https://example.com/a.jpg", "https://example.com/b.png"] } },
+    {}
+  );
+
+  assert.deepEqual(result.missing_alt_images, ["https://example.com/a.jpg", "https://example.com/b.png"]);
+  assert.deepEqual(result.problems.images.map((item) => item.resource_url), ["https://example.com/a.jpg", "https://example.com/b.png"]);
+  assert.equal(result.problematic_resources[0].problems[0].type, "missing_alt_text");
+  const check = result.sections.find((s) => s.id === "images").checks.find((c) => c.name === "Images Have Alt Text");
+  assert.equal(check.status, "fail");
+  assert.equal(check.affected, 3);
+});
+
 test("resource problems from mobile and desktop audits are deduplicated", () => {
   const problems = findProblemResources([
     { audits: {

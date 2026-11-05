@@ -120,6 +120,7 @@ export default function SpeedOptimization() {
 
   function resourcesForCheck(sectionId, checkName) {
     const typeMap = {
+      "Images Have Alt Text": "missing_alt_text",
       "Remove Unused CSS": "unused_css",
       "Remove Unused JavaScript": "unused_javascript",
       "Avoid Render Blocking": "render_blocking_resource",

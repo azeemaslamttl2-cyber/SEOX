@@ -2225,6 +2225,10 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     twitterMissingAll: Object.keys(twitterTags).length === 0,
     imageCount: imgTags.length,
     missingImageAltCount: imgTags.filter((attrs) => !String(attrs.alt || "").trim()).length,
+    missingImageAltUrls: imgTags
+      .filter((attrs) => !String(attrs.alt || "").trim())
+      .map((attrs) => (attrs.src ? resolveUrl(attrs.src, baseUrl) : ""))
+      .filter(Boolean),
     mixedContentCount: isHttps ? httpUrls.length : 0,
     httpImageCount: isHttps ? imageHttpUrls.length : 0,
     metaRefreshRedirect: Boolean(metaRefresh),
