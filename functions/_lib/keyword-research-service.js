@@ -1,53 +1,7 @@
-import proxyHandler from "../_handlers/proxy.js";
-import { describeDataForSeoError } from "./dataforseo-errors.js";
-import { resolveDeepSeekApiKey } from "./deepseek-key.js";
+import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from "./deepseek-key.js";
 import { generateKeywordsWithDeepSeek } from "./deepseek-keywords.js";
 import { saveKeywordSearch, loadKeywordSearch } from "./keyword-research-store.js";
 import { DATAFORSEO_LOCATIONS } from "../../src/lib/keywordTools.js";
-
-function responseAdapter() {
-  let statusCode = 200;
-  let body = {};
-  return {
-    status(code) { statusCode = code; return this; },
-    setHeader() { return this; },
-    json(payload) { body = payload; return this; },
-    end() { return this; },
-    result() { return { statusCode, body }; },
-  };
-}
-
-/** DataForSEO through the existing proxy handler, unchanged from the original route. */
-export async function fetchFromDataForSeo({ mode, query, location, language, env }) {
-  const response = responseAdapter();
-  await proxyHandler(
-    {
-      method: "POST",
-      headers: {},
-      body: {
-        service: "dataforseo",
-        action: mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
-        ...(mode === "domain" ? { domain: query } : { keyword: query }),
-        location_code: location.code,
-        language_code: language,
-      },
-      env,
-      internalAdminAuthorized: true,
-    },
-    response
-  );
-  const result = response.result();
-  if (result.statusCode >= 400 || result.body?.error) {
-    const described = describeDataForSeoError({
-      httpStatus: result.statusCode,
-      statusCode: result.body?.status_code,
-      statusMessage: result.body?.status_message,
-      fallback: result.body?.message || result.body?.error,
-    });
-    return { ok: false, error: described.message, code: described.code, status: described.status };
-  }
-  return { ok: true, body: result.body };
-}
 
 function findLocation(value) {
   const raw = String(value || "").trim();
@@ -81,60 +35,48 @@ export function parseResearchInput(body) {
 }
 
 const defaultDeps = {
-  fetchFromDataForSeo,
   resolveDeepSeekApiKey,
   generateKeywordsWithDeepSeek,
   saveKeywordSearch,
   loadKeywordSearch,
 };
 
+function failure(error, status, code) {
+  return { ok: false, error, status, code };
+}
+
 /**
- * DataForSEO first; DeepSeek only when it fails. The outcome is saved, then read
- * back from the database. A save failure never fails the search.
+ * Keyword research with DeepSeek. The result is saved, then read back from the
+ * database; a save failure never fails the search. DeepSeek has no live search
+ * data, so every figure is an estimate and is marked as one.
  *
- * Resolves with { ok: true, body } (body keeps the original DataForSEO response
- * fields and adds source/estimated/search_id/saved) or { ok: false, ... } carrying
- * the original DataForSEO error.
+ * Resolves { ok: true, body } or { ok: false, error, status, code }.
  */
 export async function runKeywordResearch({ mode, query, location, language, userId, env }, deps = {}) {
   const d = { ...defaultDeps, ...deps };
 
-  let source = "dataforseo";
-  let estimated = false;
-  let body;
+  let apiKey = "";
+  try {
+    apiKey = await d.resolveDeepSeekApiKey({ id: userId }, env);
+  } catch (error) {
+    console.error("DeepSeek key lookup failed:", error?.message || error);
+  }
+  if (!apiKey) return failure(DEEPSEEK_NOT_CONFIGURED, 503, "DEEPSEEK_NOT_CONFIGURED");
 
-  const primary = await d.fetchFromDataForSeo({ mode, query, location, language, env });
-  if (primary.ok) {
-    body = primary.body;
-  } else {
-    let results = null;
-    try {
-      const apiKey = await d.resolveDeepSeekApiKey({ id: userId }, env);
-      if (apiKey) {
-        results = await d.generateKeywordsWithDeepSeek({
-          apiKey,
-          mode,
-          query,
-          countryName: location.country,
-          languageCode: language,
-        });
-      }
-    } catch (error) {
-      console.error("DeepSeek keyword fallback failed:", error?.message || error);
-    }
-    if (!results) return primary;
-    source = "deepseek";
-    estimated = true;
-    body = {
-      success: true,
-      action: mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
-      results,
-      cost: 0,
-      total_count: results.length,
-    };
+  let fresh;
+  try {
+    fresh = await d.generateKeywordsWithDeepSeek({
+      apiKey,
+      mode,
+      query,
+      countryName: location.country,
+      languageCode: language,
+    });
+  } catch (error) {
+    console.error("DeepSeek keyword research failed:", error?.message || error);
+    return failure(error?.message || "DeepSeek keyword research failed.", 502, "DEEPSEEK_FAILED");
   }
 
-  const fresh = Array.isArray(body.results) ? body.results : [];
   let results = fresh;
   let searchId = null;
   let saved = false;
@@ -145,9 +87,9 @@ export async function runKeywordResearch({ mode, query, location, language, user
       query,
       locationCode: location.code,
       languageCode: language,
-      source,
-      estimated,
-      cost: body.cost,
+      source: "deepseek",
+      estimated: true,
+      cost: 0,
       results: fresh,
     });
     results = await d.loadKeywordSearch(searchId);
@@ -160,6 +102,16 @@ export async function runKeywordResearch({ mode, query, location, language, user
 
   return {
     ok: true,
-    body: { ...body, results, total_count: results.length, source, estimated, search_id: searchId, saved },
+    body: {
+      success: true,
+      action: mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
+      results,
+      cost: 0,
+      total_count: results.length,
+      source: "deepseek",
+      estimated: true,
+      search_id: searchId,
+      saved,
+    },
   };
 }

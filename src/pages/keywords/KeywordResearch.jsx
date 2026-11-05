@@ -99,8 +99,8 @@ export default function KeywordResearch() {
     setEstimated(false);
 
     try {
-      // Searches DataForSEO (DeepSeek if it is unavailable), saves the result to
-      // the database, and returns the saved rows.
+      // Generates keywords with DeepSeek, saves the result to the database, and
+      // returns the saved rows.
       const response = await fetch("/api/keywords/research-search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -168,7 +168,7 @@ export default function KeywordResearch() {
           </span>
           <div>
             <h1 className="kw-title font-display">Keyword Research Tool</h1>
-            <p className="kw-description">Discover high-value keywords with DataForSEO Google Ads data.</p>
+            <p className="kw-description">Discover high-value keyword ideas with AI-estimated volume, CPC and competition.</p>
           </div>
         </div>
         {results.length > 0 && (
@@ -251,7 +251,7 @@ export default function KeywordResearch() {
         {estimated && !error && (
           <div className="app-alert mt-4">
             <AlertCircle className="h-4 w-4" />
-            DataForSEO was unavailable, so these keywords and their volume, CPC and competition figures are AI estimates from DeepSeek, not measured data.
+            Keywords and their volume, CPC and competition figures are AI estimates from DeepSeek, not measured search data.
           </div>
         )}
       </div>

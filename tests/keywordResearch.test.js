@@ -69,51 +69,52 @@ test("shared validation keeps the original messages and statuses", () => {
   assert.equal(parseResearchInput({ country: "Pakistan", language: "en", seed_keywords: "x" }).mode, "seed");
 });
 
-test("DataForSEO success is saved, then returned from the database", async () => {
+test("DeepSeek results are saved as estimated, then returned from the database", async () => {
   const store = fakeStore();
   const outcome = await runKeywordResearch(baseArgs, {
     ...store,
-    fetchFromDataForSeo: async () => ({ ok: true, body: { success: true, action: "keyword_suggestions", results: [{ keyword: "seo", search_volume: 10 }], cost: 0.01, total_count: 1 } }),
-    generateKeywordsWithDeepSeek: async () => { throw new Error("must not be called"); },
-  });
-  assert.equal(outcome.ok, true);
-  assert.equal(outcome.body.source, "dataforseo");
-  assert.equal(outcome.body.estimated, false);
-  assert.equal(outcome.body.saved, true);
-  assert.equal(outcome.body.search_id, 42);
-  assert.equal(outcome.body.results[0].loaded, true);
-  assert.equal(outcome.body.cost, 0.01);
-  assert.equal(outcome.body.action, "keyword_suggestions");
-  assert.equal(store.saved[0].source, "dataforseo");
-});
-
-test("DeepSeek is used only when DataForSEO fails, and is saved as estimated", async () => {
-  const store = fakeStore();
-  const outcome = await runKeywordResearch(baseArgs, {
-    ...store,
-    fetchFromDataForSeo: async () => ({ ok: false, error: "down", code: "X", status: 502 }),
     resolveDeepSeekApiKey: async () => "key",
     generateKeywordsWithDeepSeek: async () => [{ keyword: "seo tools free", search_volume: 900 }],
   });
   assert.equal(outcome.ok, true);
   assert.equal(outcome.body.source, "deepseek");
   assert.equal(outcome.body.estimated, true);
+  assert.equal(outcome.body.saved, true);
+  assert.equal(outcome.body.search_id, 42);
+  assert.equal(outcome.body.results[0].loaded, true);
+  assert.equal(outcome.body.action, "keyword_suggestions");
+  assert.equal(store.saved[0].source, "deepseek");
   assert.equal(store.saved[0].estimated, true);
-  assert.equal(outcome.body.total_count, 1);
 });
 
-test("without a DeepSeek key the original DataForSEO error is returned unchanged", async () => {
+test("DataForSEO is no longer called by keyword research", async () => {
+  const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../functions/_lib/keyword-research-service.js", import.meta.url), "utf8"));
+  assert.equal(/dataforseo|proxy\.js/i.test(source.replace(/DATAFORSEO_LOCATIONS/g, "")), false);
+});
+
+test("a missing DeepSeek key returns a clear 503", async () => {
+  const outcome = await runKeywordResearch(baseArgs, { ...fakeStore(), resolveDeepSeekApiKey: async () => "" });
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.status, 503);
+  assert.equal(outcome.code, "DEEPSEEK_NOT_CONFIGURED");
+});
+
+test("a DeepSeek failure returns a 502 and saves nothing", async () => {
+  const store = fakeStore();
   const outcome = await runKeywordResearch(baseArgs, {
-    ...fakeStore(),
-    fetchFromDataForSeo: async () => ({ ok: false, error: "down", code: "X", status: 502 }),
-    resolveDeepSeekApiKey: async () => "",
+    ...store,
+    resolveDeepSeekApiKey: async () => "key",
+    generateKeywordsWithDeepSeek: async () => { throw new Error("boom"); },
   });
-  assert.deepEqual(outcome, { ok: false, error: "down", code: "X", status: 502 });
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.status, 502);
+  assert.equal(store.saved.length, 0);
 });
 
 test("a database failure does not fail the search", async () => {
   const outcome = await runKeywordResearch(baseArgs, {
-    fetchFromDataForSeo: async () => ({ ok: true, body: { success: true, results: [{ keyword: "seo" }], cost: 0 } }),
+    resolveDeepSeekApiKey: async () => "key",
+    generateKeywordsWithDeepSeek: async () => [{ keyword: "seo" }],
     saveKeywordSearch: async () => { throw new Error("db down"); },
     loadKeywordSearch: async () => [],
   });
