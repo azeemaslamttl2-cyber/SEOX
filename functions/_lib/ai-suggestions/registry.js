@@ -91,7 +91,7 @@ function prune(value, omit, maxItems, strCap, flag, depth, seen) {
     out = {};
     let n = 0;
     for (const k of Object.keys(value)) {
-      if (omit.has(k)) { flag.t = true; continue; }
+      if (omit.has(k)) continue;
       if (n >= MAX_KEYS) { flag.t = true; break; }
       n++;
       out[k] = prune(value[k], omit, maxItems, strCap, flag, depth + 1, seen);

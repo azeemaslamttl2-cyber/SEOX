@@ -191,3 +191,46 @@ test('prune: optional per-module strCap is honoured', () => {
   assert.equal(JSON.parse(r.json).s.length, 900);
   assert.equal(r.truncated, false);
 });
+
+test('fixtures contain no identifying strings from their source sites', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('./fixtures/', import.meta.url);
+  const banned = [
+    'towertech', 'tower tech', 'tower-security', 'tower security', 'azeem', 'aismart', 'smartclients', 'usman',
+    'fhss', 'sheba', 'takhleeq', 'ruxitagent', 'pegasus', 'kinsta', 'ucp', 'zerocarbon', 'flypgs', 'nrpl',
+    'schatoff', '1947421902202757', '669009296637097', 'gtm-n3ggxc8', 'gtm-w9f7s27', 'g-k85y27lyc6',
+    'g-slb6jn8tqe', 'aw-497071810', 'aw-871522718',
+  ];
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+  assert.equal(files.length, 11);
+  for (const f of files) {
+    const text = readFileSync(new URL(f, dir), 'utf8').toLowerCase();
+    for (const b of banned) assert.ok(!text.includes(b), `${f} contains ${b}`);
+  }
+});
+
+test('truncated: dropping only omitKeys is not a lossy cut', () => {
+  const r = pruneForPrompt({ keep: 1, html: '<p>x</p>', nested: { html: 'y', a: 2 } }, mod());
+  assert.equal(r.truncated, false);
+  assert.deepEqual(JSON.parse(r.json), { keep: 1, nested: { a: 2 } });
+});
+
+test('truncated: lossy cuts are flagged', () => {
+  assert.equal(pruneForPrompt({ l: [1, 2, 3, 4, 5, 6] }, mod()).truncated, true);
+  assert.equal(pruneForPrompt({ s: 'a'.repeat(501) }, mod()).truncated, true);
+  const wide = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`k${i}`, i]));
+  assert.equal(pruneForPrompt(wide, mod()).truncated, true);
+  let deep = { v: 1 };
+  for (let i = 0; i < 20; i++) deep = { d: deep };
+  assert.equal(pruneForPrompt(deep, mod()).truncated, true);
+  const cyc = { a: 1 }; cyc.self = cyc;
+  assert.equal(pruneForPrompt(cyc, mod()).truncated, true);
+});
+
+test('truncated: omit-only fixtures report false', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const [id, file] of [['eeat', 'eeat.local.json'], ['robots', 'robots.local.json'], ['crawl', 'crawl.local.json']]) {
+    const raw = JSON.parse(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8'));
+    assert.equal(pruneForPrompt(raw, getModule(id)).truncated, false, id);
+  }
+});
