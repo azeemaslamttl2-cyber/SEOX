@@ -88,3 +88,36 @@ test("non-array recommendations yields zeros without crashing", () => {
   assert.equal(s.total, 0);
   assert.deepEqual(s.bySeverity.Low, []);
 });
+
+import { groupRecommendations, formatTimestamp } from "../src/lib/aiSuggestionsView.js";
+
+test("groupRecommendations orders by severity then priority and splits ignored", () => {
+  const a = {
+    response: {
+      recommendations: [
+        { id: "a", severity: "Low", priority: 1 },
+        { id: "b", severity: "Critical", priority: 3 },
+        { id: "c", severity: "Critical", priority: 1 },
+        { id: "d", severity: "High", priority: 2 },
+        { id: "e", severity: "High", priority: 1 },
+      ],
+    },
+  };
+  const { groups, ignored } = groupRecommendations(a, { e: "Ignored" });
+  assert.deepEqual(groups.map((g) => g.severity), ["Critical", "High", "Low"]);
+  assert.deepEqual(groups[0].items.map((r) => r.id), ["c", "b"]);
+  assert.deepEqual(groups[1].items.map((r) => r.id), ["d"]);
+  assert.deepEqual(ignored.map((r) => r.id), ["e"]);
+});
+
+test("groupRecommendations handles empty analysis and missing ids", () => {
+  assert.deepEqual(groupRecommendations(null, {}), { groups: [], ignored: [] });
+  const { groups } = groupRecommendations({ response: { recommendations: [{ severity: "Low" }] } }, {});
+  assert.equal(groups[0].items[0].id, "rec-0");
+});
+
+test("formatTimestamp returns a label or a dash for invalid input", () => {
+  assert.equal(formatTimestamp(null), "-");
+  assert.equal(formatTimestamp("garbage"), "-");
+  assert.match(formatTimestamp("2026-11-06T10:00:00Z"), /2026/);
+});

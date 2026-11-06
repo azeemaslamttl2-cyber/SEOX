@@ -40,3 +40,35 @@ export function summarize(analysis, statuses) {
 
   return { total, critical, high, resolved, bySeverity };
 }
+
+// Cards ordered by severity, then priority (ascending). Ignored items are
+// returned separately so the UI can collapse them.
+export function groupRecommendations(analysis, statuses) {
+  const recs = analysis?.response?.recommendations;
+  const list = Array.isArray(recs) ? recs : [];
+  const buckets = Object.fromEntries(SEVERITY_ORDER.map((s) => [s, []]));
+  const ignored = [];
+  list.forEach((raw, index) => {
+    const base = raw || {};
+    const rec = base.id ? base : { ...base, id: `rec-${index}` };
+    if (statusOf(statuses, rec.id) === "Ignored") {
+      ignored.push(rec);
+      return;
+    }
+    buckets[buckets[rec.severity] ? rec.severity : "Low"].push(rec);
+  });
+  const byPriority = (a, b) => (Number(a.priority) || 0) - (Number(b.priority) || 0);
+  ignored.sort(byPriority);
+  const groups = SEVERITY_ORDER.filter((s) => buckets[s].length).map((severity) => ({
+    severity,
+    items: buckets[severity].sort(byPriority),
+  }));
+  return { groups, ignored };
+}
+
+export function formatTimestamp(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
