@@ -7,6 +7,12 @@ async function parse(response) {
   } catch {
     // fall through with null body
   }
+  if (response.ok && (body === null || typeof body !== "object")) {
+    const error = new Error("The server returned an unreadable response.");
+    error.status = "bad_response";
+    error.httpStatus = response.status;
+    throw error;
+  }
   if (!response.ok || body?.success === false) {
     const error = new Error(body?.message || `Request failed (${response.status})`);
     error.status = body?.status || "";

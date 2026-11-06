@@ -19,11 +19,17 @@ export function summarize(analysis, statuses) {
   let high = 0;
   let resolved = 0;
 
-  for (const rec of Array.isArray(recs) ? recs : []) {
+  const list = Array.isArray(recs) ? recs : [];
+  for (let index = 0; index < list.length; index += 1) {
+    const raw = list[index] || {};
+    // A missing id falls back to rec-<index> so status lookups stay stable.
+    const rec = raw.id ? raw : { ...raw, id: `rec-${index}` };
     const status = statusOf(statuses, rec.id);
     if (status === "Ignored") continue;
     total += 1;
-    if (bySeverity[rec.severity]) bySeverity[rec.severity].push(rec);
+    // Unknown or missing severities are bucketed under Low so no item is lost.
+    const bucket = bySeverity[rec.severity] ? rec.severity : "Low";
+    bySeverity[bucket].push(rec);
     if (status === "Resolved") {
       resolved += 1;
       continue;

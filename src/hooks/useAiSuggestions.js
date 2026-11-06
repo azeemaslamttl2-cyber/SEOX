@@ -13,10 +13,14 @@ const ERROR_BY_STATUS = {
   rate_limited: "Too many requests. Try again later.",
   invalid_output: "The AI returned an unusable answer. Try again.",
   model_error: "The AI service is unavailable. Try again later.",
+  no_data: "Run this audit first so there is data to analyze.",
+  bad_response: "The server returned an unreadable response.",
 };
 
+const FALLBACK_ERROR = "Something went wrong. Try again.";
+
 function errorMessage(error) {
-  return ERROR_BY_STATUS[error?.status] || error?.message || "Something went wrong. Try again.";
+  return ERROR_BY_STATUS[error?.status] || error?.message || FALLBACK_ERROR;
 }
 
 export function useAiSuggestions(moduleId) {
@@ -34,17 +38,22 @@ export function useAiSuggestions(moduleId) {
   const generatingRef = useRef(false);
   const dataRef = useRef(null);
   dataRef.current = data;
+  const statusesRef = useRef({});
+  const updateStatuses = useCallback((next) => {
+    statusesRef.current = next;
+    setStatuses(next);
+  }, []);
 
   const apply = useCallback((body) => {
     setData(body?.hasResult === false || !body?.analysis ? { ...body, analysis: null } : body);
-    setStatuses(body?.statuses || {});
-  }, []);
+    updateStatuses(body?.statuses || {});
+  }, [updateStatuses]);
 
   useEffect(() => {
     const id = ++requestRef.current;
     setError("");
     setData(null);
-    setStatuses({});
+    updateStatuses({});
     generatingRef.current = false;
     setGenerating(false);
     if (!moduleId || !projectId) {
@@ -64,7 +73,11 @@ export function useAiSuggestions(moduleId) {
       .finally(() => {
         if (requestRef.current === id) setLoading(false);
       });
-  }, [moduleId, projectId, apply]);
+    return () => {
+      // Invalidate in-flight requests on dependency change or unmount.
+      requestRef.current += 1;
+    };
+  }, [moduleId, projectId, apply, updateStatuses]);
 
   const generate = useCallback(async () => {
     if (generatingRef.current || !moduleId || !projectId) return;
@@ -75,8 +88,12 @@ export function useAiSuggestions(moduleId) {
     try {
       const body = await generateSuggestions(moduleId, { projectId, projectUrl, projectName });
       if (requestRef.current !== id) return;
-      if (body?.status === "no_data" || !body?.analysis) {
-        setError(body?.message || "Run this audit first so there is data to analyze.");
+      if (body?.status === "no_data") {
+        setError(ERROR_BY_STATUS.no_data);
+        return;
+      }
+      if (!body?.analysis) {
+        setError(ERROR_BY_STATUS.bad_response);
         return;
       }
       apply(body);
@@ -92,26 +109,27 @@ export function useAiSuggestions(moduleId) {
 
   const setStatus = useCallback(async (recommendationId, status) => {
     const analysisId = dataRef.current?.analysis?.id;
-    if (!analysisId) return;
+    if (!analysisId) {
+      setError("Generate suggestions first.");
+      return;
+    }
     const id = requestRef.current;
-    let previous;
-    setStatuses((current) => {
-      previous = current[recommendationId];
-      return { ...current, [recommendationId]: status };
-    });
+    const previous = statusesRef.current[recommendationId];
+    updateStatuses({ ...statusesRef.current, [recommendationId]: status });
     try {
       await updateRecommendationStatus(analysisId, recommendationId, status);
     } catch (err) {
       if (requestRef.current !== id) return;
-      setStatuses((current) => {
-        const next = { ...current };
+      // Only roll back if no later change has replaced our optimistic value.
+      if (statusesRef.current[recommendationId] === status) {
+        const next = { ...statusesRef.current };
         if (previous === undefined) delete next[recommendationId];
         else next[recommendationId] = previous;
-        return next;
-      });
+        updateStatuses(next);
+      }
       setError(errorMessage(err));
     }
-  }, []);
+  }, [updateStatuses]);
 
   return {
     loading,

@@ -63,3 +63,28 @@ test("summarize returns zeros for null analysis", () => {
   assert.equal(s.resolved, 0);
   for (const sev of SEVERITY_ORDER) assert.deepEqual(s.bySeverity[sev], []);
 });
+
+test("unknown or missing severity is bucketed under Low and counted in total", () => {
+  const s = summarize(
+    { response: { recommendations: [rec("a", "Bogus"), { id: "b" }, rec("c", "High")] } },
+    {}
+  );
+  assert.equal(s.total, 3);
+  assert.equal(s.bySeverity.Low.length, 2);
+  const sum = SEVERITY_ORDER.reduce((n, k) => n + s.bySeverity[k].length, 0);
+  assert.equal(sum, s.total);
+});
+
+test("missing id falls back to rec-<index> and statusOf works with it", () => {
+  const a = { response: { recommendations: [{ severity: "High" }, { severity: "High" }] } };
+  const s = summarize(a, { "rec-1": "Ignored" });
+  assert.equal(s.total, 1);
+  assert.equal(s.bySeverity.High[0].id, "rec-0");
+  assert.equal(statusOf({ "rec-0": "Resolved" }, "rec-0"), "Resolved");
+});
+
+test("non-array recommendations yields zeros without crashing", () => {
+  const s = summarize({ response: { recommendations: "nope" } }, {});
+  assert.equal(s.total, 0);
+  assert.deepEqual(s.bySeverity.Low, []);
+});
