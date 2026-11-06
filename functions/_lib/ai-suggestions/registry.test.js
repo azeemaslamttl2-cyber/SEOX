@@ -4,15 +4,15 @@ import { MODULES, CATEGORIES, getModule, pruneForPrompt } from './registry.js';
 
 const mod = (o = {}) => ({ omitKeys: ['html'], maxItems: 5, ...o });
 
-test('registry has 11 unique modules with toolKeys', () => {
-  assert.equal(MODULES.length, 11);
-  assert.equal(new Set(MODULES.map((m) => m.id)).size, 11);
+test('registry has 10 unique modules with toolKeys', () => {
+  assert.equal(MODULES.length, 10);
+  assert.equal(new Set(MODULES.map((m) => m.id)).size, 10);
   for (const m of MODULES) assert.ok(m.toolKey && m.pagePath && m.promptFocus);
 });
 
-test('CATEGORIES groups 6/2/3 in registry order', () => {
+test('CATEGORIES groups 6/1/3 in registry order', () => {
   assert.equal(CATEGORIES.length, 3);
-  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 2, 3]);
+  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3]);
   assert.deepEqual(CATEGORIES.flatMap((c) => c.modules.map((m) => m.id)), MODULES.map((m) => m.id));
 });
 
@@ -143,7 +143,6 @@ const FIXTURES = [
   { id: 'speed', file: 'speed.local.json', keep: ['cwv', 'mobile', 'desktop', 'opportunities', 'problem_summary', 'problematic_resources'], omitted: ['problems', 'resourceDetails', 'cdnExamples'], bulky: true },
   { id: 'w3c', file: 'w3c.local.json', keep: ['totalErrors', 'totalMessages', 'status', 'messages'], omitted: ['source', 'extract', 'location', 'validator'], bulky: true },
   { id: 'gsc', file: 'gsc.synthetic.json', keep: ['metrics', 'topQueries', 'quickWins', 'highPotentialPages'], omitted: ['chartData', 'positionTotal'], bulky: true },
-  { id: 'bing', file: 'bing.synthetic.json', keep: ['totals', 'topQueries', 'topPages'], omitted: [], bulky: true },
   { id: 'backlinks', file: 'backlinks.synthetic.json', keep: ['backlinks', 'enabledChecks', 'nicheKeywords'], omitted: ['pasteInput', 'sourceUrl'], bulky: true },
   { id: 'duplicate', file: 'duplicate.local.json', keep: ['summary', 'duplicatePages', 'status'], omitted: ['rawHtml', 'text', 'discoveredUrls'], bulky: true },
   { id: 'plagiarism', file: 'plagiarism.local.json', keep: ['uniqueScore', 'matches', 'totalPhrases', 'phrasesWithMatches'], omitted: ['sourceText'], bulky: true },
@@ -208,7 +207,7 @@ test('fixtures contain no identifying strings from their source sites', async ()
   // File names / slugs in URL-like strings must not carry news, people or programme wording.
   const bannedInUrl = /(qs-ranking|senior-leadership|art-jam|pharmacys|achievement|women-in|cnn|mianamer|oric\b)/;
   const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 10);
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8').toLowerCase();
     for (const b of banned) assert.ok(!text.includes(b), `${f} contains ${b}`);
