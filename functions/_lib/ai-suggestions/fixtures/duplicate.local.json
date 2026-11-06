@@ -1,0 +1,1352 @@
+{
+ "error": "",
+ "status": "completed",
+ "summary": {
+  "cleanPages": 0,
+  "totalWords": 63608,
+  "pagesScanned": 48,
+  "avgPageSizeKb": 77,
+  "commonPercent": 16,
+  "pagesWithDups": 48,
+  "uniquePercent": 83,
+  "avgWordsPerPage": 1325,
+  "duplicatePercent": 1
+ },
+ "maxPages": 50,
+ "scannedAt": "2026-08-17T10:27:47.087Z",
+ "skippedPages": [
+  {
+   "url": "https://example.com/skipped-1/",
+   "reason": "Too little visible text"
+  },
+  {
+   "url": "https://example.com/skipped-2/",
+   "reason": "Could not fetch https://example.com/social-media/"
+  }
+ ],
+ "discoveredUrls": [
+  "https://example.com/page-1/",
+  "https://example.com/page-2/",
+  "https://example.com/page-3/",
+  "https://example.com/page-4/",
+  "https://example.com/page-5/",
+  "https://example.com/page-6/",
+  "https://example.com/page-7/",
+  "https://example.com/page-8/",
+  "https://example.com/page-9/",
+  "https://example.com/page-10/",
+  "https://example.com/page-11/",
+  "https://example.com/page-12/",
+  "https://example.com/page-13/",
+  "https://example.com/page-14/",
+  "https://example.com/page-15/",
+  "https://example.com/page-16/",
+  "https://example.com/page-17/",
+  "https://example.com/page-18/",
+  "https://example.com/page-19/",
+  "https://example.com/page-20/",
+  "https://example.com/page-21/",
+  "https://example.com/page-22/",
+  "https://example.com/page-23/",
+  "https://example.com/page-24/",
+  "https://example.com/page-25/",
+  "https://example.com/page-26/",
+  "https://example.com/page-27/",
+  "https://example.com/page-28/",
+  "https://example.com/page-29/",
+  "https://example.com/page-30/",
+  "https://example.com/page-31/",
+  "https://example.com/page-32/",
+  "https://example.com/page-33/",
+  "https://example.com/page-34/",
+  "https://example.com/page-35/",
+  "https://example.com/page-36/",
+  "https://example.com/page-37/",
+  "https://example.com/page-38/",
+  "https://example.com/page-39/",
+  "https://example.com/page-40/",
+  "https://example.com/page-41/",
+  "https://example.com/page-42/",
+  "https://example.com/page-43/",
+  "https://example.com/page-44/",
+  "https://example.com/page-45/",
+  "https://example.com/page-46/",
+  "https://example.com/page-47/",
+  "https://example.com/page-48/",
+  "https://example.com/page-49/",
+  "https://example.com/page-50/"
+ ],
+ "duplicatePages": [
+  {
+   "url": "https://example.com/page-1/",
+   "text": "Sample page text 1 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 1",
+   "sizeKb": 61.3,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 37,
+   "matchPages": 0,
+   "matchWords": 37,
+   "commonWords": 37,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-2/",
+   "text": "Sample page text 2 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 2",
+   "sizeKb": 61,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 30,
+   "matchPages": 0,
+   "matchWords": 30,
+   "commonWords": 30,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-3/",
+   "text": "Sample page text 3 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 3",
+   "sizeKb": 63.1,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 124,
+   "matchPages": 0,
+   "matchWords": 124,
+   "commonWords": 124,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-4/",
+   "text": "Sample page text 4 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 4",
+   "sizeKb": 61.4,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 60,
+   "matchPages": 0,
+   "matchWords": 60,
+   "commonWords": 60,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-5/",
+   "text": "Sample page text 5 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 5",
+   "sizeKb": 64.1,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 120,
+   "matchPages": 0,
+   "matchWords": 120,
+   "commonWords": 120,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-6/",
+   "text": "Sample page text 6 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 6",
+   "sizeKb": 63.9,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 133,
+   "matchPages": 0,
+   "matchWords": 133,
+   "commonWords": 133,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-7/",
+   "text": "Sample page text 7 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 7",
+   "sizeKb": 63,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 121,
+   "matchPages": 0,
+   "matchWords": 121,
+   "commonWords": 121,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-8/",
+   "text": "Sample page text 8 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 8",
+   "sizeKb": 69.4,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 308,
+   "matchPages": 0,
+   "matchWords": 308,
+   "commonWords": 308,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-9/",
+   "text": "Sample page text 9 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 9",
+   "sizeKb": 68.1,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 195,
+   "matchPages": 0,
+   "matchWords": 195,
+   "commonWords": 195,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-10/",
+   "text": "Sample page text 10 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 10",
+   "sizeKb": 65,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 116,
+   "matchPages": 0,
+   "matchWords": 116,
+   "commonWords": 116,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-11/",
+   "text": "Sample page text 11 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 11",
+   "sizeKb": 65.5,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 193,
+   "matchPages": 0,
+   "matchWords": 193,
+   "commonWords": 193,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-12/",
+   "text": "Sample page text 12 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 12",
+   "sizeKb": 78.7,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 273,
+   "matchPages": 0,
+   "matchWords": 273,
+   "commonWords": 273,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-13/",
+   "text": "Sample page text 13 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 13",
+   "sizeKb": 68.3,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 576,
+   "matchPages": 0,
+   "matchWords": 576,
+   "commonWords": 576,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-14/",
+   "text": "Sample page text 14 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 14",
+   "sizeKb": 65.6,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 202,
+   "matchPages": 0,
+   "matchWords": 202,
+   "commonWords": 202,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-15/",
+   "text": "Sample page text 15 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 15",
+   "sizeKb": 63.6,
+   "matches": [],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 122,
+   "matchPages": 0,
+   "matchWords": 122,
+   "commonWords": 122,
+   "uniqueWords": 0,
+   "matchPercent": 100,
+   "commonPercent": 100,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-16/",
+   "text": "Sample page text 16 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 16",
+   "sizeKb": 74.8,
+   "matches": [
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sampl",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Mat",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. M",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sa",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit ame",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text l",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    }
+   ],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 857,
+   "matchPages": 8,
+   "matchWords": 814,
+   "commonWords": 814,
+   "uniqueWords": 43,
+   "matchPercent": 95,
+   "commonPercent": 95,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-17/",
+   "text": "Sample page text 17 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 17",
+   "sizeKb": 74.8,
+   "matches": [
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sampl",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Mat",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. M",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sa",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit ame",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text l",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    }
+   ],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 857,
+   "matchPages": 8,
+   "matchWords": 814,
+   "commonWords": 814,
+   "uniqueWords": 43,
+   "matchPercent": 95,
+   "commonPercent": 95,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-18/",
+   "text": "Sample page text 18 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 18",
+   "sizeKb": 74.8,
+   "matches": [
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sampl",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Mat",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. ",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. M",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ips",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sa",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit ame",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matche",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample te",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text l",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      }
+     ]
+    }
+   ],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 857,
+   "matchPages": 8,
+   "matchWords": 814,
+   "commonWords": 814,
+   "uniqueWords": 43,
+   "matchPercent": 95,
+   "commonPercent": 95,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  },
+  {
+   "url": "https://example.com/page-19/",
+   "text": "Sample page text 19 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 19",
+   "sizeKb": 62.1,
+   "matches": [
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum ",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit ame",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched s",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor s",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    },
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text ",
+     "type": "Matched s",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      }
+     ]
+    }
+   ],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 139,
+   "matchPages": 1,
+   "matchWords": 131,
+   "commonWords": 0,
+   "uniqueWords": 8,
+   "matchPercent": 94,
+   "commonPercent": 0,
+   "duplicateWords": 131,
+   "duplicatePercent": 94
+  },
+  {
+   "url": "https://example.com/page-20/",
+   "text": "Sample page text 20 lorem ipsum dolor sit amet.",
+   "title": "Sample page title 20",
+   "sizeKb": 65.2,
+   "matches": [
+    {
+     "text": "Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched sample text lorem ipsum dolor sit amet. Matched samp",
+     "type": "Matche",
+     "matchPages": [
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. M"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched "
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor si"
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched sample "
+      },
+      {
+       "url": "https://example.com/other-3/",
+       "title": "Matched sample text lorem ipsum dolor sit amet. Matched sample text"
+      }
+     ]
+    }
+   ],
+   "rawHtml": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Sample</title></head><body><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\"><p>Sample markup paragraph.</p></div><div class=\"content\">",
+   "wordCount": 177,
+   "matchPages": 5,
+   "matchWords": 158,
+   "commonWords": 158,
+   "uniqueWords": 19,
+   "matchPercent": 89,
+   "commonPercent": 89,
+   "duplicateWords": 0,
+   "duplicatePercent": 0
+  }
+ ]
+}

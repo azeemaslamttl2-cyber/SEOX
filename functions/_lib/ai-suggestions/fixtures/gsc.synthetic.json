@@ -1,0 +1,3495 @@
+{
+ "signedIn": true,
+ "selectedSite": "sc-domain:example.com",
+ "sitesAvailable": 3,
+ "dateRange": "Last 28 days",
+ "dateLabel": "Oct 1, 2026 - Oct 28, 2026",
+ "metrics": {
+  "clicks": "1,842",
+  "impressions": "58,310",
+  "ctr": "3.16%",
+  "position": "14.72"
+ },
+ "chartData": [
+  {
+   "day": "2026-10-01",
+   "clicks": 40,
+   "impressions": 2329
+  },
+  {
+   "day": "2026-10-02",
+   "clicks": 57,
+   "impressions": 1689
+  },
+  {
+   "day": "2026-10-03",
+   "clicks": 84,
+   "impressions": 1979
+  },
+  {
+   "day": "2026-10-04",
+   "clicks": 60,
+   "impressions": 2177
+  },
+  {
+   "day": "2026-10-05",
+   "clicks": 85,
+   "impressions": 1989
+  },
+  {
+   "day": "2026-10-06",
+   "clicks": 81,
+   "impressions": 2072
+  },
+  {
+   "day": "2026-10-07",
+   "clicks": 89,
+   "impressions": 1718
+  },
+  {
+   "day": "2026-10-08",
+   "clicks": 62,
+   "impressions": 2137
+  },
+  {
+   "day": "2026-10-09",
+   "clicks": 82,
+   "impressions": 1548
+  },
+  {
+   "day": "2026-10-10",
+   "clicks": 81,
+   "impressions": 1921
+  },
+  {
+   "day": "2026-10-11",
+   "clicks": 95,
+   "impressions": 2227
+  },
+  {
+   "day": "2026-10-12",
+   "clicks": 47,
+   "impressions": 1962
+  },
+  {
+   "day": "2026-10-13",
+   "clicks": 95,
+   "impressions": 2120
+  },
+  {
+   "day": "2026-10-14",
+   "clicks": 79,
+   "impressions": 2020
+  },
+  {
+   "day": "2026-10-15",
+   "clicks": 95,
+   "impressions": 2318
+  },
+  {
+   "day": "2026-10-16",
+   "clicks": 62,
+   "impressions": 1802
+  },
+  {
+   "day": "2026-10-17",
+   "clicks": 90,
+   "impressions": 1799
+  },
+  {
+   "day": "2026-10-18",
+   "clicks": 49,
+   "impressions": 1768
+  },
+  {
+   "day": "2026-10-19",
+   "clicks": 66,
+   "impressions": 1765
+  },
+  {
+   "day": "2026-10-20",
+   "clicks": 96,
+   "impressions": 2002
+  },
+  {
+   "day": "2026-10-21",
+   "clicks": 84,
+   "impressions": 2290
+  },
+  {
+   "day": "2026-10-22",
+   "clicks": 44,
+   "impressions": 1746
+  },
+  {
+   "day": "2026-10-23",
+   "clicks": 74,
+   "impressions": 1958
+  },
+  {
+   "day": "2026-10-24",
+   "clicks": 65,
+   "impressions": 1674
+  },
+  {
+   "day": "2026-10-25",
+   "clicks": 95,
+   "impressions": 1549
+  },
+  {
+   "day": "2026-10-26",
+   "clicks": 62,
+   "impressions": 1810
+  },
+  {
+   "day": "2026-10-27",
+   "clicks": 80,
+   "impressions": 2332
+  },
+  {
+   "day": "2026-10-28",
+   "clicks": 71,
+   "impressions": 1649
+  }
+ ],
+ "topQueries": [
+  {
+   "query": "seo audit 1",
+   "clicks": 32,
+   "impressions": 1051
+  },
+  {
+   "query": "keyword research 2",
+   "clicks": 27,
+   "impressions": 1795
+  },
+  {
+   "query": "site speed 3",
+   "clicks": 73,
+   "impressions": 1574
+  },
+  {
+   "query": "schema markup 4",
+   "clicks": 51,
+   "impressions": 1749
+  },
+  {
+   "query": "local seo 5",
+   "clicks": 75,
+   "impressions": 1390
+  },
+  {
+   "query": "backlink checker 6",
+   "clicks": 47,
+   "impressions": 1252
+  },
+  {
+   "query": "content strategy 7",
+   "clicks": 64,
+   "impressions": 2833
+  },
+  {
+   "query": "meta description 8",
+   "clicks": 6,
+   "impressions": 1420
+  },
+  {
+   "query": "technical seo 9",
+   "clicks": 80,
+   "impressions": 860
+  },
+  {
+   "query": "crawl budget 10",
+   "clicks": 37,
+   "impressions": 1979
+  }
+ ],
+ "topPages": [
+  {
+   "page": "https://example.com/page-1/",
+   "clicks": 106,
+   "impressions": 3662
+  },
+  {
+   "page": "https://example.com/page-2/",
+   "clicks": 33,
+   "impressions": 142
+  },
+  {
+   "page": "https://example.com/page-3/",
+   "clicks": 74,
+   "impressions": 1026
+  },
+  {
+   "page": "https://example.com/page-4/",
+   "clicks": 29,
+   "impressions": 3628
+  },
+  {
+   "page": "https://example.com/page-5/",
+   "clicks": 14,
+   "impressions": 2057
+  },
+  {
+   "page": "https://example.com/page-6/",
+   "clicks": 111,
+   "impressions": 184
+  },
+  {
+   "page": "https://example.com/page-7/",
+   "clicks": 68,
+   "impressions": 2818
+  },
+  {
+   "page": "https://example.com/page-8/",
+   "clicks": 68,
+   "impressions": 309
+  },
+  {
+   "page": "https://example.com/page-9/",
+   "clicks": 60,
+   "impressions": 231
+  },
+  {
+   "page": "https://example.com/page-10/",
+   "clicks": 83,
+   "impressions": 3672
+  }
+ ],
+ "quickWins": [
+  {
+   "query": "seo audit 1",
+   "clicks": 79,
+   "impressions": 3063,
+   "ctr": 4.59,
+   "position": 10.87
+  },
+  {
+   "query": "keyword research 2",
+   "clicks": 20,
+   "impressions": 2383,
+   "ctr": 5.29,
+   "position": 10.58
+  },
+  {
+   "query": "site speed 3",
+   "clicks": 19,
+   "impressions": 1415,
+   "ctr": 5.32,
+   "position": 12.82
+  },
+  {
+   "query": "schema markup 4",
+   "clicks": 28,
+   "impressions": 2065,
+   "ctr": 4.41,
+   "position": 9.69
+  },
+  {
+   "query": "local seo 5",
+   "clicks": 58,
+   "impressions": 1468,
+   "ctr": 1.19,
+   "position": 9.36
+  },
+  {
+   "query": "backlink checker 6",
+   "clicks": 79,
+   "impressions": 3182,
+   "ctr": 3.79,
+   "position": 17.21
+  },
+  {
+   "query": "content strategy 7",
+   "clicks": 73,
+   "impressions": 799,
+   "ctr": 3.87,
+   "position": 6.9
+  },
+  {
+   "query": "meta description 8",
+   "clicks": 40,
+   "impressions": 1872,
+   "ctr": 4.63,
+   "position": 18.24
+  },
+  {
+   "query": "technical seo 9",
+   "clicks": 39,
+   "impressions": 761,
+   "ctr": 2.68,
+   "position": 7.33
+  },
+  {
+   "query": "crawl budget 10",
+   "clicks": 53,
+   "impressions": 1765,
+   "ctr": 3.37,
+   "position": 12.09
+  },
+  {
+   "query": "seo audit 11",
+   "clicks": 61,
+   "impressions": 1287,
+   "ctr": 4.51,
+   "position": 5.36
+  },
+  {
+   "query": "keyword research 12",
+   "clicks": 24,
+   "impressions": 1825,
+   "ctr": 1.22,
+   "position": 15.12
+  },
+  {
+   "query": "site speed 13",
+   "clicks": 23,
+   "impressions": 907,
+   "ctr": 3.96,
+   "position": 11.01
+  },
+  {
+   "query": "schema markup 14",
+   "clicks": 6,
+   "impressions": 2519,
+   "ctr": 4.94,
+   "position": 17.82
+  },
+  {
+   "query": "local seo 15",
+   "clicks": 73,
+   "impressions": 2243,
+   "ctr": 5.75,
+   "position": 5.35
+  },
+  {
+   "query": "backlink checker 16",
+   "clicks": 61,
+   "impressions": 2003,
+   "ctr": 4.34,
+   "position": 17.57
+  },
+  {
+   "query": "content strategy 17",
+   "clicks": 3,
+   "impressions": 608,
+   "ctr": 0.48,
+   "position": 6.52
+  },
+  {
+   "query": "meta description 18",
+   "clicks": 7,
+   "impressions": 228,
+   "ctr": 3.63,
+   "position": 18.24
+  },
+  {
+   "query": "technical seo 19",
+   "clicks": 15,
+   "impressions": 601,
+   "ctr": 1.21,
+   "position": 14.45
+  },
+  {
+   "query": "crawl budget 20",
+   "clicks": 19,
+   "impressions": 1569,
+   "ctr": 5.96,
+   "position": 10.92
+  },
+  {
+   "query": "seo audit 21",
+   "clicks": 54,
+   "impressions": 2523,
+   "ctr": 2.38,
+   "position": 10.83
+  },
+  {
+   "query": "keyword research 22",
+   "clicks": 5,
+   "impressions": 890,
+   "ctr": 4.85,
+   "position": 18.64
+  },
+  {
+   "query": "site speed 23",
+   "clicks": 12,
+   "impressions": 2977,
+   "ctr": 3.05,
+   "position": 6.71
+  },
+  {
+   "query": "schema markup 24",
+   "clicks": 17,
+   "impressions": 2008,
+   "ctr": 1.02,
+   "position": 6.09
+  },
+  {
+   "query": "local seo 25",
+   "clicks": 22,
+   "impressions": 2140,
+   "ctr": 3.34,
+   "position": 11.73
+  },
+  {
+   "query": "backlink checker 26",
+   "clicks": 80,
+   "impressions": 426,
+   "ctr": 2.48,
+   "position": 9.4
+  },
+  {
+   "query": "content strategy 27",
+   "clicks": 0,
+   "impressions": 218,
+   "ctr": 2.48,
+   "position": 6.28
+  },
+  {
+   "query": "meta description 28",
+   "clicks": 19,
+   "impressions": 2972,
+   "ctr": 4.66,
+   "position": 15.7
+  },
+  {
+   "query": "technical seo 29",
+   "clicks": 35,
+   "impressions": 2765,
+   "ctr": 5.77,
+   "position": 16.21
+  },
+  {
+   "query": "crawl budget 30",
+   "clicks": 53,
+   "impressions": 1916,
+   "ctr": 2.09,
+   "position": 10.7
+  },
+  {
+   "query": "seo audit 31",
+   "clicks": 40,
+   "impressions": 1684,
+   "ctr": 3.4,
+   "position": 15.1
+  },
+  {
+   "query": "keyword research 32",
+   "clicks": 53,
+   "impressions": 2098,
+   "ctr": 4.37,
+   "position": 17.38
+  },
+  {
+   "query": "site speed 33",
+   "clicks": 68,
+   "impressions": 3165,
+   "ctr": 2.63,
+   "position": 11.82
+  },
+  {
+   "query": "schema markup 34",
+   "clicks": 77,
+   "impressions": 3125,
+   "ctr": 2.15,
+   "position": 6.11
+  },
+  {
+   "query": "local seo 35",
+   "clicks": 27,
+   "impressions": 2848,
+   "ctr": 4.25,
+   "position": 15.33
+  },
+  {
+   "query": "backlink checker 36",
+   "clicks": 76,
+   "impressions": 2561,
+   "ctr": 1.24,
+   "position": 8.33
+  },
+  {
+   "query": "content strategy 37",
+   "clicks": 64,
+   "impressions": 512,
+   "ctr": 5.49,
+   "position": 16.2
+  },
+  {
+   "query": "meta description 38",
+   "clicks": 51,
+   "impressions": 2334,
+   "ctr": 3.22,
+   "position": 11.2
+  },
+  {
+   "query": "technical seo 39",
+   "clicks": 70,
+   "impressions": 1890,
+   "ctr": 5.24,
+   "position": 8.79
+  },
+  {
+   "query": "crawl budget 40",
+   "clicks": 55,
+   "impressions": 1502,
+   "ctr": 2.37,
+   "position": 7.63
+  },
+  {
+   "query": "seo audit 41",
+   "clicks": 47,
+   "impressions": 894,
+   "ctr": 5.39,
+   "position": 16.51
+  },
+  {
+   "query": "keyword research 42",
+   "clicks": 27,
+   "impressions": 2249,
+   "ctr": 5.26,
+   "position": 6.62
+  },
+  {
+   "query": "site speed 43",
+   "clicks": 25,
+   "impressions": 2963,
+   "ctr": 0.01,
+   "position": 6.85
+  },
+  {
+   "query": "schema markup 44",
+   "clicks": 32,
+   "impressions": 265,
+   "ctr": 4.16,
+   "position": 17.57
+  },
+  {
+   "query": "local seo 45",
+   "clicks": 14,
+   "impressions": 836,
+   "ctr": 5.68,
+   "position": 14.8
+  },
+  {
+   "query": "backlink checker 46",
+   "clicks": 14,
+   "impressions": 551,
+   "ctr": 3.76,
+   "position": 5.22
+  },
+  {
+   "query": "content strategy 47",
+   "clicks": 65,
+   "impressions": 1975,
+   "ctr": 4.51,
+   "position": 6.79
+  },
+  {
+   "query": "meta description 48",
+   "clicks": 27,
+   "impressions": 2344,
+   "ctr": 5.73,
+   "position": 12.67
+  },
+  {
+   "query": "technical seo 49",
+   "clicks": 47,
+   "impressions": 2532,
+   "ctr": 4.21,
+   "position": 15.27
+  },
+  {
+   "query": "crawl budget 50",
+   "clicks": 48,
+   "impressions": 501,
+   "ctr": 0.27,
+   "position": 13.59
+  }
+ ],
+ "highPotentialPages": [
+  {
+   "key": "example.com/page-1",
+   "url": "https://example.com/page-1/",
+   "clicks": 27,
+   "impressions": 2425,
+   "positionTotal": 225.8,
+   "count": 20,
+   "ctr": 1.12,
+   "position": 18.5,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-2",
+   "url": "https://example.com/page-2/",
+   "clicks": 76,
+   "impressions": 3351,
+   "positionTotal": 215.5,
+   "count": 21,
+   "ctr": 4.53,
+   "position": 4.32,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-3",
+   "url": "https://example.com/page-3/",
+   "clicks": 83,
+   "impressions": 1727,
+   "positionTotal": 712.8,
+   "count": 22,
+   "ctr": 3.3,
+   "position": 23.12,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-4",
+   "url": "https://example.com/page-4/",
+   "clicks": 13,
+   "impressions": 3778,
+   "positionTotal": 450.8,
+   "count": 23,
+   "ctr": 4.11,
+   "position": 13.62,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-5",
+   "url": "https://example.com/page-5/",
+   "clicks": 104,
+   "impressions": 3262,
+   "positionTotal": 654.4,
+   "count": 24,
+   "ctr": 4.54,
+   "position": 24.45,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-6",
+   "url": "https://example.com/page-6/",
+   "clicks": 23,
+   "impressions": 2979,
+   "positionTotal": 139.1,
+   "count": 25,
+   "ctr": 0.63,
+   "position": 26.72,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-7",
+   "url": "https://example.com/page-7/",
+   "clicks": 115,
+   "impressions": 326,
+   "positionTotal": 69.3,
+   "count": 26,
+   "ctr": 1.31,
+   "position": 26.52,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-8",
+   "url": "https://example.com/page-8/",
+   "clicks": 104,
+   "impressions": 3926,
+   "positionTotal": 249.3,
+   "count": 27,
+   "ctr": 0.99,
+   "position": 3.74,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-9",
+   "url": "https://example.com/page-9/",
+   "clicks": 56,
+   "impressions": 2338,
+   "positionTotal": 127.4,
+   "count": 28,
+   "ctr": 1.62,
+   "position": 15.02,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-10",
+   "url": "https://example.com/page-10/",
+   "clicks": 27,
+   "impressions": 320,
+   "positionTotal": 40,
+   "count": 29,
+   "ctr": 0.47,
+   "position": 18.73,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-11",
+   "url": "https://example.com/page-11/",
+   "clicks": 56,
+   "impressions": 3333,
+   "positionTotal": 655.3,
+   "count": 30,
+   "ctr": 2.55,
+   "position": 20.51,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-12",
+   "url": "https://example.com/page-12/",
+   "clicks": 47,
+   "impressions": 2553,
+   "positionTotal": 868.7,
+   "count": 31,
+   "ctr": 3.85,
+   "position": 27.05,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-13",
+   "url": "https://example.com/page-13/",
+   "clicks": 85,
+   "impressions": 2513,
+   "positionTotal": 722.4,
+   "count": 32,
+   "ctr": 0.86,
+   "position": 4.64,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-14",
+   "url": "https://example.com/page-14/",
+   "clicks": 87,
+   "impressions": 2687,
+   "positionTotal": 388,
+   "count": 33,
+   "ctr": 2.72,
+   "position": 12.67,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-15",
+   "url": "https://example.com/page-15/",
+   "clicks": 59,
+   "impressions": 588,
+   "positionTotal": 59.7,
+   "count": 34,
+   "ctr": 0.4,
+   "position": 11.86,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-16",
+   "url": "https://example.com/page-16/",
+   "clicks": 41,
+   "impressions": 901,
+   "positionTotal": 575.9,
+   "count": 35,
+   "ctr": 0.63,
+   "position": 4.3,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-17",
+   "url": "https://example.com/page-17/",
+   "clicks": 0,
+   "impressions": 3443,
+   "positionTotal": 782.5,
+   "count": 36,
+   "ctr": 0.22,
+   "position": 22.2,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-18",
+   "url": "https://example.com/page-18/",
+   "clicks": 38,
+   "impressions": 1709,
+   "positionTotal": 817.4,
+   "count": 37,
+   "ctr": 3.98,
+   "position": 3.29,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-19",
+   "url": "https://example.com/page-19/",
+   "clicks": 119,
+   "impressions": 922,
+   "positionTotal": 578.6,
+   "count": 38,
+   "ctr": 2.14,
+   "position": 3.83,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-20",
+   "url": "https://example.com/page-20/",
+   "clicks": 21,
+   "impressions": 3121,
+   "positionTotal": 678.5,
+   "count": 39,
+   "ctr": 1.25,
+   "position": 24.44,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-21",
+   "url": "https://example.com/page-21/",
+   "clicks": 98,
+   "impressions": 1372,
+   "positionTotal": 413.3,
+   "count": 40,
+   "ctr": 1.49,
+   "position": 9.33,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-22",
+   "url": "https://example.com/page-22/",
+   "clicks": 106,
+   "impressions": 3580,
+   "positionTotal": 610.4,
+   "count": 41,
+   "ctr": 2.49,
+   "position": 24.67,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-23",
+   "url": "https://example.com/page-23/",
+   "clicks": 98,
+   "impressions": 3352,
+   "positionTotal": 684.6,
+   "count": 42,
+   "ctr": 4.85,
+   "position": 20.28,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-24",
+   "url": "https://example.com/page-24/",
+   "clicks": 34,
+   "impressions": 2948,
+   "positionTotal": 291.9,
+   "count": 43,
+   "ctr": 4.32,
+   "position": 7.07,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-25",
+   "url": "https://example.com/page-25/",
+   "clicks": 101,
+   "impressions": 2734,
+   "positionTotal": 734.4,
+   "count": 44,
+   "ctr": 2.33,
+   "position": 22.89,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-26",
+   "url": "https://example.com/page-26/",
+   "clicks": 99,
+   "impressions": 270,
+   "positionTotal": 208.6,
+   "count": 45,
+   "ctr": 0.98,
+   "position": 3.58,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-27",
+   "url": "https://example.com/page-27/",
+   "clicks": 69,
+   "impressions": 3348,
+   "positionTotal": 564.5,
+   "count": 46,
+   "ctr": 4.27,
+   "position": 24.64,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-28",
+   "url": "https://example.com/page-28/",
+   "clicks": 98,
+   "impressions": 930,
+   "positionTotal": 506.2,
+   "count": 47,
+   "ctr": 2.3,
+   "position": 12.65,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-29",
+   "url": "https://example.com/page-29/",
+   "clicks": 65,
+   "impressions": 3104,
+   "positionTotal": 465.8,
+   "count": 48,
+   "ctr": 1.92,
+   "position": 15.49,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-30",
+   "url": "https://example.com/page-30/",
+   "clicks": 29,
+   "impressions": 2913,
+   "positionTotal": 694.5,
+   "count": 49,
+   "ctr": 1.49,
+   "position": 9.36,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-31",
+   "url": "https://example.com/page-31/",
+   "clicks": 74,
+   "impressions": 2307,
+   "positionTotal": 844.4,
+   "count": 50,
+   "ctr": 2.84,
+   "position": 10.91,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-32",
+   "url": "https://example.com/page-32/",
+   "clicks": 72,
+   "impressions": 2394,
+   "positionTotal": 572.3,
+   "count": 51,
+   "ctr": 2.86,
+   "position": 7.04,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-33",
+   "url": "https://example.com/page-33/",
+   "clicks": 25,
+   "impressions": 573,
+   "positionTotal": 300.1,
+   "count": 52,
+   "ctr": 3.17,
+   "position": 24.87,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-34",
+   "url": "https://example.com/page-34/",
+   "clicks": 77,
+   "impressions": 1657,
+   "positionTotal": 312.6,
+   "count": 53,
+   "ctr": 1.99,
+   "position": 6.14,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-35",
+   "url": "https://example.com/page-35/",
+   "clicks": 19,
+   "impressions": 312,
+   "positionTotal": 428.5,
+   "count": 54,
+   "ctr": 1.88,
+   "position": 5.29,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-36",
+   "url": "https://example.com/page-36/",
+   "clicks": 76,
+   "impressions": 1714,
+   "positionTotal": 411.7,
+   "count": 55,
+   "ctr": 0.5,
+   "position": 24.01,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-37",
+   "url": "https://example.com/page-37/",
+   "clicks": 33,
+   "impressions": 1314,
+   "positionTotal": 109.4,
+   "count": 56,
+   "ctr": 1.01,
+   "position": 13.93,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-38",
+   "url": "https://example.com/page-38/",
+   "clicks": 24,
+   "impressions": 2531,
+   "positionTotal": 520.3,
+   "count": 57,
+   "ctr": 3.77,
+   "position": 22.62,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-39",
+   "url": "https://example.com/page-39/",
+   "clicks": 59,
+   "impressions": 3568,
+   "positionTotal": 615.9,
+   "count": 58,
+   "ctr": 0.6,
+   "position": 18.6,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-40",
+   "url": "https://example.com/page-40/",
+   "clicks": 88,
+   "impressions": 3664,
+   "positionTotal": 521.9,
+   "count": 59,
+   "ctr": 4.84,
+   "position": 10.26,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-41",
+   "url": "https://example.com/page-41/",
+   "clicks": 119,
+   "impressions": 250,
+   "positionTotal": 92.9,
+   "count": 60,
+   "ctr": 1.54,
+   "position": 24.4,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-42",
+   "url": "https://example.com/page-42/",
+   "clicks": 108,
+   "impressions": 2994,
+   "positionTotal": 492,
+   "count": 61,
+   "ctr": 1.2,
+   "position": 16.36,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-43",
+   "url": "https://example.com/page-43/",
+   "clicks": 93,
+   "impressions": 842,
+   "positionTotal": 730.7,
+   "count": 62,
+   "ctr": 3.42,
+   "position": 17.54,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-44",
+   "url": "https://example.com/page-44/",
+   "clicks": 114,
+   "impressions": 1327,
+   "positionTotal": 25.5,
+   "count": 63,
+   "ctr": 3.67,
+   "position": 15.87,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-45",
+   "url": "https://example.com/page-45/",
+   "clicks": 74,
+   "impressions": 2868,
+   "positionTotal": 613.6,
+   "count": 64,
+   "ctr": 0.23,
+   "position": 20.66,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-46",
+   "url": "https://example.com/page-46/",
+   "clicks": 118,
+   "impressions": 3483,
+   "positionTotal": 611.8,
+   "count": 65,
+   "ctr": 2.84,
+   "position": 8.46,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-47",
+   "url": "https://example.com/page-47/",
+   "clicks": 76,
+   "impressions": 2370,
+   "positionTotal": 395.5,
+   "count": 66,
+   "ctr": 0.11,
+   "position": 24.57,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-48",
+   "url": "https://example.com/page-48/",
+   "clicks": 78,
+   "impressions": 4005,
+   "positionTotal": 277,
+   "count": 67,
+   "ctr": 3.72,
+   "position": 26.46,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-49",
+   "url": "https://example.com/page-49/",
+   "clicks": 69,
+   "impressions": 2589,
+   "positionTotal": 178.3,
+   "count": 68,
+   "ctr": 1.21,
+   "position": 14.17,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-50",
+   "url": "https://example.com/page-50/",
+   "clicks": 52,
+   "impressions": 289,
+   "positionTotal": 510.8,
+   "count": 69,
+   "ctr": 3.9,
+   "position": 24.01,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-51",
+   "url": "https://example.com/page-51/",
+   "clicks": 10,
+   "impressions": 1324,
+   "positionTotal": 553.1,
+   "count": 70,
+   "ctr": 2.11,
+   "position": 10.93,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-52",
+   "url": "https://example.com/page-52/",
+   "clicks": 35,
+   "impressions": 393,
+   "positionTotal": 332.5,
+   "count": 71,
+   "ctr": 2.16,
+   "position": 18.88,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-53",
+   "url": "https://example.com/page-53/",
+   "clicks": 60,
+   "impressions": 2274,
+   "positionTotal": 388.7,
+   "count": 72,
+   "ctr": 3.11,
+   "position": 25.45,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-54",
+   "url": "https://example.com/page-54/",
+   "clicks": 113,
+   "impressions": 1950,
+   "positionTotal": 749.2,
+   "count": 73,
+   "ctr": 4.9,
+   "position": 19.21,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-55",
+   "url": "https://example.com/page-55/",
+   "clicks": 49,
+   "impressions": 2613,
+   "positionTotal": 47.4,
+   "count": 74,
+   "ctr": 1.43,
+   "position": 3.71,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-56",
+   "url": "https://example.com/page-56/",
+   "clicks": 101,
+   "impressions": 547,
+   "positionTotal": 215.7,
+   "count": 75,
+   "ctr": 3.33,
+   "position": 8.54,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-57",
+   "url": "https://example.com/page-57/",
+   "clicks": 33,
+   "impressions": 664,
+   "positionTotal": 684.2,
+   "count": 76,
+   "ctr": 1.54,
+   "position": 18.61,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-58",
+   "url": "https://example.com/page-58/",
+   "clicks": 91,
+   "impressions": 157,
+   "positionTotal": 742.6,
+   "count": 77,
+   "ctr": 4.56,
+   "position": 22.21,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-59",
+   "url": "https://example.com/page-59/",
+   "clicks": 114,
+   "impressions": 390,
+   "positionTotal": 163.1,
+   "count": 78,
+   "ctr": 0.19,
+   "position": 27.58,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-60",
+   "url": "https://example.com/page-60/",
+   "clicks": 57,
+   "impressions": 1206,
+   "positionTotal": 471.1,
+   "count": 79,
+   "ctr": 4.18,
+   "position": 20.7,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  }
+ ],
+ "penalizedPages": [
+  {
+   "key": "example.com/page-1",
+   "url": "https://example.com/page-1/",
+   "clicks": 95,
+   "impressions": 139,
+   "positionTotal": 103.1,
+   "count": 20,
+   "ctr": 3.08,
+   "position": 21.73,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-2",
+   "url": "https://example.com/page-2/",
+   "clicks": 11,
+   "impressions": 1250,
+   "positionTotal": 364.8,
+   "count": 21,
+   "ctr": 3.85,
+   "position": 19.89,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-3",
+   "url": "https://example.com/page-3/",
+   "clicks": 76,
+   "impressions": 727,
+   "positionTotal": 837.3,
+   "count": 22,
+   "ctr": 4.99,
+   "position": 18.46,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-4",
+   "url": "https://example.com/page-4/",
+   "clicks": 87,
+   "impressions": 741,
+   "positionTotal": 800.3,
+   "count": 23,
+   "ctr": 0.8,
+   "position": 11.6,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-5",
+   "url": "https://example.com/page-5/",
+   "clicks": 84,
+   "impressions": 1784,
+   "positionTotal": 417.6,
+   "count": 24,
+   "ctr": 4.92,
+   "position": 14.2,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-6",
+   "url": "https://example.com/page-6/",
+   "clicks": 66,
+   "impressions": 2743,
+   "positionTotal": 91.9,
+   "count": 25,
+   "ctr": 0.86,
+   "position": 7.61,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-7",
+   "url": "https://example.com/page-7/",
+   "clicks": 101,
+   "impressions": 1446,
+   "positionTotal": 896.3,
+   "count": 26,
+   "ctr": 2.71,
+   "position": 6.22,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-8",
+   "url": "https://example.com/page-8/",
+   "clicks": 57,
+   "impressions": 2132,
+   "positionTotal": 11.8,
+   "count": 27,
+   "ctr": 2.71,
+   "position": 23.47,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-9",
+   "url": "https://example.com/page-9/",
+   "clicks": 52,
+   "impressions": 946,
+   "positionTotal": 60.2,
+   "count": 28,
+   "ctr": 3.18,
+   "position": 13.89,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-10",
+   "url": "https://example.com/page-10/",
+   "clicks": 16,
+   "impressions": 3431,
+   "positionTotal": 18.5,
+   "count": 29,
+   "ctr": 4.56,
+   "position": 21,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-11",
+   "url": "https://example.com/page-11/",
+   "clicks": 107,
+   "impressions": 2777,
+   "positionTotal": 613.8,
+   "count": 30,
+   "ctr": 4.21,
+   "position": 9.88,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  },
+  {
+   "key": "example.com/page-12",
+   "url": "https://example.com/page-12/",
+   "clicks": 81,
+   "impressions": 1964,
+   "positionTotal": 1,
+   "count": 31,
+   "ctr": 0.61,
+   "position": 5.23,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": -25,
+   "changePercent": -41.7
+  }
+ ],
+ "rankedPages": [
+  {
+   "key": "example.com/page-1",
+   "url": "https://example.com/page-1/",
+   "clicks": 7,
+   "impressions": 2164,
+   "positionTotal": 107.6,
+   "count": 20,
+   "ctr": 1.11,
+   "position": 12.03,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-2",
+   "url": "https://example.com/page-2/",
+   "clicks": 79,
+   "impressions": 1078,
+   "positionTotal": 220.9,
+   "count": 21,
+   "ctr": 3.58,
+   "position": 21.76,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-3",
+   "url": "https://example.com/page-3/",
+   "clicks": 82,
+   "impressions": 3551,
+   "positionTotal": 162.2,
+   "count": 22,
+   "ctr": 1.39,
+   "position": 16.67,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-4",
+   "url": "https://example.com/page-4/",
+   "clicks": 49,
+   "impressions": 2468,
+   "positionTotal": 366.1,
+   "count": 23,
+   "ctr": 2.75,
+   "position": 24.97,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-5",
+   "url": "https://example.com/page-5/",
+   "clicks": 102,
+   "impressions": 1732,
+   "positionTotal": 322.6,
+   "count": 24,
+   "ctr": 4.87,
+   "position": 21.48,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-6",
+   "url": "https://example.com/page-6/",
+   "clicks": 112,
+   "impressions": 1055,
+   "positionTotal": 864.7,
+   "count": 25,
+   "ctr": 4.62,
+   "position": 20.84,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-7",
+   "url": "https://example.com/page-7/",
+   "clicks": 68,
+   "impressions": 2691,
+   "positionTotal": 805,
+   "count": 26,
+   "ctr": 0.91,
+   "position": 15.03,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-8",
+   "url": "https://example.com/page-8/",
+   "clicks": 53,
+   "impressions": 3182,
+   "positionTotal": 673.4,
+   "count": 27,
+   "ctr": 3.46,
+   "position": 18.3,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-9",
+   "url": "https://example.com/page-9/",
+   "clicks": 1,
+   "impressions": 1287,
+   "positionTotal": 684,
+   "count": 28,
+   "ctr": 2.8,
+   "position": 3.84,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-10",
+   "url": "https://example.com/page-10/",
+   "clicks": 66,
+   "impressions": 3810,
+   "positionTotal": 10.2,
+   "count": 29,
+   "ctr": 4.76,
+   "position": 19.68,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-11",
+   "url": "https://example.com/page-11/",
+   "clicks": 66,
+   "impressions": 3543,
+   "positionTotal": 823.8,
+   "count": 30,
+   "ctr": 4.59,
+   "position": 4.39,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-12",
+   "url": "https://example.com/page-12/",
+   "clicks": 91,
+   "impressions": 1553,
+   "positionTotal": 629.2,
+   "count": 31,
+   "ctr": 0.44,
+   "position": 13.3,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-13",
+   "url": "https://example.com/page-13/",
+   "clicks": 10,
+   "impressions": 1313,
+   "positionTotal": 332.6,
+   "count": 32,
+   "ctr": 1.58,
+   "position": 12.73,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-14",
+   "url": "https://example.com/page-14/",
+   "clicks": 1,
+   "impressions": 1688,
+   "positionTotal": 375.6,
+   "count": 33,
+   "ctr": 4.01,
+   "position": 23.51,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  },
+  {
+   "key": "example.com/page-15",
+   "url": "https://example.com/page-15/",
+   "clicks": 6,
+   "impressions": 1872,
+   "positionTotal": 514.6,
+   "count": 34,
+   "ctr": 3.17,
+   "position": 6.39,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ],
+   "prevClicks": 60,
+   "change": 30,
+   "changePercent": 80
+  }
+ ],
+ "deadPages": [
+  {
+   "key": "example.com/page-1",
+   "url": "https://example.com/page-1/",
+   "clicks": 0,
+   "impressions": 1716,
+   "positionTotal": 40.3,
+   "count": 20,
+   "ctr": 1.38,
+   "position": 19.61,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-2",
+   "url": "https://example.com/page-2/",
+   "clicks": 0,
+   "impressions": 3976,
+   "positionTotal": 797.2,
+   "count": 21,
+   "ctr": 2.8,
+   "position": 6.96,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-3",
+   "url": "https://example.com/page-3/",
+   "clicks": 0,
+   "impressions": 2904,
+   "positionTotal": 255.2,
+   "count": 22,
+   "ctr": 2.18,
+   "position": 10.71,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-4",
+   "url": "https://example.com/page-4/",
+   "clicks": 0,
+   "impressions": 882,
+   "positionTotal": 6.4,
+   "count": 23,
+   "ctr": 1.1,
+   "position": 18.57,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-5",
+   "url": "https://example.com/page-5/",
+   "clicks": 0,
+   "impressions": 225,
+   "positionTotal": 846.3,
+   "count": 24,
+   "ctr": 0.43,
+   "position": 5.7,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-6",
+   "url": "https://example.com/page-6/",
+   "clicks": 0,
+   "impressions": 2833,
+   "positionTotal": 611.7,
+   "count": 25,
+   "ctr": 2.9,
+   "position": 26.51,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-7",
+   "url": "https://example.com/page-7/",
+   "clicks": 0,
+   "impressions": 1076,
+   "positionTotal": 148.9,
+   "count": 26,
+   "ctr": 1.83,
+   "position": 11.17,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-8",
+   "url": "https://example.com/page-8/",
+   "clicks": 0,
+   "impressions": 230,
+   "positionTotal": 138.7,
+   "count": 27,
+   "ctr": 2.55,
+   "position": 27.27,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-9",
+   "url": "https://example.com/page-9/",
+   "clicks": 0,
+   "impressions": 2163,
+   "positionTotal": 566.1,
+   "count": 28,
+   "ctr": 0.64,
+   "position": 25.94,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-10",
+   "url": "https://example.com/page-10/",
+   "clicks": 0,
+   "impressions": 2991,
+   "positionTotal": 844.5,
+   "count": 29,
+   "ctr": 3.46,
+   "position": 6.68,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-11",
+   "url": "https://example.com/page-11/",
+   "clicks": 0,
+   "impressions": 1886,
+   "positionTotal": 248.1,
+   "count": 30,
+   "ctr": 0.74,
+   "position": 13.13,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-12",
+   "url": "https://example.com/page-12/",
+   "clicks": 0,
+   "impressions": 2670,
+   "positionTotal": 610.5,
+   "count": 31,
+   "ctr": 4.07,
+   "position": 24.3,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-13",
+   "url": "https://example.com/page-13/",
+   "clicks": 0,
+   "impressions": 112,
+   "positionTotal": 309.1,
+   "count": 32,
+   "ctr": 4.8,
+   "position": 19.65,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-14",
+   "url": "https://example.com/page-14/",
+   "clicks": 0,
+   "impressions": 3425,
+   "positionTotal": 361.2,
+   "count": 33,
+   "ctr": 3.84,
+   "position": 12.02,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-15",
+   "url": "https://example.com/page-15/",
+   "clicks": 0,
+   "impressions": 158,
+   "positionTotal": 504,
+   "count": 34,
+   "ctr": 0.01,
+   "position": 15.86,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-16",
+   "url": "https://example.com/page-16/",
+   "clicks": 0,
+   "impressions": 1648,
+   "positionTotal": 139.6,
+   "count": 35,
+   "ctr": 2.49,
+   "position": 7.63,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-17",
+   "url": "https://example.com/page-17/",
+   "clicks": 0,
+   "impressions": 503,
+   "positionTotal": 21,
+   "count": 36,
+   "ctr": 3.85,
+   "position": 17.06,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-18",
+   "url": "https://example.com/page-18/",
+   "clicks": 0,
+   "impressions": 3529,
+   "positionTotal": 602,
+   "count": 37,
+   "ctr": 3.71,
+   "position": 23.86,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-19",
+   "url": "https://example.com/page-19/",
+   "clicks": 0,
+   "impressions": 3725,
+   "positionTotal": 336.7,
+   "count": 38,
+   "ctr": 1.87,
+   "position": 3.74,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-20",
+   "url": "https://example.com/page-20/",
+   "clicks": 0,
+   "impressions": 499,
+   "positionTotal": 27.1,
+   "count": 39,
+   "ctr": 2.89,
+   "position": 19.91,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-21",
+   "url": "https://example.com/page-21/",
+   "clicks": 0,
+   "impressions": 125,
+   "positionTotal": 37.4,
+   "count": 40,
+   "ctr": 3.46,
+   "position": 27.2,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-22",
+   "url": "https://example.com/page-22/",
+   "clicks": 0,
+   "impressions": 3377,
+   "positionTotal": 850.5,
+   "count": 41,
+   "ctr": 3.68,
+   "position": 16.84,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-23",
+   "url": "https://example.com/page-23/",
+   "clicks": 0,
+   "impressions": 369,
+   "positionTotal": 322.6,
+   "count": 42,
+   "ctr": 2.37,
+   "position": 16.14,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-24",
+   "url": "https://example.com/page-24/",
+   "clicks": 0,
+   "impressions": 2473,
+   "positionTotal": 577.4,
+   "count": 43,
+   "ctr": 2.52,
+   "position": 21.16,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-25",
+   "url": "https://example.com/page-25/",
+   "clicks": 0,
+   "impressions": 3520,
+   "positionTotal": 12.9,
+   "count": 44,
+   "ctr": 0.2,
+   "position": 19.7,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-26",
+   "url": "https://example.com/page-26/",
+   "clicks": 0,
+   "impressions": 912,
+   "positionTotal": 8.1,
+   "count": 45,
+   "ctr": 1.08,
+   "position": 3.98,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-27",
+   "url": "https://example.com/page-27/",
+   "clicks": 0,
+   "impressions": 2795,
+   "positionTotal": 554.1,
+   "count": 46,
+   "ctr": 2.06,
+   "position": 24.22,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-28",
+   "url": "https://example.com/page-28/",
+   "clicks": 0,
+   "impressions": 3442,
+   "positionTotal": 783.7,
+   "count": 47,
+   "ctr": 2.21,
+   "position": 11.52,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-29",
+   "url": "https://example.com/page-29/",
+   "clicks": 0,
+   "impressions": 2651,
+   "positionTotal": 82,
+   "count": 48,
+   "ctr": 1.45,
+   "position": 19.55,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-30",
+   "url": "https://example.com/page-30/",
+   "clicks": 0,
+   "impressions": 2357,
+   "positionTotal": 833.8,
+   "count": 49,
+   "ctr": 0.1,
+   "position": 25.72,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-31",
+   "url": "https://example.com/page-31/",
+   "clicks": 0,
+   "impressions": 2509,
+   "positionTotal": 30.7,
+   "count": 50,
+   "ctr": 4.47,
+   "position": 18.58,
+   "topQueries": [
+    {
+     "query": "seo audit",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "schema markup",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-32",
+   "url": "https://example.com/page-32/",
+   "clicks": 0,
+   "impressions": 2554,
+   "positionTotal": 315.3,
+   "count": 51,
+   "ctr": 2.58,
+   "position": 13.43,
+   "topQueries": [
+    {
+     "query": "keyword research",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "local seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-33",
+   "url": "https://example.com/page-33/",
+   "clicks": 0,
+   "impressions": 3383,
+   "positionTotal": 862.1,
+   "count": 52,
+   "ctr": 4.38,
+   "position": 4.28,
+   "topQueries": [
+    {
+     "query": "site speed",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "backlink checker",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-34",
+   "url": "https://example.com/page-34/",
+   "clicks": 0,
+   "impressions": 2111,
+   "positionTotal": 484.9,
+   "count": 53,
+   "ctr": 0.63,
+   "position": 17.58,
+   "topQueries": [
+    {
+     "query": "schema markup",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "content strategy",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-35",
+   "url": "https://example.com/page-35/",
+   "clicks": 0,
+   "impressions": 1679,
+   "positionTotal": 550,
+   "count": 54,
+   "ctr": 4.2,
+   "position": 11.83,
+   "topQueries": [
+    {
+     "query": "local seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "meta description",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-36",
+   "url": "https://example.com/page-36/",
+   "clicks": 0,
+   "impressions": 786,
+   "positionTotal": 214.4,
+   "count": 55,
+   "ctr": 0.25,
+   "position": 25.93,
+   "topQueries": [
+    {
+     "query": "backlink checker",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "technical seo",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-37",
+   "url": "https://example.com/page-37/",
+   "clicks": 0,
+   "impressions": 2729,
+   "positionTotal": 750.3,
+   "count": 56,
+   "ctr": 0.34,
+   "position": 18.25,
+   "topQueries": [
+    {
+     "query": "content strategy",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "crawl budget",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-38",
+   "url": "https://example.com/page-38/",
+   "clicks": 0,
+   "impressions": 630,
+   "positionTotal": 405.3,
+   "count": 57,
+   "ctr": 1.81,
+   "position": 22.35,
+   "topQueries": [
+    {
+     "query": "meta description",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "seo audit",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-39",
+   "url": "https://example.com/page-39/",
+   "clicks": 0,
+   "impressions": 3906,
+   "positionTotal": 34.7,
+   "count": 58,
+   "ctr": 0.67,
+   "position": 24.49,
+   "topQueries": [
+    {
+     "query": "technical seo",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "keyword research",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  },
+  {
+   "key": "example.com/page-40",
+   "url": "https://example.com/page-40/",
+   "clicks": 0,
+   "impressions": 2577,
+   "positionTotal": 101.8,
+   "count": 59,
+   "ctr": 2.51,
+   "position": 14.17,
+   "topQueries": [
+    {
+     "query": "crawl budget",
+     "clicks": 5,
+     "impressions": 300
+    },
+    {
+     "query": "site speed",
+     "clicks": 2,
+     "impressions": 150
+    }
+   ]
+  }
+ ],
+ "indexingIssues": []
+}

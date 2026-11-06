@@ -1,0 +1,1963 @@
+{
+ "url": "https://example.com/",
+ "entities": [
+  {
+   "entity": "Science",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Science",
+   "confidence": 100,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "science"
+  },
+  {
+   "entity": "Pharmacy",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Pharmacy",
+   "confidence": 92,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "pharmacy"
+  },
+  {
+   "entity": "Phil",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Phil",
+   "confidence": 83,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "phil"
+  },
+  {
+   "entity": "Accounting",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Accounting",
+   "confidence": 67,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "accounting"
+  },
+  {
+   "entity": "Media",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Media",
+   "confidence": 58,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "media"
+  },
+  {
+   "entity": "Finance",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Finance",
+   "confidence": 50,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "finance"
+  },
+  {
+   "entity": "Technology",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Technology",
+   "confidence": 42,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "technology"
+  },
+  {
+   "entity": "Chemistry",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Chemistry",
+   "confidence": 33,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "chemistry"
+  },
+  {
+   "entity": "Computer Science Faculty",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Computer%20Science%20Faculty",
+   "confidence": 33,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "computer science faculty"
+  },
+  {
+   "entity": "Electrical Engineering",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Electrical%20Engineering",
+   "confidence": 33,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "electrical engineering"
+  },
+  {
+   "entity": "Engineering Faculty",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Engineering%20Faculty",
+   "confidence": 33,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "engineering faculty"
+  },
+  {
+   "entity": "Humanities",
+   "wikiUrl": "https://en.wikipedia.org/wiki/Special:Search?search=Humanities",
+   "confidence": 33,
+   "wikidataId": "Named Entity",
+   "englishLogin": "Named Entity",
+   "correspondingTerm": "humanities"
+  }
+ ],
+ "seoScore": 81,
+ "cachedAgo": "Just now",
+ "imageAlts": [
+  {
+   "alt": "",
+   "source": "https://www.facebook.com/tr?id=1947421902202757&ev=PageView&noscript=1",
+   "titleAttr": "",
+   "dimensions": "1x1"
+  },
+  {
+   "alt": "Example - Example University",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20530%20106'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "530x106"
+  },
+  {
+   "alt": "Example - Example University",
+   "source": "https://example.com/inc/uploads/2019/06/example-sticky-logo-white-1.png",
+   "titleAttr": "",
+   "dimensions": "530x106"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201600%20720'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "1600x720"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2026/06/cnn.jpg",
+   "titleAttr": "",
+   "dimensions": "1600x720"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201921%20865'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2025/06/01.webp",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201921%20865'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2025/06/02.webp",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201921%20865'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2025/06/03.webp",
+   "titleAttr": "",
+   "dimensions": "1921x865"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20800%20710'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2026/08/Art-jam-2026-7.webp",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20800%20710'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2026/07/Faculty-of-Pharmacys-MPhil-Pharmaceuticss-Thesis-Defense-6.webp",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20800%20710'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2026/07/Ms.-Shebas-Achievement-1.webp",
+   "titleAttr": "",
+   "dimensions": "800x710"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "engg",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/engg.webp",
+   "titleAttr": "engg",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "03",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/03.webp",
+   "titleAttr": "03",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "media",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/media.webp",
+   "titleAttr": "media",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "01",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/01.webp",
+   "titleAttr": "01",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "science",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/science.webp",
+   "titleAttr": "science",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "law",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/law.webp",
+   "titleAttr": "law",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "02",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/02.webp",
+   "titleAttr": "02",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "language",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/language.webp",
+   "titleAttr": "language",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "humanities",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/humanities.webp",
+   "titleAttr": "humanities",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20327%20197'%3E%3C/svg%3E",
+   "titleAttr": "adp",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/adp.webp",
+   "titleAttr": "adp",
+   "dimensions": "327x197"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20456%20457'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "456x457"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/home_chiarmain.webp",
+   "titleAttr": "",
+   "dimensions": "456x457"
+  },
+  {
+   "alt": "Undergraduate Programs Offered",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2085%2085'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "85x85"
+  },
+  {
+   "alt": "Undergraduate Programs Offered",
+   "source": "https://example.com/wp-content/uploads/2023/01/Undergraduate-Programs-Offered.webp",
+   "titleAttr": "",
+   "dimensions": "85x85"
+  },
+  {
+   "alt": "Postgraduate Programs Offered",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20116%2081'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "116x81"
+  },
+  {
+   "alt": "Postgraduate Programs Offered",
+   "source": "https://example.com/wp-content/uploads/2023/01/Postgraduate-Programs-Offered.webp",
+   "titleAttr": "",
+   "dimensions": "116x81"
+  },
+  {
+   "alt": "PhD Programs Offered",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2089%2092'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "89x92"
+  },
+  {
+   "alt": "PhD Programs Offered",
+   "source": "https://example.com/wp-content/uploads/2023/01/PhD-Faculty-Members.webp",
+   "titleAttr": "",
+   "dimensions": "89x92"
+  },
+  {
+   "alt": "PhD Faculty Members",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2089%2094'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "89x94"
+  },
+  {
+   "alt": "PhD Faculty Members",
+   "source": "https://example.com/wp-content/uploads/2023/01/PhD-Programs-Offered.webp",
+   "titleAttr": "",
+   "dimensions": "89x94"
+  },
+  {
+   "alt": "International Faculty Members",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2071%2093'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "71x93"
+  },
+  {
+   "alt": "International Faculty Members",
+   "source": "https://example.com/wp-content/uploads/2023/01/International-Faculty-Members.webp",
+   "titleAttr": "",
+   "dimensions": "71x93"
+  },
+  {
+   "alt": "Student Teacher Ratio",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2086%2086'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "86x86"
+  },
+  {
+   "alt": "Student Teacher Ratio",
+   "source": "https://example.com/wp-content/uploads/2023/01/Student-Teacher-Ratio.webp",
+   "titleAttr": "",
+   "dimensions": "86x86"
+  },
+  {
+   "alt": "Women in Senior Leadership",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20127%2093'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "127x93"
+  },
+  {
+   "alt": "Women in Senior Leadership",
+   "source": "https://example.com/wp-content/uploads/2023/01/Women-in-Senior-Leadership.webp",
+   "titleAttr": "",
+   "dimensions": "127x93"
+  },
+  {
+   "alt": "Women in Faculty",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2083%2095'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "83x95"
+  },
+  {
+   "alt": "Women in Faculty",
+   "source": "https://example.com/wp-content/uploads/2023/01/Women-in-Faculty.webp",
+   "titleAttr": "",
+   "dimensions": "83x95"
+  },
+  {
+   "alt": "Female Students Population",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2094%2094'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "94x94"
+  },
+  {
+   "alt": "Female Students Population",
+   "source": "https://example.com/wp-content/uploads/2023/01/Female-Students-Population.webp",
+   "titleAttr": "",
+   "dimensions": "94x94"
+  },
+  {
+   "alt": "Top Asian QS Ranking",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2088%2088'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "88x88"
+  },
+  {
+   "alt": "Top Asian QS Ranking",
+   "source": "https://example.com/wp-content/uploads/2023/01/Top-Asian-QS-Ranking.webp",
+   "titleAttr": "",
+   "dimensions": "88x88"
+  },
+  {
+   "alt": "UI Green Metric Ranking",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2093%2093'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "93x93"
+  },
+  {
+   "alt": "UI Green Metric Ranking",
+   "source": "https://example.com/wp-content/uploads/2023/01/UI-Green-Matrix-Ranking-.webp",
+   "titleAttr": "",
+   "dimensions": "93x93"
+  },
+  {
+   "alt": "HEC Score Quality Assurance",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2084%2098'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "84x98"
+  },
+  {
+   "alt": "HEC Score Quality Assurance",
+   "source": "https://example.com/wp-content/uploads/2023/01/HEC-Score-Quality-Assurance.webp",
+   "titleAttr": "",
+   "dimensions": "84x98"
+  },
+  {
+   "alt": "Scholarships Awarded",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2092%2093'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "92x93"
+  },
+  {
+   "alt": "Scholarships Awarded",
+   "source": "https://example.com/wp-content/uploads/2023/01/Scholarships-Awarded.webp",
+   "titleAttr": "",
+   "dimensions": "92x93"
+  },
+  {
+   "alt": "Students on Financial Aid",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2081%2092'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "81x92"
+  },
+  {
+   "alt": "Students on Financial Aid",
+   "source": "https://example.com/wp-content/uploads/2023/01/Students-on-Financial-Aid-1.webp",
+   "titleAttr": "",
+   "dimensions": "81x92"
+  },
+  {
+   "alt": "Intellectual Property Rights",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2095%2096'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "95x96"
+  },
+  {
+   "alt": "Intellectual Property Rights",
+   "source": "https://example.com/wp-content/uploads/2023/01/0001.webp",
+   "titleAttr": "",
+   "dimensions": "95x96"
+  },
+  {
+   "alt": "Active International MOUs",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2093%2093'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "93x93"
+  },
+  {
+   "alt": "Active International MOUs",
+   "source": "https://example.com/wp-content/uploads/2023/01/Active-International-MOUs.webp",
+   "titleAttr": "",
+   "dimensions": "93x93"
+  },
+  {
+   "alt": "Alumni",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2073%2091'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "73x91"
+  },
+  {
+   "alt": "Alumni",
+   "source": "https://example.com/wp-content/uploads/2023/01/Alumni.webp",
+   "titleAttr": "",
+   "dimensions": "73x91"
+  },
+  {
+   "alt": "Dynamic Student Clubs/Societies",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2091%2090'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "91x90"
+  },
+  {
+   "alt": "Dynamic Student Clubs/Societies",
+   "source": "https://example.com/wp-content/uploads/2023/01/Dynamic-Student-Clubs-Societies.webp",
+   "titleAttr": "",
+   "dimensions": "91x90"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20866%20740'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "866x740"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/gallery1-2.webp",
+   "titleAttr": "",
+   "dimensions": "866x740"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20409%20348'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "409x348"
+  },
+  {
+   "alt": "",
+   "source": "https://example.com/wp-content/uploads/2023/01/Gallery4.webp",
+   "titleAttr": "",
+   "dimensions": "409x348"
+  },
+  {
+   "alt": "",
+   "source": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20409%20348'%3E%3C/svg%3E",
+   "titleAttr": "",
+   "dimensions": "409x348"
+  }
+ ],
+ "plainText": "Academics Faculties Faculty of Pharmaceutical Sciences Faculty of Languages & Literature Faculty of Information Technology and Computer Science Faculty of Engineering Faculty of Media and Mass Communication Faculty of Humanities and Social Sciences Faculty of Science & Technology Faculty of Management Sciences Faculty of Law Associate Degree Programmes ADP Details ADP Accounting & Finance ADP Business Administration ADP Computer Science ADS in Double Mathematics & Physics ADS in Zoology, Botany & Chemistry Undergraduate Postgraduate Selected Example Programmes Admissions How To Apply Admission Calendar – Fall 2026 Sample Papers Scholarships Scholarship Policy Offered Programs Fee Structure Apply Online About About Example Virtual Tour Facilities Our Campus Societies and Clubs Departments Our Initiatives Governance Takhleeq International Office Partnerships & Collaborations Accreditations and NOCs International Programs University of Leicester CNN Academy Example Online VLE Policy VLE Academic Council VLE Portal VLE Assessment VLE Technology VLE Monitoring Committee Capacity Development Download My Example Portals Student Teacher Alumni Academic Calendar Rules & Regulations 2025 Verify Student Blog ORIC Explore Example In the Moment Art jam 2026Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis DefenseMs. Sheba’s AchievementMore Example News Find a Course Bachelors of Computer Science Bachelors of Science in Software Engineering MS Computer Science Bachelor of Business Administration Bachelor of Science in Accounting & Finance MBA-Business Graduates Master of Commerce MS Business Administration MS Accounting & Finance M.Phil. Accounting & Finance BS International Relations BS Psychology MS Clinical Psychology BS English Language and Literature M.Phil./MS Applied Linguistics M.Phil./MS English Literature BS Economics MS/M.Phil. Economics Doctor of Pharmacy M.Phil. Pharmacy (Pharmaceutics) BS Biochemistry BS Microbiology BS Biotechnology BS Food Science and Technology MS Biotechnology MS Biochemistry MS Microbiology M. Sc. Electrical Engineering M. Sc. Mechanical Engineering MS Civil Engineering BS Physics BS Chemistry (3+1 Industry-Integrated Model) BS Mathematics BS Zoology BS Media and Communication Studies M.SC Journalism & Mass Communication M.Phil Media and Communication LL.B (Hons.) BS Data Science M.Phil International Relations MS Data Science BS Business Analytics Executive MBA BS Real Estate Management BS Medical Laboratory Technology BS Artificial Intelligence PhD Mechanical Engineering PhD Civil Engineering BS Political Science PhD Linguistics PhD Biotechnology MS Food Technology PhD Food Technology M.Phil. Chemistry M.Phil. Physics MS Mathematics PhD Mathematics BS Film, TV & Digital Media M.Phil. Pharmacy (Pharmacology) M.Phil. Pharmacy (Pharmaceutical Chemistry) BS Audit And Taxation BBA – Post ADP (Non-Business Administration Graduates) BBA – Post ADP (Business Administration Background) M.Phil. Zoology MS Software Engineering BS Human Nutrition and Dietetics MS Film & Digital Media BS Robotics & Intelligent Systems MBA-Non Business Graduates BS Accounting and Finance - Post ADP BS Computer Science - Post ADP BS Chemistry - Post ADP BS Mathematics - Post ADP B.Sc. Electrical Engineering B.Sc. Mechanical Engineering B.Sc. Civil Engineering LL.M M.Phil Pharmacy (Pharmacognosy) MS Organizational Psychology MS Organizational Psychology M.Sc. Smart Grids Energy Systems M.Sc. Biomedical Engineering MS (Advertising and Public Relations) MS Food Safety & Quality Management BS Cyber Security BS Economics with Data Science B.Sc. Computer Engineering BS FinTech (Financial Technology) BS Digital Marketing (BSDM) MS Climate Change & Sustainable Development MS Human Nutrition and Dietetics Bachelor of Fine Arts in Visual Arts Bachelor of Fine Arts in Visual Communication Design MS Artificial Intelligence MBA for Professionals Master of Science Physical Education and Sports Sciences Undergraduate Courses Postgraduate Courses Faculty of Pharmaceutical Sciences Faculty of Languages & Literature Faculty of Information Technology and Computer Science Faculty of Engineering Faculty of Media and Mass Communication Faculty of Humanities & Social Science Faculty of Science and Technology Faculty of Management Science Faculty of Law Chairman's MessageWe aim to make our students adaptable to change so that they may thrive in a rapidly evolving job market; critical thinkers to be able to identify problems in our society and; creative to come up with pragmatic solutions.Mian Amer MahmoodChairman, Example About Example Undergraduate Programs Offered35Postgraduate Programs Offered37PhD Programs Offered19PhD Faculty Members199International Faculty Members16Student Teacher Ratio20:1Women in Senior Leadership42%Women in Faculty43%Female Students Population42%Top Asian QS Ranking362UI Green Metric Ranking206HEC Score Quality Assurance91.3/100Scholarships Awarded1.3BStudents on Financial Aid37%Intellectual Property Rights80Active International MOUs23Alumni29000+Dynamic Student Clubs/Societies65 Our Community USEFUL LINKSStudent Portal Academic Calendar Exam Office Harassment Policy Scholarships Jobs Verify Student Tender Notice FAQs CONTACT US 1 - Khayaban-e-1 Main Street, Springfield. Phone: +1 555 0100 (+92) 80-000-827 (9:00AM to 5:00PM) Fax: +1 555 0100 Email: contact@example.com TOP Copyright © 2013 - 2025 Example University Privacy Policy Disclaimer International Programs Merit List Apply Online Our Newsletter WhatsApp Us X X",
+ "hyperlinks": [
+  {
+   "link": "https://example.com/",
+   "anchor": "Example - Example University",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Example - Example University"
+  },
+  {
+   "link": "https://example.com/academics/",
+   "anchor": "Academics",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "Faculties",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-pharmacy/",
+   "anchor": "Faculty of Pharmaceutical Sciences",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-languages-literature/",
+   "anchor": "Faculty of Languages & Literature",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-information-technology-and-computer-science/",
+   "anchor": "Faculty of Information Technology and Computer Science",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-engineering/",
+   "anchor": "Faculty of Engineering",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-media-and-mass-communication/",
+   "anchor": "Faculty of Media and Mass Communication",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/",
+   "anchor": "Faculty of Humanities and Social Sciences",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-science-technology/",
+   "anchor": "Faculty of Science & Technology",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/",
+   "anchor": "Faculty of Management Sciences",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-law/",
+   "anchor": "Faculty of Law",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "Associate Degree Programmes",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp-admissions/",
+   "anchor": "ADP Details",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp/adp-accounting-and-finance/",
+   "anchor": "ADP Accounting & Finance",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp/adp-business-administration/",
+   "anchor": "ADP Business Administration",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp/adp-computer-science/",
+   "anchor": "ADP Computer Science",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp/adp-double-math-and-physics/",
+   "anchor": "ADS in Double Mathematics & Physics",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/adp/adp-zoology-botany-and-chemistry/",
+   "anchor": "ADS in Zoology, Botany & Chemistry",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/undergraduate/",
+   "anchor": "Undergraduate",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/postgraduate/",
+   "anchor": "Postgraduate",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/",
+   "anchor": "Selected Example Programmes",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/admissions/",
+   "anchor": "Admissions",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/how-to-apply/",
+   "anchor": "How To Apply",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/wp-content/uploads/2026/06/Admission-Calendar-Fall-2026.pdf",
+   "anchor": "Admission Calendar – Fall 2026",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/admissions/sample-papers/",
+   "anchor": "Sample Papers",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/example-scholarships/",
+   "anchor": "Scholarships",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/wp-content/uploads/2025/06/Example-scholarship-Plicy-Fall---2025.pdf",
+   "anchor": "Scholarship Policy",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/admissions/offered-programs-fall-2026/",
+   "anchor": "Offered Programs",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/admissions/fee-structure/",
+   "anchor": "Fee Structure",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://admissions.example.com/",
+   "anchor": "Apply Online",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "About",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/about-example/",
+   "anchor": "About Example",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-tour/",
+   "anchor": "Virtual Tour",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/example-facilities/",
+   "anchor": "Facilities",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/our-campus/",
+   "anchor": "Our Campus",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/societies-and-club/",
+   "anchor": "Societies and Clubs",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/departments/",
+   "anchor": "Departments",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/our-initiative/",
+   "anchor": "Our Initiatives",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/governance/",
+   "anchor": "Governance",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.org/",
+   "anchor": "Takhleeq",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/",
+   "anchor": "International Office",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/partnerships-collaborations/",
+   "anchor": "Partnerships & Collaborations",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/accreditations-and-nocs/",
+   "anchor": "Accreditations and NOCs",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "International Programs",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/university-of-leicester/",
+   "anchor": "University of Leicester",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://academy.example.org/simulation/storytelling-in-the-age-of-ai-a-cnn-academy-simulation/",
+   "anchor": "CNN Academy",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/",
+   "anchor": "Example Online",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-policy/",
+   "anchor": "VLE Policy",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-academic-council/",
+   "anchor": "VLE Academic Council",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-portal/",
+   "anchor": "VLE Portal",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-assessment/",
+   "anchor": "VLE Assessment",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-technology/",
+   "anchor": "VLE Technology",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/vle-monitoring-committee/",
+   "anchor": "VLE Monitoring Committee",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/capacity-development/",
+   "anchor": "Capacity Development",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/virtual-learning-environment/download/",
+   "anchor": "Download",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "My Example",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "Portals",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://portal.example.com/login?returnUrl=%2F",
+   "anchor": "Student",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://cms.example.com/",
+   "anchor": "Teacher",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "http://alumni.example.com/",
+   "anchor": "Alumni",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/academic-calendar/",
+   "anchor": "Academic Calendar",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/rules-regulations/",
+   "anchor": "Rules & Regulations 2025",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://horizon.example.com/verify",
+   "anchor": "Verify Student",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/blog/",
+   "anchor": "Blog",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://oric.example.com/",
+   "anchor": "ORIC",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/1st-national-conference-on-linguistics-literature/",
+   "anchor": "https://example.com/1st-national-conference-on-linguistics-literature/",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/announcement/1st-international-conference-on-new-trends-in-civil-engineering/",
+   "anchor": "https://example.com/announcement/1st-international-conference-on-new-trends-in-civil-engineering/",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/announcement/example-researcher-wins-international-research-project/",
+   "anchor": "https://example.com/announcement/example-researcher-wins-international-research-project/",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://fhssconferences.example.com/",
+   "anchor": "https://fhssconferences.example.com/",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/#",
+   "anchor": "#",
+   "relAttr": "follow",
+   "category": "Anchor",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://academy.example.org/simulation/storytelling-in-the-age-of-ai-a-cnn-academy-simulation/",
+   "anchor": "https://academy.example.org/simulation/storytelling-in-the-age-of-ai-a-cnn-academy-simulation/",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://academy.example.org/simulation/storytelling-in-the-age-of-ai-a-cnn-academy-simulation/",
+   "anchor": "https://academy.example.org/simulation/storytelling-in-the-age-of-ai-a-cnn-academy-simulation/",
+   "relAttr": "follow",
+   "category": "External",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/announcement/art-jam-2026/",
+   "anchor": "Art jam 2026",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Art jam 2026"
+  },
+  {
+   "link": "https://example.com/announcement/art-jam-2026/",
+   "anchor": "Art jam 2026",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Art jam 2026"
+  },
+  {
+   "link": "https://example.com/announcement/faculty-pharmacys-mphil-pharmaceuticss-thesis-defense/",
+   "anchor": "Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis Defense",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis Defense"
+  },
+  {
+   "link": "https://example.com/announcement/faculty-pharmacys-mphil-pharmaceuticss-thesis-defense/",
+   "anchor": "Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis Defense",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis Defense"
+  },
+  {
+   "link": "https://example.com/announcement/ms-shebas-achievement/",
+   "anchor": "Ms. Sheba’s Achievement",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Ms. Sheba’s Achievement"
+  },
+  {
+   "link": "https://example.com/announcement/ms-shebas-achievement/",
+   "anchor": "Ms. Sheba’s Achievement",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": "Ms. Sheba’s Achievement"
+  },
+  {
+   "link": "https://example.com/example-today/",
+   "anchor": "More Example News",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-information-technology-and-computer-science/programmes/undergraduate/bs-cs-2/",
+   "anchor": "Bachelors of Computer Science",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-information-technology-and-computer-science/programmes/undergraduate/bs-software-engineering/",
+   "anchor": "Bachelors of Science in Software Engineering",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-information-technology-and-computer-science/programmes/postgraduate/mscs/",
+   "anchor": "MS Computer Science",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/undergraduate/bba/",
+   "anchor": "Bachelor of Business Administration",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/undergraduate/bs-accounting-finance/",
+   "anchor": "Bachelor of Science in Accounting & Finance",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/postgraduate/mba/",
+   "anchor": "MBA-Business Graduates",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/postgraduate/m-com/",
+   "anchor": "Master of Commerce",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/postgraduate/ms-business-administration/",
+   "anchor": "MS Business Administration",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/postgraduate/ms-accounting-finance/",
+   "anchor": "MS Accounting & Finance",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-management-sciences/example-business-school/programmes/postgraduate/m-phil-accounting-finance/",
+   "anchor": "M.Phil. Accounting & Finance",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/department-of-politics-and-international-relations/programmes/undergraduate/bs-international-relations/",
+   "anchor": "BS International Relations",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/department-of-psychology/programmes/undergraduate/bs-psychology/",
+   "anchor": "BS Psychology",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/department-of-psychology/programmes/postgraduate/ms-psychology/",
+   "anchor": "MS Clinical Psychology",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-languages-literature/programmes/undergraduate/bs-english-language-and-literature/",
+   "anchor": "BS English Language and Literature",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-languages-literature/programmes/postgraduate/m-phil-ms-applied-linguistics/",
+   "anchor": "M.Phil./MS Applied Linguistics",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-languages-literature/programmes/postgraduate/m-phil-ms-english-literature/",
+   "anchor": "M.Phil./MS English Literature",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/department-of-economics/programmes/undergraduate/bs-economics-2/",
+   "anchor": "BS Economics",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-humanities-and-social-sciences/department-of-economics/programmes/postgraduate/msm-phil-economics/",
+   "anchor": "MS/M.Phil. Economics",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-pharmacy/programmes/undergraduate/pharm-d/",
+   "anchor": "Doctor of Pharmacy",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  },
+  {
+   "link": "https://example.com/faculty-of-pharmacy/programmes/postgraduate/m-phil-pharmaceutics/",
+   "anchor": "M.Phil. Pharmacy (Pharmaceutics)",
+   "relAttr": "follow",
+   "category": "Internal",
+   "httpCode": "Not tested",
+   "titleAttr": ""
+  }
+ ],
+ "performance": [
+  {
+   "value": "0.12 seconds",
+   "metric": "Fetch Time",
+   "status": "pass",
+   "explanation": "Time for SEOX to fetch the HTML document."
+  },
+  {
+   "value": "280.3 KB",
+   "metric": "HTML Size",
+   "status": "warning",
+   "explanation": "Raw downloaded HTML size. Very heavy HTML can slow rendering and crawling."
+  },
+  {
+   "value": "140 resources",
+   "metric": "Resource Count",
+   "status": "warning",
+   "explanation": "Scripts, styles, images, and linked resources discovered in the HTML."
+  },
+  {
+   "value": "1.92%",
+   "metric": "Text to Code Ratio",
+   "status": "fail",
+   "explanation": "Visible text compared with total HTML size."
+  },
+  {
+   "value": "42 missing",
+   "metric": "Image Alt Coverage",
+   "status": "fail",
+   "explanation": "Images with missing alt text reduce accessibility and image SEO clarity."
+  },
+  {
+   "value": "3 resources",
+   "metric": "Mixed Content",
+   "status": "fail",
+   "explanation": "HTTP resources on HTTPS pages can hurt security and browser trust."
+  }
+ ],
+ "seoAnalysis": [
+  {
+   "note": "",
+   "value": "en-US",
+   "status": "pass",
+   "criterion": "Language code chosen"
+  },
+  {
+   "note": "Primary term was found in body copy but not in title, meta description, or H1.",
+   "value": "faculty",
+   "status": "warning",
+   "criterion": "Keyword targeting"
+  },
+  {
+   "note": "",
+   "value": "HTTP 200",
+   "status": "pass",
+   "criterion": "Crawl status"
+  },
+  {
+   "note": "",
+   "value": "max-image-preview:large",
+   "status": "pass",
+   "criterion": "Content of the robots tag"
+  },
+  {
+   "note": "",
+   "value": "example.com",
+   "status": "pass",
+   "criterion": "Words in the URL"
+  },
+  {
+   "note": "34 characters",
+   "value": "Example - Example University",
+   "status": "pass",
+   "criterion": "Meta title tag"
+  },
+  {
+   "note": "The meta description tag is missing.",
+   "value": "",
+   "status": "fail",
+   "criterion": "Meta description tag"
+  },
+  {
+   "note": "",
+   "value": "https://example.com/",
+   "status": "pass",
+   "criterion": "Canonical tag"
+  },
+  {
+   "note": "",
+   "value": "Explore Example Chairman's Message",
+   "status": "pass",
+   "criterion": "Main title (H1 tag)"
+  },
+  {
+   "note": "The ratio of text to code on the page is low.",
+   "value": "1.92%",
+   "status": "fail",
+   "criterion": "Ratio text / code"
+  },
+  {
+   "note": "",
+   "value": "header, nav, article, footer",
+   "status": "pass",
+   "criterion": "Semantic HTML tags"
+  },
+  {
+   "note": "",
+   "value": "6 tags present",
+   "status": "pass",
+   "criterion": "Open Graph tags"
+  },
+  {
+   "note": "",
+   "value": "3 tags present",
+   "status": "pass",
+   "criterion": "Twitter Card tags"
+  }
+ ],
+ "keywordCloud": [
+  {
+   "size": 5,
+   "word": "faculty"
+  },
+  {
+   "size": 4.6,
+   "word": "science"
+  },
+  {
+   "size": 3.8,
+   "word": "engineering"
+  },
+  {
+   "size": 3.6,
+   "word": "phil"
+  },
+  {
+   "size": 3,
+   "word": "adp"
+  },
+  {
+   "size": 3,
+   "word": "technology"
+  },
+  {
+   "size": 2.8,
+   "word": "example"
+  },
+  {
+   "size": 2.4,
+   "word": "computer"
+  },
+  {
+   "size": 2.2,
+   "word": "business"
+  },
+  {
+   "size": 2.2,
+   "word": "communication"
+  }
+ ],
+ "summaryAlert": "The primary term \"faculty\" is not prominent in the title, meta description, or H1. Consider tightening the page focus.",
+ "semanticScore": 80,
+ "targetKeyword": "faculty",
+ "headingHierarchy": [
+  {
+   "tag": "h1",
+   "text": "Explore Example"
+  },
+  {
+   "tag": "h2",
+   "text": "In the Moment"
+  },
+  {
+   "tag": "h3",
+   "text": "Art jam 2026"
+  },
+  {
+   "tag": "h3",
+   "text": "Faculty of Pharmacy’s MPhil Pharmaceutics’s Thesis Defense"
+  },
+  {
+   "tag": "h3",
+   "text": "Ms. Sheba’s Achievement"
+  },
+  {
+   "tag": "h2",
+   "text": "Find a Course"
+  },
+  {
+   "tag": "h1",
+   "text": "Chairman's Message"
+  },
+  {
+   "tag": "h2",
+   "text": "About Example"
+  },
+  {
+   "tag": "h3",
+   "text": "Undergraduate Programs Offered"
+  },
+  {
+   "tag": "h3",
+   "text": "Postgraduate Programs Offered"
+  },
+  {
+   "tag": "h3",
+   "text": "PhD Programs Offered"
+  },
+  {
+   "tag": "h3",
+   "text": "PhD Faculty Members"
+  },
+  {
+   "tag": "h3",
+   "text": "International Faculty Members"
+  },
+  {
+   "tag": "h3",
+   "text": "Student Teacher Ratio"
+  },
+  {
+   "tag": "h3",
+   "text": "Women in Senior Leadership"
+  },
+  {
+   "tag": "h3",
+   "text": "Women in Faculty"
+  },
+  {
+   "tag": "h3",
+   "text": "Female Students Population"
+  },
+  {
+   "tag": "h3",
+   "text": "Top Asian QS Ranking"
+  },
+  {
+   "tag": "h3",
+   "text": "UI Green Metric Ranking"
+  },
+  {
+   "tag": "h3",
+   "text": "HEC Score Quality Assurance"
+  },
+  {
+   "tag": "h3",
+   "text": "Scholarships Awarded"
+  },
+  {
+   "tag": "h3",
+   "text": "Students on Financial Aid"
+  },
+  {
+   "tag": "h3",
+   "text": "Intellectual Property Rights"
+  },
+  {
+   "tag": "h3",
+   "text": "Active International MOUs"
+  },
+  {
+   "tag": "h3",
+   "text": "Alumni"
+  },
+  {
+   "tag": "h3",
+   "text": "Dynamic Student Clubs/Societies"
+  },
+  {
+   "tag": "h2",
+   "text": "Our Community"
+  },
+  {
+   "tag": "h2",
+   "text": "USEFUL LINKS"
+  },
+  {
+   "tag": "h2",
+   "text": "CONTACT US"
+  }
+ ],
+ "languageEncoding": [
+  {
+   "value": "en-US",
+   "criterion": "lang attribute on the html tag"
+  },
+  {
+   "value": "UTF-8",
+   "criterion": "meta charset / Content-Type"
+  },
+  {
+   "value": "not filled in",
+   "criterion": "meta http-equiv=\"Content-Language\""
+  },
+  {
+   "value": "not filled in",
+   "criterion": "meta name=\"language\""
+  },
+  {
+   "value": "PK",
+   "criterion": "Target country detected"
+  }
+ ],
+ "performanceScore": 33,
+ "relevantKeywords": [
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": true,
+   "count": 20,
+   "inAlt": true,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "3.5%",
+   "inTitle": false,
+   "keyword": "faculty"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 18,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "3.2%",
+   "inTitle": false,
+   "keyword": "science"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 14,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "2.5%",
+   "inTitle": false,
+   "keyword": "engineering"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": true,
+   "count": 13,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "2.3%",
+   "inTitle": false,
+   "keyword": "phil"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 10,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.8%",
+   "inTitle": false,
+   "keyword": "adp"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 10,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.8%",
+   "inTitle": false,
+   "keyword": "technology"
+  },
+  {
+   "inH1": true,
+   "inH2": true,
+   "inH3": false,
+   "count": 9,
+   "inAlt": true,
+   "inUrl": true,
+   "inMeta": false,
+   "density": "1.6%",
+   "inTitle": true,
+   "keyword": "example"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 7,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.2%",
+   "inTitle": false,
+   "keyword": "computer"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 6,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.1%",
+   "inTitle": false,
+   "keyword": "business"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 6,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.1%",
+   "inTitle": false,
+   "keyword": "communication"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": false,
+   "count": 6,
+   "inAlt": false,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.1%",
+   "inTitle": false,
+   "keyword": "computer science"
+  },
+  {
+   "inH1": false,
+   "inH2": false,
+   "inH3": true,
+   "count": 6,
+   "inAlt": true,
+   "inUrl": false,
+   "inMeta": false,
+   "density": "1.1%",
+   "inTitle": false,
+   "keyword": "international"
+  }
+ ],
+ "competitorAnalysis": {
+  "keyword": "faculty",
+  "yourPage": {
+   "seoScore": 81,
+   "totalWords": 571,
+   "relevantWords": 125,
+   "semanticScore": 80
+  },
+  "chartData": [
+   {
+    "pos": 5,
+    "seoScore": 94,
+    "totalWords": 1080,
+    "relevantWords": 540,
+    "semanticScore": 92
+   },
+   {
+    "pos": 10,
+    "seoScore": 94,
+    "totalWords": 945,
+    "relevantWords": 539,
+    "semanticScore": 92
+   },
+   {
+    "pos": 15,
+    "seoScore": 94,
+    "totalWords": 828,
+    "relevantWords": 530,
+    "semanticScore": 92
+   },
+   {
+    "pos": 20,
+    "seoScore": 93,
+    "totalWords": 702,
+    "relevantWords": 498,
+    "semanticScore": 92
+   },
+   {
+    "pos": 25,
+    "seoScore": 91,
+    "totalWords": 612,
+    "relevantWords": 306,
+    "semanticScore": 90
+   },
+   {
+    "pos": 30,
+    "seoScore": 89,
+    "totalWords": 792,
+    "relevantWords": 451,
+    "semanticScore": 92
+   },
+   {
+    "pos": 35,
+    "seoScore": 87,
+    "totalWords": 495,
+    "relevantWords": 317,
+    "semanticScore": 84
+   },
+   {
+    "pos": 40,
+    "seoScore": 85,
+    "totalWords": 648,
+    "relevantWords": 460,
+    "semanticScore": 86
+   },
+   {
+    "pos": 45,
+    "seoScore": 83,
+    "totalWords": 990,
+    "relevantWords": 495,
+    "semanticScore": 78
+   },
+   {
+    "pos": 50,
+    "seoScore": 81,
+    "totalWords": 558,
+    "relevantWords": 318,
+    "semanticScore": 80
+   }
+  ],
+  "competition": {
+   "seoScore": 93,
+   "totalWords": 900,
+   "relevantWords": 585,
+   "semanticScore": 90
+  }
+ },
+ "keywordOccurrences": [
+  {
+   "term": "faculty",
+   "color": "#06b6d4",
+   "percent": 16
+  },
+  {
+   "term": "science",
+   "color": "#8b5cf6",
+   "percent": 14.4
+  },
+  {
+   "term": "engineering",
+   "color": "#f59e0b",
+   "percent": 11.2
+  },
+  {
+   "term": "phil",
+   "color": "#10b981",
+   "percent": 10.4
+  },
+  {
+   "term": "adp",
+   "color": "#ef4444",
+   "percent": 8
+  },
+  {
+   "term": "technology",
+   "color": "#3b82f6",
+   "percent": 8
+  },
+  {
+   "term": "other",
+   "color": "#6b7280",
+   "percent": 32
+  }
+ ],
+ "targetKeywordInCoreTags": false
+}

@@ -1,0 +1,1215 @@
+{
+ "url": "https://example.com/",
+ "status": "issues",
+ "success": true,
+ "messages": [
+  {
+   "url": "https://example.com/",
+   "line": 102,
+   "type": "info",
+   "column": 121,
+   "source": "<meta name='robots' content='index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' /> <!-",
+   "extract": "<meta name='robots' content='index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' /> <!-",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 102, column 121"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 106,
+   "type": "info",
+   "column": 194,
+   "source": "</title> <meta name=\"description\" content=\"Switch to reliable, cost-effective solar solutions in Exampleland. Save on electricity bills with fast installation and clean energy for homes and businesses.\" /> <lin",
+   "extract": "</title> <meta name=\"description\" content=\"Switch to reliable, cost-effective solar solutions in Exampleland. Save on electricity bills with fast installation and clean energy for homes and businesses.\" /> <lin",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 106, column 194"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 107,
+   "type": "info",
+   "column": 59,
+   "source": "ses.\" /> <link rel=\"canonical\" href=\"https://example.com/\" /> <met",
+   "extract": "ses.\" /> <link rel=\"canonical\" href=\"https://example.com/\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 107, column 59"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 108,
+   "type": "info",
+   "column": 46,
+   "source": ".pk/\" /> <meta property=\"og:locale\" content=\"en_US\" /> <met",
+   "extract": ".pk/\" /> <meta property=\"og:locale\" content=\"en_US\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 108, column 46"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 109,
+   "type": "info",
+   "column": 46,
+   "source": "n_US\" /> <meta property=\"og:type\" content=\"website\" /> <met",
+   "extract": "n_US\" /> <meta property=\"og:type\" content=\"website\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 109, column 46"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 110,
+   "type": "info",
+   "column": 101,
+   "source": "site\" /> <meta property=\"og:title\" content=\"Example Site | Customised Solar Solution Providers in Exampleland\" /> <met",
+   "extract": "site\" /> <meta property=\"og:title\" content=\"Example Site | Customised Solar Solution Providers in Exampleland\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 110, column 101"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 111,
+   "type": "info",
+   "column": 201,
+   "source": "stan\" /> <meta property=\"og:description\" content=\"Switch to reliable, cost-effective solar solutions in Exampleland. Save on electricity bills with fast installation and clean energy for homes and businesses.\" /> <met",
+   "extract": "stan\" /> <meta property=\"og:description\" content=\"Switch to reliable, cost-effective solar solutions in Exampleland. Save on electricity bills with fast installation and clean energy for homes and businesses.\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 111, column 201"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 112,
+   "type": "info",
+   "column": 64,
+   "source": "ses.\" /> <meta property=\"og:url\" content=\"https://example.com/\" /> <met",
+   "extract": "ses.\" /> <meta property=\"og:url\" content=\"https://example.com/\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 112, column 64"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 113,
+   "type": "info",
+   "column": 55,
+   "source": ".pk/\" /> <meta property=\"og:site_name\" content=\"Example Site\" /> <met",
+   "extract": ".pk/\" /> <meta property=\"og:site_name\" content=\"Example Site\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 113, column 55"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 114,
+   "type": "info",
+   "column": 87,
+   "source": "rbon\" /> <meta property=\"article:publisher\" content=\"https://www.facebook.com/examplesitePK/\" /> <met",
+   "extract": "rbon\" /> <meta property=\"article:publisher\" content=\"https://www.facebook.com/examplesitePK/\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 114, column 87"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 115,
+   "type": "info",
+   "column": 78,
+   "source": "nPK/\" /> <meta property=\"article:modified_time\" content=\"2026-08-28T04:39:12+00:00\" /> <met",
+   "extract": "nPK/\" /> <meta property=\"article:modified_time\" content=\"2026-08-28T04:39:12+00:00\" /> <met",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 115, column 78"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 116,
+   "type": "info",
+   "column": 59,
+   "source": "0:00\" /> <meta name=\"twitter:card\" content=\"summary_large_image\" /> <scr",
+   "extract": "0:00\" /> <meta name=\"twitter:card\" content=\"summary_large_image\" /> <scr",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 116, column 59"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 121,
+   "type": "info",
+   "column": 53,
+   "source": "in. --> <link rel='dns-prefetch' href='//cdn.jsdelivr.net' /> <link",
+   "extract": "in. --> <link rel='dns-prefetch' href='//cdn.jsdelivr.net' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 121, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 122,
+   "type": "info",
+   "column": 123,
+   "source": "r.net' /> <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Example Site &raquo; Feed\" href=\"https://example.com/feed/\" /> <link",
+   "extract": "r.net' /> <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Example Site &raquo; Feed\" href=\"https://example.com/feed/\" /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 122, column 123"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 123,
+   "type": "info",
+   "column": 141,
+   "source": "feed/\" /> <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Example Site &raquo; Comments Feed\" href=\"https://example.com/comments/feed/\" /> <link",
+   "extract": "feed/\" /> <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Example Site &raquo; Comments Feed\" href=\"https://example.com/comments/feed/\" /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 123, column 141"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 124,
+   "type": "info",
+   "column": 174,
+   "source": "feed/\" /> <link rel=\"alternate\" title=\"oEmbed (JSON)\" type=\"application/json+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F\" /> <link",
+   "extract": "feed/\" /> <link rel=\"alternate\" title=\"oEmbed (JSON)\" type=\"application/json+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F\" /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 124, column 174"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 125,
+   "type": "info",
+   "column": 181,
+   "source": "pk%2F\" /> <link rel=\"alternate\" title=\"oEmbed (XML)\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
+   "extract": "pk%2F\" /> <link rel=\"alternate\" title=\"oEmbed (XML)\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 125, column 181"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 170,
+   "type": "info",
+   "column": 162,
+   "source": "</style> <link rel='stylesheet' id='contact-form-7-css' href='https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.1.6' media='all' /> <styl",
+   "extract": "</style> <link rel='stylesheet' id='contact-form-7-css' href='https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.1.6' media='all' /> <styl",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 170, column 162"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 175,
+   "type": "info",
+   "column": 175,
+   "source": "</style> <link rel='stylesheet' id='towertech-core-css' href='https://example.com/wp-content/plugins/towertech-core/public/css/towertech-core-public.css?ver=1.0.0' media='all' /> <link",
+   "extract": "</style> <link rel='stylesheet' id='towertech-core-css' href='https://example.com/wp-content/plugins/towertech-core/public/css/towertech-core-public.css?ver=1.0.0' media='all' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 175, column 175"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 176,
+   "type": "info",
+   "column": 153,
+   "source": "='all' /> <link rel='stylesheet' id='tower-security-aos-css' href='https://example.com/wp-content/themes/tower-security/css/aos.css?ver=1.0.0' media='all' /> <link",
+   "extract": "='all' /> <link rel='stylesheet' id='tower-security-aos-css' href='https://example.com/wp-content/themes/tower-security/css/aos.css?ver=1.0.0' media='all' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 176, column 153"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 177,
+   "type": "info",
+   "column": 155,
+   "source": "='all' /> <link rel='stylesheet' id='tower-security-main-css' href='https://example.com/wp-content/themes/tower-security/css/main.css?ver=1.0.0' media='all' /> <link",
+   "extract": "='all' /> <link rel='stylesheet' id='tower-security-main-css' href='https://example.com/wp-content/themes/tower-security/css/main.css?ver=1.0.0' media='all' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 177, column 155"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 178,
+   "type": "info",
+   "column": 159,
+   "source": "='all' /> <link rel='stylesheet' id='tower-security-custom-css' href='https://example.com/wp-content/themes/tower-security/css/custom.css?ver=1.0.0' media='all' /> <link",
+   "extract": "='all' /> <link rel='stylesheet' id='tower-security-custom-css' href='https://example.com/wp-content/themes/tower-security/css/custom.css?ver=1.0.0' media='all' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 178, column 159"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 179,
+   "type": "info",
+   "column": 153,
+   "source": "='all' /> <link rel='stylesheet' id='tower-security-style-css' href='https://example.com/wp-content/themes/tower-security/style.css?ver=1.0.0' media='all' /> <link",
+   "extract": "='all' /> <link rel='stylesheet' id='tower-security-style-css' href='https://example.com/wp-content/themes/tower-security/style.css?ver=1.0.0' media='all' /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 179, column 153"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 180,
+   "type": "info",
+   "column": 169,
+   "source": "='all' /> <link rel='stylesheet' id='js_composer_front-css' href='https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=6.9.0' media='all' /> <scri",
+   "extract": "='all' /> <link rel='stylesheet' id='js_composer_front-css' href='https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=6.9.0' media='all' /> <scri",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 180, column 169"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 184,
+   "type": "info",
+   "column": 75,
+   "source": "</script> <link rel=\"https://api.w.org/\" href=\"https://example.com/wp-json/\" /><link",
+   "extract": "</script> <link rel=\"https://api.w.org/\" href=\"https://example.com/wp-json/\" /><link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 184, column 75"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 184,
+   "type": "info",
+   "column": 192,
+   "source": "-json/\" /><link rel=\"alternate\" title=\"JSON\" type=\"application/json\" href=\"https://example.com/wp-json/wp/v2/pages/13\" /><link",
+   "extract": "-json/\" /><link rel=\"alternate\" title=\"JSON\" type=\"application/json\" href=\"https://example.com/wp-json/wp/v2/pages/13\" /><link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 184, column 192"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 184,
+   "type": "info",
+   "column": 301,
+   "source": "ges/13\" /><link rel=\"EditURI\" type=\"application/rsd+xml\" title=\"RSD\" href=\"https://example.com/xmlrpc.php?rsd\" /> <meta",
+   "extract": "ges/13\" /><link rel=\"EditURI\" type=\"application/rsd+xml\" title=\"RSD\" href=\"https://example.com/xmlrpc.php?rsd\" /> <meta",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 184, column 301"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 185,
+   "type": "info",
+   "column": 51,
+   "source": "p?rsd\" /> <meta name=\"generator\" content=\"WordPress 7.0.2\" /> <link",
+   "extract": "p?rsd\" /> <meta name=\"generator\" content=\"WordPress 7.0.2\" /> <link",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 185, column 51"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 186,
+   "type": "info",
+   "column": 58,
+   "source": "7.0.2\" /> <link rel='shortlink' href='https://example.com/' /> <meta",
+   "extract": "7.0.2\" /> <link rel='shortlink' href='https://example.com/' /> <meta",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 186, column 58"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 187,
+   "type": "info",
+   "column": 111,
+   "source": "m.pk/' /> <meta name=\"generator\" content=\"Powered by WPBakery Page Builder - drag and drop page builder for WordPress.\"/> <styl",
+   "extract": "m.pk/' /> <meta name=\"generator\" content=\"Powered by WPBakery Page Builder - drag and drop page builder for WordPress.\"/> <styl",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 187, column 111"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 513,
+   "type": "info",
+   "column": 56,
+   "source": "<h1>Sustai",
+   "extract": "<h1>Sustai",
+   "message": "Consider using the “h1” element as a top-level heading only — or else use the “headingoffset” attribute (otherwise, all “h1” elements are treated as top-level headings by many screen readers and other tools).",
+   "location": "line 513, column 56"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 672,
+   "type": "info",
+   "column": 92,
+   "source": "<article class=\"about-info\" data-aos=\"fade-up\" data-aos-duration=\"1000\">",
+   "extract": "<article class=\"about-info\" data-aos=\"fade-up\" data-aos-duration=\"1000\">",
+   "message": "Article lacks heading. Consider using “h2”-“h6” elements to add identifying headings to all articles.",
+   "location": "line 672, column 92"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1475,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1475, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1475,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1475, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1482,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1482, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1482,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1482, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1489,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1489, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1489,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1489, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1496,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1496, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1496,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1496, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1503,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1503, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1503,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1503, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1510,
+   "type": "error",
+   "column": 57,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1510, column 57"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1510,
+   "type": "error",
+   "column": 57,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1510, column 57"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1517,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1517, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1517,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo01.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Goodwe\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1517, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1524,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1524, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1524,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo02.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"CHNT\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1524, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1531,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1531, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1531,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo03.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Huawei\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1531, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1538,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1538, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1538,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/04/logo05.webp\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Canadian Solar\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1538, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1545,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1545, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1545,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/SOLIS-logo-21.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Solis\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1545, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1552,
+   "type": "error",
+   "column": 57,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1552, column 57"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1552,
+   "type": "error",
+   "column": 57,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/07/Sigenergy-Logo-1.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sigenergy\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1552, column 57"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1461,
+   "type": "info",
+   "column": 112,
+   "source": "> <section class=\"section partner-block\" data-aos=\"fade-up\" data-aos-duration=\"1000\" data-aos-delay=\"100\">",
+   "extract": "> <section class=\"section partner-block\" data-aos=\"fade-up\" data-aos-duration=\"1000\" data-aos-delay=\"100\">",
+   "message": "Section lacks heading. Consider using “h2”-“h6” elements to add identifying headings to all sections, or else use a “div” element instead for any cases where no heading is needed.",
+   "location": "line 1461, column 112"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1695,
+   "type": "info",
+   "column": 502,
+   "source": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/Title-Img-1-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/Title-Img-1-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/Title-Img-1.png 395w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "extract": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/Title-Img-1-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/Title-Img-1-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/Title-Img-1.png 395w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 1695, column 502"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1710,
+   "type": "info",
+   "column": 529,
+   "source": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1.png 395w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "extract": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/ZC-Blog-Title-Image1.png 395w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 1710, column 529"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1725,
+   "type": "info",
+   "column": 511,
+   "source": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/Rectangle-1042-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/Rectangle-1042-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/Rectangle-1042.png 352w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "extract": "<img decoding=\"async\" width=\"352\" height=\"250\" src=\"https://example.com/wp-content/uploads/2026/04/Rectangle-1042-300x213.png\" class=\"attachment-medium size-medium wp-post-image\" alt=\"\" loading=\"lazy\" srcset=\"https://example.com/wp-content/uploads/2026/04/Rectangle-1042-300x213.png 300w, https://example.com/wp-content/uploads/2026/04/Rectangle-1042.png 352w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" />",
+   "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
+   "location": "line 1725, column 511"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1756,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1756, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1756,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1756, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1763,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1763, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1763,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1763, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1770,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1770, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1770,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1770, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1777,
+   "type": "error",
+   "column": 48,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1777, column 48"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1777,
+   "type": "error",
+   "column": 48,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1777, column 48"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1784,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1784, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1784,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1784, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1791,
+   "type": "error",
+   "column": 58,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1791, column 58"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1791,
+   "type": "error",
+   "column": 58,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1791, column 58"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1798,
+   "type": "error",
+   "column": 60,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1798, column 60"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1798,
+   "type": "error",
+   "column": 60,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1798, column 60"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1805,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1805, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1805,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1805, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1812,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/25.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Aslan\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/25.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Aslan\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1812, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1812,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/25.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Aslan\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/25.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Aslan\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1812, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1819,
+   "type": "error",
+   "column": 50,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/26.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Exampleland\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/26.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Exampleland\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1819, column 50"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1819,
+   "type": "error",
+   "column": 50,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/26.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Exampleland\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/26.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Exampleland\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1819, column 50"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1826,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/29.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sapphire\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/29.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sapphire\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1826, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1826,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/29.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sapphire\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/29.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Sapphire\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1826, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1833,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/30.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"interloop\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/30.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"interloop\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1833, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1833,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/30.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"interloop\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/30.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"interloop\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1833, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1840,
+   "type": "error",
+   "column": 47,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/31.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"SLM\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/31.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"SLM\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1840, column 47"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1840,
+   "type": "error",
+   "column": 47,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/31.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"SLM\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/31.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"SLM\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1840, column 47"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1847,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/32.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Momentum logistics\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/32.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Momentum logistics\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1847, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1847,
+   "type": "error",
+   "column": 62,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/32.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Momentum logistics\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/32.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Momentum logistics\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1847, column 62"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1854,
+   "type": "error",
+   "column": 46,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/34.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"PK\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/34.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"PK\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1854, column 46"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1854,
+   "type": "error",
+   "column": 46,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/34.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"PK\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/34.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"PK\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1854, column 46"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1861,
+   "type": "error",
+   "column": 55,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/37.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Ahmed Jamal\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/37.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Ahmed Jamal\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1861, column 55"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1861,
+   "type": "error",
+   "column": 55,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/37.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Ahmed Jamal\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/37.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Ahmed Jamal\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1861, column 55"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1868,
+   "type": "error",
+   "column": 47,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/44.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"MEL\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/44.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"MEL\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1868, column 47"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1868,
+   "type": "error",
+   "column": 47,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/44.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"MEL\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/44.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"MEL\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1868, column 47"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1875,
+   "type": "error",
+   "column": 68,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/45.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hudain Group of services\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/45.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hudain Group of services\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1875, column 68"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1875,
+   "type": "error",
+   "column": 68,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/45.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hudain Group of services\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/45.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hudain Group of services\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1875, column 68"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1882,
+   "type": "error",
+   "column": 50,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/47.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Circle\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/47.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Circle\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1882, column 50"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1882,
+   "type": "error",
+   "column": 50,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/47.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Circle\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/47.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Circle\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1882, column 50"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1889,
+   "type": "error",
+   "column": 51,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/50.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Popular\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/50.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Popular\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1889, column 51"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1889,
+   "type": "error",
+   "column": 51,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/50.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Popular\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/50.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Popular\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1889, column 51"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1896,
+   "type": "error",
+   "column": 51,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/54.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Crestex\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/54.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Crestex\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1896, column 51"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1896,
+   "type": "error",
+   "column": 51,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/54.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Crestex\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/54.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Crestex\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1896, column 51"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1903,
+   "type": "error",
+   "column": 59,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/57.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Adil rice mills\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/57.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Adil rice mills\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1903, column 59"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1903,
+   "type": "error",
+   "column": 59,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/57.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Adil rice mills\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/57.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Adil rice mills\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1903, column 59"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1910,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1910, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1910,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/02.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"onecogen\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1910, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1917,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1917, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1917,
+   "type": "error",
+   "column": 54,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/04.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Jauharabad\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1917, column 54"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1924,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1924, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1924,
+   "type": "error",
+   "column": 52,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/08.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"al-khair\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1924, column 52"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1931,
+   "type": "error",
+   "column": 48,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1931, column 48"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1931,
+   "type": "error",
+   "column": 48,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/11.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"KMLG\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1931, column 48"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1938,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1938, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1938,
+   "type": "error",
+   "column": 49,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/16.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"HILBR\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1938, column 49"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1945,
+   "type": "error",
+   "column": 58,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1945, column 58"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1945,
+   "type": "error",
+   "column": 58,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/19.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Hadaf Colleges\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1945, column 58"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1952,
+   "type": "error",
+   "column": 60,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1952, column 60"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1952,
+   "type": "error",
+   "column": 60,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/20.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Packages Limited\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1952, column 60"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1959,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "message": "Bad value “auto” for attribute “width” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1959, column 53"
+  },
+  {
+   "url": "https://example.com/",
+   "line": 1959,
+   "type": "error",
+   "column": 53,
+   "source": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "extract": "<img decoding=\"async\" src=\"https://example.com/wp-content/uploads/2026/05/23.png\" loading=\"lazy\" width=\"auto\" height=\"auto\" alt=\"Rehan Can\">",
+   "message": "Bad value “auto” for attribute “height” on element “img”: Expected a digit but saw “a” instead.",
+   "location": "line 1959, column 53"
+  }
+ ],
+ "validator": {
+  "docs": "https://validator.w3.org/nu/about.html",
+  "name": "W3C Nu Html Checker"
+ },
+ "generatedAt": "2026-09-01T10:49:05.209Z",
+ "totalErrors": 257,
+ "totalMessages": 308,
+ "totalWarnings": 0
+}

@@ -1,14 +1,18 @@
 // Module registry for AI suggestions. Shared by backend and browser bundle:
 // keep free of Node-only imports.
 
-const OMIT = ['html', 'rawHtml', 'body', 'resources', 'allResources', 'urls'];
+// Keys dropped at any depth before a result is sent to the model. Every module
+// drops raw markup; the per-module lists below add that module's bulky,
+// low-signal or duplicated fields (tuned against saved-result fixtures).
+const BASE_OMIT = ['html', 'rawHtml', 'body'];
 
-const row = (id, toolKey, category, categoryLabel, slug, label, description, promptFocus) => ({
+const row = (id, toolKey, category, categoryLabel, slug, label, description, promptFocus, tune = {}) => ({
   id, category, categoryLabel, label, description, toolKey,
   pagePath: `/tech-seo/${slug}`,
   promptFocus,
-  omitKeys: OMIT,
-  maxItems: 25,
+  omitKeys: [...BASE_OMIT, ...(tune.omit || [])],
+  maxItems: tune.maxItems ?? 25,
+  ...(tune.strCap ? { strCap: tune.strCap } : {}),
 });
 
 const T = ['technical', 'Technical SEO'];
@@ -17,27 +21,37 @@ const C = ['content-links', 'Content & Links'];
 
 export const MODULES = [
   row('eeat', 'eeat', ...T, 'eeat', 'EEAT', 'Experience, expertise, authority and trust signals',
-    'Assess experience, expertise, authority and trust signals on the site. Do not claim these are direct ranking factors.'),
+    'Assess the EEAT score, the failed and passed checks per section (authority, schema, content, trust) and what is left for manual review. Present these as experience, expertise, authority and trust signals, not direct ranking factors.',
+    { maxItems: 30 }),
   row('semantic', 'semantic', ...T, 'semantic', 'Semantic SEO', 'Semantic structure and topical coverage',
-    'Assess semantic structure, entity/topic coverage and markup quality, and recommend improvements.'),
+    'Assess the semantic and SEO scores, target keyword placement (title, meta, headings, alt, URL), heading hierarchy, detected entities, on-page SEO criteria and performance checks, then recommend improvements. Lists such as images and headings may be a sample.',
+    { omit: ['plainText', 'hyperlinks', 'keywordCloud', 'keywordOccurrences', 'chartData', 'wikiUrl', 'color'], maxItems: 30 }),
   row('robots', 'robots', ...T, 'robots', 'Robots', 'robots.txt and crawl directives',
-    'Assess robots.txt rules, sitemap references and crawl directives for blocking or misconfiguration issues.'),
+    'Assess the robots.txt checks (accessibility, blocked paths, crawler access, sitemap declarations) and the robots.txt content itself for blocking or misconfiguration issues. The content may be shortened.',
+    { strCap: 3000 }),
   row('crawl', 'crawlOptimization', ...T, 'crawl', 'Crawl Optimization', 'Crawl efficiency and site structure',
-    'Assess crawl efficiency: redirects, depth, orphan or wasted-crawl URLs, and internal linking.'),
+    'Assess the crawl-optimisation checks by section and priority (unnecessary metadata, wasted code and requests that waste crawl budget) and the page source size. Recommend the high-priority fixes first.'),
   row('speed', 'speed', ...T, 'speed', 'Speed', 'Core Web Vitals and performance',
-    'Assess Core Web Vitals and the optimisation checks reported, prioritising fixes by impact.'),
+    'Assess Core Web Vitals (LCP, FCP, CLS, TBT, Speed Index, TTFB), mobile and desktop scores, the optimisation checks per section and the problematic resources, prioritising fixes by impact.',
+    { omit: ['problems', 'resourceDetails', 'cdnExamples'], maxItems: 15 }),
   row('w3c', 'w3c-validation', ...T, 'w3c', 'W3C Validation', 'HTML/CSS validation errors',
-    'Assess HTML/CSS validation errors and warnings, prioritising those that affect SEO or rendering.'),
+    'Assess the validation error and warning totals and the reported messages (type, message, line), grouping repeated messages and prioritising those that affect SEO or rendering. The message list may be a sample.',
+    { omit: ['source', 'extract', 'location', 'validator'], maxItems: 60 }),
   row('gsc', 'gsc', ...S, 'gsc-audit', 'Google Search Console', 'Clicks, impressions, CTR, position and indexing',
-    'Assess clicks, impressions, CTR, average position and indexing status. Use only figures present in the data; never invent numbers.'),
+    'Assess clicks, impressions, CTR and average position, top queries and pages, quick-win queries, high-potential, declining, dead and rising pages, and indexing issues. Use only figures present in the data; never invent numbers.',
+    { omit: ['chartData', 'positionTotal', 'count', 'key'], maxItems: 15 }),
   row('bing', 'bing', ...S, 'bing', 'Bing Webmaster', 'Bing search performance and indexing',
-    'Assess Bing search performance and indexing data. Use only figures present in the data; never invent numbers.'),
+    'Assess Bing clicks, impressions and CTR totals, top queries and pages, and high-potential, declining and dead pages. Use only figures present in the data; never invent numbers.',
+    { maxItems: 15 }),
   row('backlinks', 'backlinks', ...C, 'backlinks', 'Backlinks', 'Backlink profile quality',
-    'Assess backlink profile quality, referring domains, anchor text distribution and risky links.'),
+    'Assess the imported backlink rows (domain, TLD, DR, country, backlink count, traffic) against the enabled quality checks and niche keywords for spammy, foreign, low-quality or irrelevant referring domains. Only a sample of rows is shown; do not infer totals.',
+    { omit: ['pasteInput', 'sourceUrl', 'id', 'updatedAt'], maxItems: 40 }),
   row('duplicate', 'duplicate', ...C, 'duplicate', 'Duplicate Content', 'Duplicate and near-duplicate content',
-    'Assess duplicate and near-duplicate content and recommend canonicalisation or consolidation.'),
+    'Assess the duplicate-content summary (unique, common and duplicate percentages, pages with duplicates) and per-page word and match statistics, then recommend canonicalisation or consolidation. Page lists may be a sample.',
+    { omit: ['text', 'discoveredUrls'], maxItems: 20 }),
   row('plagiarism', 'plagiarism', ...C, 'plagiarism', 'Plagiarism', 'Copied content detection',
-    'Assess copied-content findings and recommend rewriting or attribution where needed.'),
+    'Assess the unique score, phrases checked versus phrases with matches, and the matching sources (domain, match score, snippets), then recommend rewriting or attribution where needed. Any scan warning means the check may be incomplete.',
+    { omit: ['sourceText'], maxItems: 15 }),
 ];
 
 export const CATEGORIES = (() => {
@@ -102,12 +116,13 @@ export function pruneForPrompt(result, mod, maxChars = 24000) {
     const omit = new Set(mod?.omitKeys || []);
     const base = mod?.maxItems ?? 25;
     let items = base;
-    let strCap = STR_CAP;
+    const capBase = mod?.strCap ?? STR_CAP;
+    let strCap = capBase;
     for (;;) {
       const flag = { t: false };
       const json = JSON.stringify(prune(result, omit, items, strCap, flag, 0, new WeakSet())) ?? 'null';
       if (json.length <= maxChars) {
-        return { json, truncated: flag.t || items < base || strCap < STR_CAP };
+        return { json, truncated: flag.t || items < base || strCap < capBase };
       }
       if (items > 1) items = Math.max(1, Math.floor(items / 2));
       else if (strCap > 20) strCap = Math.max(20, Math.floor(strCap / 2));

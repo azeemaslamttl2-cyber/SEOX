@@ -1,0 +1,6466 @@
+{
+ "cwv": [
+  {
+   "full": "Largest Contentful Paint",
+   "good": false,
+   "value": "15.2 s",
+   "metric": "LCP"
+  },
+  {
+   "full": "First Contentful Paint",
+   "good": true,
+   "value": "3.6 s",
+   "metric": "FCP"
+  },
+  {
+   "full": "Cumulative Layout Shift",
+   "good": true,
+   "value": "0.127",
+   "metric": "CLS"
+  },
+  {
+   "full": "Total Blocking Time",
+   "good": true,
+   "value": "1,130 ms",
+   "metric": "TBT"
+  },
+  {
+   "full": "Speed Index",
+   "good": true,
+   "value": "8.7 s",
+   "metric": "SI"
+  },
+  {
+   "full": "Server Response Time",
+   "good": true,
+   "value": "Root document took 10 ms",
+   "metric": "TTFB"
+  }
+ ],
+ "url": "https://example.com/",
+ "mobile": {
+  "label": "Mobile Score",
+  "score": 32
+ },
+ "desktop": {
+  "label": "Desktop Score",
+  "score": 42
+ },
+ "problems": {
+  "all": [
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 5959
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 5736
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/scrollbar/scrollbar.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2150
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2473
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/accordionjs/jquery.accordionjs.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1761
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1762
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/VC_Modal_Popup/css/icon-manager.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 11284,
+     "wastedBytes": 2593,
+     "wastedPercent": 22.76680110957948
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 11389
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 11389,
+       "wastedBytes": 2593,
+       "wastedPercent": 22.76680110957948
+      },
+      "description": "Minify CSS"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/main.css?ver=87260",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 14054,
+     "wastedBytes": 13137,
+     "wastedPercent": 99.66376303895656
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 14353
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14353,
+       "wastedBytes": 3582,
+       "wastedPercent": 24.959729759316897
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13169,
+       "wastedBytes": 13129,
+       "wastedPercent": 99.69738673506092
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/global/global.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 308,
+     "totalBytes": 51987,
+     "wastedBytes": 50522,
+     "wastedPercent": 99.45274564332354
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1501,
+       "totalBytes": 52106
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 50917,
+       "wastedBytes": 50664,
+       "wastedPercent": 99.50309042882424
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=7.8",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 19876,
+     "wastedBytes": 18710,
+     "wastedPercent": 98.50072353598446
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 901,
+       "totalBytes": 19850
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 19850,
+       "wastedBytes": 5671,
+       "wastedPercent": 28.57142857142857
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 18977,
+       "wastedBytes": 18396,
+       "wastedPercent": 96.9364204202004
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/style.css?ver=26017",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 15570,
+     "wastedBytes": 14379,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 15356
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 15356,
+       "wastedBytes": 2732,
+       "wastedPercent": 17.790718745366785
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 14479,
+       "wastedBytes": 14471,
+       "wastedPercent": 99.94316590613312
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/simple-social-buttons/assets/css/front.css?ver=6.2.0",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 241,
+     "totalBytes": 11420,
+     "wastedBytes": 10293,
+     "wastedPercent": 99.25470027822276
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1201,
+       "totalBytes": 11424
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 10370,
+       "wastedBytes": 10293,
+       "wastedPercent": 99.25470027822276
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2077
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1759
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.0",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 6365
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 6084
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+    "resource_type": "javascript",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1634
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1305
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/cf7-conditional-fields/style.css?ver=2.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 2787
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 3110
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/magnific-popup/magnific-popup.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 22495,
+     "wastedBytes": 20541,
+     "wastedPercent": 96.4927760918327
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1351,
+       "totalBytes": 22530
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 21340,
+       "wastedBytes": 20647,
+       "wastedPercent": 96.75253991291729
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/bootstrap/css/bootstrap.min.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4422
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4411
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/smile_fonts/Defaults/Defaults.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 206,
+     "totalBytes": 32927,
+     "wastedBytes": 21687,
+     "wastedPercent": 65.86410517058239
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 34192
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 32986,
+       "wastedBytes": 21726,
+       "wastedPercent": 65.86410517058239
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1721
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1714
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/responsive.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4107
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4085
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/swiper/swiper.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1169
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1174
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/js_composer/custom.css?ver=7.8",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 4165
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 4166
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/themify/themify.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1901
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2217
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/alumni-header-new-slide-2025.css?ver=1756289954",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 201,
+     "totalBytes": 1444
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 780,
+       "totalBytes": 1444
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://fonts.googleapis.com/css2?family=Oswald:wght@200;300;400;500;600;700&display=swap",
+    "resource_type": "other",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "total": 246.23759999999996,
+     "scripting": 192.45839999999995,
+     "totalBytes": 136795,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 53.16480000000001
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 140855,
+       "wastedBytes": 124421.91666666666,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 246.23759999999996,
+       "scripting": 192.45839999999995,
+       "scriptParseCompile": 53.16480000000001
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136795,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&im=1&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 130.89699999999996,
+     "scripting": 88.70699999999995,
+     "totalBytes": 109745,
+     "wastedBytes": 35521,
+     "wastedPercent": 32.36691584415832,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 29.269
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 113788,
+       "wastedBytes": 100512.73333333334,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 12648
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 188.27399999999992,
+       "scripting": 119.58239999999996,
+       "scriptParseCompile": 37.7556
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 109745,
+       "wastedBytes": 35521,
+       "wastedPercent": 32.36691584415832
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/en_US/fbevents.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 51.2244,
+     "scripting": 33.948,
+     "totalBytes": 21712,
+     "wastedBytes": 16284,
+     "cacheLifetimeMs": 7200000,
+     "scriptParseCompile": 15.9432
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 21712,
+       "wastedBytes": 16284,
+       "cacheLifetimeMs": 7200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 51.2244,
+       "scripting": 33.948,
+       "scriptParseCompile": 15.9432
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.google-analytics.com/analytics.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 460,
+     "wastedBytes": 460,
+     "cacheLifetimeMs": 0
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 460,
+       "wastedBytes": 460,
+       "cacheLifetimeMs": 0
+      },
+      "description": "Use efficient cache lifetimes"
+     }
+    ],
+    "resource_url": "https://www.facebook.com/tr/?id=669009296637097&ev=PageView&dl=https%3A%2F%2Fexample.com%2F&rl=&if=false&ts=1788929639351&iw=false&sw=412&sh=823&v=2.9.396&r=stable&ec=0&o=12318&aems=0%3B0&fbp=fb.1.1788929639314.612732976353253277&eid=ob3_plugin-set_be462e7c6a0b26feaaed7dbba7473c2c63301f1596eb41490eef3b5c2ac1d29d&cs_est=true&ler=empty&pmd[title]=Example%20Colleges%20%7C%20The%20Largest%20Educational%20Network%20in%20Exampleland&pmd[locale]=en_US&plt=515&iss=1&imft=1&tz=-420&it=1788929638330&coo=false&cf=1&expv2[0]=pl0&expv2[1]=el2&expv2[2]=bc1&expv2[3]=ra2&expv2[4]=rp2&expv2[5]=ct2&expv2[6]=hf0&expv2[7]=sd1&expv2[8]=sp1&expv2[9]=ek1&expv2[10]=pc1&expv2[11]=gs1&expv2[12]=zs1&expv2[13]=cp1&expv2[14]=es1&expv2[15]=ac1&expv2[16]=so1&expv2[17]=wc3&expv2[18]=la1&expv2[19]=sf1&expv2[20]=da1&expv2[21]=io1&expv2[22]=ae1&expv2[23]=sx1&expv2[24]=if1&expv2[25]=fd1&expv2[26]=bg3&expv2[27]=mg3&expv2[28]=kl3&expv2[29]=sg3&expv2[30]=mk3&expv2[31]=sn3&expv2[32]=ec3&expv2[33]=mp3&expv2[34]=ps3&expv2[35]=fx3&expv2[36]=vt3&expv2[37]=fw1&expv2[38]=md1&expv2[39]=ot1&rqm=GET",
+    "resource_type": "other",
+    "recommended_action": "Use efficient cache lifetimes"
+   },
+   {
+    "details": {
+     "total": 164.86699999999774,
+     "scripting": 115.69899999999772,
+     "totalBytes": 131343,
+     "wastedBytes": 64327,
+     "wastedPercent": 48.97615207308974,
+     "scriptParseCompile": 46.354
+    },
+    "problems": [
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 10386
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 216.22319999999817,
+       "scripting": 146.2211999999981,
+       "scriptParseCompile": 68.1708
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 131198,
+       "wastedBytes": 64218,
+       "wastedPercent": 48.94768859842502
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://analytics.tiktok.com/i18n/pixel/static/main.MWRhY2RiNmFkOQ.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 468.14100000000064,
+     "scripting": 92.6730000000004,
+     "scriptParseCompile": 8.934
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 561.9984000000011,
+       "scripting": 111.37200000000092,
+       "scriptParseCompile": 10.565999999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 432.2169999999997,
+     "scripting": 209.58099999999953,
+     "scriptParseCompile": 8.935
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 517.7268000000004,
+       "scripting": 247.5132000000001,
+       "scriptParseCompile": 10.7016
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.js?ver=1.0.0",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 299.483,
+     "scripting": 138.19599999999994,
+     "totalBytes": 183176,
+     "wastedBytes": 71219,
+     "wastedPercent": 38.880061098764266,
+     "scriptParseCompile": 66.397
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 249.2411999999993,
+       "scripting": 170.86559999999932,
+       "scriptParseCompile": 77.3496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 183175,
+       "wastedBytes": 70907,
+       "wastedPercent": 38.709759152146056
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-SLB6JN8TQE&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 179.03499999999983,
+     "scripting": 121.60199999999983,
+     "totalBytes": 161367,
+     "wastedBytes": 63606,
+     "wastedPercent": 39.41686790457018,
+     "scriptParseCompile": 56.443
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 221.23079999999985,
+       "scripting": 155.2931999999998,
+       "scriptParseCompile": 64.68119999999999
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 161366,
+       "wastedBytes": 63336,
+       "wastedPercent": 39.25000102498083
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-497071810&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 148.67099999999948,
+     "scripting": 5.275000000000001,
+     "scriptParseCompile": 0
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 214.77959999999885,
+       "scripting": 37.236,
+       "scriptParseCompile": 0
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "Unattributable",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 125.4569999999998,
+     "scripting": 77.02399999999982,
+     "totalBytes": 155917,
+     "wastedBytes": 72970,
+     "wastedPercent": 46.80079358795013,
+     "scriptParseCompile": 47.086
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 199.9079999999999,
+       "scripting": 134.2307999999999,
+       "scriptParseCompile": 63.2196
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 155918,
+       "wastedBytes": 69340,
+       "wastedPercent": 44.4723783883654
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-W9F7S27",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 184.5335999999997,
+     "scripting": 123.0107999999997,
+     "totalBytes": 160356,
+     "wastedBytes": 72748,
+     "wastedPercent": 45.366307092512024,
+     "scriptParseCompile": 60.882
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 184.5335999999997,
+       "scripting": 123.0107999999997,
+       "scriptParseCompile": 60.882
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160356,
+       "wastedBytes": 72748,
+       "wastedPercent": 45.366307092512024
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 158.14099999999965,
+     "scripting": 106.98199999999966,
+     "totalBytes": 144680,
+     "wastedBytes": 59308,
+     "wastedPercent": 40.992451814821635,
+     "scriptParseCompile": 41.236
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 170.92799999999974,
+       "scripting": 108.81599999999976,
+       "scriptParseCompile": 61.456799999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144681,
+       "wastedBytes": 62237,
+       "wastedPercent": 43.01639452603156
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 159.74760000000003,
+     "scripting": 12.902400000000004,
+     "totalBytes": 144684,
+     "wastedBytes": 109063,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 62.0496
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 159.74760000000003,
+       "scripting": 12.902400000000004,
+       "scriptParseCompile": 62.0496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144684,
+       "wastedBytes": 109063,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 110.55899999999995,
+     "scripting": 64.76999999999997,
+     "totalBytes": 130497,
+     "wastedBytes": 66126,
+     "wastedPercent": 50.672751998681285,
+     "scriptParseCompile": 45.154
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 115.77240000000003,
+       "scripting": 61.37880000000004,
+       "scriptParseCompile": 54.0144
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 130518,
+       "wastedBytes": 67393,
+       "wastedPercent": 51.6350037088931
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-N3GGXC8",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 13341,
+     "wastedBytes": 13341,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14526,
+       "wastedBytes": 2145,
+       "wastedPercent": 14.763841101032217
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13345,
+       "wastedBytes": 13345,
+       "wastedPercent": 100
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/revslider/public/assets/css/rs6.css?ver=6.5.4",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "totalBytes": 57228,
+     "wastedBytes": 42368,
+     "wastedPercent": 74.03334028558493
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 57108,
+       "wastedBytes": 42279,
+       "wastedPercent": 74.03334028558493
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.main.js?ver=90277",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce unused JavaScript"
+   },
+   {
+    "details": {
+     "totalBytes": 504696,
+     "wastedBytes": 330019
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 504696,
+       "wastedBytes": 488783
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2020/09/videobanner2.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 246012,
+     "wastedBytes": 197962
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 246012,
+       "wastedBytes": 233910
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2026/07/theme.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 213506,
+     "wastedBytes": 101839
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 213506,
+       "wastedBytes": 171281
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2020/08/mianamer.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 145104,
+     "wastedBytes": 73695
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 145104,
+       "wastedBytes": 73695
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2025/03/005.jpg",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 61616,
+     "wastedBytes": 31827
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 61616,
+       "wastedBytes": 31827
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2024/09/image011.webp",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "total": 53.12600000000001,
+     "scripting": 9.681000000000006,
+     "totalBytes": 144652,
+     "wastedBytes": 109039,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 43.352
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144652,
+       "wastedBytes": 109039,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 53.12600000000001,
+       "scripting": 9.681000000000006,
+       "scriptParseCompile": 43.352
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 136.79199999999992,
+     "scripting": 87.3569999999999,
+     "totalBytes": 160306,
+     "wastedBytes": 72077,
+     "wastedPercent": 44.962123334142525,
+     "scriptParseCompile": 49.021
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160306,
+       "wastedBytes": 72077,
+       "wastedPercent": 44.962123334142525
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 136.79199999999992,
+       "scripting": 87.3569999999999,
+       "scriptParseCompile": 49.021
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 175.1799999999999,
+     "scripting": 141.4239999999999,
+     "totalBytes": 136793,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "scriptParseCompile": 33.37
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136793,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 175.1799999999999,
+       "scripting": 141.4239999999999,
+       "scriptParseCompile": 33.37
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "javascript"
+   }
+  ],
+  "css": [
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 5959
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 5736
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/scrollbar/scrollbar.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2150
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2473
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/accordionjs/jquery.accordionjs.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1761
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1762
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/VC_Modal_Popup/css/icon-manager.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 11284,
+     "wastedBytes": 2593,
+     "wastedPercent": 22.76680110957948
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 11389
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 11389,
+       "wastedBytes": 2593,
+       "wastedPercent": 22.76680110957948
+      },
+      "description": "Minify CSS"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/main.css?ver=87260",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 14054,
+     "wastedBytes": 13137,
+     "wastedPercent": 99.66376303895656
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 14353
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14353,
+       "wastedBytes": 3582,
+       "wastedPercent": 24.959729759316897
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13169,
+       "wastedBytes": 13129,
+       "wastedPercent": 99.69738673506092
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/global/global.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 308,
+     "totalBytes": 51987,
+     "wastedBytes": 50522,
+     "wastedPercent": 99.45274564332354
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1501,
+       "totalBytes": 52106
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 50917,
+       "wastedBytes": 50664,
+       "wastedPercent": 99.50309042882424
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=7.8",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 19876,
+     "wastedBytes": 18710,
+     "wastedPercent": 98.50072353598446
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 901,
+       "totalBytes": 19850
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 19850,
+       "wastedBytes": 5671,
+       "wastedPercent": 28.57142857142857
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 18977,
+       "wastedBytes": 18396,
+       "wastedPercent": 96.9364204202004
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/style.css?ver=26017",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 15570,
+     "wastedBytes": 14379,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 15356
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 15356,
+       "wastedBytes": 2732,
+       "wastedPercent": 17.790718745366785
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 14479,
+       "wastedBytes": 14471,
+       "wastedPercent": 99.94316590613312
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/simple-social-buttons/assets/css/front.css?ver=6.2.0",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 241,
+     "totalBytes": 11420,
+     "wastedBytes": 10293,
+     "wastedPercent": 99.25470027822276
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1201,
+       "totalBytes": 11424
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 10370,
+       "wastedBytes": 10293,
+       "wastedPercent": 99.25470027822276
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2077
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1759
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.0",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1634
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1305
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/cf7-conditional-fields/style.css?ver=2.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 2787
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 3110
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/magnific-popup/magnific-popup.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 22495,
+     "wastedBytes": 20541,
+     "wastedPercent": 96.4927760918327
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1351,
+       "totalBytes": 22530
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 21340,
+       "wastedBytes": 20647,
+       "wastedPercent": 96.75253991291729
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/bootstrap/css/bootstrap.min.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4422
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4411
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/smile_fonts/Defaults/Defaults.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1721
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1714
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/responsive.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4107
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4085
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/swiper/swiper.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1169
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1174
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/js_composer/custom.css?ver=7.8",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 4165
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 4166
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/themify/themify.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1901
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2217
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/alumni-header-new-slide-2025.css?ver=1756289954",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "totalBytes": 13341,
+     "wastedBytes": 13341,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14526,
+       "wastedBytes": 2145,
+       "wastedPercent": 14.763841101032217
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13345,
+       "wastedBytes": 13345,
+       "wastedPercent": 100
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/revslider/public/assets/css/rs6.css?ver=6.5.4",
+    "resource_type": "css"
+   }
+  ],
+  "html": [],
+  "fonts": [],
+  "other": [
+   {
+    "details": {
+     "wastedMs": 201,
+     "totalBytes": 1444
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 780,
+       "totalBytes": 1444
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://fonts.googleapis.com/css2?family=Oswald:wght@200;300;400;500;600;700&display=swap",
+    "resource_type": "other",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "total": 246.23759999999996,
+     "scripting": 192.45839999999995,
+     "totalBytes": 136795,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 53.16480000000001
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 140855,
+       "wastedBytes": 124421.91666666666,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 246.23759999999996,
+       "scripting": 192.45839999999995,
+       "scriptParseCompile": 53.16480000000001
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136795,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&im=1&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "totalBytes": 460,
+     "wastedBytes": 460,
+     "cacheLifetimeMs": 0
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 460,
+       "wastedBytes": 460,
+       "cacheLifetimeMs": 0
+      },
+      "description": "Use efficient cache lifetimes"
+     }
+    ],
+    "resource_url": "https://www.facebook.com/tr/?id=669009296637097&ev=PageView&dl=https%3A%2F%2Fexample.com%2F&rl=&if=false&ts=1788929639351&iw=false&sw=412&sh=823&v=2.9.396&r=stable&ec=0&o=12318&aems=0%3B0&fbp=fb.1.1788929639314.612732976353253277&eid=ob3_plugin-set_be462e7c6a0b26feaaed7dbba7473c2c63301f1596eb41490eef3b5c2ac1d29d&cs_est=true&ler=empty&pmd[title]=Example%20Colleges%20%7C%20The%20Largest%20Educational%20Network%20in%20Exampleland&pmd[locale]=en_US&plt=515&iss=1&imft=1&tz=-420&it=1788929638330&coo=false&cf=1&expv2[0]=pl0&expv2[1]=el2&expv2[2]=bc1&expv2[3]=ra2&expv2[4]=rp2&expv2[5]=ct2&expv2[6]=hf0&expv2[7]=sd1&expv2[8]=sp1&expv2[9]=ek1&expv2[10]=pc1&expv2[11]=gs1&expv2[12]=zs1&expv2[13]=cp1&expv2[14]=es1&expv2[15]=ac1&expv2[16]=so1&expv2[17]=wc3&expv2[18]=la1&expv2[19]=sf1&expv2[20]=da1&expv2[21]=io1&expv2[22]=ae1&expv2[23]=sx1&expv2[24]=if1&expv2[25]=fd1&expv2[26]=bg3&expv2[27]=mg3&expv2[28]=kl3&expv2[29]=sg3&expv2[30]=mk3&expv2[31]=sn3&expv2[32]=ec3&expv2[33]=mp3&expv2[34]=ps3&expv2[35]=fx3&expv2[36]=vt3&expv2[37]=fw1&expv2[38]=md1&expv2[39]=ot1&rqm=GET",
+    "resource_type": "other",
+    "recommended_action": "Use efficient cache lifetimes"
+   },
+   {
+    "details": {
+     "total": 468.14100000000064,
+     "scripting": 92.6730000000004,
+     "scriptParseCompile": 8.934
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 561.9984000000011,
+       "scripting": 111.37200000000092,
+       "scriptParseCompile": 10.565999999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 299.483,
+     "scripting": 138.19599999999994,
+     "totalBytes": 183176,
+     "wastedBytes": 71219,
+     "wastedPercent": 38.880061098764266,
+     "scriptParseCompile": 66.397
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 249.2411999999993,
+       "scripting": 170.86559999999932,
+       "scriptParseCompile": 77.3496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 183175,
+       "wastedBytes": 70907,
+       "wastedPercent": 38.709759152146056
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-SLB6JN8TQE&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 179.03499999999983,
+     "scripting": 121.60199999999983,
+     "totalBytes": 161367,
+     "wastedBytes": 63606,
+     "wastedPercent": 39.41686790457018,
+     "scriptParseCompile": 56.443
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 221.23079999999985,
+       "scripting": 155.2931999999998,
+       "scriptParseCompile": 64.68119999999999
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 161366,
+       "wastedBytes": 63336,
+       "wastedPercent": 39.25000102498083
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-497071810&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 148.67099999999948,
+     "scripting": 5.275000000000001,
+     "scriptParseCompile": 0
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 214.77959999999885,
+       "scripting": 37.236,
+       "scriptParseCompile": 0
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "Unattributable",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 184.5335999999997,
+     "scripting": 123.0107999999997,
+     "totalBytes": 160356,
+     "wastedBytes": 72748,
+     "wastedPercent": 45.366307092512024,
+     "scriptParseCompile": 60.882
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 184.5335999999997,
+       "scripting": 123.0107999999997,
+       "scriptParseCompile": 60.882
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160356,
+       "wastedBytes": 72748,
+       "wastedPercent": 45.366307092512024
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 158.14099999999965,
+     "scripting": 106.98199999999966,
+     "totalBytes": 144680,
+     "wastedBytes": 59308,
+     "wastedPercent": 40.992451814821635,
+     "scriptParseCompile": 41.236
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 170.92799999999974,
+       "scripting": 108.81599999999976,
+       "scriptParseCompile": 61.456799999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144681,
+       "wastedBytes": 62237,
+       "wastedPercent": 43.01639452603156
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 159.74760000000003,
+     "scripting": 12.902400000000004,
+     "totalBytes": 144684,
+     "wastedBytes": 109063,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 62.0496
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 159.74760000000003,
+       "scripting": 12.902400000000004,
+       "scriptParseCompile": 62.0496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144684,
+       "wastedBytes": 109063,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   }
+  ],
+  "images": [
+   {
+    "details": {
+     "totalBytes": 504696,
+     "wastedBytes": 330019
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 504696,
+       "wastedBytes": 488783
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2020/09/videobanner2.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 246012,
+     "wastedBytes": 197962
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 246012,
+       "wastedBytes": 233910
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2026/07/theme.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 213506,
+     "wastedBytes": 101839
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 213506,
+       "wastedBytes": 171281
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2020/08/mianamer.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 145104,
+     "wastedBytes": 73695
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 145104,
+       "wastedBytes": 73695
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2025/03/005.jpg",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 61616,
+     "wastedBytes": 31827
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 61616,
+       "wastedBytes": 31827
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2024/09/image011.webp",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   }
+  ],
+  "videos": [],
+  "javascript": [
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 6365
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 6084
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+    "resource_type": "javascript",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 206,
+     "totalBytes": 32927,
+     "wastedBytes": 21687,
+     "wastedPercent": 65.86410517058239
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 34192
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 32986,
+       "wastedBytes": 21726,
+       "wastedPercent": 65.86410517058239
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 130.89699999999996,
+     "scripting": 88.70699999999995,
+     "totalBytes": 109745,
+     "wastedBytes": 35521,
+     "wastedPercent": 32.36691584415832,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 29.269
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 113788,
+       "wastedBytes": 100512.73333333334,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 12648
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 188.27399999999992,
+       "scripting": 119.58239999999996,
+       "scriptParseCompile": 37.7556
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 109745,
+       "wastedBytes": 35521,
+       "wastedPercent": 32.36691584415832
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/en_US/fbevents.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 51.2244,
+     "scripting": 33.948,
+     "totalBytes": 21712,
+     "wastedBytes": 16284,
+     "cacheLifetimeMs": 7200000,
+     "scriptParseCompile": 15.9432
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 21712,
+       "wastedBytes": 16284,
+       "cacheLifetimeMs": 7200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 51.2244,
+       "scripting": 33.948,
+       "scriptParseCompile": 15.9432
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.google-analytics.com/analytics.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 164.86699999999774,
+     "scripting": 115.69899999999772,
+     "totalBytes": 131343,
+     "wastedBytes": 64327,
+     "wastedPercent": 48.97615207308974,
+     "scriptParseCompile": 46.354
+    },
+    "problems": [
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 10386
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 216.22319999999817,
+       "scripting": 146.2211999999981,
+       "scriptParseCompile": 68.1708
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 131198,
+       "wastedBytes": 64218,
+       "wastedPercent": 48.94768859842502
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://analytics.tiktok.com/i18n/pixel/static/main.MWRhY2RiNmFkOQ.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 432.2169999999997,
+     "scripting": 209.58099999999953,
+     "scriptParseCompile": 8.935
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 517.7268000000004,
+       "scripting": 247.5132000000001,
+       "scriptParseCompile": 10.7016
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.js?ver=1.0.0",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 125.4569999999998,
+     "scripting": 77.02399999999982,
+     "totalBytes": 155917,
+     "wastedBytes": 72970,
+     "wastedPercent": 46.80079358795013,
+     "scriptParseCompile": 47.086
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 199.9079999999999,
+       "scripting": 134.2307999999999,
+       "scriptParseCompile": 63.2196
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 155918,
+       "wastedBytes": 69340,
+       "wastedPercent": 44.4723783883654
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-W9F7S27",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 110.55899999999995,
+     "scripting": 64.76999999999997,
+     "totalBytes": 130497,
+     "wastedBytes": 66126,
+     "wastedPercent": 50.672751998681285,
+     "scriptParseCompile": 45.154
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 115.77240000000003,
+       "scripting": 61.37880000000004,
+       "scriptParseCompile": 54.0144
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 130518,
+       "wastedBytes": 67393,
+       "wastedPercent": 51.6350037088931
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-N3GGXC8",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 57228,
+     "wastedBytes": 42368,
+     "wastedPercent": 74.03334028558493
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 57108,
+       "wastedBytes": 42279,
+       "wastedPercent": 74.03334028558493
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.main.js?ver=90277",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce unused JavaScript"
+   },
+   {
+    "details": {
+     "total": 53.12600000000001,
+     "scripting": 9.681000000000006,
+     "totalBytes": 144652,
+     "wastedBytes": 109039,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 43.352
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144652,
+       "wastedBytes": 109039,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 53.12600000000001,
+       "scripting": 9.681000000000006,
+       "scriptParseCompile": 43.352
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 136.79199999999992,
+     "scripting": 87.3569999999999,
+     "totalBytes": 160306,
+     "wastedBytes": 72077,
+     "wastedPercent": 44.962123334142525,
+     "scriptParseCompile": 49.021
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160306,
+       "wastedBytes": 72077,
+       "wastedPercent": 44.962123334142525
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 136.79199999999992,
+       "scripting": 87.3569999999999,
+       "scriptParseCompile": 49.021
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 175.1799999999999,
+     "scripting": 141.4239999999999,
+     "totalBytes": 136793,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "scriptParseCompile": 33.37
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136793,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 175.1799999999999,
+       "scripting": 141.4239999999999,
+       "scriptParseCompile": 33.37
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "javascript"
+   }
+  ]
+ },
+ "sections": [
+  {
+   "id": "cache",
+   "title": "Caching & Compression",
+   "total": 2,
+   "checks": [
+    {
+     "desc": "Text compression enabled",
+     "name": "Enable Text Compression",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Static assets use cache policy",
+     "name": "Efficient Cache Policy",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    }
+   ],
+   "passed": 2
+  },
+  {
+   "id": "css",
+   "title": "CSS Optimization",
+   "total": 2,
+   "checks": [
+    {
+     "desc": "Reduce unused CSS",
+     "name": "Remove Unused CSS",
+     "status": "fail",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Render-blocking resources check",
+     "name": "Avoid Render Blocking",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    }
+   ],
+   "passed": 1
+  },
+  {
+   "id": "js",
+   "title": "JavaScript Optimization",
+   "total": 3,
+   "checks": [
+    {
+     "desc": "Reduce unused JavaScript",
+     "name": "Remove Unused JavaScript",
+     "status": "fail",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Minimize main-thread work",
+     "name": "Minimize Main Thread Work",
+     "status": "fail",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Legacy JavaScript check",
+     "name": "Avoid Legacy JavaScript",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    }
+   ],
+   "passed": 1
+  },
+  {
+   "id": "html",
+   "title": "HTML Optimization",
+   "total": 3,
+   "checks": [
+    {
+     "desc": "Valid doctype present",
+     "name": "Has Valid Doctype",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "DOM size check",
+     "name": "DOM Size Healthy",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Page exposes viewport metadata",
+     "name": "Meta Viewport Present",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    }
+   ],
+   "passed": 3
+  },
+  {
+   "id": "images",
+   "title": "Image Optimization",
+   "total": 3,
+   "checks": [
+    {
+     "desc": "Images should have descriptive alt attributes",
+     "name": "Images Have Alt Text",
+     "status": "fail",
+     "affected": 19,
+     "tutorial": false
+    },
+    {
+     "desc": "Responsive image sizing",
+     "name": "Properly Size Images",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Modern image formats",
+     "name": "Serve Next-Gen Formats",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    }
+   ],
+   "passed": 2
+  },
+  {
+   "id": "network",
+   "title": "Network & CDN",
+   "total": 4,
+   "checks": [
+    {
+     "desc": "Avoid multiple page redirects",
+     "name": "Minimize Redirects",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "HTTPS pages should not load HTTP resources",
+     "name": "No Mixed Content",
+     "status": "pass",
+     "affected": 0,
+     "tutorial": false
+    },
+    {
+     "desc": "Static assets should be served through fast edge infrastructure when possible",
+     "name": "CDN or Edge Resources Detected",
+     "status": "pass",
+     "affected": 12,
+     "tutorial": false
+    },
+    {
+     "desc": "Too many page resources can slow crawling and rendering",
+     "name": "Resource Count Reasonable",
+     "status": "pass",
+     "affected": 112,
+     "tutorial": false
+    }
+   ],
+   "passed": 4
+  }
+ ],
+ "analyzedAt": "2026-09-09T04:54:20.181Z",
+ "opportunities": [
+  {
+   "name": "Reduce unused CSS",
+   "savings": "Est savings of 138 KiB"
+  },
+  {
+   "name": "Minify CSS",
+   "savings": "Est savings of 16 KiB"
+  },
+  {
+   "name": "Reduce unused JavaScript",
+   "savings": "Est savings of 698 KiB"
+  }
+ ],
+ "problem_summary": {
+  "css": 20,
+  "html": 0,
+  "fonts": 0,
+  "other": 10,
+  "images": 5,
+  "videos": 0,
+  "javascript": 12,
+  "total_problematic_resources": 47
+ },
+ "resourceDetails": {
+  "all": [
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 5959
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 5736
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/scrollbar/scrollbar.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2150
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2473
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/accordionjs/jquery.accordionjs.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1761
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1762
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/VC_Modal_Popup/css/icon-manager.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 11284,
+     "wastedBytes": 2593,
+     "wastedPercent": 22.76680110957948
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 11389
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 11389,
+       "wastedBytes": 2593,
+       "wastedPercent": 22.76680110957948
+      },
+      "description": "Minify CSS"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/main.css?ver=87260",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 14054,
+     "wastedBytes": 13137,
+     "wastedPercent": 99.66376303895656
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 14353
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14353,
+       "wastedBytes": 3582,
+       "wastedPercent": 24.959729759316897
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13169,
+       "wastedBytes": 13129,
+       "wastedPercent": 99.69738673506092
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/global/global.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 308,
+     "totalBytes": 51987,
+     "wastedBytes": 50522,
+     "wastedPercent": 99.45274564332354
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1501,
+       "totalBytes": 52106
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 50917,
+       "wastedBytes": 50664,
+       "wastedPercent": 99.50309042882424
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=7.8",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 19876,
+     "wastedBytes": 18710,
+     "wastedPercent": 98.50072353598446
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 901,
+       "totalBytes": 19850
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 19850,
+       "wastedBytes": 5671,
+       "wastedPercent": 28.57142857142857
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 18977,
+       "wastedBytes": 18396,
+       "wastedPercent": 96.9364204202004
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/style.css?ver=26017",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 15570,
+     "wastedBytes": 14379,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 15356
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 15356,
+       "wastedBytes": 2732,
+       "wastedPercent": 17.790718745366785
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 14479,
+       "wastedBytes": 14471,
+       "wastedPercent": 99.94316590613312
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/simple-social-buttons/assets/css/front.css?ver=6.2.0",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 241,
+     "totalBytes": 11420,
+     "wastedBytes": 10293,
+     "wastedPercent": 99.25470027822276
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1201,
+       "totalBytes": 11424
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 10370,
+       "wastedBytes": 10293,
+       "wastedPercent": 99.25470027822276
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2077
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1759
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.0",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 6365
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 6084
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+    "resource_type": "javascript",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1634
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1305
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/cf7-conditional-fields/style.css?ver=2.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 2787
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 3110
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/magnific-popup/magnific-popup.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 22495,
+     "wastedBytes": 20541,
+     "wastedPercent": 96.4927760918327
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1351,
+       "totalBytes": 22530
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 21340,
+       "wastedBytes": 20647,
+       "wastedPercent": 96.75253991291729
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/bootstrap/css/bootstrap.min.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4422
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4411
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/smile_fonts/Defaults/Defaults.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 206,
+     "totalBytes": 32927,
+     "wastedBytes": 21687,
+     "wastedPercent": 65.86410517058239
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 34192
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 32986,
+       "wastedBytes": 21726,
+       "wastedPercent": 65.86410517058239
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1721
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1714
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/responsive.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4107
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4085
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/swiper/swiper.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1169
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1174
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/js_composer/custom.css?ver=7.8",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 4165
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 4166
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/themify/themify.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1901
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2217
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/alumni-header-new-slide-2025.css?ver=1756289954",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 201,
+     "totalBytes": 1444
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 780,
+       "totalBytes": 1444
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://fonts.googleapis.com/css2?family=Oswald:wght@200;300;400;500;600;700&display=swap",
+    "resource_type": "other",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "total": 246.23759999999996,
+     "scripting": 192.45839999999995,
+     "totalBytes": 136795,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 53.16480000000001
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 140855,
+       "wastedBytes": 124421.91666666666,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 246.23759999999996,
+       "scripting": 192.45839999999995,
+       "scriptParseCompile": 53.16480000000001
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136795,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&im=1&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 130.89699999999996,
+     "scripting": 88.70699999999995,
+     "totalBytes": 109745,
+     "wastedBytes": 35521,
+     "wastedPercent": 32.36691584415832,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 29.269
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 113788,
+       "wastedBytes": 100512.73333333334,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 12648
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 188.27399999999992,
+       "scripting": 119.58239999999996,
+       "scriptParseCompile": 37.7556
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 109745,
+       "wastedBytes": 35521,
+       "wastedPercent": 32.36691584415832
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/en_US/fbevents.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 51.2244,
+     "scripting": 33.948,
+     "totalBytes": 21712,
+     "wastedBytes": 16284,
+     "cacheLifetimeMs": 7200000,
+     "scriptParseCompile": 15.9432
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 21712,
+       "wastedBytes": 16284,
+       "cacheLifetimeMs": 7200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 51.2244,
+       "scripting": 33.948,
+       "scriptParseCompile": 15.9432
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.google-analytics.com/analytics.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 460,
+     "wastedBytes": 460,
+     "cacheLifetimeMs": 0
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 460,
+       "wastedBytes": 460,
+       "cacheLifetimeMs": 0
+      },
+      "description": "Use efficient cache lifetimes"
+     }
+    ],
+    "resource_url": "https://www.facebook.com/tr/?id=669009296637097&ev=PageView&dl=https%3A%2F%2Fexample.com%2F&rl=&if=false&ts=1788929639351&iw=false&sw=412&sh=823&v=2.9.396&r=stable&ec=0&o=12318&aems=0%3B0&fbp=fb.1.1788929639314.612732976353253277&eid=ob3_plugin-set_be462e7c6a0b26feaaed7dbba7473c2c63301f1596eb41490eef3b5c2ac1d29d&cs_est=true&ler=empty&pmd[title]=Example%20Colleges%20%7C%20The%20Largest%20Educational%20Network%20in%20Exampleland&pmd[locale]=en_US&plt=515&iss=1&imft=1&tz=-420&it=1788929638330&coo=false&cf=1&expv2[0]=pl0&expv2[1]=el2&expv2[2]=bc1&expv2[3]=ra2&expv2[4]=rp2&expv2[5]=ct2&expv2[6]=hf0&expv2[7]=sd1&expv2[8]=sp1&expv2[9]=ek1&expv2[10]=pc1&expv2[11]=gs1&expv2[12]=zs1&expv2[13]=cp1&expv2[14]=es1&expv2[15]=ac1&expv2[16]=so1&expv2[17]=wc3&expv2[18]=la1&expv2[19]=sf1&expv2[20]=da1&expv2[21]=io1&expv2[22]=ae1&expv2[23]=sx1&expv2[24]=if1&expv2[25]=fd1&expv2[26]=bg3&expv2[27]=mg3&expv2[28]=kl3&expv2[29]=sg3&expv2[30]=mk3&expv2[31]=sn3&expv2[32]=ec3&expv2[33]=mp3&expv2[34]=ps3&expv2[35]=fx3&expv2[36]=vt3&expv2[37]=fw1&expv2[38]=md1&expv2[39]=ot1&rqm=GET",
+    "resource_type": "other",
+    "recommended_action": "Use efficient cache lifetimes"
+   },
+   {
+    "details": {
+     "total": 164.86699999999774,
+     "scripting": 115.69899999999772,
+     "totalBytes": 131343,
+     "wastedBytes": 64327,
+     "wastedPercent": 48.97615207308974,
+     "scriptParseCompile": 46.354
+    },
+    "problems": [
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 10386
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 216.22319999999817,
+       "scripting": 146.2211999999981,
+       "scriptParseCompile": 68.1708
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 131198,
+       "wastedBytes": 64218,
+       "wastedPercent": 48.94768859842502
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://analytics.tiktok.com/i18n/pixel/static/main.MWRhY2RiNmFkOQ.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 468.14100000000064,
+     "scripting": 92.6730000000004,
+     "scriptParseCompile": 8.934
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 561.9984000000011,
+       "scripting": 111.37200000000092,
+       "scriptParseCompile": 10.565999999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 432.2169999999997,
+     "scripting": 209.58099999999953,
+     "scriptParseCompile": 8.935
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 517.7268000000004,
+       "scripting": 247.5132000000001,
+       "scriptParseCompile": 10.7016
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.js?ver=1.0.0",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 299.483,
+     "scripting": 138.19599999999994,
+     "totalBytes": 183176,
+     "wastedBytes": 71219,
+     "wastedPercent": 38.880061098764266,
+     "scriptParseCompile": 66.397
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 249.2411999999993,
+       "scripting": 170.86559999999932,
+       "scriptParseCompile": 77.3496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 183175,
+       "wastedBytes": 70907,
+       "wastedPercent": 38.709759152146056
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-SLB6JN8TQE&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 179.03499999999983,
+     "scripting": 121.60199999999983,
+     "totalBytes": 161367,
+     "wastedBytes": 63606,
+     "wastedPercent": 39.41686790457018,
+     "scriptParseCompile": 56.443
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 221.23079999999985,
+       "scripting": 155.2931999999998,
+       "scriptParseCompile": 64.68119999999999
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 161366,
+       "wastedBytes": 63336,
+       "wastedPercent": 39.25000102498083
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-497071810&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 148.67099999999948,
+     "scripting": 5.275000000000001,
+     "scriptParseCompile": 0
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 214.77959999999885,
+       "scripting": 37.236,
+       "scriptParseCompile": 0
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "Unattributable",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 125.4569999999998,
+     "scripting": 77.02399999999982,
+     "totalBytes": 155917,
+     "wastedBytes": 72970,
+     "wastedPercent": 46.80079358795013,
+     "scriptParseCompile": 47.086
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 199.9079999999999,
+       "scripting": 134.2307999999999,
+       "scriptParseCompile": 63.2196
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 155918,
+       "wastedBytes": 69340,
+       "wastedPercent": 44.4723783883654
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-W9F7S27",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 184.5335999999997,
+     "scripting": 123.0107999999997,
+     "totalBytes": 160356,
+     "wastedBytes": 72748,
+     "wastedPercent": 45.366307092512024,
+     "scriptParseCompile": 60.882
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 184.5335999999997,
+       "scripting": 123.0107999999997,
+       "scriptParseCompile": 60.882
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160356,
+       "wastedBytes": 72748,
+       "wastedPercent": 45.366307092512024
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 158.14099999999965,
+     "scripting": 106.98199999999966,
+     "totalBytes": 144680,
+     "wastedBytes": 59308,
+     "wastedPercent": 40.992451814821635,
+     "scriptParseCompile": 41.236
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 170.92799999999974,
+       "scripting": 108.81599999999976,
+       "scriptParseCompile": 61.456799999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144681,
+       "wastedBytes": 62237,
+       "wastedPercent": 43.01639452603156
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 159.74760000000003,
+     "scripting": 12.902400000000004,
+     "totalBytes": 144684,
+     "wastedBytes": 109063,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 62.0496
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 159.74760000000003,
+       "scripting": 12.902400000000004,
+       "scriptParseCompile": 62.0496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144684,
+       "wastedBytes": 109063,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 110.55899999999995,
+     "scripting": 64.76999999999997,
+     "totalBytes": 130497,
+     "wastedBytes": 66126,
+     "wastedPercent": 50.672751998681285,
+     "scriptParseCompile": 45.154
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 115.77240000000003,
+       "scripting": 61.37880000000004,
+       "scriptParseCompile": 54.0144
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 130518,
+       "wastedBytes": 67393,
+       "wastedPercent": 51.6350037088931
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-N3GGXC8",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 13341,
+     "wastedBytes": 13341,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14526,
+       "wastedBytes": 2145,
+       "wastedPercent": 14.763841101032217
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13345,
+       "wastedBytes": 13345,
+       "wastedPercent": 100
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/revslider/public/assets/css/rs6.css?ver=6.5.4",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "totalBytes": 57228,
+     "wastedBytes": 42368,
+     "wastedPercent": 74.03334028558493
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 57108,
+       "wastedBytes": 42279,
+       "wastedPercent": 74.03334028558493
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.main.js?ver=90277",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce unused JavaScript"
+   },
+   {
+    "details": {
+     "totalBytes": 504696,
+     "wastedBytes": 330019
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 504696,
+       "wastedBytes": 488783
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2020/09/videobanner2.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 246012,
+     "wastedBytes": 197962
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 246012,
+       "wastedBytes": 233910
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2026/07/theme.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 213506,
+     "wastedBytes": 101839
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 213506,
+       "wastedBytes": 171281
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2020/08/mianamer.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 145104,
+     "wastedBytes": 73695
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 145104,
+       "wastedBytes": 73695
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2025/03/005.jpg",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 61616,
+     "wastedBytes": 31827
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 61616,
+       "wastedBytes": 31827
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2024/09/image011.webp",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "total": 53.12600000000001,
+     "scripting": 9.681000000000006,
+     "totalBytes": 144652,
+     "wastedBytes": 109039,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 43.352
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144652,
+       "wastedBytes": 109039,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 53.12600000000001,
+       "scripting": 9.681000000000006,
+       "scriptParseCompile": 43.352
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 136.79199999999992,
+     "scripting": 87.3569999999999,
+     "totalBytes": 160306,
+     "wastedBytes": 72077,
+     "wastedPercent": 44.962123334142525,
+     "scriptParseCompile": 49.021
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160306,
+       "wastedBytes": 72077,
+       "wastedPercent": 44.962123334142525
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 136.79199999999992,
+       "scripting": 87.3569999999999,
+       "scriptParseCompile": 49.021
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 175.1799999999999,
+     "scripting": 141.4239999999999,
+     "totalBytes": 136793,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "scriptParseCompile": 33.37
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136793,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 175.1799999999999,
+       "scripting": 141.4239999999999,
+       "scriptParseCompile": 33.37
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "javascript"
+   }
+  ],
+  "css": [
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 5959
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 5736
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/scrollbar/scrollbar.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2150
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2473
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/accordionjs/jquery.accordionjs.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1761
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1762
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/VC_Modal_Popup/css/icon-manager.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 11284,
+     "wastedBytes": 2593,
+     "wastedPercent": 22.76680110957948
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 11389
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 11389,
+       "wastedBytes": 2593,
+       "wastedPercent": 22.76680110957948
+      },
+      "description": "Minify CSS"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/main.css?ver=87260",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 104,
+     "totalBytes": 14054,
+     "wastedBytes": 13137,
+     "wastedPercent": 99.66376303895656
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 14353
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14353,
+       "wastedBytes": 3582,
+       "wastedPercent": 24.959729759316897
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13169,
+       "wastedBytes": 13129,
+       "wastedPercent": 99.69738673506092
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/global/global.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 308,
+     "totalBytes": 51987,
+     "wastedBytes": 50522,
+     "wastedPercent": 99.45274564332354
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1501,
+       "totalBytes": 52106
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 50917,
+       "wastedBytes": 50664,
+       "wastedPercent": 99.50309042882424
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=7.8",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 19876,
+     "wastedBytes": 18710,
+     "wastedPercent": 98.50072353598446
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 901,
+       "totalBytes": 19850
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 19850,
+       "wastedBytes": 5671,
+       "wastedPercent": 28.57142857142857
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 18977,
+       "wastedBytes": 18396,
+       "wastedPercent": 96.9364204202004
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/style.css?ver=26017",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 15570,
+     "wastedBytes": 14379,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 15356
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 15356,
+       "wastedBytes": 2732,
+       "wastedPercent": 17.790718745366785
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 14479,
+       "wastedBytes": 14471,
+       "wastedPercent": 99.94316590613312
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/simple-social-buttons/assets/css/front.css?ver=6.2.0",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 241,
+     "totalBytes": 11420,
+     "wastedBytes": 10293,
+     "wastedPercent": 99.25470027822276
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1201,
+       "totalBytes": 11424
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 10370,
+       "wastedBytes": 10293,
+       "wastedPercent": 99.25470027822276
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 2077
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1759
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.0",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1634
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1305
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/cf7-conditional-fields/style.css?ver=2.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 2787
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 3110
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/magnific-popup/magnific-popup.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 257,
+     "totalBytes": 22495,
+     "wastedBytes": 20541,
+     "wastedPercent": 96.4927760918327
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1351,
+       "totalBytes": 22530
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 21340,
+       "wastedBytes": 20647,
+       "wastedPercent": 96.75253991291729
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/bootstrap/css/bootstrap.min.css?ver=6.6.3",
+    "resource_type": "css"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4422
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4411
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/smile_fonts/Defaults/Defaults.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1721
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1714
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/responsive.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 4107
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 4085
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/swiper/swiper.min.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1169
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 1174
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/js_composer/custom.css?ver=7.8",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 155,
+     "totalBytes": 4165
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 601,
+       "totalBytes": 4166
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/themify/themify.css?ver=6.6.3",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 1901
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 151,
+       "totalBytes": 2217
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/css/alumni-header-new-slide-2025.css?ver=1756289954",
+    "resource_type": "css",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "totalBytes": 13341,
+     "wastedBytes": 13341,
+     "wastedPercent": 100
+    },
+    "problems": [
+     {
+      "type": "performance_unminified_css",
+      "details": {
+       "totalBytes": 14526,
+       "wastedBytes": 2145,
+       "wastedPercent": 14.763841101032217
+      },
+      "description": "Minify CSS"
+     },
+     {
+      "type": "unused_css",
+      "details": {
+       "totalBytes": 13345,
+       "wastedBytes": 13345,
+       "wastedPercent": 100
+      },
+      "description": "A significant amount of CSS is unused on this page."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/plugins/revslider/public/assets/css/rs6.css?ver=6.5.4",
+    "resource_type": "css"
+   }
+  ],
+  "html": [],
+  "fonts": [],
+  "other": [
+   {
+    "details": {
+     "wastedMs": 201,
+     "totalBytes": 1444
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 780,
+       "totalBytes": 1444
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://fonts.googleapis.com/css2?family=Oswald:wght@200;300;400;500;600;700&display=swap",
+    "resource_type": "other",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "total": 246.23759999999996,
+     "scripting": 192.45839999999995,
+     "totalBytes": 136795,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 53.16480000000001
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 140855,
+       "wastedBytes": 124421.91666666666,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 246.23759999999996,
+       "scripting": 192.45839999999995,
+       "scriptParseCompile": 53.16480000000001
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136795,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&im=1&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "totalBytes": 460,
+     "wastedBytes": 460,
+     "cacheLifetimeMs": 0
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 460,
+       "wastedBytes": 460,
+       "cacheLifetimeMs": 0
+      },
+      "description": "Use efficient cache lifetimes"
+     }
+    ],
+    "resource_url": "https://www.facebook.com/tr/?id=669009296637097&ev=PageView&dl=https%3A%2F%2Fexample.com%2F&rl=&if=false&ts=1788929639351&iw=false&sw=412&sh=823&v=2.9.396&r=stable&ec=0&o=12318&aems=0%3B0&fbp=fb.1.1788929639314.612732976353253277&eid=ob3_plugin-set_be462e7c6a0b26feaaed7dbba7473c2c63301f1596eb41490eef3b5c2ac1d29d&cs_est=true&ler=empty&pmd[title]=Example%20Colleges%20%7C%20The%20Largest%20Educational%20Network%20in%20Exampleland&pmd[locale]=en_US&plt=515&iss=1&imft=1&tz=-420&it=1788929638330&coo=false&cf=1&expv2[0]=pl0&expv2[1]=el2&expv2[2]=bc1&expv2[3]=ra2&expv2[4]=rp2&expv2[5]=ct2&expv2[6]=hf0&expv2[7]=sd1&expv2[8]=sp1&expv2[9]=ek1&expv2[10]=pc1&expv2[11]=gs1&expv2[12]=zs1&expv2[13]=cp1&expv2[14]=es1&expv2[15]=ac1&expv2[16]=so1&expv2[17]=wc3&expv2[18]=la1&expv2[19]=sf1&expv2[20]=da1&expv2[21]=io1&expv2[22]=ae1&expv2[23]=sx1&expv2[24]=if1&expv2[25]=fd1&expv2[26]=bg3&expv2[27]=mg3&expv2[28]=kl3&expv2[29]=sg3&expv2[30]=mk3&expv2[31]=sn3&expv2[32]=ec3&expv2[33]=mp3&expv2[34]=ps3&expv2[35]=fx3&expv2[36]=vt3&expv2[37]=fw1&expv2[38]=md1&expv2[39]=ot1&rqm=GET",
+    "resource_type": "other",
+    "recommended_action": "Use efficient cache lifetimes"
+   },
+   {
+    "details": {
+     "total": 468.14100000000064,
+     "scripting": 92.6730000000004,
+     "scriptParseCompile": 8.934
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 561.9984000000011,
+       "scripting": 111.37200000000092,
+       "scriptParseCompile": 10.565999999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 299.483,
+     "scripting": 138.19599999999994,
+     "totalBytes": 183176,
+     "wastedBytes": 71219,
+     "wastedPercent": 38.880061098764266,
+     "scriptParseCompile": 66.397
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 249.2411999999993,
+       "scripting": 170.86559999999932,
+       "scriptParseCompile": 77.3496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 183175,
+       "wastedBytes": 70907,
+       "wastedPercent": 38.709759152146056
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-SLB6JN8TQE&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 179.03499999999983,
+     "scripting": 121.60199999999983,
+     "totalBytes": 161367,
+     "wastedBytes": 63606,
+     "wastedPercent": 39.41686790457018,
+     "scriptParseCompile": 56.443
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 221.23079999999985,
+       "scripting": 155.2931999999998,
+       "scriptParseCompile": 64.68119999999999
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 161366,
+       "wastedBytes": 63336,
+       "wastedPercent": 39.25000102498083
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-497071810&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 148.67099999999948,
+     "scripting": 5.275000000000001,
+     "scriptParseCompile": 0
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 214.77959999999885,
+       "scripting": 37.236,
+       "scriptParseCompile": 0
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "Unattributable",
+    "resource_type": "other",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 184.5335999999997,
+     "scripting": 123.0107999999997,
+     "totalBytes": 160356,
+     "wastedBytes": 72748,
+     "wastedPercent": 45.366307092512024,
+     "scriptParseCompile": 60.882
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 184.5335999999997,
+       "scripting": 123.0107999999997,
+       "scriptParseCompile": 60.882
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160356,
+       "wastedBytes": 72748,
+       "wastedPercent": 45.366307092512024
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 158.14099999999965,
+     "scripting": 106.98199999999966,
+     "totalBytes": 144680,
+     "wastedBytes": 59308,
+     "wastedPercent": 40.992451814821635,
+     "scriptParseCompile": 41.236
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 170.92799999999974,
+       "scripting": 108.81599999999976,
+       "scriptParseCompile": 61.456799999999994
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144681,
+       "wastedBytes": 62237,
+       "wastedPercent": 43.01639452603156
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718",
+    "resource_type": "other"
+   },
+   {
+    "details": {
+     "total": 159.74760000000003,
+     "scripting": 12.902400000000004,
+     "totalBytes": 144684,
+     "wastedBytes": 109063,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 62.0496
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 159.74760000000003,
+       "scripting": 12.902400000000004,
+       "scriptParseCompile": 62.0496
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144684,
+       "wastedBytes": 109063,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930",
+    "resource_type": "other"
+   }
+  ],
+  "images": [
+   {
+    "details": {
+     "totalBytes": 504696,
+     "wastedBytes": 330019
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 504696,
+       "wastedBytes": 488783
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2020/09/videobanner2.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 246012,
+     "wastedBytes": 197962
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 246012,
+       "wastedBytes": 233910
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/2026/07/theme.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 213506,
+     "wastedBytes": 101839
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 213506,
+       "wastedBytes": 171281
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2020/08/mianamer.png",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 145104,
+     "wastedBytes": 73695
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 145104,
+       "wastedBytes": 73695
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2025/03/005.jpg",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   },
+   {
+    "details": {
+     "totalBytes": 61616,
+     "wastedBytes": 31827
+    },
+    "problems": [
+     {
+      "type": "performance_image_delivery_insight",
+      "details": {
+       "totalBytes": 61616,
+       "wastedBytes": 31827
+      },
+      "description": "Improve image delivery"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2024/09/image011.webp",
+    "resource_type": "image",
+    "recommended_action": "Improve image delivery"
+   }
+  ],
+  "videos": [],
+  "javascript": [
+   {
+    "details": {
+     "wastedMs": 53,
+     "totalBytes": 6365
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 301,
+       "totalBytes": 6084
+      },
+      "description": "Render-blocking requests"
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+    "resource_type": "javascript",
+    "recommended_action": "Render-blocking requests"
+   },
+   {
+    "details": {
+     "wastedMs": 206,
+     "totalBytes": 32927,
+     "wastedBytes": 21687,
+     "wastedPercent": 65.86410517058239
+    },
+    "problems": [
+     {
+      "type": "performance_render_blocking_insight",
+      "details": {
+       "wastedMs": 1051,
+       "totalBytes": 34192
+      },
+      "description": "Render-blocking requests"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 32986,
+       "wastedBytes": 21726,
+       "wastedPercent": 65.86410517058239
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 130.89699999999996,
+     "scripting": 88.70699999999995,
+     "totalBytes": 109745,
+     "wastedBytes": 35521,
+     "wastedPercent": 32.36691584415832,
+     "cacheLifetimeMs": 1200000,
+     "scriptParseCompile": 29.269
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 113788,
+       "wastedBytes": 100512.73333333334,
+       "cacheLifetimeMs": 1200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 12648
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 188.27399999999992,
+       "scripting": 119.58239999999996,
+       "scriptParseCompile": 37.7556
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 109745,
+       "wastedBytes": 35521,
+       "wastedPercent": 32.36691584415832
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/en_US/fbevents.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 51.2244,
+     "scripting": 33.948,
+     "totalBytes": 21712,
+     "wastedBytes": 16284,
+     "cacheLifetimeMs": 7200000,
+     "scriptParseCompile": 15.9432
+    },
+    "problems": [
+     {
+      "type": "performance_cache_insight",
+      "details": {
+       "totalBytes": 21712,
+       "wastedBytes": 16284,
+       "cacheLifetimeMs": 7200000
+      },
+      "description": "Use efficient cache lifetimes"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 51.2244,
+       "scripting": 33.948,
+       "scriptParseCompile": 15.9432
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.google-analytics.com/analytics.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 164.86699999999774,
+     "scripting": 115.69899999999772,
+     "totalBytes": 131343,
+     "wastedBytes": 64327,
+     "wastedPercent": 48.97615207308974,
+     "scriptParseCompile": 46.354
+    },
+    "problems": [
+     {
+      "type": "performance_legacy_javascript_insight",
+      "details": {
+       "wastedBytes": 10386
+      },
+      "description": "Legacy JavaScript"
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 216.22319999999817,
+       "scripting": 146.2211999999981,
+       "scriptParseCompile": 68.1708
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 131198,
+       "wastedBytes": 64218,
+       "wastedPercent": 48.94768859842502
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://analytics.tiktok.com/i18n/pixel/static/main.MWRhY2RiNmFkOQ.js",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 432.2169999999997,
+     "scripting": 209.58099999999953,
+     "scriptParseCompile": 8.935
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 517.7268000000004,
+       "scripting": 247.5132000000001,
+       "scriptParseCompile": 10.7016
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.js?ver=1.0.0",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce JavaScript execution time"
+   },
+   {
+    "details": {
+     "total": 125.4569999999998,
+     "scripting": 77.02399999999982,
+     "totalBytes": 155917,
+     "wastedBytes": 72970,
+     "wastedPercent": 46.80079358795013,
+     "scriptParseCompile": 47.086
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 199.9079999999999,
+       "scripting": 134.2307999999999,
+       "scriptParseCompile": 63.2196
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 155918,
+       "wastedBytes": 69340,
+       "wastedPercent": 44.4723783883654
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-W9F7S27",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 110.55899999999995,
+     "scripting": 64.76999999999997,
+     "totalBytes": 130497,
+     "wastedBytes": 66126,
+     "wastedPercent": 50.672751998681285,
+     "scriptParseCompile": 45.154
+    },
+    "problems": [
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 115.77240000000003,
+       "scripting": 61.37880000000004,
+       "scriptParseCompile": 54.0144
+      },
+      "description": "Reduce JavaScript execution time"
+     },
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 130518,
+       "wastedBytes": 67393,
+       "wastedPercent": 51.6350037088931
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-N3GGXC8",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "totalBytes": 57228,
+     "wastedBytes": 42368,
+     "wastedPercent": 74.03334028558493
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 57108,
+       "wastedBytes": 42279,
+       "wastedPercent": 74.03334028558493
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     }
+    ],
+    "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.main.js?ver=90277",
+    "resource_type": "javascript",
+    "recommended_action": "Reduce unused JavaScript"
+   },
+   {
+    "details": {
+     "total": 53.12600000000001,
+     "scripting": 9.681000000000006,
+     "totalBytes": 144652,
+     "wastedBytes": 109039,
+     "wastedPercent": 75.38029073211719,
+     "scriptParseCompile": 43.352
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 144652,
+       "wastedBytes": 109039,
+       "wastedPercent": 75.38029073211719
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 53.12600000000001,
+       "scripting": 9.681000000000006,
+       "scriptParseCompile": 43.352
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 136.79199999999992,
+     "scripting": 87.3569999999999,
+     "totalBytes": 160306,
+     "wastedBytes": 72077,
+     "wastedPercent": 44.962123334142525,
+     "scriptParseCompile": 49.021
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 160306,
+       "wastedBytes": 72077,
+       "wastedPercent": 44.962123334142525
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 136.79199999999992,
+       "scripting": 87.3569999999999,
+       "scriptParseCompile": 49.021
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930h1",
+    "resource_type": "javascript"
+   },
+   {
+    "details": {
+     "total": 175.1799999999999,
+     "scripting": 141.4239999999999,
+     "totalBytes": 136793,
+     "wastedBytes": 36305,
+     "wastedPercent": 26.54001752532573,
+     "scriptParseCompile": 33.37
+    },
+    "problems": [
+     {
+      "type": "unused_javascript",
+      "details": {
+       "totalBytes": 136793,
+       "wastedBytes": 36305,
+       "wastedPercent": 26.54001752532573
+      },
+      "description": "A significant amount of JavaScript is unused during the page load."
+     },
+     {
+      "type": "performance_bootup_time",
+      "details": {
+       "total": 175.1799999999999,
+       "scripting": 141.4239999999999,
+       "scriptParseCompile": 33.37
+      },
+      "description": "Reduce JavaScript execution time"
+     }
+    ],
+    "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+    "resource_type": "javascript"
+   }
+  ]
+ },
+ "resourceSummary": {
+  "cdnExamples": [
+   "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+   "https://fonts.gstatic.com/",
+   "https://fonts.googleapis.com/",
+   "https://cdnjs.cloudflare.com/",
+   "https://stackpath.bootstrapcdn.com/"
+  ],
+  "cdnResources": 12,
+  "totalResources": 112
+ },
+ "problematic_resources": [
+  {
+   "details": {
+    "wastedMs": 155,
+    "totalBytes": 5959
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 601,
+      "totalBytes": 5736
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/scrollbar/scrollbar.min.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 2150
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 2473
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/accordionjs/jquery.accordionjs.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 1761
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 1762
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/VC_Modal_Popup/css/icon-manager.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 104,
+    "totalBytes": 11284,
+    "wastedBytes": 2593,
+    "wastedPercent": 22.76680110957948
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 601,
+      "totalBytes": 11389
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "performance_unminified_css",
+     "details": {
+      "totalBytes": 11389,
+      "wastedBytes": 2593,
+      "wastedPercent": 22.76680110957948
+     },
+     "description": "Minify CSS"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/css/main.css?ver=87260",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 104,
+    "totalBytes": 14054,
+    "wastedBytes": 13137,
+    "wastedPercent": 99.66376303895656
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 601,
+      "totalBytes": 14353
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "performance_unminified_css",
+     "details": {
+      "totalBytes": 14353,
+      "wastedBytes": 3582,
+      "wastedPercent": 24.959729759316897
+     },
+     "description": "Minify CSS"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 13169,
+      "wastedBytes": 13129,
+      "wastedPercent": 99.69738673506092
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/css/global/global.css?ver=6.6.3",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 308,
+    "totalBytes": 51987,
+    "wastedBytes": 50522,
+    "wastedPercent": 99.45274564332354
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 1501,
+      "totalBytes": 52106
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 50917,
+      "wastedBytes": 50664,
+      "wastedPercent": 99.50309042882424
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/js_composer/assets/css/js_composer.min.css?ver=7.8",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 155,
+    "totalBytes": 19876,
+    "wastedBytes": 18710,
+    "wastedPercent": 98.50072353598446
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 901,
+      "totalBytes": 19850
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "performance_unminified_css",
+     "details": {
+      "totalBytes": 19850,
+      "wastedBytes": 5671,
+      "wastedPercent": 28.57142857142857
+     },
+     "description": "Minify CSS"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 18977,
+      "wastedBytes": 18396,
+      "wastedPercent": 96.9364204202004
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/css/style.css?ver=26017",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 257,
+    "totalBytes": 15570,
+    "wastedBytes": 14379,
+    "wastedPercent": 100
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 1051,
+      "totalBytes": 15356
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "performance_unminified_css",
+     "details": {
+      "totalBytes": 15356,
+      "wastedBytes": 2732,
+      "wastedPercent": 17.790718745366785
+     },
+     "description": "Minify CSS"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 14479,
+      "wastedBytes": 14471,
+      "wastedPercent": 99.94316590613312
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/simple-social-buttons/assets/css/front.css?ver=6.2.0",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 241,
+    "totalBytes": 11420,
+    "wastedBytes": 10293,
+    "wastedPercent": 99.25470027822276
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 1201,
+      "totalBytes": 11424
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 10370,
+      "wastedBytes": 10293,
+      "wastedPercent": 99.25470027822276
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 2077
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 1759
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=6.0",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 6365
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 301,
+      "totalBytes": 6084
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1",
+   "resource_type": "javascript",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 1634
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 1305
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/cf7-conditional-fields/style.css?ver=2.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 155,
+    "totalBytes": 2787
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 601,
+      "totalBytes": 3110
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/magnific-popup/magnific-popup.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 257,
+    "totalBytes": 22495,
+    "wastedBytes": 20541,
+    "wastedPercent": 96.4927760918327
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 1351,
+      "totalBytes": 22530
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 21340,
+      "wastedBytes": 20647,
+      "wastedPercent": 96.75253991291729
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/bootstrap/css/bootstrap.min.css?ver=6.6.3",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 4422
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 301,
+      "totalBytes": 4411
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/smile_fonts/Defaults/Defaults.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 206,
+    "totalBytes": 32927,
+    "wastedBytes": 21687,
+    "wastedPercent": 65.86410517058239
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 1051,
+      "totalBytes": 34192
+     },
+     "description": "Render-blocking requests"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 32986,
+      "wastedBytes": 21726,
+      "wastedPercent": 65.86410517058239
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 1721
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 1714
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/css/responsive.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 4107
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 301,
+      "totalBytes": 4085
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/swiper/swiper.min.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 1169
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 1174
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/js_composer/custom.css?ver=7.8",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 155,
+    "totalBytes": 4165
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 601,
+      "totalBytes": 4166
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/vendor/themify/themify.css?ver=6.6.3",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 53,
+    "totalBytes": 1901
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 151,
+      "totalBytes": 2217
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/css/alumni-header-new-slide-2025.css?ver=1756289954",
+   "resource_type": "css",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "wastedMs": 201,
+    "totalBytes": 1444
+   },
+   "problems": [
+    {
+     "type": "performance_render_blocking_insight",
+     "details": {
+      "wastedMs": 780,
+      "totalBytes": 1444
+     },
+     "description": "Render-blocking requests"
+    }
+   ],
+   "resource_url": "https://fonts.googleapis.com/css2?family=Oswald:wght@200;300;400;500;600;700&display=swap",
+   "resource_type": "other",
+   "recommended_action": "Render-blocking requests"
+  },
+  {
+   "details": {
+    "total": 246.23759999999996,
+    "scripting": 192.45839999999995,
+    "totalBytes": 136795,
+    "wastedBytes": 36305,
+    "wastedPercent": 26.54001752532573,
+    "cacheLifetimeMs": 1200000,
+    "scriptParseCompile": 53.16480000000001
+   },
+   "problems": [
+    {
+     "type": "performance_cache_insight",
+     "details": {
+      "totalBytes": 140855,
+      "wastedBytes": 124421.91666666666,
+      "cacheLifetimeMs": 1200000
+     },
+     "description": "Use efficient cache lifetimes"
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 246.23759999999996,
+      "scripting": 192.45839999999995,
+      "scriptParseCompile": 53.16480000000001
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 136795,
+      "wastedBytes": 36305,
+      "wastedPercent": 26.54001752532573
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&im=1&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 130.89699999999996,
+    "scripting": 88.70699999999995,
+    "totalBytes": 109745,
+    "wastedBytes": 35521,
+    "wastedPercent": 32.36691584415832,
+    "cacheLifetimeMs": 1200000,
+    "scriptParseCompile": 29.269
+   },
+   "problems": [
+    {
+     "type": "performance_cache_insight",
+     "details": {
+      "totalBytes": 113788,
+      "wastedBytes": 100512.73333333334,
+      "cacheLifetimeMs": 1200000
+     },
+     "description": "Use efficient cache lifetimes"
+    },
+    {
+     "type": "performance_legacy_javascript_insight",
+     "details": {
+      "wastedBytes": 12648
+     },
+     "description": "Legacy JavaScript"
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 188.27399999999992,
+      "scripting": 119.58239999999996,
+      "scriptParseCompile": 37.7556
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 109745,
+      "wastedBytes": 35521,
+      "wastedPercent": 32.36691584415832
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://connect.facebook.net/en_US/fbevents.js",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "total": 51.2244,
+    "scripting": 33.948,
+    "totalBytes": 21712,
+    "wastedBytes": 16284,
+    "cacheLifetimeMs": 7200000,
+    "scriptParseCompile": 15.9432
+   },
+   "problems": [
+    {
+     "type": "performance_cache_insight",
+     "details": {
+      "totalBytes": 21712,
+      "wastedBytes": 16284,
+      "cacheLifetimeMs": 7200000
+     },
+     "description": "Use efficient cache lifetimes"
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 51.2244,
+      "scripting": 33.948,
+      "scriptParseCompile": 15.9432
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://www.google-analytics.com/analytics.js",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "totalBytes": 460,
+    "wastedBytes": 460,
+    "cacheLifetimeMs": 0
+   },
+   "problems": [
+    {
+     "type": "performance_cache_insight",
+     "details": {
+      "totalBytes": 460,
+      "wastedBytes": 460,
+      "cacheLifetimeMs": 0
+     },
+     "description": "Use efficient cache lifetimes"
+    }
+   ],
+   "resource_url": "https://www.facebook.com/tr/?id=669009296637097&ev=PageView&dl=https%3A%2F%2Fexample.com%2F&rl=&if=false&ts=1788929639351&iw=false&sw=412&sh=823&v=2.9.396&r=stable&ec=0&o=12318&aems=0%3B0&fbp=fb.1.1788929639314.612732976353253277&eid=ob3_plugin-set_be462e7c6a0b26feaaed7dbba7473c2c63301f1596eb41490eef3b5c2ac1d29d&cs_est=true&ler=empty&pmd[title]=Example%20Colleges%20%7C%20The%20Largest%20Educational%20Network%20in%20Exampleland&pmd[locale]=en_US&plt=515&iss=1&imft=1&tz=-420&it=1788929638330&coo=false&cf=1&expv2[0]=pl0&expv2[1]=el2&expv2[2]=bc1&expv2[3]=ra2&expv2[4]=rp2&expv2[5]=ct2&expv2[6]=hf0&expv2[7]=sd1&expv2[8]=sp1&expv2[9]=ek1&expv2[10]=pc1&expv2[11]=gs1&expv2[12]=zs1&expv2[13]=cp1&expv2[14]=es1&expv2[15]=ac1&expv2[16]=so1&expv2[17]=wc3&expv2[18]=la1&expv2[19]=sf1&expv2[20]=da1&expv2[21]=io1&expv2[22]=ae1&expv2[23]=sx1&expv2[24]=if1&expv2[25]=fd1&expv2[26]=bg3&expv2[27]=mg3&expv2[28]=kl3&expv2[29]=sg3&expv2[30]=mk3&expv2[31]=sn3&expv2[32]=ec3&expv2[33]=mp3&expv2[34]=ps3&expv2[35]=fx3&expv2[36]=vt3&expv2[37]=fw1&expv2[38]=md1&expv2[39]=ot1&rqm=GET",
+   "resource_type": "other",
+   "recommended_action": "Use efficient cache lifetimes"
+  },
+  {
+   "details": {
+    "total": 164.86699999999774,
+    "scripting": 115.69899999999772,
+    "totalBytes": 131343,
+    "wastedBytes": 64327,
+    "wastedPercent": 48.97615207308974,
+    "scriptParseCompile": 46.354
+   },
+   "problems": [
+    {
+     "type": "performance_legacy_javascript_insight",
+     "details": {
+      "wastedBytes": 10386
+     },
+     "description": "Legacy JavaScript"
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 216.22319999999817,
+      "scripting": 146.2211999999981,
+      "scriptParseCompile": 68.1708
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 131198,
+      "wastedBytes": 64218,
+      "wastedPercent": 48.94768859842502
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://analytics.tiktok.com/i18n/pixel/static/main.MWRhY2RiNmFkOQ.js",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "total": 468.14100000000064,
+    "scripting": 92.6730000000004,
+    "scriptParseCompile": 8.934
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 561.9984000000011,
+      "scripting": 111.37200000000092,
+      "scriptParseCompile": 10.565999999999994
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://example.com/",
+   "resource_type": "other",
+   "recommended_action": "Reduce JavaScript execution time"
+  },
+  {
+   "details": {
+    "total": 432.2169999999997,
+    "scripting": 209.58099999999953,
+    "scriptParseCompile": 8.935
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 517.7268000000004,
+      "scripting": 247.5132000000001,
+      "scriptParseCompile": 10.7016
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.js?ver=1.0.0",
+   "resource_type": "javascript",
+   "recommended_action": "Reduce JavaScript execution time"
+  },
+  {
+   "details": {
+    "total": 299.483,
+    "scripting": 138.19599999999994,
+    "totalBytes": 183176,
+    "wastedBytes": 71219,
+    "wastedPercent": 38.880061098764266,
+    "scriptParseCompile": 66.397
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 249.2411999999993,
+      "scripting": 170.86559999999932,
+      "scriptParseCompile": 77.3496
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 183175,
+      "wastedBytes": 70907,
+      "wastedPercent": 38.709759152146056
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-SLB6JN8TQE&cx=c&gtm=4e6930",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 179.03499999999983,
+    "scripting": 121.60199999999983,
+    "totalBytes": 161367,
+    "wastedBytes": 63606,
+    "wastedPercent": 39.41686790457018,
+    "scriptParseCompile": 56.443
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 221.23079999999985,
+      "scripting": 155.2931999999998,
+      "scriptParseCompile": 64.68119999999999
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 161366,
+      "wastedBytes": 63336,
+      "wastedPercent": 39.25000102498083
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-497071810&cx=c&gtm=4e6930",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 148.67099999999948,
+    "scripting": 5.275000000000001,
+    "scriptParseCompile": 0
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 214.77959999999885,
+      "scripting": 37.236,
+      "scriptParseCompile": 0
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "Unattributable",
+   "resource_type": "other",
+   "recommended_action": "Reduce JavaScript execution time"
+  },
+  {
+   "details": {
+    "total": 125.4569999999998,
+    "scripting": 77.02399999999982,
+    "totalBytes": 155917,
+    "wastedBytes": 72970,
+    "wastedPercent": 46.80079358795013,
+    "scriptParseCompile": 47.086
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 199.9079999999999,
+      "scripting": 134.2307999999999,
+      "scriptParseCompile": 63.2196
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 155918,
+      "wastedBytes": 69340,
+      "wastedPercent": 44.4723783883654
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-W9F7S27",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "total": 184.5335999999997,
+    "scripting": 123.0107999999997,
+    "totalBytes": 160356,
+    "wastedBytes": 72748,
+    "wastedPercent": 45.366307092512024,
+    "scriptParseCompile": 60.882
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 184.5335999999997,
+      "scripting": 123.0107999999997,
+      "scriptParseCompile": 60.882
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 160356,
+      "wastedBytes": 72748,
+      "wastedPercent": 45.366307092512024
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 158.14099999999965,
+    "scripting": 106.98199999999966,
+    "totalBytes": 144680,
+    "wastedBytes": 59308,
+    "wastedPercent": 40.992451814821635,
+    "scriptParseCompile": 41.236
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 170.92799999999974,
+      "scripting": 108.81599999999976,
+      "scriptParseCompile": 61.456799999999994
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 144681,
+      "wastedBytes": 62237,
+      "wastedPercent": 43.01639452603156
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 159.74760000000003,
+    "scripting": 12.902400000000004,
+    "totalBytes": 144684,
+    "wastedBytes": 109063,
+    "wastedPercent": 75.38029073211719,
+    "scriptParseCompile": 62.0496
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 159.74760000000003,
+      "scripting": 12.902400000000004,
+      "scriptParseCompile": 62.0496
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 144684,
+      "wastedBytes": 109063,
+      "wastedPercent": 75.38029073211719
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930",
+   "resource_type": "other"
+  },
+  {
+   "details": {
+    "total": 110.55899999999995,
+    "scripting": 64.76999999999997,
+    "totalBytes": 130497,
+    "wastedBytes": 66126,
+    "wastedPercent": 50.672751998681285,
+    "scriptParseCompile": 45.154
+   },
+   "problems": [
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 115.77240000000003,
+      "scripting": 61.37880000000004,
+      "scriptParseCompile": 54.0144
+     },
+     "description": "Reduce JavaScript execution time"
+    },
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 130518,
+      "wastedBytes": 67393,
+      "wastedPercent": 51.6350037088931
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtm.js?id=GTM-N3GGXC8",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "totalBytes": 13341,
+    "wastedBytes": 13341,
+    "wastedPercent": 100
+   },
+   "problems": [
+    {
+     "type": "performance_unminified_css",
+     "details": {
+      "totalBytes": 14526,
+      "wastedBytes": 2145,
+      "wastedPercent": 14.763841101032217
+     },
+     "description": "Minify CSS"
+    },
+    {
+     "type": "unused_css",
+     "details": {
+      "totalBytes": 13345,
+      "wastedBytes": 13345,
+      "wastedPercent": 100
+     },
+     "description": "A significant amount of CSS is unused on this page."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/plugins/revslider/public/assets/css/rs6.css?ver=6.5.4",
+   "resource_type": "css"
+  },
+  {
+   "details": {
+    "totalBytes": 57228,
+    "wastedBytes": 42368,
+    "wastedPercent": 74.03334028558493
+   },
+   "problems": [
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 57108,
+      "wastedBytes": 42279,
+      "wastedPercent": 74.03334028558493
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/themes/theme-new/js/jquery.main.js?ver=90277",
+   "resource_type": "javascript",
+   "recommended_action": "Reduce unused JavaScript"
+  },
+  {
+   "details": {
+    "totalBytes": 504696,
+    "wastedBytes": 330019
+   },
+   "problems": [
+    {
+     "type": "performance_image_delivery_insight",
+     "details": {
+      "totalBytes": 504696,
+      "wastedBytes": 488783
+     },
+     "description": "Improve image delivery"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/2020/09/videobanner2.png",
+   "resource_type": "image",
+   "recommended_action": "Improve image delivery"
+  },
+  {
+   "details": {
+    "totalBytes": 246012,
+    "wastedBytes": 197962
+   },
+   "problems": [
+    {
+     "type": "performance_image_delivery_insight",
+     "details": {
+      "totalBytes": 246012,
+      "wastedBytes": 233910
+     },
+     "description": "Improve image delivery"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/2026/07/theme.png",
+   "resource_type": "image",
+   "recommended_action": "Improve image delivery"
+  },
+  {
+   "details": {
+    "totalBytes": 213506,
+    "wastedBytes": 101839
+   },
+   "problems": [
+    {
+     "type": "performance_image_delivery_insight",
+     "details": {
+      "totalBytes": 213506,
+      "wastedBytes": 171281
+     },
+     "description": "Improve image delivery"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2020/08/mianamer.png",
+   "resource_type": "image",
+   "recommended_action": "Improve image delivery"
+  },
+  {
+   "details": {
+    "totalBytes": 145104,
+    "wastedBytes": 73695
+   },
+   "problems": [
+    {
+     "type": "performance_image_delivery_insight",
+     "details": {
+      "totalBytes": 145104,
+      "wastedBytes": 73695
+     },
+     "description": "Improve image delivery"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2025/03/005.jpg",
+   "resource_type": "image",
+   "recommended_action": "Improve image delivery"
+  },
+  {
+   "details": {
+    "totalBytes": 61616,
+    "wastedBytes": 31827
+   },
+   "problems": [
+    {
+     "type": "performance_image_delivery_insight",
+     "details": {
+      "totalBytes": 61616,
+      "wastedBytes": 31827
+     },
+     "description": "Improve image delivery"
+    }
+   ],
+   "resource_url": "https://example.com/wp-content/uploads/al_opt_content/IMAGE/example.com/wp-content/uploads/2024/09/image011.webp",
+   "resource_type": "image",
+   "recommended_action": "Improve image delivery"
+  },
+  {
+   "details": {
+    "total": 53.12600000000001,
+    "scripting": 9.681000000000006,
+    "totalBytes": 144652,
+    "wastedBytes": 109039,
+    "wastedPercent": 75.38029073211719,
+    "scriptParseCompile": 43.352
+   },
+   "problems": [
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 144652,
+      "wastedBytes": 109039,
+      "wastedPercent": 75.38029073211719
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 53.12600000000001,
+      "scripting": 9.681000000000006,
+      "scriptParseCompile": 43.352
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=AW-871522718&cx=c&gtm=4e6930h1",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "total": 136.79199999999992,
+    "scripting": 87.3569999999999,
+    "totalBytes": 160306,
+    "wastedBytes": 72077,
+    "wastedPercent": 44.962123334142525,
+    "scriptParseCompile": 49.021
+   },
+   "problems": [
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 160306,
+      "wastedBytes": 72077,
+      "wastedPercent": 44.962123334142525
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 136.79199999999992,
+      "scripting": 87.3569999999999,
+      "scriptParseCompile": 49.021
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://www.googletagmanager.com/gtag/js?id=G-K85Y27LYC6&cx=c&gtm=4e6930h1",
+   "resource_type": "javascript"
+  },
+  {
+   "details": {
+    "total": 175.1799999999999,
+    "scripting": 141.4239999999999,
+    "totalBytes": 136793,
+    "wastedBytes": 36305,
+    "wastedPercent": 26.54001752532573,
+    "scriptParseCompile": 33.37
+   },
+   "problems": [
+    {
+     "type": "unused_javascript",
+     "details": {
+      "totalBytes": 136793,
+      "wastedBytes": 36305,
+      "wastedPercent": 26.54001752532573
+     },
+     "description": "A significant amount of JavaScript is unused during the page load."
+    },
+    {
+     "type": "performance_bootup_time",
+     "details": {
+      "total": 175.1799999999999,
+      "scripting": 141.4239999999999,
+      "scriptParseCompile": 33.37
+     },
+     "description": "Reduce JavaScript execution time"
+    }
+   ],
+   "resource_url": "https://connect.facebook.net/signals/config/669009296637097?v=2.9.396&r=stable&domain=example.com&hme=e8cce016f121f9a0e2517d0fa5bcd24ff6154c97c60c9c1ec9a8003d21c1cd28&ex_m=115%2C227%2C166%2C26%2C80%2C81%2C158%2C76%2C75%2C11%2C176%2C100%2C20%2C150%2C138%2C45%2C83%2C88%2C146%2C171%2C178%2C31%2C17%2C30%2C18%2C32%2C33%2C34%2C36%2C54%2C159%2C85%2C123%2C22%2C24%2C50%2C46%2C48%2C47%2C93%2C102%2C106%2C121%2C157%2C160%2C52%2C122%2C28%2C25%2C130%2C77%2C42%2C162%2C161%2C163%2C154%2C152%2C29%2C41%2C65%2C120%2C173%2C78%2C21%2C125%2C91%2C74%2C23%2C95%2C96%2C127%2C94%2C148%2C147%2C151%2C107%2C172%2C175%2C40%2C55%2C124%2C53%2C8%2C4%2C5%2C7%2C6%2C3%2C101%2C112%2C180%2C179%2C194%2C241%2C82%2C255%2C254%2C253%2C14%2C27%2C39%2C61%2C114%2C67%2C10%2C71%2C108%2C109%2C110%2C116%2C141%2C37%2C35%2C143%2C144%2C145%2C140%2C139%2C167%2C84%2C170%2C168%2C169%2C56%2C66%2C134%2C19%2C174%2C51%2C304%2C305%2C306%2C303%2C319%2C341%2C234%2C223%2C68%2C224%2C222%2C344%2C335%2C58%2C235%2C118%2C142%2C90%2C132%2C60%2C131%2C137%2C136%2C64%2C72%2C70%2C164%2C86%2C87%2C126%2C43%2C38%2C59%2C62%2C111%2C177%2C1%2C135%2C16%2C133%2C12%2C2%2C63%2C103%2C15%2C73%2C69%2C129%2C99%2C98%2C182%2C183%2C104%2C105%2C9%2C113%2C181%2C57%2C155%2C97%2C89%2C79%2C128%2C117%2C49%2C156%2C0%2C92%2C149%2C153%2C165%2C44%2C119%2C13%2C184",
+   "resource_type": "javascript"
+  }
+ ]
+}

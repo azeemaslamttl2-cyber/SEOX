@@ -131,3 +131,63 @@ test('prune: getter that throws does not throw', () => {
   const r = pruneForPrompt(o, mod());
   validWithin(r, 24000);
 });
+
+// ---- Per-module tuning against saved-result fixtures ----
+// *.local.json: exported from the local tool_results table and anonymised.
+// *.synthetic.json: built from the page's own result-building code.
+const FIXTURES = [
+  { id: 'eeat', file: 'eeat.local.json', keep: ['score', 'rating', 'sections', 'failedChecks'], omitted: [], bulky: false },
+  { id: 'semantic', file: 'semantic.local.json', keep: ['semanticScore', 'seoScore', 'seoAnalysis', 'relevantKeywords', 'summaryAlert'], omitted: ['plainText', 'hyperlinks', 'keywordCloud', 'keywordOccurrences', 'chartData'], bulky: true },
+  { id: 'robots', file: 'robots.local.json', keep: ['checks', 'sitemaps', 'robotsContent', 'totalChecks'], omitted: [], bulky: false },
+  { id: 'crawl', file: 'crawl.local.json', keep: ['sections', 'totalChecks', 'highPriority'], omitted: [], bulky: false },
+  { id: 'speed', file: 'speed.local.json', keep: ['cwv', 'mobile', 'desktop', 'opportunities', 'problem_summary', 'problematic_resources'], omitted: ['problems', 'resourceDetails', 'cdnExamples'], bulky: true },
+  { id: 'w3c', file: 'w3c.local.json', keep: ['totalErrors', 'totalMessages', 'status', 'messages'], omitted: ['source', 'extract', 'location', 'validator'], bulky: true },
+  { id: 'gsc', file: 'gsc.synthetic.json', keep: ['metrics', 'topQueries', 'quickWins', 'highPotentialPages'], omitted: ['chartData', 'positionTotal'], bulky: true },
+  { id: 'bing', file: 'bing.synthetic.json', keep: ['totals', 'topQueries', 'topPages'], omitted: [], bulky: true },
+  { id: 'backlinks', file: 'backlinks.synthetic.json', keep: ['backlinks', 'enabledChecks', 'nicheKeywords'], omitted: ['pasteInput', 'sourceUrl'], bulky: true },
+  { id: 'duplicate', file: 'duplicate.local.json', keep: ['summary', 'duplicatePages', 'status'], omitted: ['rawHtml', 'text', 'discoveredUrls'], bulky: true },
+  { id: 'plagiarism', file: 'plagiarism.local.json', keep: ['uniqueScore', 'matches', 'totalPhrases', 'phrasesWithMatches'], omitted: ['sourceText'], bulky: true },
+];
+
+function allKeys(v, out = new Set()) {
+  if (Array.isArray(v)) v.forEach((x) => allKeys(x, out));
+  else if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) { out.add(k); allKeys(v[k], out); }
+  }
+  return out;
+}
+
+for (const f of FIXTURES) {
+  test(`fixture ${f.id} (${f.file}): valid JSON within budget`, async () => {
+    const { readFileSync } = await import('node:fs');
+    const raw = readFileSync(new URL(`./fixtures/${f.file}`, import.meta.url), 'utf8');
+    const m = getModule(f.id);
+    const r = pruneForPrompt(JSON.parse(raw), m);
+    const out = JSON.parse(r.json);
+    assert.ok(r.json.length <= 24000, `${f.id} pruned size ${r.json.length}`);
+    for (const k of f.keep) assert.ok(k in out, `${f.id} missing headline key ${k}`);
+    const keys = allKeys(out);
+    for (const k of f.omitted) {
+      assert.ok(m.omitKeys.includes(k), `${f.id} omitKeys should declare ${k}`);
+      assert.ok(!keys.has(k), `${f.id} should not contain ${k}`);
+    }
+    if (f.bulky) assert.ok(JSON.stringify(JSON.parse(raw)).length > r.json.length * 1.5, `${f.id} not pruned`);
+  });
+}
+
+test('fixtures with a whole headline array keep real content', async () => {
+  const { readFileSync } = await import('node:fs');
+  const load = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8'));
+  const sp = JSON.parse(pruneForPrompt(load('speed.local.json'), getModule('speed')).json);
+  assert.equal(sp.cwv[0].metric, 'LCP');
+  const ro = JSON.parse(pruneForPrompt(load('robots.local.json'), getModule('robots')).json);
+  assert.ok(ro.robotsContent.includes('User-agent'));
+  const w = JSON.parse(pruneForPrompt(load('w3c.local.json'), getModule('w3c')).json);
+  assert.ok(w.messages[0].message && w.messages[0].line);
+});
+
+test('prune: optional per-module strCap is honoured', () => {
+  const r = pruneForPrompt({ s: 'a'.repeat(900) }, { omitKeys: [], maxItems: 5, strCap: 1000 });
+  assert.equal(JSON.parse(r.json).s.length, 900);
+  assert.equal(r.truncated, false);
+});
