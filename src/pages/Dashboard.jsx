@@ -430,17 +430,6 @@ export default function Dashboard() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ScoreCard
-          icon={BarChart3}
-          label="Bing Webmaster"
-          subtitle="Bing search data"
-          score={tool("bing").score}
-          status={tool("bing").status}
-          summary={tool("bing").summary}
-          color="#38bdf8"
-          iconBg="rgba(56,189,248,0.15)"
-          to="/tech-seo/bing"
-        />
-        <ScoreCard
           icon={Link2}
           label="Backlinks"
           subtitle="Needs backlink export"

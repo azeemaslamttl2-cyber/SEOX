@@ -13,7 +13,6 @@ import {
   Search,
   PenTool,
   Lightbulb,
-  Globe2,
   Wrench,
   Sparkles,
   TrendingUp,
@@ -61,7 +60,6 @@ const nav = [
     items: [
       { label: "GSC Insights", to: "/gsc", icon: BarChart3 },
       { label: "GSC Audit", to: "/tech-seo/gsc-audit", icon: BarChart3 },
-      { label: "Bing Webmaster", to: "/tech-seo/bing", icon: Globe2 },
     ],
   },
   {

@@ -29,7 +29,6 @@ const nav = [
     section: "Search Console",
     items: [
       { label: "GSC Audit", to: "/tech-seo/gsc-audit", icon: BarChart3 },
-      { label: "Bing Webmaster", to: "/tech-seo/bing", icon: BarChart3 },
     ],
   },
   {

@@ -13,7 +13,6 @@ import { fetchCrawlTarget } from "./siteCrawler.js";
 import { fetchProjectGscPerformance } from "./gscPerformance.js";
 
 const STORAGE_PREFIX = "seox.projectToolChecks.";
-const BING_KEY_STORAGE = "bing_webmaster_api_key";
 const CHECK_VERSION = 1;
 const CHECK_TTL_MS = 1000 * 60 * 60 * 12;
 
@@ -25,7 +24,6 @@ export const PROJECT_TOOL_DEFS = [
   { key: "robots", label: "Robots.txt Analyzer", href: "/tech-seo/robots", group: "Technical SEO" },
   { key: "duplicate", label: "Duplicate Checker", href: "/tech-seo/duplicate", group: "Content & Links" },
   { key: "gsc", label: "GSC Audit", href: "/tech-seo/gsc-audit", group: "Search Console" },
-  { key: "bing", label: "Bing Webmaster", href: "/tech-seo/bing", group: "Search Console" },
   { key: "backlinks", label: "Backlinks Audit", href: "/tech-seo/backlinks", group: "Content & Links" },
   { key: "plagiarism", label: "Plagiarism Checker", href: "/tech-seo/plagiarism", group: "Content & Links" },
 ];
@@ -310,17 +308,6 @@ async function runDuplicate(projectUrl) {
   });
 }
 
-function findMatchingSite(entries, projectUrl) {
-  const host = hostFromUrl(projectUrl);
-  const origin = new URL(projectUrl).origin.replace(/\/$/, "").toLowerCase();
-  const match = entries.find((entry) => {
-    const siteUrl = entry?.siteUrl || entry?.url || entry;
-    if (String(siteUrl).startsWith("sc-domain:")) return hostFromUrl(siteUrl) === host;
-    return hostFromUrl(siteUrl) === host || String(siteUrl || "").replace(/\/$/, "").toLowerCase() === origin;
-  });
-  return match?.siteUrl || match?.url || match || "";
-}
-
 async function runGsc(projectUrl, userId) {
   const result = await fetchProjectGscPerformance(projectUrl, { userId });
   if (result.status !== "complete") {
@@ -331,37 +318,6 @@ async function runGsc(projectUrl, userId) {
     metrics: result.metrics,
     previousMetrics: result.previousMetrics,
     deltas: result.deltas,
-  });
-}
-
-async function bingApi(action, apiKey, params = {}) {
-  const url = new URL("/api/webmaster-api", window.location.origin);
-  url.searchParams.set("service", "bing");
-  url.searchParams.set("action", action);
-  url.searchParams.set("apikey", apiKey);
-  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-  const response = await fetch(url.toString());
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(payload?.error || `Bing API returned HTTP ${response.status}`);
-  return payload;
-}
-
-async function runBing(projectUrl) {
-  const apiKey = sessionStorage.getItem(BING_KEY_STORAGE);
-  if (!apiKey) return skippedTool("bing", "Add Bing API key", "Bing Webmaster requires an API key.");
-  const sitesPayload = await bingApi("getSites", apiKey);
-  const siteUrl = findMatchingSite(sitesPayload.d || sitesPayload.sites || [], projectUrl);
-  if (!siteUrl) return skippedTool("bing", "No matching Bing site", `Verify ${hostFromUrl(projectUrl)} in Bing Webmaster.`);
-  const statsPayload = await bingApi("getStats", apiKey, { siteUrl });
-  const rows = statsPayload.d || statsPayload.queries || [];
-  const totals = rows.reduce((acc, row) => {
-    acc.clicks += row.Clicks || row.clicks || 0;
-    acc.impressions += row.Impressions || row.impressions || 0;
-    return acc;
-  }, { clicks: 0, impressions: 0 });
-  return toolResult(100, `${formatNumber(totals.clicks)} Bing clicks`, `${formatNumber(totals.impressions)} impressions from Bing Webmaster.`, {
-    siteUrl,
-    metrics: totals,
   });
 }
 
@@ -427,7 +383,6 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     runTool("robots", () => runRobots(projectUrl)),
     runTool("duplicate", () => runDuplicate(projectUrl)),
     runTool("gsc", () => runGsc(projectUrl, userId)),
-    runTool("bing", () => runBing(projectUrl)),
   ]);
 
   setTool("backlinks", skippedTool("backlinks", "Upload backlink export", "Backlinks Audit needs an Ahrefs, Semrush, CSV, or TSV export."));
