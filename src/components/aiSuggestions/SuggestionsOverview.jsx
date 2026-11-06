@@ -1,16 +1,22 @@
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { formatTimestamp } from "../../lib/aiSuggestionsView.js";
 
-function Stat({ label, value, tone = "" }) {
+function Stat({ label, value, tone = "", active, onClick }) {
   return (
-    <div className={`ais-card ais-stat ${tone}`}>
-      <div className="ais-stat-label">{label}</div>
-      <div className="ais-stat-value">{value}</div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      title={active ? "Showing these recommendations" : `Show ${label.toLowerCase()} recommendations`}
+      className={`ais-card ais-stat ais-btn-stat ${tone}${active ? " is-active" : ""}`}
+    >
+      <span className="ais-stat-label">{label}</span>
+      <span className="ais-stat-value">{value}</span>
+    </button>
   );
 }
 
-export default function SuggestionsOverview({ analysis, summary, stale, onRegenerate, generating }) {
+export default function SuggestionsOverview({ analysis, summary, stale, onRegenerate, generating, filter = "all", onFilter }) {
   const response = analysis?.response || {};
   return (
     <div className="flex flex-col gap-4">
@@ -35,10 +41,10 @@ export default function SuggestionsOverview({ analysis, summary, stale, onRegene
         </div>
       </div>
       <div className="ais-stats">
-        <Stat label="Total" value={summary.total} />
-        <Stat label="Critical" value={summary.critical} tone="is-critical" />
-        <Stat label="High" value={summary.high} tone="is-high" />
-        <Stat label="Resolved" value={summary.resolved} tone="is-resolved" />
+        <Stat label="Total" value={summary.total} active={filter === "all"} onClick={() => onFilter?.("all")} />
+        <Stat label="Critical" value={summary.critical} tone="is-critical" active={filter === "critical"} onClick={() => onFilter?.("critical")} />
+        <Stat label="High" value={summary.high} tone="is-high" active={filter === "high"} onClick={() => onFilter?.("high")} />
+        <Stat label="Resolved" value={summary.resolved} tone="is-resolved" active={filter === "resolved"} onClick={() => onFilter?.("resolved")} />
       </div>
     </div>
   );

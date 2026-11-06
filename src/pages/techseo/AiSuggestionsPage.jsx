@@ -6,11 +6,17 @@ import { useAiSuggestions } from "../../hooks/useAiSuggestions.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { projectIdFor } from "../../hooks/useTechSeoToolResult.js";
 import { generateSuggestions } from "../../lib/aiSuggestionsApi.js";
-import { groupRecommendations, summarize, statusOf, panelState } from "../../lib/aiSuggestionsView.js";
+import { filterRecommendations, groupRecommendations, summarize, statusOf, panelState } from "../../lib/aiSuggestionsView.js";
 import RecommendationCard, { SEVERITY_CLASS } from "../../components/aiSuggestions/RecommendationCard.jsx";
 import SuggestionsOverview from "../../components/aiSuggestions/SuggestionsOverview.jsx";
 
 const STOP_STATUSES = ["no_key", "rate_limited"];
+const FILTER_LABEL = { critical: "Critical (open)", high: "High (open)", resolved: "Resolved" };
+const FILTER_EMPTY = {
+  critical: "No open critical recommendations.",
+  high: "No open high-priority recommendations.",
+  resolved: "Nothing has been marked resolved yet. Use Mark Resolved on a recommendation.",
+};
 
 function Skeleton() {
   return (
@@ -41,6 +47,8 @@ function ModulePanel({ moduleId }) {
   const summary = summarize(analysis, statuses);
   const { groups, ignored } = groupRecommendations(analysis, statuses);
   const state = panelState({ loading, generating, auditAvailable, hasAnalysis });
+  const [filter, setFilter] = useState("all"); // summary tile: all | critical | high | resolved
+  const filtered = filter === "all" ? [] : filterRecommendations(analysis, statuses, filter);
   const showSettingsLink = /deepseek/i.test(String(error || ""));
 
   return (
@@ -95,8 +103,24 @@ function ModulePanel({ moduleId }) {
 
       {state === "analysis" && (
         <>
-          <SuggestionsOverview analysis={analysis} summary={summary} stale={stale} onRegenerate={generate} generating={generating} />
-          {groups.map((g) => (
+          <SuggestionsOverview analysis={analysis} summary={summary} stale={stale} onRegenerate={generate} generating={generating} filter={filter} onFilter={(next) => setFilter(next === filter ? "all" : next)} />
+          {filter !== "all" && (
+            <section className="ais-group" aria-label={FILTER_LABEL[filter]}>
+              <h4 className="ais-group-title">
+                <span className="ais-chip">{FILTER_LABEL[filter]}</span>
+                <span className="ais-group-count">{filtered.length} {filtered.length === 1 ? "recommendation" : "recommendations"}</span>
+                <button type="button" className="ais-btn-clear" onClick={() => setFilter("all")}>Show all</button>
+              </h4>
+              {filtered.length === 0 ? (
+                <div className="ais-empty"><p>{FILTER_EMPTY[filter]}</p></div>
+              ) : (
+                filtered.map((rec) => (
+                  <RecommendationCard key={rec.id} rec={rec} status={statusOf(statuses, rec.id)} onSetStatus={setStatus} />
+                ))
+              )}
+            </section>
+          )}
+          {filter === "all" && groups.map((g) => (
             <section key={g.severity} className="ais-group" aria-label={`${g.severity} priority`}>
               <h4 className="ais-group-title">
                 <span className={`ais-chip ${SEVERITY_CLASS[g.severity] || ""}`}>{g.severity}</span>
@@ -107,7 +131,7 @@ function ModulePanel({ moduleId }) {
               ))}
             </section>
           ))}
-          {ignored.length > 0 && (
+          {filter === "all" && ignored.length > 0 && (
             <details className="ais-card ais-ignored">
               <summary>Ignored ({ignored.length})</summary>
               <div>

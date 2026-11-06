@@ -22188,3 +22188,9 @@ input.settings-input[readonly] {
 .ais-ignored > div { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
 @media (max-width: 639px) { .ais-page { padding: 16px; } }
 @keyframes ais-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+.ais-btn-stat { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; border-radius: var(--radius-xl); }
+.ais-btn-stat .ais-stat-label, .ais-btn-stat .ais-stat-value { display: block; }
+.ais-btn-stat:hover { box-shadow: var(--shadow-sm); background: var(--surface-sunken); }
+.ais-btn-stat.is-active { border-color: var(--border-strong); background: var(--surface-sunken); box-shadow: 0 0 0 2px var(--brand-red-border); }
+.ais-btn-clear { margin-left: auto; padding: 2px 8px; border: 0; background: transparent; color: var(--brand-red); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.ais-btn-clear:hover { text-decoration: underline; }

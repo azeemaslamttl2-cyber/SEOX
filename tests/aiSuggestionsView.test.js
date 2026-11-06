@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { summarize, statusOf, SEVERITY_ORDER } from "../src/lib/aiSuggestionsView.js";
+import { summarize, statusOf, filterRecommendations, SEVERITY_ORDER } from "../src/lib/aiSuggestionsView.js";
 
 const rec = (id, severity) => ({ id, severity, title: id });
 const analysis = {
@@ -132,4 +132,31 @@ test("panelState decides the empty state from audit availability, not analysis",
   assert.equal(panelState({ ...base, auditAvailable: true, generating: true }), "analysis_pending");
   assert.equal(panelState({ ...base, auditAvailable: true, hasAnalysis: true }), "analysis");
   assert.equal(panelState({ ...base, hasAnalysis: true }), "analysis");
+});
+
+test("filterRecommendations returns exactly the items behind each summary tile", () => {
+  const data = {
+    response: {
+      recommendations: [
+        { id: "a", severity: "Critical", priority: 2, title: "A" },
+        { id: "b", severity: "Critical", priority: 1, title: "B" },
+        { id: "c", severity: "High", priority: 1, title: "C" },
+        { id: "d", severity: "High", priority: 2, title: "D" },
+        { id: "e", severity: "Medium", priority: 1, title: "E" },
+        { id: "f", severity: "Low", title: "F" },
+      ],
+    },
+  };
+  const statuses = { b: "Resolved", d: "Ignored", e: "Resolved" };
+  const s = summarize(data, statuses);
+  const ids = (f) => filterRecommendations(data, statuses, f).map((r) => r.id);
+  assert.deepEqual(ids("critical"), ["a"]);
+  assert.equal(ids("critical").length, s.critical);
+  assert.deepEqual(ids("high"), ["c"]);
+  assert.equal(ids("high").length, s.high);
+  assert.deepEqual(ids("resolved"), ["b", "e"]);
+  assert.equal(ids("resolved").length, s.resolved);
+  assert.deepEqual(ids("all"), ["b", "a", "c", "e", "f"]);
+  assert.equal(ids("all").length, s.total);
+  assert.deepEqual(filterRecommendations(null, {}, "high"), []);
 });

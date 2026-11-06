@@ -66,6 +66,30 @@ export function groupRecommendations(analysis, statuses) {
   return { groups, ignored };
 }
 
+// The cards behind a summary tile. Membership mirrors summarize(): critical and high are OPEN items of that
+// severity, resolved is Resolved items, "all" is every non-ignored item. Ordered by severity, then priority.
+export const STAT_FILTERS = ["all", "critical", "high", "resolved"];
+export function filterRecommendations(analysis, statuses, filter) {
+  const recs = analysis?.response?.recommendations;
+  const list = Array.isArray(recs) ? recs : [];
+  const out = [];
+  list.forEach((raw, index) => {
+    const base = raw || {};
+    const rec = base.id ? base : { ...base, id: `rec-${index}` };
+    const status = statusOf(statuses, rec.id);
+    if (status === "Ignored") return;
+    if (filter === "resolved" && status !== "Resolved") return;
+    if (filter === "critical" && (status === "Resolved" || rec.severity !== "Critical")) return;
+    if (filter === "high" && (status === "Resolved" || rec.severity !== "High")) return;
+    out.push(rec);
+  });
+  const rank = (rec) => {
+    const at = SEVERITY_ORDER.indexOf(rec.severity);
+    return at === -1 ? SEVERITY_ORDER.indexOf("Low") : at;
+  };
+  return out.sort((a, b) => rank(a) - rank(b) || (Number(a.priority) || 0) - (Number(b.priority) || 0));
+}
+
 export function formatTimestamp(value) {
   if (!value) return "-";
   const date = new Date(value);
