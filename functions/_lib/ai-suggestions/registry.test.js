@@ -200,12 +200,20 @@ test('fixtures contain no identifying strings from their source sites', async ()
     'fhss', 'sheba', 'takhleeq', 'ruxitagent', 'pegasus', 'kinsta', 'ucp', 'zerocarbon', 'flypgs', 'nrpl',
     'schatoff', '1947421902202757', '669009296637097', 'gtm-n3ggxc8', 'gtm-w9f7s27', 'g-k85y27lyc6',
     'g-slb6jn8tqe', 'aw-497071810', 'aw-871522718',
+    'ahmed jamal', 'rehan', 'hadaf', 'packages limited', 'canadian solar', 'leicester', '.pk/', '.pk"', 'examplesitepk',
+    'cnn academy', 'huawei', 'sigenergy', 'goodwe', 'jauharabad', 'interloop', 'sapphire', 'al-khair',
   ];
   const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
   assert.equal(files.length, 11);
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8').toLowerCase();
     for (const b of banned) assert.ok(!text.includes(b), `${f} contains ${b}`);
+    // Every alt value (HTML attribute or JSON key) must be a neutral placeholder.
+    const allowedAlt = new Set(['', 'Client Logo', 'Person A', 'Example Image', 'Example - Example University']);
+    const alts = [...text.matchAll(/alt=\\?["']([^"'\\]*)/g)].map((m) => m[1]);
+    alts.push(...[...text.matchAll(/"alt": "([^"]*)"/g)].map((m) => m[1]));
+    const allowedLower = new Set([...allowedAlt].map((a) => a.toLowerCase()));
+    for (const a of alts) assert.ok(allowedLower.has(a), `${f} has non-placeholder alt: ${a}`);
   }
 });
 
