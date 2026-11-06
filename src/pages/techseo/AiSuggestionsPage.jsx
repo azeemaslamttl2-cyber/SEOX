@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Sparkles, Loader2, RefreshCw, AlertCircle, ChevronRight } from "lucide-react";
 import { CATEGORIES, getModule } from "../../../functions/_lib/ai-suggestions/registry.js";
@@ -28,7 +28,7 @@ function ModulePanel({ moduleId }) {
     useAiSuggestions(moduleId);
   const summary = summarize(analysis, statuses);
   const { groups, ignored } = groupRecommendations(analysis, statuses);
-  const showSettingsLink = /deepseek/i.test(error);
+  const showSettingsLink = /deepseek/i.test(String(error || ""));
 
   return (
     <div className="space-y-5">
@@ -75,7 +75,7 @@ function ModulePanel({ moduleId }) {
 
       {!loading && !hasResult && !generating && (
         <div className="rounded-xl border border-dashed border-white/15 p-8 text-center">
-          <p className="text-sm text-white/70">Run the {mod?.label} audit first, then generate AI suggestions.</p>
+          <p className="text-sm text-white/70">Run the {mod?.label || "module"} audit first, then generate AI suggestions.</p>
           {mod && (
             <Link to={mod.pagePath} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-300 hover:underline">
               Open {mod.label} <ChevronRight className="h-4 w-4" />
@@ -125,6 +125,16 @@ export default function AiSuggestionsPage() {
   const [run, setRun] = useState(null); // { index, total, notes, done }
   const [refreshKey, setRefreshKey] = useState(0);
   const runningRef = useRef(false);
+  const runIdRef = useRef(0);
+
+  // Invalidate any in-flight Analyze-all when the category changes or the page unmounts.
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1;
+      runningRef.current = false;
+      setRun(null);
+    };
+  }, [categoryId]);
 
   const category = CATEGORIES.find((c) => c.id === categoryId);
   if (!category) return <Navigate to={`/tech-seo/ai-suggestions/${CATEGORIES[0].id}`} replace />;
@@ -140,10 +150,13 @@ export default function AiSuggestionsPage() {
       return;
     }
     runningRef.current = true;
+    const runId = ++runIdRef.current;
+    const isCurrent = () => runIdRef.current === runId;
     const mods = category.modules;
     const notes = [];
     try {
       for (let i = 0; i < mods.length; i += 1) {
+        if (!isCurrent()) break;
         setRun({ index: i + 1, total: mods.length, notes: [...notes], done: false });
         try {
           const body = await generateSuggestions(mods[i].id, {
@@ -151,8 +164,10 @@ export default function AiSuggestionsPage() {
             projectUrl,
             projectName: project?.name || project?.title || "",
           });
+          if (!isCurrent()) break;
           if (body?.status === "no_data") notes.push(`${mods[i].label}: skipped (run the audit first)`);
         } catch (err) {
+          if (!isCurrent()) break;
           notes.push(`${mods[i].label}: ${err?.message || "failed"}`);
           if (STOP_STATUSES.includes(err?.status)) {
             notes.push("Stopped early.");
@@ -161,9 +176,11 @@ export default function AiSuggestionsPage() {
         }
       }
     } finally {
-      runningRef.current = false;
-      setRun({ index: mods.length, total: mods.length, notes, done: true });
-      setRefreshKey((k) => k + 1);
+      if (isCurrent()) {
+        runningRef.current = false;
+        setRun({ index: mods.length, total: mods.length, notes, done: true });
+        setRefreshKey((k) => k + 1);
+      }
     }
   };
 

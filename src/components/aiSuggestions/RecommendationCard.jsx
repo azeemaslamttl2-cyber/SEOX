@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 export const SEVERITY_STYLES = {
@@ -32,10 +32,19 @@ export default function RecommendationCard({ rec, status, onSetStatus }) {
   const [saved, setSaved] = useState("");
   const steps = Array.isArray(rec.implementation_steps) ? rec.implementation_steps : [];
 
+  const timerRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
   const act = async (next) => {
-    await onSetStatus(rec.id, next);
+    try {
+      await onSetStatus(rec.id, next);
+    } catch {
+      // The hook reports the error and rolls back; just skip the confirmation.
+      return;
+    }
     setSaved(`Saved: ${next}`);
-    setTimeout(() => setSaved(""), 2000);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setSaved(""), 2000);
   };
 
   return (
