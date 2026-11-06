@@ -65,3 +65,34 @@ test('fingerprint stable and sensitive', () => {
   assert.equal(fingerprintResult({ a: { c: 1, d: 2 } }), fingerprintResult({ a: { d: 2, c: 1 } }));
   assert.match(fingerprintResult({}), /^[0-9a-f]{64}$/);
 });
+
+const bad = (mut) => { const s = sample(); mut(s); return validateAnalysis(s, 'M'); };
+
+test('rejects missing/empty/non-string required fields', () => {
+  assert.equal(bad((s) => { delete s.recommendations[0].title; }).ok, false);
+  assert.equal(bad((s) => { s.recommendations[0].recommended_solution = '  '; }).ok, false);
+  assert.equal(bad((s) => { s.recommendations[0].problem = { a: 1 }; }).ok, false);
+});
+
+test('rejects wrong-typed optional fields, defaults absent ones', () => {
+  assert.equal(bad((s) => { s.recommendations[0].implementation_steps = 'do x'; }).ok, false);
+  assert.equal(bad((s) => { s.recommendations[0].why_it_matters = ['x']; }).ok, false);
+  assert.equal(bad((s) => { s.recommendations[0].id = 5; }).ok, false);
+  assert.equal(bad((s) => { s.summary = { a: 1 }; }).ok, false);
+  const r = bad((s) => { delete s.recommendations[0].expected_impact; delete s.recommendations[0].implementation_steps; });
+  assert.equal(r.ok, true);
+  assert.equal(r.value.recommendations[0].expected_impact, '');
+  assert.deepEqual(r.value.recommendations[0].implementation_steps, []);
+});
+
+test('rejects non-object recommendation', () => {
+  assert.equal(bad((s) => { s.recommendations.push('oops'); }).ok, false);
+});
+
+test('ids unique; empty recommendations ok', () => {
+  const r = bad((s) => {
+    s.recommendations.push({ ...s.recommendations[0] }, { ...s.recommendations[0] }, { ...s.recommendations[0], id: undefined });
+  });
+  assert.deepEqual(r.value.recommendations.map((x) => x.id), ['r1', 'r1-2', 'r1-3', 'rec-4']);
+  assert.equal(bad((s) => { s.recommendations = []; }).ok, true);
+});
