@@ -15,7 +15,6 @@ import {
   Lightbulb,
   Globe2,
   Wrench,
-  Boxes,
   Sparkles,
   TrendingUp,
   BookOpen,
@@ -77,7 +76,6 @@ const nav = [
       { label: "Expired Domains", to: "/off-page/expired-domains", icon: ExternalLink },
       { label: "Backlink Cleaner", to: "/off-page/backlink-cleaner", icon: Eraser },
       { label: "Backlink Indexer", to: "/off-page/backlink-indexer", icon: FolderSearch },
-      { label: "Backlink Directory", to: "/off-page/backlink-directory", icon: Boxes },
     ],
   },
   {
