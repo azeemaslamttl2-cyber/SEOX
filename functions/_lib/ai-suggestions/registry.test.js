@@ -51,3 +51,64 @@ test('prune: caps long strings at 500 chars', () => {
   assert.ok(JSON.parse(r.json).s.length <= 520);
   assert.equal(r.truncated, true);
 });
+
+const validWithin = (r, max) => {
+  assert.doesNotThrow(() => JSON.parse(r.json));
+  assert.ok(r.json.length <= max);
+};
+
+test('prune: cyclic object does not throw', () => {
+  const a = { n: 1 }; a.self = a; a.list = [a];
+  const r = pruneForPrompt(a, mod());
+  validWithin(r, 24000);
+  assert.equal(JSON.parse(r.json).self, '[Circular]');
+});
+
+test('prune: depth-100 nesting does not throw', () => {
+  let o = { leaf: 1 };
+  for (let i = 0; i < 100; i++) o = { c: o };
+  const r = pruneForPrompt(o, mod());
+  validWithin(r, 24000);
+  assert.equal(r.truncated, true);
+  assert.ok(r.json.includes('[Truncated]'));
+});
+
+test('prune: BigInt converted to string', () => {
+  const r = pruneForPrompt({ b: 10n }, mod());
+  assert.deepEqual(JSON.parse(r.json), { b: '10' });
+});
+
+test('prune: null and undefined', () => {
+  for (const v of [null, undefined]) {
+    const r = pruneForPrompt(v, mod());
+    assert.equal(r.json, 'null');
+    assert.equal(r.truncated, false);
+  }
+});
+
+test('prune: throwing toJSON does not throw', () => {
+  const r = pruneForPrompt({ toJSON() { throw new Error('x'); } }, mod());
+  validWithin(r, 24000);
+});
+
+test('prune: wide object capped at 50 keys', () => {
+  const o = {};
+  for (let i = 0; i < 5000; i++) o['k' + i] = i;
+  const r = pruneForPrompt(o, mod());
+  validWithin(r, 24000);
+  assert.equal(Object.keys(JSON.parse(r.json)).length, 50);
+  assert.equal(r.truncated, true);
+});
+
+test('prune: tiny maxChars yields valid JSON within budget', () => {
+  const big = { items: Array.from({ length: 500 }, (_, i) => ({ i, t: 'q"\n'.repeat(50) })) };
+  const r = pruneForPrompt(big, mod({ maxItems: 500 }), 120);
+  validWithin(r, 120);
+  assert.equal(r.truncated, true);
+});
+
+test('prune: single huge string value', () => {
+  const r = pruneForPrompt({ s: 'x'.repeat(1e6) }, mod(), 300);
+  validWithin(r, 300);
+  assert.equal(r.truncated, true);
+});

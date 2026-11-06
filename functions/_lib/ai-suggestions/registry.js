@@ -55,42 +55,65 @@ export function getModule(id) {
 }
 
 const STR_CAP = 500;
+const MAX_DEPTH = 12;
+const MAX_KEYS = 50;
 
-function prune(value, omit, maxItems, strCap, flag) {
+function prune(value, omit, maxItems, strCap, flag, depth, seen) {
+  if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'string') {
-    if (value.length > strCap) { flag.t = true; return value.slice(0, strCap) + 'â€¦'; }
+    if (value.length > strCap) { flag.t = true; return value.slice(0, strCap) + '…'; }
     return value;
   }
+  if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+  if (!value || typeof value !== 'object') return value;
+  if (seen.has(value)) { flag.t = true; return '[Circular]'; }
+  if (depth >= MAX_DEPTH) { flag.t = true; return '[Truncated]'; }
+  seen.add(value);
+  let out;
   if (Array.isArray(value)) {
     if (value.length > maxItems) flag.t = true;
-    return value.slice(0, maxItems).map((v) => prune(v, omit, maxItems, strCap, flag));
-  }
-  if (value && typeof value === 'object') {
-    const o = {};
-    for (const [k, v] of Object.entries(value)) {
+    out = value.slice(0, maxItems).map((v) => prune(v, omit, maxItems, strCap, flag, depth + 1, seen));
+  } else {
+    out = {};
+    let n = 0;
+    for (const k of Object.keys(value)) {
       if (omit.has(k)) { flag.t = true; continue; }
-      o[k] = prune(v, omit, maxItems, strCap, flag);
+      if (n >= MAX_KEYS) { flag.t = true; break; }
+      n++;
+      out[k] = prune(value[k], omit, maxItems, strCap, flag, depth + 1, seen);
     }
-    return o;
   }
-  return value;
+  seen.delete(value);
+  return out;
+}
+
+function stub(text, maxChars) {
+  let len = Math.max(0, Math.min(text.length, maxChars));
+  for (;;) {
+    const j = JSON.stringify({ truncated: true, preview: text.slice(0, len) });
+    if (j.length <= maxChars) return { json: j, truncated: true };
+    if (len === 0) return { json: maxChars >= 2 ? '{}' : '0', truncated: true };
+    len = Math.floor(len / 2);
+  }
 }
 
 export function pruneForPrompt(result, mod, maxChars = 24000) {
-  const omit = new Set(mod?.omitKeys || []);
-  let items = mod?.maxItems ?? 25;
-  let strCap = STR_CAP;
-  for (;;) {
-    const flag = { t: false };
-    const json = JSON.stringify(prune(result, omit, items, strCap, flag)) ?? 'null';
-    if (json.length <= maxChars) {
-      return { json, truncated: flag.t || items < (mod?.maxItems ?? 25) || strCap < STR_CAP };
+  try {
+    const omit = new Set(mod?.omitKeys || []);
+    const base = mod?.maxItems ?? 25;
+    let items = base;
+    let strCap = STR_CAP;
+    for (;;) {
+      const flag = { t: false };
+      const json = JSON.stringify(prune(result, omit, items, strCap, flag, 0, new WeakSet())) ?? 'null';
+      if (json.length <= maxChars) {
+        return { json, truncated: flag.t || items < base || strCap < STR_CAP };
+      }
+      if (items > 1) items = Math.max(1, Math.floor(items / 2));
+      else if (strCap > 20) strCap = Math.max(20, Math.floor(strCap / 2));
+      else return stub(json, maxChars);
     }
-    if (items > 1) items = Math.max(1, Math.floor(items / 2));
-    else if (strCap > 20) strCap = Math.max(20, Math.floor(strCap / 2));
-    else {
-      const j = JSON.stringify({ truncated: true, preview: json.slice(0, Math.max(0, maxChars - 40)) });
-      return { json: j.slice(0, maxChars), truncated: true };
-    }
+  } catch {
+    return stub('[unserializable result]', maxChars);
   }
 }
