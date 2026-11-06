@@ -12,9 +12,6 @@ import {
   MousePointerClick,
   BarChart3,
   ArrowRight,
-  Hash,
-  FolderOpen,
-  Plus,
   RefreshCw,
   Target,
   Globe,
@@ -30,6 +27,7 @@ import { averageCompletedScore } from "../lib/projectToolChecks.js";
 import { formatNumber } from "../lib/techSeoTools.js";
 import SecurityCard from "../components/dashboard/SecurityCard.jsx";
 import GbpCard from "../components/dashboard/GbpCard.jsx";
+import KeywordBucket from "../components/dashboard/KeywordBucket.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  SVG circular progress ring                                        */
@@ -623,31 +621,7 @@ export default function Dashboard() {
       )}
 
       {/* Keyword Bucket */}
-      <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
-        <div className="flex items-center gap-3 border-b border-white/10 px-6 py-4">
-          <Hash className="h-5 w-5 text-brand-400" />
-          <h3 className="font-display text-sm font-bold">Keyword Bucket</h3>
-          <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">
-            0
-          </span>
-        </div>
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
-            <FolderOpen className="h-7 w-7 text-white/20" />
-          </div>
-          <p className="mt-4 text-sm font-medium text-white/50">No keywords saved yet</p>
-          <p className="mt-1 max-w-xs text-xs text-white/35">
-            Use the <Plus className="inline h-3 w-3 text-white/40" /> icon in Suggest Keywords or Ubersuggest to add keywords
-          </p>
-          <Link
-            to="/keywords/suggest"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 hover:scale-[1.02]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Keywords
-          </Link>
-        </div>
-      </div>
+      <KeywordBucket project={project} />
     </section>
   );
 }
