@@ -61,7 +61,7 @@ const MAX_KEYS = 50;
 function prune(value, omit, maxItems, strCap, flag, depth, seen) {
   if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'string') {
-    if (value.length > strCap) { flag.t = true; return value.slice(0, strCap) + '…'; }
+    if (value.length > strCap) { flag.t = true; return value.slice(0, strCap) + '\u2026'; }
     return value;
   }
   if (typeof value === 'function' || typeof value === 'symbol') return undefined;

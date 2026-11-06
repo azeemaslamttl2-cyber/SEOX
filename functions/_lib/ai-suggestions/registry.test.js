@@ -112,3 +112,22 @@ test('prune: single huge string value', () => {
   validWithin(r, 300);
   assert.equal(r.truncated, true);
 });
+
+test('registry.js is valid UTF-8 and ASCII-only', async () => {
+  const { readFileSync } = await import('node:fs');
+  const bytes = readFileSync(new URL('./registry.js', import.meta.url));
+  assert.doesNotThrow(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  assert.deepEqual([...bytes].filter((x) => x >= 128), []);
+});
+
+test('prune: long string truncated with exact ellipsis suffix', () => {
+  const r = pruneForPrompt({ s: 'a'.repeat(600) }, mod());
+  assert.equal(JSON.parse(r.json).s, 'a'.repeat(500) + '\u2026');
+});
+
+test('prune: getter that throws does not throw', () => {
+  const o = { ok: 1 };
+  Object.defineProperty(o, 'bad', { enumerable: true, get() { throw new Error('x'); } });
+  const r = pruneForPrompt(o, mod());
+  validWithin(r, 24000);
+});
