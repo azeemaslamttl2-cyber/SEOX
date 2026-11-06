@@ -11,6 +11,7 @@ import {
 } from "./techSeoTools.js";
 import { fetchCrawlTarget } from "./siteCrawler.js";
 import { fetchProjectGscPerformance } from "./gscPerformance.js";
+import { loadToolResult } from "./projectsApi.js";
 
 const STORAGE_PREFIX = "seox.projectToolChecks.";
 const CHECK_VERSION = 1;
@@ -279,7 +280,22 @@ function runCrawlOptimization(snapshot) {
   return toolResult(score, `${checks.length - found.length}/${checks.length} crawl checks clean`, found.length ? `Found: ${found.slice(0, 4).map((item) => item.label).join(", ")}` : "No obvious crawl bloat detected.");
 }
 
-async function runSpeed(projectUrl, snapshot) {
+// The Speed Optimization page saves its result per project (tool key "speed"). The dashboard card
+// shows that same result so the two never disagree; only when nothing is saved does it try a live
+// PageSpeed call. It never invents a score from crawler timing: without real data it is "skipped".
+async function runSpeed(project, projectUrl, userId) {
+  const saved = await loadToolResult(userId, { projectId: projectId(project), toolKey: "speed" }).catch(() => null);
+  const savedMobile = saved?.mobile?.score;
+  if (Number.isFinite(savedMobile)) {
+    const savedDesktop = saved?.desktop?.score;
+    const lcp = saved?.metrics?.find?.((item) => item?.metric === "LCP")?.value;
+    return toolResult(
+      savedMobile,
+      Number.isFinite(savedDesktop) ? `Mobile ${savedMobile} · Desktop ${savedDesktop}` : `Mobile ${savedMobile}`,
+      lcp ? `LCP ${lcp}. From the latest Speed Optimization test.` : "From the latest Speed Optimization test."
+    );
+  }
+
   let lighthouse = null;
   try {
     const response = await fetch(`/api/pagespeed?url=${encodeURIComponent(projectUrl)}&strategy=mobile&category=performance,best-practices`);
@@ -288,12 +304,11 @@ async function runSpeed(projectUrl, snapshot) {
     lighthouse = null;
   }
   const lighthouseScore = lighthouse?.lighthouseResult?.categories?.performance?.score;
-  const loadTime = snapshot.crawlData?.loadTime || 0;
-  const resources = Array.isArray(snapshot.crawlData?.resources) ? snapshot.crawlData.resources.length : 0;
-  const fallbackScore = Math.max(20, 100 - Math.round(loadTime / 80) - Math.max(0, resources - 80));
-  const score = Number.isFinite(lighthouseScore) ? lighthouseScore * 100 : fallbackScore;
+  if (!Number.isFinite(lighthouseScore)) {
+    return skippedTool("speed", "Run a Speed test", "No saved Speed Optimization result yet and PageSpeed did not respond. Open Speed Optimization and run a test.");
+  }
   const lcp = lighthouse?.lighthouseResult?.audits?.["largest-contentful-paint"]?.displayValue;
-  return toolResult(score, lcp ? `LCP ${lcp}` : `${loadTime || "Unknown"} ms crawler response`, resources ? `${resources} resources discovered.` : "PageSpeed API unavailable; score uses live crawler timing.");
+  return toolResult(lighthouseScore * 100, lcp ? `LCP ${lcp}` : "PageSpeed mobile score", "Live PageSpeed result (mobile).");
 }
 
 async function runDuplicate(projectUrl) {
@@ -375,7 +390,6 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     await runTool("eeat", async () => runEeat(await getSnapshot()));
     await runTool("semantic", async () => runSemantic(await getSnapshot()));
     await runTool("crawlOptimization", async () => runCrawlOptimization(await getSnapshot()));
-    await runTool("speed", async () => runSpeed(projectUrl, await getSnapshot()));
   })();
 
   await Promise.allSettled([
@@ -383,6 +397,7 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     runTool("robots", () => runRobots(projectUrl)),
     runTool("duplicate", () => runDuplicate(projectUrl)),
     runTool("gsc", () => runGsc(projectUrl, userId)),
+    runTool("speed", () => runSpeed(project, projectUrl, userId)),
   ]);
 
   setTool("backlinks", skippedTool("backlinks", "Upload backlink export", "Backlinks Audit needs an Ahrefs, Semrush, CSV, or TSV export."));
