@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMessages, generateSuggestions, callDeepSeekJson } from './service.js';
+import { buildMessages, generateSuggestions, callDeepSeekJson, MAX_TOKENS, TIMEOUT_MS } from './service.js';
 import { fingerprintResult } from './schema.js';
 import { getModule } from './registry.js';
 
@@ -216,4 +216,23 @@ test('truncation note appears only when data was truncated', async () => {
   assert.match(msgs[1].content, /truncated/i);
   await generateSuggestions(base({ db: fakeDb({ a: 1 }), callModel: async (k, m) => { msgs = m; return JSON.stringify(VALID); } }));
   assert.doesNotMatch(msgs[1].content, /truncated/i);
+});
+
+test('system prompt caps recommendations and the real-call budget is raised', () => {
+  const sys = buildMessages(getModule('speed'), '{}', {})[0].content;
+  assert.match(sys, /at most 8 recommendations, most important first/);
+  assert.match(sys, /implementation_steps to at most 5 short steps/);
+  assert.equal(MAX_TOKENS, 4500);
+  assert.equal(TIMEOUT_MS, 110000);
+});
+
+test('callDeepSeekJson sends MAX_TOKENS as max_tokens', async () => {
+  const realFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (_u, init) => {
+    sent = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) };
+  };
+  try { await callDeepSeekJson('k', []); } finally { globalThis.fetch = realFetch; }
+  assert.equal(sent.max_tokens, 4500);
 });

@@ -9,7 +9,8 @@ import { getToolResult, saveAnalysis } from './repository.js';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_MODEL = 'deepseek-chat';
-const TIMEOUT_MS = 60000;
+export const TIMEOUT_MS = 110000;
+export const MAX_TOKENS = 4500;
 const OPEN = '<audit_data>';
 const CLOSE = '</audit_data>';
 
@@ -36,6 +37,7 @@ function systemPrompt(mod) {
     '   "implementation_complexity": string} ]}',
     `severity must be exactly one of: ${SEVERITIES.join(', ')}.`,
     'priority is an integer starting at 1 (1 = do first). Omit optional fields you cannot support rather than using null.',
+    'Return at most 8 recommendations, most important first; keep each text field to 1-3 sentences and implementation_steps to at most 5 short steps.',
     'Do not output a status field.',
   ].join('\n');
 }
@@ -66,7 +68,7 @@ export async function callDeepSeekJson(apiKey, messages) {
         model: DEEPSEEK_MODEL,
         messages,
         temperature: 0.2,
-        max_tokens: 3500,
+        max_tokens: MAX_TOKENS,
         response_format: { type: 'json_object' },
         stream: false,
       }),

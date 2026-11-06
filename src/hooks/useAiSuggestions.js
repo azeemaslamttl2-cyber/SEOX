@@ -90,6 +90,8 @@ export function useAiSuggestions(moduleId) {
       if (requestRef.current !== id) return;
       if (body?.status === "no_data") {
         setError(ERROR_BY_STATUS.no_data);
+        // Flip the panel into the "run the audit first" state for this session.
+        setData((prev) => ({ ...(prev || {}), hasResult: false, analysis: null }));
         return;
       }
       if (!body?.analysis) {
@@ -138,7 +140,8 @@ export function useAiSuggestions(moduleId) {
     analysis: data?.analysis || null,
     statuses,
     stale: Boolean(data?.stale),
-    hasResult: Boolean(data?.analysis),
+    auditAvailable: Boolean(data?.analysis) || data?.hasResult === true,
+    hasAnalysis: Boolean(data?.analysis),
     history: data?.history || [],
     generate,
     setStatus,

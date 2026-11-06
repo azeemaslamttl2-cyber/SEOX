@@ -3,13 +3,45 @@ import { STATUSES } from './schema.js';
 // mysql2 may return JSON columns as objects or strings.
 const parseJson = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 
+// Lenient parse: unparseable or non-object values count as "no data".
+function parseObject(v) {
+  let x = v;
+  if (typeof x === 'string') {
+    if (!x.trim()) return null;
+    try { x = JSON.parse(x); } catch { return null; }
+  }
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  return Object.keys(x).length ? x : null;
+}
+
+// Mirrors functions/api/projects.js loadToolResult: speed reads
+// project_data.speed first, then tool_results, then legacy project_data[toolKey].
+// Tool keys map 1:1 to project_data keys there (getToolResultPaths).
 export async function getToolResult(db, userId, projectId, toolKey) {
-  const row = await db.queryOne(
+  const uid = String(userId); // user_projects.user_id may be VARCHAR
+  if (toolKey === 'speed') {
+    const row = await db.queryOne(
+      'SELECT project_data, full_url, updated_at FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1',
+      [uid, projectId],
+    );
+    const result = parseObject(parseObject(row?.project_data)?.speed);
+    if (result) return { result, updatedAt: row.updated_at || null };
+  }
+
+  const stored = await db.queryOne(
     'SELECT result, updated_at FROM tool_results WHERE user_id = ? AND project_id = ? AND tool_key = ? LIMIT 1',
     [userId, projectId, toolKey],
   );
-  if (!row) return null;
-  return { result: parseJson(row.result), updatedAt: row.updated_at };
+  const storedResult = parseObject(stored?.result);
+  if (storedResult) return { result: storedResult, updatedAt: stored.updated_at };
+
+  const row = await db.queryOne(
+    'SELECT project_data, updated_at FROM user_projects WHERE user_id = ? AND project_id = ? AND owner_uid = ? LIMIT 1',
+    [uid, projectId, uid],
+  );
+  const legacy = parseObject(parseObject(row?.project_data)?.[toolKey]);
+  if (legacy) return { result: legacy, updatedAt: row.updated_at || null };
+  return null;
 }
 
 export async function getLatestAnalysis(db, userId, projectId, moduleId) {

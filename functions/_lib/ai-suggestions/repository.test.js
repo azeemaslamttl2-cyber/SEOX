@@ -85,3 +85,71 @@ test('setStatus rejects invalid status before touching db', async () => {
   await assert.rejects(() => setStatus(db, { userId: 7, analysisId: 9, recommendationId: 'r1', status: 'Bogus' }));
   assert.equal(db.calls.length, 0);
 });
+
+// Router-style fake: answers by table name so resolution order is observable.
+function routedDb({ toolResults = null, userProjects = null } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async query() { return []; },
+    async insert() { return {}; },
+    async queryOne(sql, params) {
+      calls.push({ sql, params });
+      if (/FROM tool_results/.test(sql)) return toolResults;
+      if (/FROM user_projects/.test(sql)) {
+        if (!userProjects) return null;
+        // Only the owning user's row is visible.
+        return String(params[0]) === String(userProjects.user_id) ? userProjects : null;
+      }
+      return null;
+    },
+  };
+}
+
+test('getToolResult: tool_results hit does not need project_data', async () => {
+  const db = routedDb({ toolResults: { result: '{"a":1}', updated_at: 'T' } });
+  assert.deepEqual(await getToolResult(db, 7, 'p', 'eeat'), { result: { a: 1 }, updatedAt: 'T' });
+});
+
+test('getToolResult: falls back to project_data[toolKey] when tool_results is empty', async () => {
+  const db = routedDb({ userProjects: { user_id: '7', project_data: '{"eeat":{"score":5}}', updated_at: 'U' } });
+  const r = await getToolResult(db, 7, 'p', 'eeat');
+  assert.deepEqual(r.result, { score: 5 });
+  const up = db.calls.find((c) => /FROM user_projects/.test(c.sql));
+  assert.match(up.sql, /user_id = \? AND project_id = \?/);
+  assert.equal(up.params[0], '7'); // bound as string
+  assert.equal(up.params[1], 'p');
+});
+
+test('getToolResult: speed prefers project_data.speed over tool_results', async () => {
+  const db = routedDb({
+    toolResults: { result: '{"old":true}', updated_at: 'T' },
+    userProjects: { user_id: '7', project_data: { speed: { fresh: true } }, updated_at: 'U' },
+  });
+  const r = await getToolResult(db, 7, 'p', 'speed');
+  assert.deepEqual(r.result, { fresh: true });
+  assert.equal(r.updatedAt, 'U');
+});
+
+test('getToolResult: speed falls back to tool_results when project_data.speed missing', async () => {
+  const db = routedDb({
+    toolResults: { result: '{"old":true}', updated_at: 'T' },
+    userProjects: { user_id: '7', project_data: {}, updated_at: 'U' },
+  });
+  assert.deepEqual((await getToolResult(db, 7, 'p', 'speed')).result, { old: true });
+});
+
+test('getToolResult: another user project_data is never returned', async () => {
+  const db = routedDb({ userProjects: { user_id: '8', project_data: { eeat: { x: 1 } }, updated_at: 'U' } });
+  assert.equal(await getToolResult(db, 7, 'p', 'eeat'), null);
+});
+
+test('getToolResult: empty / {} / null values -> null', async () => {
+  for (const v of [null, '', '{}', {}, 'null', '[]']) {
+    const db = routedDb({
+      toolResults: { result: v, updated_at: 'T' },
+      userProjects: { user_id: '7', project_data: { eeat: v }, updated_at: 'U' },
+    });
+    assert.equal(await getToolResult(db, 7, 'p', 'eeat'), null, `value ${JSON.stringify(v)}`);
+  }
+});

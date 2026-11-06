@@ -121,3 +121,15 @@ test("formatTimestamp returns a label or a dash for invalid input", () => {
   assert.equal(formatTimestamp("garbage"), "-");
   assert.match(formatTimestamp("2026-11-06T10:00:00Z"), /2026/);
 });
+
+import { panelState } from "../src/lib/aiSuggestionsView.js";
+
+test("panelState decides the empty state from audit availability, not analysis", () => {
+  const base = { loading: false, generating: false, auditAvailable: false, hasAnalysis: false };
+  assert.equal(panelState({ ...base, loading: true }), "loading");
+  assert.equal(panelState(base), "no_audit");
+  assert.equal(panelState({ ...base, auditAvailable: true }), "no_analysis");
+  assert.equal(panelState({ ...base, auditAvailable: true, generating: true }), "analysis_pending");
+  assert.equal(panelState({ ...base, auditAvailable: true, hasAnalysis: true }), "analysis");
+  assert.equal(panelState({ ...base, hasAnalysis: true }), "analysis");
+});

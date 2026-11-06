@@ -48,7 +48,10 @@ export function validateAnalysis(raw, moduleLabel) {
     if (!r || typeof r !== 'object' || Array.isArray(r)) {
       return { ok: false, error: `Recommendation ${i} is not an object` };
     }
-    if (!SEVERITIES.includes(r.severity)) {
+    const severity = typeof r.severity === 'string'
+      ? SEVERITIES.find((x) => x.toLowerCase() === r.severity.toLowerCase())
+      : undefined;
+    if (!severity) {
       return { ok: false, error: `${where}invalid severity` };
     }
     const f = {};
@@ -80,7 +83,7 @@ export function validateAnalysis(raw, moduleLabel) {
     recommendations.push({
       id,
       title: f.title,
-      severity: r.severity,
+      severity,
       category: f.category,
       problem: f.problem,
       why_it_matters: f.why_it_matters,

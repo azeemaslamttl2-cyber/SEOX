@@ -96,3 +96,16 @@ test('ids unique; empty recommendations ok', () => {
   assert.deepEqual(r.value.recommendations.map((x) => x.id), ['r1', 'r1-2', 'r1-3', 'rec-4']);
   assert.equal(bad((s) => { s.recommendations = []; }).ok, true);
 });
+
+test('severity is normalised case-insensitively', () => {
+  for (const [input, want] of [['high', 'High'], ['PASSED', 'Passed'], ['cRiTiCaL', 'Critical']]) {
+    const s = sample(); s.recommendations[0].severity = input;
+    const r = validateAnalysis(s, 'M');
+    assert.equal(r.ok, true, input);
+    assert.equal(r.value.recommendations[0].severity, want);
+  }
+  for (const bad of ['Urgent', '', 'hig h', 5, null]) {
+    const s = sample(); s.recommendations[0].severity = bad;
+    assert.equal(validateAnalysis(s, 'M').ok, false, String(bad));
+  }
+});

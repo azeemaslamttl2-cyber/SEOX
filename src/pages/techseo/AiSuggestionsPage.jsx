@@ -6,7 +6,7 @@ import { useAiSuggestions } from "../../hooks/useAiSuggestions.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { projectIdFor } from "../../hooks/useTechSeoToolResult.js";
 import { generateSuggestions } from "../../lib/aiSuggestionsApi.js";
-import { formatTimestamp, groupRecommendations, summarize, statusOf } from "../../lib/aiSuggestionsView.js";
+import { groupRecommendations, summarize, statusOf, panelState } from "../../lib/aiSuggestionsView.js";
 import RecommendationCard, { SEVERITY_STYLES } from "../../components/aiSuggestions/RecommendationCard.jsx";
 import SuggestionsOverview from "../../components/aiSuggestions/SuggestionsOverview.jsx";
 
@@ -24,10 +24,11 @@ function Skeleton() {
 
 function ModulePanel({ moduleId }) {
   const mod = getModule(moduleId);
-  const { loading, generating, error, analysis, statuses, stale, hasResult, history, generate, setStatus } =
+  const { loading, generating, error, analysis, statuses, stale, auditAvailable, hasAnalysis, history, generate, setStatus } =
     useAiSuggestions(moduleId);
   const summary = summarize(analysis, statuses);
   const { groups, ignored } = groupRecommendations(analysis, statuses);
+  const state = panelState({ loading, generating, auditAvailable, hasAnalysis });
   const showSettingsLink = /deepseek/i.test(String(error || ""));
 
   return (
@@ -36,26 +37,14 @@ function ModulePanel({ moduleId }) {
         <button
           type="button"
           onClick={generate}
-          disabled={generating || loading}
+          disabled={generating || loading || !auditAvailable}
           className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-400 disabled:opacity-50"
         >
-          {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : hasResult ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-          {generating ? "Generating..." : hasResult ? "Regenerate" : "Generate AI suggestions"}
+          {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : hasAnalysis ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+          {generating ? "Generating..." : hasAnalysis ? "Regenerate" : "Generate AI suggestions"}
         </button>
         {history.length > 0 && (
-          <label className="flex items-center gap-2 text-xs text-white/55">
-            History
-            <select
-              className="rounded-lg border border-white/10 bg-ink-900 px-2 py-1 text-xs text-white/80"
-              value={history[0]?.id}
-              onChange={() => {}}
-            >
-              {history.map((h) => (
-                <option key={h.id} value={h.id}>{formatTimestamp(h.createdAt)}</option>
-              ))}
-            </select>
-            <span className="text-white/35">Viewing older analyses is not supported yet; the latest is shown.</span>
-          </label>
+          <span className="text-xs text-white/45">{history.length} {history.length === 1 ? "analysis" : "analyses"} saved</span>
         )}
       </div>
 
@@ -73,7 +62,7 @@ function ModulePanel({ moduleId }) {
 
       {loading && <Skeleton />}
 
-      {!loading && !hasResult && !generating && (
+      {state === "no_audit" && (
         <div className="rounded-xl border border-dashed border-white/15 p-8 text-center">
           <p className="text-sm text-white/70">Run the {mod?.label || "module"} audit first, then generate AI suggestions.</p>
           {mod && (
@@ -84,7 +73,15 @@ function ModulePanel({ moduleId }) {
         </div>
       )}
 
-      {!loading && hasResult && (
+      {state === "no_analysis" && (
+        <div className="rounded-xl border border-dashed border-white/15 p-8 text-center">
+          <p className="text-sm text-white/70">
+            No suggestions yet. Click Generate AI suggestions to analyse your latest {mod?.label || "module"} results.
+          </p>
+        </div>
+      )}
+
+      {state === "analysis" && (
         <>
           <SuggestionsOverview analysis={analysis} summary={summary} stale={stale} onRegenerate={generate} generating={generating} />
           <div className="flex flex-wrap gap-2">

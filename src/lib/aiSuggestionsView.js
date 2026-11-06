@@ -72,3 +72,11 @@ export function formatTimestamp(value) {
   if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
+
+// Which body the module panel shows: "loading" | "no_audit" | "no_analysis" | "analysis".
+export function panelState({ loading, generating, auditAvailable, hasAnalysis }) {
+  if (loading) return "loading";
+  if (hasAnalysis) return "analysis";
+  if (!auditAvailable) return "no_audit";
+  return generating ? "analysis_pending" : "no_analysis";
+}
