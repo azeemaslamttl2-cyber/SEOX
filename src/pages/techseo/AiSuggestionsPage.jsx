@@ -1,23 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { Sparkles, Loader2, RefreshCw, AlertCircle, ChevronRight } from "lucide-react";
+import { Sparkles, Loader2, RefreshCw, AlertCircle, ChevronRight, FileSearch, Lightbulb } from "lucide-react";
 import { CATEGORIES, getModule } from "../../../functions/_lib/ai-suggestions/registry.js";
 import { useAiSuggestions } from "../../hooks/useAiSuggestions.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { projectIdFor } from "../../hooks/useTechSeoToolResult.js";
 import { generateSuggestions } from "../../lib/aiSuggestionsApi.js";
 import { groupRecommendations, summarize, statusOf, panelState } from "../../lib/aiSuggestionsView.js";
-import RecommendationCard, { SEVERITY_STYLES } from "../../components/aiSuggestions/RecommendationCard.jsx";
+import RecommendationCard, { SEVERITY_CLASS } from "../../components/aiSuggestions/RecommendationCard.jsx";
 import SuggestionsOverview from "../../components/aiSuggestions/SuggestionsOverview.jsx";
 
 const STOP_STATUSES = ["no_key", "rate_limited"];
 
 function Skeleton() {
   return (
-    <div className="space-y-3" aria-busy="true">
+    <div className="flex flex-col gap-3" aria-busy="true">
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-16 animate-pulse rounded-xl bg-white/[0.05]" />
+        <div key={i} className="ais-skeleton" />
       ))}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, children, action }) {
+  return (
+    <div className="ais-empty">
+      <div className="ais-empty-icon">
+        <Icon className="h-6 w-6" aria-hidden="true" />
+      </div>
+      <p>{children}</p>
+      {action}
     </div>
   );
 }
@@ -32,30 +44,28 @@ function ModulePanel({ moduleId }) {
   const showSettingsLink = /deepseek/i.test(String(error || ""));
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-col gap-5">
+      <div className="ais-toolbar">
         <button
           type="button"
           onClick={generate}
           disabled={generating || loading || !auditAvailable}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-400 disabled:opacity-50"
+          className="ui-button ui-button-primary"
         >
           {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : hasAnalysis ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
           {generating ? "Generating..." : hasAnalysis ? "Regenerate" : "Generate AI suggestions"}
         </button>
         {history.length > 0 && (
-          <span className="text-xs text-white/45">{history.length} {history.length === 1 ? "analysis" : "analyses"} saved</span>
+          <span className="ais-muted">{history.length} {history.length === 1 ? "analysis" : "analyses"} saved</span>
         )}
       </div>
 
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <div role="alert" className="ais-alert ais-alert-error">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
           <span>
             {error}{" "}
-            {showSettingsLink && (
-              <Link to="/settings/deepseek" className="font-semibold underline">Open DeepSeek Settings</Link>
-            )}
+            {showSettingsLink && <Link to="/settings/deepseek">Open DeepSeek Settings</Link>}
           </span>
         </div>
       )}
@@ -63,46 +73,44 @@ function ModulePanel({ moduleId }) {
       {loading && <Skeleton />}
 
       {state === "no_audit" && (
-        <div className="rounded-xl border border-dashed border-white/15 p-8 text-center">
-          <p className="text-sm text-white/70">Run the {mod?.label || "module"} audit first, then generate AI suggestions.</p>
-          {mod && (
-            <Link to={mod.pagePath} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-300 hover:underline">
-              Open {mod.label} <ChevronRight className="h-4 w-4" />
-            </Link>
-          )}
-        </div>
+        <EmptyState
+          icon={FileSearch}
+          action={
+            mod && (
+              <Link to={mod.pagePath} className="ui-button ui-button-secondary">
+                Open {mod.label} <ChevronRight className="h-4 w-4" />
+              </Link>
+            )
+          }
+        >
+          Run the {mod?.label || "module"} audit first, then generate AI suggestions.
+        </EmptyState>
       )}
 
       {state === "no_analysis" && (
-        <div className="rounded-xl border border-dashed border-white/15 p-8 text-center">
-          <p className="text-sm text-white/70">
-            No suggestions yet. Click Generate AI suggestions to analyse your latest {mod?.label || "module"} results.
-          </p>
-        </div>
+        <EmptyState icon={Lightbulb}>
+          No suggestions yet. Click Generate AI suggestions to analyse your latest {mod?.label || "module"} results.
+        </EmptyState>
       )}
 
       {state === "analysis" && (
         <>
           <SuggestionsOverview analysis={analysis} summary={summary} stale={stale} onRegenerate={generate} generating={generating} />
-          <div className="flex flex-wrap gap-2">
-            {groups.map((g) => (
-              <span key={g.severity} className={`rounded-full border px-3 py-1 text-xs font-semibold ${SEVERITY_STYLES[g.severity]}`}>
-                {g.severity}: {g.items.length}
-              </span>
-            ))}
-          </div>
           {groups.map((g) => (
-            <section key={g.severity} className="space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white/40">{g.severity}</h4>
+            <section key={g.severity} className="ais-group" aria-label={`${g.severity} priority`}>
+              <h4 className="ais-group-title">
+                <span className={`ais-chip ${SEVERITY_CLASS[g.severity] || ""}`}>{g.severity}</span>
+                <span className="ais-group-count">{g.items.length} {g.items.length === 1 ? "recommendation" : "recommendations"}</span>
+              </h4>
               {g.items.map((rec) => (
                 <RecommendationCard key={rec.id} rec={rec} status={statusOf(statuses, rec.id)} onSetStatus={setStatus} />
               ))}
             </section>
           ))}
           {ignored.length > 0 && (
-            <details className="rounded-xl border border-white/10 p-3">
-              <summary className="cursor-pointer text-sm text-white/60">Ignored ({ignored.length})</summary>
-              <div className="mt-3 space-y-2">
+            <details className="ais-card ais-ignored">
+              <summary>Ignored ({ignored.length})</summary>
+              <div>
                 {ignored.map((rec) => (
                   <RecommendationCard key={rec.id} rec={rec} status="Ignored" onSetStatus={setStatus} />
                 ))}
@@ -184,34 +192,32 @@ export default function AiSuggestionsPage() {
   const running = Boolean(run && !run.done);
 
   return (
-    <div className="space-y-5 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-white">
-            <Sparkles className="h-5 w-5 text-brand-400" /> AI Suggestions: {category.label}
-          </h1>
-          <p className="mt-1 text-sm text-white/55">AI-generated recommendations based on your saved audit results.</p>
+    <div className="ais-page">
+      <header className="ais-header">
+        <div className="ais-title-row">
+          <span className="ais-title-icon">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="ais-title">AI Suggestions: {category.label}</h1>
+            <p className="ais-subtitle">AI-generated recommendations based on your saved audit results.</p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={analyzeAll}
-          disabled={running}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white hover:bg-white/[0.08] disabled:opacity-50"
-        >
+        <button type="button" onClick={analyzeAll} disabled={running} className="ui-button ui-button-secondary">
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {running ? `Analyzing ${run.index} of ${run.total}` : "Analyze all modules"}
         </button>
       </header>
 
       {run && (!run.done || run.notes.length > 0) && (
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-white/65">
+        <div className="ais-card ais-progress" role="status">
           {running && <p>Progress: {run.index} of {run.total}</p>}
-          {run.done && <p className="font-semibold text-white/80">Finished.</p>}
+          {run.done && <p><strong>Finished.</strong></p>}
           {run.notes.map((n, i) => <p key={i}>{n}</p>)}
         </div>
       )}
 
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-white/10">
+      <div role="tablist" aria-label="Modules" className="ais-tabs">
         {category.modules.map((m) => (
           <button
             key={m.id}
@@ -219,9 +225,7 @@ export default function AiSuggestionsPage() {
             role="tab"
             aria-selected={m.id === moduleId}
             onClick={() => setParams({ tab: m.id }, { replace: true })}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${
-              m.id === moduleId ? "border-brand-400 text-brand-200" : "border-transparent text-white/55 hover:text-white"
-            }`}
+            className="ais-btn-tab"
           >
             {m.label}
           </button>
