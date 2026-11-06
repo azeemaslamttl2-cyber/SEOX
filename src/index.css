@@ -22092,3 +22092,12 @@ input.settings-input[readonly] {
   height: 13px;
   width: 13px;
 }
+
+/* Dashboard Keyword Bucket tabs. "btn-" in the class name opts out of the global default-primary button rule. */
+.kb-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.kb-btn-tab { flex-shrink: 0; margin-bottom: -1px; padding: 10px 14px; border: 0; border-bottom: 2px solid transparent;
+  border-radius: var(--radius-md) var(--radius-md) 0 0; background: transparent; color: var(--text-muted);
+  font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.kb-btn-tab:hover { background: var(--surface-muted); color: var(--text-primary); }
+.kb-btn-tab[aria-selected="true"] { border-bottom-color: var(--brand-red); color: var(--brand-red); }
+.kb-tab-count { margin-left: 4px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--text-secondary); font-size: 10px; font-weight: 700; }

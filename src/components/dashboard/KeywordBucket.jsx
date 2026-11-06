@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
+import { GSC_BUCKET_KINDS, buildGscBucketList } from "../../lib/keywordBucketLists.js";
 
 const ENDPOINT = "/api/keywords/bucket";
+const MAX_GSC_ROWS = 500;
+const TABS = [{ id: "ai", label: "AI Keywords" }, ...Object.entries(GSC_BUCKET_KINDS).map(([id, c]) => ({ id, label: c.label }))];
 
 const formatVolume = (value) => (Number(value) > 0 ? Number(value).toLocaleString() : "--");
 const formatCpc = (value) => (Number(value) > 0 ? `$${Number(value).toFixed(2)}` : "--");
@@ -30,6 +33,7 @@ export default function KeywordBucket({ project }) {
   const [bucket, setBucket] = useState(null);
   const [status, setStatus] = useState("loading"); // loading | generating | ready | empty | error
   const [error, setError] = useState("");
+  const [tab, setTab] = useState("ai");
   const currentProject = useRef("");
   const bucketRef = useRef(null); // a failed regenerate keeps the previous list
   currentProject.current = projectId;
@@ -95,30 +99,63 @@ export default function KeywordBucket({ project }) {
   const keywords = bucket?.keywords || [];
   const busy = status === "loading" || status === "generating";
 
+  // New / Low Hanging / Lost come from the Search Console snapshots those pages save on the project.
+  const projectData = project?.project_data || project?.projectData;
+  const gscLists = useMemo(
+    () => Object.fromEntries(Object.keys(GSC_BUCKET_KINDS).map((kind) => [kind, buildGscBucketList(projectData, kind)])),
+    [projectData]
+  );
+  const isAi = tab === "ai";
+  const gscConfig = GSC_BUCKET_KINDS[tab];
+  const gscList = gscLists[tab];
+  const isLost = tab === "lost";
+  const countFor = (id) => (id === "ai" ? keywords.length : gscLists[id]?.rows.length || 0);
+  const shownRows = gscList ? gscList.rows.slice(0, MAX_GSC_ROWS) : [];
+
   return (
     <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
       <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-6 py-4">
         <Hash className="h-5 w-5 text-brand-400" />
         <h3 className="font-display text-sm font-bold">Keyword Bucket</h3>
-        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">{keywords.length}</span>
-        {bucket?.generated_at && (
+        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">{countFor(tab)}</span>
+        {isAi && bucket?.generated_at && (
           <span className="text-[11px] text-white/35">
             Generated {new Date(bucket.generated_at).toLocaleString()}
             {bucket.saved === false ? " · not saved" : ""} · estimates by DeepSeek
           </span>
         )}
-        <button
-          type="button"
-          onClick={generate}
-          disabled={busy || !domain}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3.5 py-1.5 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          {status === "generating" ? "Generating..." : "Regenerate"}
-        </button>
+        {!isAi && gscList?.hasData && gscList.fetchedAt && (
+          <span className="text-[11px] text-white/35">Search Console · updated {new Date(gscList.fetchedAt).toLocaleString()}</span>
+        )}
+        {isAi && (
+          <button
+            type="button"
+            onClick={generate}
+            disabled={busy || !domain}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3.5 py-1.5 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {status === "generating" ? "Generating..." : "Regenerate"}
+          </button>
+        )}
       </div>
 
-      {error && (
+      <div role="tablist" aria-label="Keyword bucket" className="kb-tabs">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className="kb-btn-tab"
+          >
+            {item.label} <span className="kb-tab-count">{countFor(item.id)}</span>
+          </button>
+        ))}
+      </div>
+
+      {isAi && error && (
         <div className="border-b border-white/10 bg-red-500/[0.06] px-6 py-2.5 text-xs text-red-300">
           {error}{" "}
           {/not configured/i.test(error) && (
@@ -129,7 +166,7 @@ export default function KeywordBucket({ project }) {
         </div>
       )}
 
-      {keywords.length > 0 ? (
+      {isAi && keywords.length > 0 && (
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-left text-sm">
             <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
@@ -160,7 +197,9 @@ export default function KeywordBucket({ project }) {
             </tbody>
           </table>
         </div>
-      ) : (
+      )}
+
+      {isAi && keywords.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
             {busy ? <Loader2 className="h-7 w-7 animate-spin text-white/30" /> : <FolderOpen className="h-7 w-7 text-white/20" />}
@@ -174,6 +213,64 @@ export default function KeywordBucket({ project }) {
                   ? "No keywords yet"
                   : "Select a project with a website to generate keywords"}
           </p>
+        </div>
+      )}
+
+      {!isAi && shownRows.length > 0 && (
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
+              <tr>
+                <th className="px-6 py-2 font-semibold">Keyword</th>
+                <th className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. clicks" : "Clicks"}</th>
+                <th className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. impressions" : "Impressions"}</th>
+                <th className="px-6 py-2 text-right font-semibold">{isLost ? "Prev. position" : "Position"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownRows.map((row) => {
+                const position = isLost ? row.prevPosition : row.position;
+                return (
+                  <tr key={row.keyword} className="border-t border-white/5">
+                    <td className="px-6 py-2 text-white/80">{row.keyword}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-white/60">{(isLost ? row.prevClicks : row.clicks).toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-white/60">{(isLost ? row.prevImpressions : row.impressions).toLocaleString()}</td>
+                    <td className="px-6 py-2 text-right tabular-nums text-white/60">{position ? position.toFixed(1) : "--"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {gscList.rows.length > MAX_GSC_ROWS && (
+            <p className="border-t border-white/5 px-6 py-2 text-[11px] text-white/40">
+              Showing the top {MAX_GSC_ROWS} of {gscList.rows.length.toLocaleString()}.{" "}
+              <Link to={gscConfig.path} className="font-semibold underline">View all</Link>
+            </p>
+          )}
+        </div>
+      )}
+
+      {!isAi && shownRows.length === 0 && (
+        <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
+            <FolderOpen className="h-7 w-7 text-white/20" />
+          </div>
+          <p className="mt-4 text-sm font-medium text-white/50">
+            {gscList?.hasData ? gscConfig.empty : `No ${gscConfig.label} data saved for this project yet`}
+          </p>
+          {!gscList?.hasData && (
+            <>
+              <p className="mt-1 max-w-sm text-xs text-white/35">
+                Open {gscConfig.label} once to load the Search Console data for this project. It is saved and shown here afterwards.
+              </p>
+              <Link
+                to={gscConfig.path}
+                className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20"
+              >
+                Open {gscConfig.label}
+              </Link>
+            </>
+          )}
         </div>
       )}
     </div>
