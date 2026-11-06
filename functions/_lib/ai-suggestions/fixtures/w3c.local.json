@@ -168,8 +168,8 @@
    "line": 125,
    "type": "info",
    "column": 181,
-   "source": "pk%2F\" /> <link rel=\"alternate\" title=\"Example Page Title\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
-   "extract": "pk%2F\" /> <link rel=\"alternate\" title=\"Example Page Title\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
+   "source": "%2F\" /> <link rel=\"alternate\" title=\"Example Page Title\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
+   "extract": "%2F\" /> <link rel=\"alternate\" title=\"Example Page Title\" type=\"text/xml+oembed\" href=\"https://example.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fexample.com%2F&#038;format=xml\" /> <styl",
    "message": "Trailing slash on void elements has no effect and interacts badly with unquoted attribute values.",
    "location": "line 125, column 181"
   },

@@ -202,14 +202,22 @@ test('fixtures contain no identifying strings from their source sites', async ()
     'g-slb6jn8tqe', 'aw-497071810', 'aw-871522718',
     'ahmed jamal', 'rehan', 'hadaf', 'packages limited', 'canadian solar', 'leicester', '.pk/', '.pk"', 'examplesitepk',
     'cnn academy', 'huawei', 'sigenergy', 'goodwe', 'jauharabad', 'interloop', 'sapphire', 'al-khair',
+    '+92', 'pk%2f', '"pk"', 'khayaban', 'cnn', 'mianamer', 'qs-ranking', '.pk', 'cnn-academy',
   ];
+  const bannedWord = /\boric\b/;
+  // File names / slugs in URL-like strings must not carry news, people or programme wording.
+  const bannedInUrl = /(qs-ranking|senior-leadership|art-jam|pharmacys|achievement|women-in|cnn|mianamer|oric\b)/;
   const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
   assert.equal(files.length, 11);
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8').toLowerCase();
     for (const b of banned) assert.ok(!text.includes(b), `${f} contains ${b}`);
     // Every alt value (HTML attribute or JSON key) must be a neutral placeholder.
-    const allowedAlt = new Set(['', 'Client Logo', 'Person A', 'Example Image', 'Example - Example University']);
+    assert.ok(!bannedWord.test(text), `${f} contains oric`);
+    for (const u of text.match(/https?:\/\/[^"'\s<>)\\]+/g) || []) {
+      assert.ok(!bannedInUrl.test(u), `${f} has identifying URL ${u}`);
+    }
+    const allowedAlt = new Set(['', 'Client Logo', 'Example - Example University']);
     const alts = [...text.matchAll(/alt=\\?["']([^"'\\]*)/g)].map((m) => m[1]);
     alts.push(...[...text.matchAll(/"alt": "([^"]*)"/g)].map((m) => m[1]));
     const allowedLower = new Set([...allowedAlt].map((a) => a.toLowerCase()));
