@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import AiKeywordInsights from "../../components/keywords/AiKeywordInsights.jsx";
 import {
   DATAFORSEO_LOCATIONS,
   downloadCsv,
@@ -359,6 +360,14 @@ export default function KeywordResearch() {
           </div>
         )}
       </div>
+
+      <AiKeywordInsights
+        seed={query}
+        mode={mode}
+        countryName={location.country}
+        projectId={projectId}
+        projectData={project?.project_data || project?.projectData}
+      />
     </div>
   );
 }
