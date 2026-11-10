@@ -468,7 +468,7 @@ export default function ProjectsList() {
             Refresh
           </button>
           <Link
-            to="/auditor/new"
+            to="/projects/add"
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-400"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -561,7 +561,7 @@ export default function ProjectsList() {
                     </p>
                     {projects.length === 0 && (
                       <Link
-                        to="/auditor/new"
+                        to="/projects/add"
                         className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-400"
                       >
                         <Plus className="h-3.5 w-3.5" />

@@ -9,9 +9,8 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  KeyRound,
 } from "lucide-react";
-import { signIn, signInWithGoogle, signInWithPasskey, passkeyErrorMessage, resetPassword } from "../lib/auth.js";
+import { signIn, signInWithGoogle, resetPassword } from "../lib/auth.js";
 import { getAuthErrorMessage } from "../lib/authErrors.js";
 import { persistAuthUser } from "../lib/authSession.js";
 
@@ -26,7 +25,6 @@ export default function Login() {
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [error, setError] = useState("");
   const [resetSent, setResetSent] = useState(false);
 
@@ -101,21 +99,6 @@ export default function Login() {
     }
   };
 
-  const handlePasskey = async () => {
-    setError("");
-    setPasskeyLoading(true);
-    try {
-      const user = await signInWithPasskey();
-      persistAuthUser(user, remember);
-      window.dispatchEvent(new Event("mysql-auth-changed"));
-      navigate(from, { replace: true });
-    } catch (err) {
-      setError(passkeyErrorMessage(err));
-    } finally {
-      setPasskeyLoading(false);
-    }
-  };
-
   const handleReset = async () => {
     setError("");
     if (!email) {
@@ -145,7 +128,7 @@ export default function Login() {
       <button
         type="button"
         onClick={handleGoogle}
-        disabled={googleLoading || loading || passkeyLoading}
+        disabled={googleLoading || loading}
         className="auth-social-button"
       >
         {googleLoading ? (
@@ -155,23 +138,6 @@ export default function Login() {
         )}
         Continue with Google
       </button>
-
-      {typeof window !== "undefined" && window.PublicKeyCredential && (
-        <button
-          type="button"
-          onClick={handlePasskey}
-          disabled={googleLoading || loading || passkeyLoading}
-          className="auth-social-button"
-          style={{ marginTop: 12 }}
-        >
-          {passkeyLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <KeyRound className="h-4 w-4" />
-          )}
-          Sign in with passkey
-        </button>
-      )}
 
       <div className="auth-divider">
         <span className="auth-divider-rule" />
@@ -242,7 +208,7 @@ export default function Login() {
           </div>
         )}
 
-        <button type="submit" disabled={loading || googleLoading || passkeyLoading} className="auth-submit group">
+        <button type="submit" disabled={loading || googleLoading} className="auth-submit group">
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" /> Signing in…

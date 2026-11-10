@@ -136,7 +136,7 @@ export default function TopBar() {
                 )}
               </div>
               <button
-                onClick={() => navigate("/auditor/new")}
+                onClick={() => navigate("/projects/add")}
                 className="site-menu-add flex w-full items-center gap-2 border-t px-3 py-2 text-xs font-semibold transition"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -202,7 +202,7 @@ export default function TopBar() {
           </button>
         ) : (
           <button
-            onClick={() => navigate("/auditor/new")}
+            onClick={() => navigate("/projects/add")}
             className="group inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-500 to-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-brand-glow transition hover:scale-[1.02]"
           >
             <Plus className="h-3.5 w-3.5" /> New crawl

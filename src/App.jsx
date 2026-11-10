@@ -12,6 +12,7 @@ import DashboardLayout from "./layouts/DashboardLayout.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import { useCrawl } from "./context/CrawlContext.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import PageLoader from "./components/PageLoader.jsx";
 import RouteErrorBoundary from "./components/RouteErrorBoundary.jsx";
@@ -61,6 +62,7 @@ const TermsOfService = lazy(() => import("./pages/TermsOfService.jsx"));
 
 /* ---- Projects & settings ---- */
 const ProjectsList = lazy(() => import("./pages/projects/ProjectsList.jsx"));
+const AddProject = lazy(() => import("./pages/projects/AddProject.jsx"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage.jsx"));
 const LegacySettingsRedirect = lazy(() => import("./pages/settings/LegacySettingsRedirect.jsx"));
 
@@ -286,6 +288,14 @@ function RoutedContent({ children }) {
   );
 }
 
+// First screen after login: users with no projects land on "Import or add
+// your project" instead of an empty dashboard.
+function DashboardGate() {
+  const { projects, storageReady } = useCrawl();
+  if (storageReady && (projects || []).length === 0) return <Navigate to="/projects/add" replace />;
+  return <Dashboard />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -315,7 +325,7 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<DashboardGate />} />
               <Route path="/projects" element={<ProjectsList />} />
               {/* Jira tickets. A page rather than another settings tab: it is
                   a working surface across every project, while Settings > Jira
@@ -370,6 +380,17 @@ export default function App() {
               <Route path="/brand-radar/cited-pages" element={<BrandRadarCitedPages />} />
               <Route path="/brand-radar/*" element={<Navigate to="/brand-radar" replace />} />
             </Route>
+
+            {/* Import or add your project (full-screen). Users with no projects
+                are sent here from the dashboard; others reach it via "Add project". */}
+            <Route
+              path="/projects/add"
+              element={
+                <ProtectedRoute>
+                  <AddProject />
+                </ProtectedRoute>
+              }
+            />
 
             {/* New Project wizard (full-screen, no sidebars) */}
             <Route

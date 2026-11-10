@@ -29,7 +29,7 @@ export default function AuditorLayout() {
   }
 
   if (projects.length === 0) {
-    return <Navigate to="/auditor/new" replace />;
+    return <Navigate to="/projects/add" replace />;
   }
 
   return (
