@@ -99,3 +99,21 @@ test('validation: defaults, coercion, frequencies table', () => {
   assert.equal(FREQUENCIES.monthly, null);
   assert.equal(FREQUENCIES.custom, null);
 });
+
+test('2d: in frequency table and accepted by validation', () => {
+  assert.equal(FREQUENCIES['2d'], 2880);
+  assert.equal(validateSyncSettings({ frequency: '2d' }).ok, true);
+});
+
+test('2d in Asia/Karachi advances exactly two local days', () => {
+  const s = { frequency: '2d', startAt: '2026-11-01T03:00:00+05:00', timezone: 'Asia/Karachi' };
+  assert.equal(nextRunAt(s, d('2026-11-01T22:00:00Z')).toISOString(), '2026-11-02T22:00:00.000Z');
+  assert.equal(nextRunAt(s, d('2026-11-02T22:00:00Z')).toISOString(), '2026-11-04T22:00:00.000Z');
+});
+
+test('2d across DST keeps local wall-clock time', () => {
+  const s = { frequency: '2d', startAt: '2026-03-06T09:00:00-05:00', timezone: 'America/New_York' };
+  // Mar 8 09:00 EDT = 13:00Z (DST began that morning)
+  assert.equal(nextRunAt(s, d('2026-03-06T14:00:00Z')).toISOString(), '2026-03-08T13:00:00.000Z');
+  assert.equal(nextRunAt(s, d('2026-03-08T13:00:00Z')).toISOString(), '2026-03-10T13:00:00.000Z');
+});

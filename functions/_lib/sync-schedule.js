@@ -9,6 +9,7 @@ export const FREQUENCIES = Object.freeze({
   '6h': 360,
   '12h': 720,
   daily: 1440,
+  '2d': 2880,
   weekly: 10080,
   monthly: null,
   custom: null
@@ -36,7 +37,7 @@ export const DEFAULT_SYNC_SETTINGS = Object.freeze({
 
 const MINUTE = 60000;
 const DAY = 86400000;
-const CALENDAR_STEP_DAYS = { daily: 1, weekly: 7 };
+const CALENDAR_STEP_DAYS = { daily: 1, '2d': 2, weekly: 7 };
 
 const formatterCache = new Map();
 function formatter(timeZone) {
