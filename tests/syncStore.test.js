@@ -483,3 +483,28 @@ test('listLatestSources: scoped query for one project, no project_id in rows', a
   assert.equal(out[0].started_at, '2026-03-04T05:06:07.000Z');
   assert.deepEqual(await listLatestSources(7, 'p1', fakeDb()), []);
 });
+
+test('listOverview joins user_projects collation-explicitly (sync tables may be 0900_ai_ci, legacy is general_ci)', async () => {
+  const db = fakeDb();
+  await listOverview(1, {}, db);
+  const sql = db.calls.find((c) => /FROM project_sync_settings s/.test(c.sql)).sql;
+  assert.match(sql, /p\.project_id = s\.project_id COLLATE utf8mb4_general_ci/);
+});
+
+test('source scan: every sync-*.js join against user_projects/users on a string column carries a COLLATE', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.resolve('functions/_lib');
+  const files = fs.readdirSync(dir).filter((f) => /^sync-.*\.js$/.test(f) && !f.endsWith('.test.js'));
+  const apiFile = path.resolve('functions/api/sync/index.js');
+  const sources = [...files.map((f) => path.join(dir, f)), apiFile];
+  for (const file of sources) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/JOIN\s+(user_projects|users)\b[^`'"]*/gi)) {
+      const clause = m[0].split(/\bWHERE\b|\bLEFT\s+JOIN\b|\bORDER\b/i)[0];
+      if (/\.(project_id|domain|project_name|email)\s*=/.test(clause)) {
+        assert.match(clause, /COLLATE\s+utf8mb4_general_ci/, `${path.basename(file)}: ${clause.trim()}`);
+      }
+    }
+  }
+});

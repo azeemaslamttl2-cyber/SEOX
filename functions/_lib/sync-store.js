@@ -550,7 +550,7 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
             r.id AS last_run_id, r.status AS last_run_status, r.started_at AS last_run_started_at,
             r.finished_at AS last_run_finished_at, r.error AS last_run_error
        FROM project_sync_settings s
-       LEFT JOIN user_projects p ON p.user_id = s.user_id AND p.project_id = s.project_id
+       LEFT JOIN user_projects p ON p.user_id = s.user_id AND p.project_id = s.project_id COLLATE utf8mb4_general_ci
        LEFT JOIN project_sync_runs r ON r.id = (
               SELECT MAX(r2.id) FROM project_sync_runs r2
                WHERE r2.user_id = s.user_id AND r2.project_id = s.project_id)
