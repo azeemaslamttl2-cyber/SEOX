@@ -129,7 +129,7 @@ test("pages are analysed concurrently (all started before any resolves)", async 
   assert.equal(r.recordsProcessed, 3);
   assert.equal(peak, 3);
   assert.equal(r.summary.budgetMs, 60000);
-  assert.deepEqual(r.summary.skipped, []);
+  assert.deepEqual(r.summary.skippedPages, []);
 });
 
 test("hanging response body is cut at the budget", async () => {
@@ -187,5 +187,5 @@ test("budget below minimum skips pages", async () => {
   const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey, budgetMs: 5000 } });
   assert.equal(calls, 0);
   assert.equal(r.status, "failed");
-  assert.equal(r.summary.skipped.length, 3);
+  assert.equal(r.summary.skippedPages.length, 3);
 });

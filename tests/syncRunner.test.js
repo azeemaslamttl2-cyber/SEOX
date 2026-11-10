@@ -248,8 +248,10 @@ test('hasMore plus failed source: 5 minute slot, failed flag follows Stage 1 rul
     src('a', async () => { throw new Error('x'); }), src('b', ok({ hasMore: true }))
   ]));
   assert.equal(r.status, 'completed_with_errors');
-  assert.equal(store.log.releases[0].nextRunAt.getTime(), NOW.getTime() + MIN5);
+  // a failed release keeps the normal slot so SQL applies LEAST(slot, now + backoff); chain state kept
+  assert.equal(store.log.releases[0].nextRunAt.getTime(), NOW.getTime() + 86400000);
   assert.equal(store.log.releases[0].failed, true);
+  assert.deepEqual(store.log.releases[0].resume.scope, ['a', 'b']);
   store = fakeStore();
   await runProjectSync({}, args, deps(store, [
     src('a', async () => ({ status: 'needs_reauth', error: 'r' })), src('b', ok({ hasMore: true }))
@@ -411,27 +413,137 @@ test('slow first source exhausts the tick deadline: later sources skipped:deadli
   assert.equal(rel.nextRunAt.getTime(), T0 + MIN5);
 });
 
-test('budgets: min(cap, remaining); pagespeed needs 35s; manual runs use the caps', async () => {
+test('budgets: min(cap, remaining); crawl reserves PageSpeed minimum; manual runs use the caps', async () => {
   const seen = [];
   const mk = (k) => src(k, async (ctx) => { seen.push([k, ctx.options.budgetMs]); return { status: 'completed' }; });
-  // remaining = 100000 - 55000 - 10000 = 35000: crawl gets 35000 (cap 60000), pagespeed exactly its minimum
-  await runProjectSync({}, { ...args, deadlineMs: T0 + 55000 + 45000 }, {
-    store: fakeStore(), sources: [mk('crawl'), mk('pagespeed')], now: () => new Date(T0 + 55000),
-    loadProject: async () => ({ user_id: 1, project_id: 'p1' })
-  });
-  assert.deepEqual(seen, [['crawl', 35000], ['pagespeed', 35000]]);
+  // remaining = 100000 - 10000 = 90000: crawl gets 90000 - 35000 = 55000, pagespeed min(cap 60000, 90000)
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, deps(fakeStore(), [mk('crawl'), mk('pagespeed')]));
+  assert.deepEqual(seen, [['crawl', 55000], ['pagespeed', 60000]]);
   seen.length = 0;
+  // remaining 30000: crawl would leave PageSpeed starved (30000 - 35000 < 20000) => both skipped for deadline
   const store = fakeStore();
   await runProjectSync({}, { ...args, deadlineMs: T0 + 40000 }, deps(store, [mk('crawl'), mk('pagespeed')]));
-  assert.deepEqual(seen, [['crawl', 30000]]);
-  assert.deepEqual(store.log.finishedSources.map((x) => x.status), ['completed', 'skipped']);
+  assert.deepEqual(seen, []);
+  assert.deepEqual(store.log.finishedSources.map((x) => x.status), ['skipped', 'skipped']);
+  assert.deepEqual(store.log.releases[0].resume.scope, ['crawl', 'pagespeed']);
   seen.length = 0;
   await runProjectSync({}, { ...args, trigger: 'manual', scope: 'crawl' }, deps(fakeStore(), [mk('crawl')]));
   assert.deepEqual(seen, [['crawl', 60000]]);
+});
+
+test('full run: crawl exhausting its capped budget still leaves PageSpeed its 35s', async () => {
+  let clock = T0;
+  const seen = [];
+  const sources = [
+    src('crawl', async (ctx) => { seen.push(['crawl', ctx.options.budgetMs]); clock += ctx.options.budgetMs; return { status: 'completed', summary: { hasMore: true } }; }),
+    src('pagespeed', async (ctx) => { seen.push(['pagespeed', ctx.options.budgetMs]); return { status: 'completed' }; })
+  ];
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, { store, sources, now: () => new Date(clock), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(seen, [['crawl', 55000], ['pagespeed', 35000]]);
 });
 
 test('budgetExhausted joins the resume set', async () => {
   const store = fakeStore();
   await runProjectSync({}, args, deps(store, [src('gsc', ok({ budgetExhausted: true }))]));
   assert.deepEqual(store.log.releases[0].resume.scope, ['gsc']);
+});
+
+// ---- re-review fixes ----
+test('N1: failed chained release uses the normal slot (SQL LEAST gives backoff); delays grow 5/10/20 min', async () => {
+  const normal = T0 + 86400000;
+  const c = chain({ resumeScope: ['crawl'], normalNextRunAt: new Date(normal).toISOString() });
+  const delays = [];
+  let failures = 0;
+  for (let k = 0; k < 3; k += 1) {
+    const at = T0 + k * 3600000;
+    c.crawlResults.push(new Error('boom'));
+    const rel = await c.slice(at);
+    assert.equal(rel.failed, true);
+    assert.equal(rel.nextRunAt.getTime(), normal);
+    assert.deepEqual(rel.resume.scope, ['crawl']);
+    // what releaseLease's SQL computes: GREATEST(LEAST(slot, now + min(5*2^n, 360)m), now + 1m)
+    const backoff = Math.min(5 * 2 ** failures, 360);
+    failures += 1;
+    delays.push(Math.max(Math.min(rel.nextRunAt.getTime(), at + backoff * 60000), at + 60000) - at);
+  }
+  assert.deepEqual(delays, [5, 10, 20].map((m) => m * 60000));
+});
+
+test('N2: resume slices always run incremental even when settings.mode is full; first slice honours full', async () => {
+  const modes = [];
+  const store = fakeStore();
+  const sources = [src('gsc', async (ctx) => { modes.push(ctx.mode); return { status: 'completed', summary: { hasMore: true } }; })];
+  const mkd = (at) => ({ store, sources, now: () => new Date(at), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  await runProjectSync({}, { ...args, settings: { ...baseSettings, mode: 'full' } }, mkd(T0));
+  await runProjectSync({}, { ...args, settings: { ...baseSettings, mode: 'full', resumeScope: ['gsc'], normalNextRunAt: new Date(T0 + 3600000).toISOString() } }, mkd(T0 + MIN5));
+  assert.deepEqual(modes, ['full', 'incremental']);
+});
+
+test('N3: manual runs keep the schedule and the resume chain (keepSchedule, no resume state)', async () => {
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, trigger: 'manual', scope: 'all', settings: { ...baseSettings, resumeScope: ['crawl'], normalNextRunAt: new Date(T0 + 3600000).toISOString() } },
+    deps(store, [src('gsc', ok({ hasMore: true }))]));
+  const rel = store.log.releases[0];
+  assert.equal(rel.keepSchedule, true);
+  assert.equal(rel.resume, undefined);
+  const idle = fakeStore();
+  await runProjectSync({}, { ...args, trigger: 'manual' }, deps(idle, [src('gsc', ok({}))]));
+  assert.equal(idle.log.releases[0].keepSchedule, true);
+  assert.equal(idle.log.releases[0].resume, undefined);
+});
+
+test('N4: resume slice success keeps the failure counter; full run with a chain adds failed sources to it', async () => {
+  const normal = new Date(T0 + 3600000).toISOString();
+  const c = chain({ resumeScope: ['crawl'], normalNextRunAt: normal });
+  c.crawlResults.push({});
+  const rel = await c.slice(T0);
+  assert.equal(rel.keepFailures, true);
+  assert.equal(rel.failed, false);
+  const full = fakeStore();
+  await runProjectSync({}, args, deps(full, [
+    src('gsc', async () => { throw new Error('x'); }), src('crawl', ok({ hasMore: true }))
+  ]));
+  assert.deepEqual(full.log.releases[0].resume.scope, ['gsc', 'crawl']);
+  assert.equal(full.log.releases[0].keepFailures, undefined);
+  const lone = fakeStore();
+  await runProjectSync({}, args, deps(lone, [src('gsc', async () => { throw new Error('x'); })]));
+  assert.equal(lone.log.releases[0].resume, null);
+});
+
+test('N5: resume slices run PageSpeed first; full runs keep registry order', async () => {
+  const order = [];
+  const mk = (k) => src(k, async () => { order.push(k); return { status: 'completed' }; });
+  const sources = [mk('gsc'), mk('crawl'), mk('pagespeed')];
+  const normal = new Date(T0 + 3600000).toISOString();
+  await runProjectSync({}, { ...args, settings: { ...baseSettings, crawlEnabled: true, integrations: ['pagespeed'], resumeScope: ['crawl', 'pagespeed'], normalNextRunAt: normal } },
+    { store: fakeStore(), sources: sources.map((s) => ({ ...s, enabled: () => true })), now: () => NOW, loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(order, ['pagespeed', 'crawl']);
+  order.length = 0;
+  await runProjectSync({}, args, deps(fakeStore(), sources));
+  assert.deepEqual(order, ['gsc', 'crawl', 'pagespeed']);
+});
+
+test('PageSpeed-style array summary.skipped is not a skip: failed stays failed, success completed', async () => {
+  let store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [src('pagespeed', async () => ({ status: 'failed', error: 'psi down', summary: { pages: [], skippedPages: [], skipped: ['https://a.com/'] } }))]));
+  assert.equal(r.status, 'failed');
+  assert.equal(store.log.finishedSources[0].status, 'failed');
+  assert.equal(store.log.releases[0].failed, true);
+  store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('pagespeed', async () => ({ status: 'completed', summary: { skipped: ['x'] } }))]));
+  assert.equal(store.log.finishedSources[0].status, 'completed');
+});
+
+test('tick passes its start time so resume slices are due on the next tick', async () => {
+  __resetPruneTimerForTests();
+  let calls = 0;
+  const store = fakeStore({ claimDueProjects: async () => [{ userId: 1, projectId: 'p1', settings: { ...baseSettings } }] });
+  await runSyncTick({}, {}, {
+    store, sources: [src('a', ok({ hasMore: true }))],
+    now: () => new Date(calls++ === 0 ? T0 : T0 + 7000), // later calls (inside the run) see a later clock
+    loadProject: async () => ({ user_id: 1, project_id: 'p1' }),
+    recordHeartbeat: async () => {}, reapStaleRuns: async () => {}, pruneOldRuns: async () => {}
+  });
+  assert.equal(store.log.releases[0].nextRunAt.getTime(), T0 + MIN5);
 });

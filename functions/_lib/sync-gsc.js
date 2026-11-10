@@ -161,8 +161,9 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
         return payload?.rows || [];
       });
 
-    // Optional time budget: stop between slices/pages, keep what was fetched. The next
-    // incremental run restarts from the last stored date minus the overlap.
+    // Optional time budget, checked ONLY between date slices (oldest to newest), never
+    // mid-pagination: MAX(snapshot_date) then only advances through fully fetched slices,
+    // so the next incremental window (last stored date minus overlap) leaves no gap.
     const clock = options.clock || Date.now;
     const budgetStart = clock();
     const budgetMs = Number.isFinite(options.budgetMs) ? options.budgetMs : null;
@@ -176,7 +177,7 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
         budgetExhausted = true;
         break;
       }
-      const part = await fetchSearchAnalytics({ request, site, ...slice, shouldStop, ...(options.rowLimit && { rowLimit: options.rowLimit }), ...(options.maxRows && { maxRows: options.maxRows }) });
+      const part = await fetchSearchAnalytics({ request, site, ...slice, ...(options.rowLimit && { rowLimit: options.rowLimit }), ...(options.maxRows && { maxRows: options.maxRows }) });
       if (part.truncated) truncatedSlices += 1;
       if (part.stopped) budgetExhausted = true;
       for (const row of part) apiRows.push(row);

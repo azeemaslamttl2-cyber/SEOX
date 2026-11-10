@@ -342,9 +342,12 @@ export async function extendLease(userId, projectId, token, now = new Date(), db
  * slot is GREATEST(computed, now + 1 minute). On failure computed =
  * LEAST(slot, now + min(5 * 2^n, 360) minutes), n = current consecutive_failures.
  */
-export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed, resume } = {}, now = new Date(), db = defaultDb) {
+export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed, resume, keepSchedule, keepFailures } = {}, now = new Date(), db = defaultDb) {
+  // keepSchedule (manual runs): never touch next_run_at / resume state (a disabled
+  // project still gets NULL), so a manual run can neither drift the grid nor
+  // clobber a resume chain. nextRunAt is required only for scheduled releases.
   const nextSql = toSqlUtc(next);
-  if (!nextSql) throw new Error('releaseLease requires a valid nextRunAt');
+  if (!keepSchedule && !nextSql) throw new Error('releaseLease requires a valid nextRunAt');
   await ready(db);
   const nowSql = toSqlUtc(now);
   const minSql = toSqlUtc(new Date(now.getTime() + MINUTE));
@@ -356,9 +359,9 @@ export async function releaseLease(userId, projectId, token, { nextRunAt: next, 
   // already-updated next_run_at otherwise.
   let resumeSql = '';
   let resumeParams = [];
-  if (resume === null) {
+  if (!keepSchedule && resume === null) {
     resumeSql = 'resume_scope = NULL, normal_next_run_at = NULL,';
-  } else if (resume) {
+  } else if (!keepSchedule && resume) {
     const scope = (resume.scope || []).join(',').slice(0, 100) || null;
     const normalSql = toSqlUtc(resume.normalNextRunAt);
     if (!scope || !normalSql) throw new Error('releaseLease resume requires scope and normalNextRunAt');
@@ -367,28 +370,31 @@ export async function releaseLease(userId, projectId, token, { nextRunAt: next, 
               normal_next_run_at = CASE WHEN ${clear} THEN NULL ELSE ? END,`;
     resumeParams = [nowSql, scope, nowSql, normalSql];
   }
-  if (failed) {
-    await db.update(
-      `UPDATE project_sync_settings
-          SET ${resumeSql} lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
-              next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
+  let nextExpr;
+  let nextParams;
+  if (keepSchedule) {
+    nextExpr = 'CASE WHEN enabled = 0 THEN NULL ELSE next_run_at END';
+    nextParams = [];
+  } else if (failed) {
+    nextExpr = `CASE WHEN enabled = 0 THEN NULL ${keep}
                 ELSE GREATEST(LEAST(?,
-                  DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)), ?) END,
-              consecutive_failures = consecutive_failures + 1, updated_at = ?
-        WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [...resumeParams, nowSql, nowSql, nextSql, nowSql, minSql, nowSql, userId, projectId, token]
-    );
+                  DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)), ?) END`;
+    nextParams = [nowSql, nextSql, nowSql, minSql];
   } else {
-    await db.update(
-      `UPDATE project_sync_settings
-          SET ${resumeSql} lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
-              next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
-                ELSE GREATEST(?, ?) END,
-              consecutive_failures = 0, updated_at = ?
-        WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [...resumeParams, nowSql, nowSql, nextSql, minSql, nowSql, userId, projectId, token]
-    );
+    nextExpr = `CASE WHEN enabled = 0 THEN NULL ${keep}
+                ELSE GREATEST(?, ?) END`;
+    nextParams = [nowSql, nextSql, minSql];
   }
+  // Resume slices (keepFailures) must not hide an earlier failure by resetting the counter.
+  const failuresExpr = failed ? 'consecutive_failures + 1' : (keepFailures ? 'consecutive_failures' : '0');
+  await db.update(
+    `UPDATE project_sync_settings
+        SET ${resumeSql} lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
+            next_run_at = ${nextExpr},
+            consecutive_failures = ${failuresExpr}, updated_at = ?
+      WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
+    [...resumeParams, nowSql, ...nextParams, nowSql, userId, projectId, token]
+  );
 }
 
 // ---------- runs ----------

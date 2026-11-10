@@ -130,9 +130,9 @@ async function run({ env, project, settings, options = {} }) {
     }
 
     if (!pages.length) {
-      return { status: "failed", ...empty, error: scrub(errors[0] || "PageSpeed analysis failed.", apiKey), summary: { pages: [], budgetMs, skipped } };
+      return { status: "failed", ...empty, error: scrub(errors[0] || "PageSpeed analysis failed.", apiKey), summary: { pages: [], budgetMs, skippedPages: skipped } };
     }
-    const summary = { pages, budgetMs, skipped };
+    const summary = { pages, budgetMs, skippedPages: skipped };
     if (errors.length) summary.errors = errors.map((e) => scrub(e, apiKey));
     return { status: "completed", recordsProcessed: pages.length, recordsChanged: 0, summary };
   } catch (error) {

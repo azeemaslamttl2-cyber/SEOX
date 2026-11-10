@@ -419,3 +419,32 @@ test('setPaused resume resets failures and resume state; pause clears resume sta
   await setPaused(4, 'p1', true, 'Paused by user', db);
   assert.match(db.calls.filter((c) => c.kind === 'update').pop().sql, /resume_scope = NULL, normal_next_run_at = NULL/);
 });
+
+test('releaseLease keepSchedule: no next_run_at change, no resume columns, no nextRunAt needed, failures still updated', async () => {
+  const NOWD = new Date('2026-03-04T05:06:07Z');
+  let db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { failed: false, keepSchedule: true, resume: { scope: ['crawl'], normalNextRunAt: NOWD } }, NOWD, db);
+  let c = db.calls.find((x) => x.kind === 'update');
+  assert.match(c.sql, /next_run_at = CASE WHEN enabled = 0 THEN NULL ELSE next_run_at END/);
+  assert.doesNotMatch(c.sql, /resume_scope|GREATEST|LEAST/);
+  assert.match(c.sql, /consecutive_failures = 0/);
+  assert.match(c.sql, /lease_token = \?$/);
+  assert.equal(c.params[c.params.length - 1], 'tok');
+  db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { failed: true, keepSchedule: true }, NOWD, db);
+  c = db.calls.find((x) => x.kind === 'update');
+  assert.doesNotMatch(c.sql, /GREATEST|LEAST\(\?/);
+  assert.match(c.sql, /consecutive_failures = consecutive_failures \+ 1/);
+  await assert.rejects(() => releaseLease(1, 'p', 'tok', { failed: false }, NOWD, fakeDb()), /nextRunAt/);
+});
+
+test('releaseLease keepFailures keeps the counter on success only', async () => {
+  const NOWD = new Date('2026-03-04T05:06:07Z');
+  const NEXT = new Date('2026-03-04T05:11:07Z');
+  let db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: false, keepFailures: true }, NOWD, db);
+  assert.match(db.calls.find((x) => x.kind === 'update').sql, /consecutive_failures = consecutive_failures,/);
+  db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: true, keepFailures: true }, NOWD, db);
+  assert.match(db.calls.find((x) => x.kind === 'update').sql, /consecutive_failures = consecutive_failures \+ 1/);
+});

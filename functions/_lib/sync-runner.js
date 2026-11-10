@@ -102,7 +102,8 @@ async function runOneSource(source, ctx, store, runId) {
   let result;
   try {
     const raw = await source.run(ctx);
-    const skipped = raw?.summary?.skipped;
+    // Only a string reason (not_connected, deadline, ...) marks a skip; PageSpeed's skippedPages is an array.
+    const skipped = typeof raw?.summary?.skipped === 'string' && raw.summary.skipped;
     const status = skipped ? 'skipped' : (['completed', 'failed', 'needs_reauth'].includes(raw?.status) ? raw.status : 'failed');
     result = {
       source: source.key,
@@ -140,12 +141,15 @@ export async function runProjectSync(env, args, deps = {}) {
   const store = { ...realStore, ...(deps.store || {}) };
   const sources = deps.sources || SOURCES;
   const loadProject = deps.loadProject || defaultLoadProject;
-  const now = resolveNow(deps);
+  // The tick passes its start time so a resume slice is due on the next cron tick.
+  const now = args.now instanceof Date ? args.now : resolveNow(deps);
 
   let nextSlot = new Date(now.getTime() + DAY);
   let failed = false;
   let resumeState; // undefined: leave saved state; null: clear; object: store
   let resumeNext = null;
+  let keepFailures = false;
+  const manual = trigger === 'manual';
   try {
     const settings = args.settings || (await store.getSyncSettings(userId, projectId));
     const savedNormal = settings?.normalNextRunAt ? new Date(settings.normalNextRunAt) : null;
@@ -159,10 +163,16 @@ export async function runProjectSync(env, args, deps = {}) {
       ? { ...settings, nextRunAt: savedNormal.toISOString() } : settings;
     const normalSlot = chainActive ? savedNormal : computeNextSlot(anchored, now, trigger);
     nextSlot = normalSlot;
-    const mode = args.mode || settings?.mode || 'incremental';
+    // Only the first (full) slice honours 'full'; resume slices are always incremental.
+    const mode = resumeSlice ? 'incremental' : (args.mode || settings?.mode || 'incremental');
 
     let applicable = applicableSources(settings, scope, trigger, sources);
-    if (resumeSlice) applicable = applicable.filter((s) => savedScope.includes(s.key));
+    if (resumeSlice) {
+      applicable = applicable.filter((s) => savedScope.includes(s.key));
+      // Pending PageSpeed goes first so the crawl cannot starve it slice after slice.
+      applicable = [...applicable.filter((s) => s.key === 'pagespeed'), ...applicable.filter((s) => s.key !== 'pagespeed')];
+    }
+    keepFailures = resumeSlice;
     if (!applicable.length) {
       if (settings?.resumeScope?.length) resumeState = null;
       return { runId: null, status: 'skipped' };
@@ -179,7 +189,8 @@ export async function runProjectSync(env, args, deps = {}) {
     const results = [];
     let leaseLost = false;
     try {
-      for (const source of applicable) {
+      for (let idx = 0; idx < applicable.length; idx += 1) {
+        const source = applicable[idx];
         if (!(await store.extendLease(userId, projectId, token, resolveNow(deps)))) {
           leaseLost = true;
           break;
@@ -187,7 +198,11 @@ export async function runProjectSync(env, args, deps = {}) {
         const cap = SOURCE_MAX_BUDGET_MS[source.key] ?? DEFAULT_MAX_BUDGET_MS;
         let budgetMs = cap;
         if (Number.isFinite(deadlineMs)) {
-          const remaining = deadlineMs - resolveNow(deps).getTime() - BUDGET_HEADROOM_MS;
+          let remaining = deadlineMs - resolveNow(deps).getTime() - BUDGET_HEADROOM_MS;
+          // While PageSpeed is still pending behind the crawl, keep its minimum budget free.
+          if (source.key === 'crawl' && applicable.slice(idx + 1).some((s) => s.key === 'pagespeed')) {
+            remaining -= SOURCE_MIN_BUDGET_MS.pagespeed;
+          }
           if (remaining < (SOURCE_MIN_BUDGET_MS[source.key] ?? 0)) {
             // Not enough time to do useful work: skip (not a failure) and resume later.
             const skip = { key: source.key, run: async () => ({ status: 'completed', summary: { skipped: 'deadline' } }) };
@@ -198,24 +213,25 @@ export async function runProjectSync(env, args, deps = {}) {
         }
         results.push(await runOneSource(source, { env, project, settings, mode, options: { budgetMs } }, store, runId));
       }
-      const resumeKeys = [...new Set(results.filter((r) =>
-        r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline'
-        // a failed source inside a resume slice is retried on the chain, not by a full run
-        || (resumeSlice && r.status === 'failed')).map((r) => r.source))];
-      if (!leaseLost) {
+      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
+      failed = results.some((r) => r.status === 'failed');
+      if (leaseLost) failed = false;
+      let status = overallStatus(results);
+      if (leaseLost) status = 'completed_with_errors';
+      if (!leaseLost && !manual) {
+        const pending = results.filter((r) =>
+          r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline').map((r) => r.source);
+        // Failed sources retry on the chain (under backoff) instead of hiding behind later resume slices.
+        const failedKeys = (resumeSlice || pending.length) ? results.filter((r) => r.status === 'failed').map((r) => r.source) : [];
+        const wanted = new Set([...pending, ...failedKeys]);
+        const resumeKeys = results.map((r) => r.source).filter((k) => wanted.has(k));
         if (resumeKeys.length) {
-          resumeNext = new Date(Math.min(now.getTime() + RESUME_DELAY_MS, normalSlot.getTime()));
+          // A failed release must use the normal slot so SQL applies LEAST(slot, now + backoff).
+          resumeNext = failed ? normalSlot : new Date(Math.min(now.getTime() + RESUME_DELAY_MS, normalSlot.getTime()));
           resumeState = { scope: resumeKeys, normalNextRunAt: normalSlot };
         } else {
           resumeState = null;
         }
-      }
-      let status = overallStatus(results);
-      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
-      failed = results.some((r) => r.status === 'failed');
-      if (leaseLost) {
-        status = 'completed_with_errors';
-        failed = false;
       }
       const errors = results.filter((r) => r.error).map((r) => `${r.source}: ${r.error}`).join('; ');
       await store.finishRun(runId, {
@@ -246,7 +262,7 @@ export async function runProjectSync(env, args, deps = {}) {
     throw error;
   } finally {
     try {
-      await store.releaseLease(userId, projectId, token, { nextRunAt: resumeNext || nextSlot, failed, resume: resumeState }, now);
+      await store.releaseLease(userId, projectId, token, { nextRunAt: resumeNext || nextSlot, failed, resume: resumeState, ...(manual ? { keepSchedule: true } : {}), ...(keepFailures ? { keepFailures: true } : {}) }, now);
     } catch (error) {
       console.error('[sync-runner] releaseLease failed:', safeError(error));
     }
@@ -288,7 +304,7 @@ export async function runSyncTick(env, _opts = {}, deps = {}) {
       }
       const r = await runProjectSync(
         env,
-        { userId: item.userId, projectId: item.projectId, trigger: 'scheduled', token, settings: item.settings, deadlineMs },
+        { userId: item.userId, projectId: item.projectId, trigger: 'scheduled', token, settings: item.settings, deadlineMs, now },
         deps
       );
       results.push({ projectId: item.projectId, runId: r.runId, status: r.status });

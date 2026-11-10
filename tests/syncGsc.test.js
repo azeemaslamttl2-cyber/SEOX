@@ -216,3 +216,30 @@ test("syncSearchConsole without a budget never reports budgetExhausted", async (
   const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
   assert.equal(r.summary.budgetExhausted, undefined);
 });
+
+test("budget expiring mid-window stores only complete slices; next incremental window leaves no gap", async () => {
+  let t = 0;
+  const reqs = [];
+  const d = makeDeps({
+    clock: () => t,
+    budgetMs: 1000,
+    rowLimit: 1,
+    request: async (body) => {
+      reqs.push({ start: body.startDate, startRow: body.startRow });
+      t += 600;
+      // each slice has exactly one row on its first day, then an empty second page
+      return body.startRow === 0 ? [{ keys: [body.startDate, "kw", "https://example.com/a"], clicks: 1, impressions: 5, ctr: 0.2, position: 3 }] : [];
+    },
+  });
+  const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
+  assert.equal(r.summary.budgetExhausted, true);
+  // first slice paginated to completion (2 pages, past the budget), second slice never started
+  assert.equal(reqs.length, 2);
+  assert.equal(new Set(reqs.map((q) => q.start)).size, 1);
+  assert.deepEqual(reqs.map((q) => q.startRow), [0, 1]);
+  assert.equal(r.recordsProcessed, 1);
+  assert.equal(r.latestDate, reqs[0].start);
+  const next = computeGscWindow({ mode: "incremental", lastStoredDate: r.latestDate, today });
+  const sliceEnd = new Date(Date.parse(`${reqs[0].start}T00:00:00Z`) + 29 * 86400000).toISOString().slice(0, 10);
+  assert.ok(next.startDate <= sliceEnd, "next window starts inside the last complete slice (no gap)");
+});
