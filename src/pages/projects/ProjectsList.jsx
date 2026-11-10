@@ -626,6 +626,12 @@ export default function ProjectsList() {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center justify-end gap-2">
+                          <Link
+                            to={`/sync/${encodeURIComponent(project.id)}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/60 transition hover:bg-white/[0.06] hover:text-white"
+                          >
+                            Auto Sync
+                          </Link>
                           <button
                             onClick={() => {
                               setEditing(project);

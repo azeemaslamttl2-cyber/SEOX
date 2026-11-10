@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { settingsToForm, formToSettings, validateForm, FREQUENCY_OPTIONS } from './syncForm.js';
+
+const settings = {
+  enabled: true, frequency: 'custom', customIntervalMinutes: 90, startAt: '2026-11-12T09:00:00.000Z',
+  timezone: 'Asia/Karachi', mode: 'full', crawlEnabled: true, gscEnabled: false, integrations: ['pagespeed'],
+  respectRobots: false, maxUrls: 1200, maxDepth: 4, concurrency: 2, delayMs: 500, timeoutMs: 20000,
+  includePatterns: ['/blog/*', '/shop/*'], excludePatterns: ['/admin/*'],
+  nextRunAt: 'x', lastRunAt: 'y'
+};
+const base = () => settingsToForm(settings);
+
+test('round-trips every editable field', () => {
+  const out = formToSettings(base());
+  const expected = { ...settings };
+  delete expected.nextRunAt; delete expected.lastRunAt;
+  assert.deepEqual(out, expected);
+});
+
+test('pattern text parses one per line, trims and drops blanks', () => {
+  const f = { ...base(), includePatterns: ' /a \r\n\n/b\n  ' };
+  assert.deepEqual(formToSettings(f).includePatterns, ['/a', '/b']);
+});
+
+test('empty startAt becomes null; non-custom drops interval', () => {
+  const out = formToSettings({ ...base(), startAt: '  ', frequency: 'daily' });
+  assert.equal(out.startAt, null);
+  assert.equal(out.customIntervalMinutes, null);
+});
+
+test('numbers coerced from strings', () => {
+  const out = formToSettings({ ...base(), maxUrls: '77', delayMs: '0' });
+  assert.equal(out.maxUrls, 77);
+  assert.equal(out.delayMs, 0);
+});
+
+test('valid form passes', () => assert.deepEqual(validateForm(base()), { ok: true, errors: {} }));
+
+test('custom interval bounds', () => {
+  assert.ok(validateForm({ ...base(), customIntervalMinutes: '59' }).errors.customIntervalMinutes);
+  assert.ok(validateForm({ ...base(), customIntervalMinutes: '525601' }).errors.customIntervalMinutes);
+  assert.equal(validateForm({ ...base(), customIntervalMinutes: '60' }).ok, true);
+  assert.equal(validateForm({ ...base(), frequency: 'daily', customIntervalMinutes: '' }).ok, true);
+});
+
+test('numeric bounds', () => {
+  const cases = [
+    ['maxUrls', 0, 1, 100000, 100001], ['maxDepth', 0, 1, 20, 21], ['concurrency', 0, 1, 5, 6],
+    ['delayMs', -1, 0, 10000, 10001], ['timeoutMs', 999, 1000, 60000, 60001]
+  ];
+  for (const [key, lowBad, lowOk, highOk, highBad] of cases) {
+    assert.ok(validateForm({ ...base(), [key]: String(lowBad) }).errors[key], `${key} low`);
+    assert.ok(validateForm({ ...base(), [key]: String(highBad) }).errors[key], `${key} high`);
+    assert.equal(validateForm({ ...base(), [key]: String(lowOk) }).ok, true);
+    assert.equal(validateForm({ ...base(), [key]: String(highOk) }).ok, true);
+  }
+  assert.ok(validateForm({ ...base(), maxUrls: '1.5' }).errors.maxUrls);
+  assert.ok(validateForm({ ...base(), maxUrls: '' }).errors.maxUrls);
+});
+
+test('pattern limits', () => {
+  const many = Array.from({ length: 51 }, (_, i) => `/p${i}`).join('\n');
+  assert.ok(validateForm({ ...base(), includePatterns: many }).errors.includePatterns);
+  assert.ok(validateForm({ ...base(), excludePatterns: 'x'.repeat(201) }).errors.excludePatterns);
+  assert.equal(validateForm({ ...base(), excludePatterns: 'x'.repeat(200) }).ok, true);
+});
+
+test('timezone, startAt, frequency, mode', () => {
+  assert.ok(validateForm({ ...base(), timezone: 'Mars/Base' }).errors.timezone);
+  assert.ok(validateForm({ ...base(), startAt: 'not a date' }).errors.startAt);
+  assert.ok(validateForm({ ...base(), frequency: 'yearly' }).errors.frequency);
+  assert.ok(validateForm({ ...base(), mode: 'x' }).errors.mode);
+  assert.ok(FREQUENCY_OPTIONS.some((o) => o.value === 'custom'));
+});
+
+test('missing settings yield defaults', () => {
+  const f = settingsToForm(null);
+  assert.equal(f.frequency, 'daily');
+  assert.equal(validateForm(f).ok, true);
+});
