@@ -1,0 +1,224 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
+  claimDueProjects, claimProjectNow, releaseLease, createRun, finishRun,
+  createSourceRun, finishSourceRun, listRuns, listOverview,
+  __resetSyncSchemaMemoForTests
+} from '../functions/_lib/sync-store.js';
+
+function fakeDb(handlers = {}) {
+  const calls = [];
+  const mk = (kind, dflt) => async (sql, params = []) => {
+    calls.push({ kind, sql: sql.replace(/\s+/g, ' ').trim(), params });
+    const h = handlers[kind];
+    return h ? h(sql, params, calls) : dflt;
+  };
+  return {
+    calls,
+    query: mk('query', []),
+    queryOne: mk('queryOne', null),
+    insert: mk('insert', { insertId: 1, affectedRows: 1 }),
+    update: mk('update', { affectedRows: 1 })
+  };
+}
+
+const owns = (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : null);
+
+test('toSqlUtc / fromSqlUtc round-trip as UTC', () => {
+  const d = new Date('2026-03-04T05:06:07.890Z');
+  assert.equal(toSqlUtc(d), '2026-03-04 05:06:07');
+  assert.equal(fromSqlUtc('2026-03-04 05:06:07').toISOString(), '2026-03-04T05:06:07.000Z');
+  assert.equal(fromSqlUtc(new Date('2026-03-04T05:06:07Z')).toISOString(), '2026-03-04T05:06:07.000Z');
+  assert.equal(fromSqlUtc(null), null);
+  assert.equal(toSqlUtc(null), null);
+});
+
+test('backoffMinutes: 5,10,20 ... capped at 360', () => {
+  assert.deepEqual([0, 1, 2, 10].map(backoffMinutes), [5, 10, 20, 360]);
+});
+
+test('saveSyncSettings for a project the user does not own runs no INSERT', async () => {
+  const db = fakeDb();
+  const r = await saveSyncSettings(1, 'p1', { enabled: true }, db);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.length);
+  assert.equal(db.calls.filter((c) => c.kind === 'insert' || c.kind === 'update').length, 0);
+});
+
+test('saveSyncSettings returns validation errors without touching the db', async () => {
+  const db = fakeDb();
+  const r = await saveSyncSettings(1, 'p1', { frequency: 'nope' }, db);
+  assert.equal(r.ok, false);
+  assert.equal(db.calls.length, 0);
+});
+
+test('saveSyncSettings upserts, scoped, with null next_run_at when disabled', async () => {
+  const db = fakeDb({ queryOne: owns });
+  const r = await saveSyncSettings(7, 'p1', { enabled: false }, db);
+  assert.equal(r.ok, true);
+  const ins = db.calls.find((c) => c.kind === 'insert');
+  assert.match(ins.sql, /INSERT INTO project_sync_settings/);
+  assert.match(ins.sql, /ON DUPLICATE KEY UPDATE/);
+  assert.equal(ins.params[0], 7);
+  assert.equal(ins.params[1], 'p1');
+  assert.ok(ins.params.includes(null));
+  const own = db.calls.find((c) => /FROM user_projects/.test(c.sql));
+  assert.match(own.sql, /user_id = \? AND project_id = \?/);
+});
+
+test('saveSyncSettings computes a future next_run_at when enabled', async () => {
+  const db = fakeDb({ queryOne: owns });
+  const r = await saveSyncSettings(7, 'p1', { enabled: true, frequency: '1h' }, db);
+  assert.equal(r.ok, true);
+  const ins = db.calls.find((c) => c.kind === 'insert');
+  const dates = ins.params.filter((p) => typeof p === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(p));
+  assert.ok(dates.length >= 1);
+  assert.ok(fromSqlUtc(dates[dates.length - 3]).getTime() > Date.now());
+});
+
+test("getSyncSettings seeds frequency 'weekly' and maxUrls from user_projects, no persist", async () => {
+  const db = fakeDb({
+    queryOne: (sql) => {
+      if (/FROM project_sync_settings/.test(sql)) return null;
+      if (/FROM user_projects/.test(sql)) return { schedule: 'weekly', url_limit: 1234 };
+      return null;
+    }
+  });
+  const s = await getSyncSettings(1, 'p1', db);
+  assert.equal(s.frequency, 'weekly');
+  assert.equal(s.maxUrls, 1234);
+  assert.equal(s.enabled, false);
+  assert.equal(db.calls.filter((c) => c.kind === 'insert' || c.kind === 'update').length, 0);
+});
+
+test('getSyncSettings: unknown schedule -> daily; missing project -> null', async () => {
+  const db = fakeDb({
+    queryOne: (sql) => (/FROM user_projects/.test(sql) ? { schedule: 'hourly', url_limit: null } : null)
+  });
+  assert.equal((await getSyncSettings(1, 'p1', db)).frequency, 'daily');
+  assert.equal(await getSyncSettings(1, 'p1', fakeDb()), null);
+});
+
+test('getSyncSettings maps a stored row', async () => {
+  const db = fakeDb({
+    queryOne: () => ({
+      enabled: 1, crawl_enabled: 1, gsc_enabled: 0, integrations_enabled: null, mode: 'full',
+      frequency: 'custom', custom_interval_minutes: 90, start_at: '2026-01-01 00:00:00',
+      timezone: 'UTC', options: '{"maxUrls":50,"respectRobots":false}', next_run_at: '2026-01-02 00:00:00',
+      last_run_at: null, consecutive_failures: 2, paused_reason: null
+    })
+  });
+  const s = await getSyncSettings(1, 'p1', db);
+  assert.equal(s.enabled, true);
+  assert.equal(s.crawlEnabled, true);
+  assert.equal(s.mode, 'full');
+  assert.equal(s.customIntervalMinutes, 90);
+  assert.equal(s.maxUrls, 50);
+  assert.equal(s.respectRobots, false);
+  assert.equal(s.startAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(s.consecutiveFailures, 2);
+});
+
+test('claimDueProjects: single guarded UPDATE with LIMIT then SELECT by token', async () => {
+  const now = new Date('2026-05-05T10:00:00Z');
+  const db = fakeDb({
+    query: () => [{ user_id: 3, project_id: 'a', enabled: 1, frequency: 'daily', options: null }]
+  });
+  const out = await claimDueProjects('tok', 5, now, db);
+  const up = db.calls.find((c) => c.kind === 'update');
+  assert.match(up.sql, /UPDATE project_sync_settings SET lease_token = \?, lease_expires_at = \?/);
+  assert.match(up.sql, /WHERE enabled = 1 AND next_run_at <= \? AND \(lease_expires_at IS NULL OR lease_expires_at < \?\)/);
+  assert.match(up.sql, /LIMIT 5$/);
+  assert.doesNotMatch(up.sql, /NOW\(\)|CURRENT_TIMESTAMP/);
+  assert.equal(up.params[0], 'tok');
+  assert.equal(up.params[1], '2026-05-05 10:15:00');
+  const sel = db.calls.find((c) => c.kind === 'query');
+  assert.match(sel.sql, /WHERE lease_token = \?/);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].userId, 3);
+  assert.equal(out[0].projectId, 'a');
+  assert.equal(out[0].settings.frequency, 'daily');
+});
+
+test('claimDueProjects sanitises limit', async () => {
+  const db = fakeDb();
+  await claimDueProjects('t', 99999, new Date(), db);
+  assert.match(db.calls[0].sql, /LIMIT 500$/);
+  const db2 = fakeDb();
+  await claimDueProjects('t', 'abc', new Date(), db2);
+  assert.match(db2.calls[0].sql, /LIMIT 1$/);
+});
+
+test('claimDueProjects returns [] when nothing claimed', async () => {
+  const db = fakeDb({ update: () => ({ affectedRows: 0 }) });
+  assert.deepEqual(await claimDueProjects('t', 3, new Date(), db), []);
+  assert.equal(db.calls.filter((c) => c.kind === 'query').length, 0);
+});
+
+test('claimProjectNow true/false by affectedRows, scoped', async () => {
+  const ok = fakeDb();
+  assert.equal(await claimProjectNow(1, 'p', 'tok', new Date(), ok), true);
+  const up = ok.calls.filter((c) => c.kind === 'update').pop();
+  assert.match(up.sql, /WHERE user_id = \? AND project_id = \? AND \(lease_expires_at IS NULL OR lease_expires_at < \?\)/);
+  const busy = fakeDb({ update: () => ({ affectedRows: 0 }) });
+  assert.equal(await claimProjectNow(1, 'p', 'tok', new Date(), busy), false);
+});
+
+test('releaseLease guards on lease_token and scope; backoff capped by normal slot', async () => {
+  const db = fakeDb({ update: () => ({ affectedRows: 0 }) });
+  const next = new Date('2026-05-05T11:00:00Z');
+  await releaseLease(1, 'p', 'wrong', { nextRunAt: next, failed: true }, new Date('2026-05-05T10:00:00Z'), db);
+  const up = db.calls[0];
+  assert.match(up.sql, /WHERE user_id = \? AND project_id = \? AND lease_token = \?/);
+  assert.match(up.sql, /lease_token = NULL, lease_expires_at = NULL/);
+  assert.match(up.sql, /LEAST\(/);
+  assert.match(up.sql, /consecutive_failures = consecutive_failures \+ 1/);
+  assert.doesNotMatch(up.sql, /NOW\(\)/);
+});
+
+test('releaseLease success resets failures and uses normal slot', async () => {
+  const db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: new Date('2026-05-05T11:00:00Z'), failed: false }, new Date(), db);
+  assert.match(db.calls[0].sql, /consecutive_failures = 0/);
+  assert.ok(db.calls[0].params.includes('2026-05-05 11:00:00'));
+});
+
+test('run create/finish and source runs', async () => {
+  const db = fakeDb({ insert: () => ({ insertId: 42 }) });
+  assert.equal(await createRun({ userId: 1, projectId: 'p', trigger: 'manual', mode: 'full', scope: 'all' }, db), 42);
+  assert.match(db.calls[0].sql, /INSERT INTO project_sync_runs/);
+  assert.equal(await createSourceRun(42, 'crawl', db), 42);
+  await finishRun(42, { status: 'ok', summary: { a: 1 }, error: 'x'.repeat(2000) }, db);
+  const fr = db.calls.find((c) => /UPDATE project_sync_runs/.test(c.sql));
+  assert.equal(fr.params.find((p) => typeof p === 'string' && p.startsWith('xx')).length, 1000);
+  assert.ok(fr.params.includes('{"a":1}'));
+  await finishSourceRun(5, { status: 'ok', recordsProcessed: 3, recordsChanged: 1 }, db);
+  assert.match(db.calls.pop().sql, /UPDATE project_sync_source_runs/);
+});
+
+test('listRuns: scoped, newest first, no JSON ordering, inline limit', async () => {
+  const db = fakeDb({
+    query: (sql) => (/FROM project_sync_source_runs/.test(sql) ? [{ id: 1, run_id: 9 }] : [{ id: 9 }, { id: 8 }])
+  });
+  const out = await listRuns(1, 'p', { limit: 10, offset: 5 }, db);
+  const q = db.calls[0];
+  assert.match(q.sql, /WHERE user_id = \? AND project_id = \?/);
+  assert.match(q.sql, /ORDER BY started_at DESC, id DESC LIMIT 10 OFFSET 5$/);
+  assert.doesNotMatch(q.sql, /ORDER BY[^)]*(summary|options|integrations)/);
+  assert.equal(out.runs.length, 2);
+  assert.equal(out.sources.length, 1);
+  assert.match(db.calls[1].sql, /run_id IN \(\?, \?\)/);
+});
+
+test('listOverview scoped by user', async () => {
+  const db = fakeDb();
+  await listOverview(4, { limit: 20, offset: 0 }, db);
+  assert.match(db.calls[0].sql, /WHERE s\.user_id = \?/);
+  assert.match(db.calls[0].sql, /LIMIT 20 OFFSET 0$/);
+});
+
+test('schema memo reset hook exists', () => {
+  assert.equal(typeof __resetSyncSchemaMemoForTests, 'function');
+  __resetSyncSchemaMemoForTests();
+});

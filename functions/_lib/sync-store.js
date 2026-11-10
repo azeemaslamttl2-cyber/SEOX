@@ -1,0 +1,371 @@
+/**
+ * Persistence for automated project sync: settings, atomic project lease, runs.
+ *
+ * Every function takes an optional LAST `db` argument ({ query, queryOne,
+ * insert, update }) so tests can inject a fake. All datetimes are stored and
+ * compared as UTC strings built in JS (never NOW()), so the MySQL server
+ * timezone is irrelevant.
+ */
+import * as mysql from './mysql.js';
+import { ensureSyncTables } from './sync-schema.js';
+import { validateSyncSettings, nextRunAt, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
+
+const defaultDb = {
+  query: (sql, params) => mysql.query(sql, params),
+  queryOne: (sql, params) => mysql.queryOne(sql, params),
+  insert: (sql, params) => mysql.insert(sql, params),
+  update: (sql, params) => mysql.update(sql, params)
+};
+
+export const LEASE_MINUTES = 15;
+const MINUTE = 60000;
+
+// ---------- UTC helpers ----------
+
+const pad = (n) => String(n).padStart(2, '0');
+
+export function toSqlUtc(date) {
+  if (date == null) return null;
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
+    + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
+/** Interpret a DATETIME string / Date from mysql2 as UTC. */
+export function fromSqlUtc(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
+  const s = String(value).trim();
+  const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)/.exec(s);
+  if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function safeLimit(limit, max = 500) {
+  const n = Number(limit) | 0;
+  return Math.max(1, Math.min(n, max));
+}
+
+function safeOffset(offset) {
+  return Math.max(0, Number(offset) | 0);
+}
+
+/** Failure backoff: min(5 * 2^n, 360) minutes, n = failures before this one. */
+export function backoffMinutes(n) {
+  const k = Math.max(0, Math.min(Number(n) | 0, 20));
+  return Math.min(5 * 2 ** k, 360);
+}
+
+// ---------- schema memo ----------
+
+let schemaPromise = null;
+
+export function __resetSyncSchemaMemoForTests() {
+  schemaPromise = null;
+}
+
+async function ready(db) {
+  if (db !== defaultDb) return;
+  if (!schemaPromise) {
+    schemaPromise = Promise.resolve().then(() => ensureSyncTables(mysql.getPool()));
+    schemaPromise.catch(() => { schemaPromise = null; });
+  }
+  try {
+    await schemaPromise;
+  } catch (err) {
+    schemaPromise = null;
+    console.error('[sync-store] ensureSyncTables failed:', err?.message || err);
+  }
+}
+
+// ---------- row mapping ----------
+
+function parseJson(v, fallback) {
+  if (v == null) return fallback;
+  if (typeof v === 'object') return v;
+  try { return JSON.parse(v); } catch { return fallback; }
+}
+
+function rowToSettings(row) {
+  const opts = parseJson(row.options, {}) || {};
+  const d = DEFAULT_SYNC_SETTINGS;
+  const pick = (k) => (opts[k] !== undefined && opts[k] !== null ? opts[k] : d[k]);
+  return {
+    enabled: !!row.enabled,
+    crawlEnabled: !!row.crawl_enabled,
+    gscEnabled: !!row.gsc_enabled,
+    integrations: parseJson(row.integrations_enabled, null),
+    frequency: row.frequency || d.frequency,
+    customIntervalMinutes: row.custom_interval_minutes ?? null,
+    startAt: fromSqlUtc(row.start_at)?.toISOString() ?? null,
+    timezone: row.timezone || d.timezone,
+    mode: row.mode || d.mode,
+    respectRobots: opts.respectRobots === undefined ? d.respectRobots : !!opts.respectRobots,
+    maxUrls: pick('maxUrls'),
+    maxDepth: pick('maxDepth'),
+    concurrency: pick('concurrency'),
+    delayMs: pick('delayMs'),
+    timeoutMs: pick('timeoutMs'),
+    includePatterns: Array.isArray(opts.includePatterns) ? opts.includePatterns : [],
+    excludePatterns: Array.isArray(opts.excludePatterns) ? opts.excludePatterns : [],
+    nextRunAt: fromSqlUtc(row.next_run_at)?.toISOString() ?? null,
+    lastRunAt: fromSqlUtc(row.last_run_at)?.toISOString() ?? null,
+    consecutiveFailures: Number(row.consecutive_failures) || 0,
+    pausedReason: row.paused_reason ?? null
+  };
+}
+
+const SETTINGS_COLUMNS = `user_id, project_id, enabled, crawl_enabled, gsc_enabled, integrations_enabled,
+  mode, frequency, custom_interval_minutes, start_at, timezone, options, next_run_at, last_run_at,
+  consecutive_failures, paused_reason`;
+
+const SCHEDULE_TO_FREQUENCY = { weekly: 'weekly', daily: 'daily', monthly: 'monthly' };
+
+// ---------- settings ----------
+
+export async function getSyncSettings(userId, projectId, db = defaultDb) {
+  await ready(db);
+  const row = await db.queryOne(
+    `SELECT ${SETTINGS_COLUMNS} FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1`,
+    [userId, projectId]
+  );
+  if (row) return rowToSettings(row);
+
+  const project = await db.queryOne(
+    'SELECT schedule, url_limit FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1',
+    [userId, projectId]
+  );
+  if (!project) return null;
+  const limit = Number(project.url_limit);
+  return {
+    ...DEFAULT_SYNC_SETTINGS,
+    includePatterns: [],
+    excludePatterns: [],
+    crawlEnabled: false,
+    gscEnabled: false,
+    integrations: null,
+    frequency: SCHEDULE_TO_FREQUENCY[String(project.schedule || '').toLowerCase()] || 'daily',
+    maxUrls: Number.isInteger(limit) && limit >= 1 && limit <= 100000 ? limit : DEFAULT_SYNC_SETTINGS.maxUrls,
+    nextRunAt: null,
+    lastRunAt: null,
+    consecutiveFailures: 0,
+    pausedReason: null
+  };
+}
+
+function flag(v, fallback = 0) {
+  if (v === undefined || v === null) return fallback;
+  return v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0;
+}
+
+export async function saveSyncSettings(userId, projectId, input, db = defaultDb) {
+  const v = validateSyncSettings(input);
+  if (!v.ok) return { ok: false, errors: v.errors };
+  await ready(db);
+
+  const owned = await db.queryOne(
+    'SELECT project_id FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1',
+    [userId, projectId]
+  );
+  if (!owned) return { ok: false, errors: ['Project not found'] };
+
+  const s = v.value;
+  const now = new Date();
+  const next = s.enabled ? nextRunAt(s, now) : null;
+  const options = JSON.stringify({
+    respectRobots: s.respectRobots,
+    maxUrls: s.maxUrls,
+    maxDepth: s.maxDepth,
+    concurrency: s.concurrency,
+    delayMs: s.delayMs,
+    timeoutMs: s.timeoutMs,
+    includePatterns: s.includePatterns,
+    excludePatterns: s.excludePatterns
+  });
+  const src = input && typeof input === 'object' ? input : {};
+  const crawl = flag(src.crawlEnabled);
+  const gsc = flag(src.gscEnabled);
+  const integrations = src.integrations != null ? JSON.stringify(src.integrations) : null;
+  const nowSql = toSqlUtc(now);
+
+  await db.insert(
+    `INSERT INTO project_sync_settings
+       (user_id, project_id, enabled, crawl_enabled, gsc_enabled, integrations_enabled, mode, frequency,
+        custom_interval_minutes, start_at, timezone, options, next_run_at, consecutive_failures,
+        created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       enabled = VALUES(enabled), crawl_enabled = VALUES(crawl_enabled), gsc_enabled = VALUES(gsc_enabled),
+       integrations_enabled = VALUES(integrations_enabled), mode = VALUES(mode),
+       frequency = VALUES(frequency), custom_interval_minutes = VALUES(custom_interval_minutes),
+       start_at = VALUES(start_at), timezone = VALUES(timezone), options = VALUES(options),
+       next_run_at = VALUES(next_run_at), paused_reason = NULL, updated_at = VALUES(updated_at)`,
+    [
+      userId, projectId, s.enabled ? 1 : 0, crawl, gsc, integrations, s.mode, s.frequency,
+      s.customIntervalMinutes, toSqlUtc(s.startAt), s.timezone, options, toSqlUtc(next), nowSql, nowSql
+    ]
+  );
+
+  return {
+    ok: true,
+    settings: { ...s, crawlEnabled: !!crawl, gscEnabled: !!gsc, nextRunAt: next ? next.toISOString() : null }
+  };
+}
+
+// ---------- lease ----------
+
+export async function claimDueProjects(token, limit, now = new Date(), db = defaultDb) {
+  await ready(db);
+  const n = safeLimit(limit);
+  const nowSql = toSqlUtc(now);
+  const leaseUntil = toSqlUtc(new Date(now.getTime() + LEASE_MINUTES * MINUTE));
+  const res = await db.update(
+    `UPDATE project_sync_settings
+        SET lease_token = ?, lease_expires_at = ?
+      WHERE enabled = 1 AND next_run_at <= ? AND (lease_expires_at IS NULL OR lease_expires_at < ?)
+      ORDER BY next_run_at ASC
+      LIMIT ${n}`,
+    [token, leaseUntil, nowSql, nowSql]
+  );
+  if (!res || !res.affectedRows) return [];
+  const rows = await db.query(
+    `SELECT ${SETTINGS_COLUMNS} FROM project_sync_settings WHERE lease_token = ?`,
+    [token]
+  );
+  return rows.map((r) => ({ userId: r.user_id, projectId: r.project_id, settings: rowToSettings(r) }));
+}
+
+export async function claimProjectNow(userId, projectId, token, now = new Date(), db = defaultDb) {
+  await ready(db);
+  const nowSql = toSqlUtc(now);
+  const leaseUntil = toSqlUtc(new Date(now.getTime() + LEASE_MINUTES * MINUTE));
+  // Make sure a (disabled) row exists so a manual run can lease it.
+  await db.insert(
+    `INSERT IGNORE INTO project_sync_settings (user_id, project_id, enabled, created_at, updated_at)
+     VALUES (?, ?, 0, ?, ?)`,
+    [userId, projectId, nowSql, nowSql]
+  );
+  const res = await db.update(
+    `UPDATE project_sync_settings
+        SET lease_token = ?, lease_expires_at = ?
+      WHERE user_id = ? AND project_id = ? AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
+    [token, leaseUntil, userId, projectId, nowSql]
+  );
+  return !!(res && res.affectedRows === 1);
+}
+
+/**
+ * Clear the lease only if the token matches. On failure the next run is
+ * min(normal slot, now + backoff(consecutive_failures)) computed in SQL from
+ * the current counter, so it is atomic with the lease check.
+ */
+export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed } = {}, now = new Date(), db = defaultDb) {
+  await ready(db);
+  const nowSql = toSqlUtc(now);
+  const nextSql = toSqlUtc(next);
+  if (failed) {
+    await db.update(
+      `UPDATE project_sync_settings
+          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
+              next_run_at = CASE WHEN ? IS NULL THEN NULL ELSE LEAST(?,
+                DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)) END,
+              consecutive_failures = consecutive_failures + 1, updated_at = ?
+        WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
+      [nowSql, nextSql, nextSql, nowSql, nowSql, userId, projectId, token]
+    );
+  } else {
+    await db.update(
+      `UPDATE project_sync_settings
+          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?, next_run_at = ?,
+              consecutive_failures = 0, updated_at = ?
+        WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
+      [nowSql, nextSql, nowSql, userId, projectId, token]
+    );
+  }
+}
+
+// ---------- runs ----------
+
+const clip = (s, n = 1000) => (s == null ? null : String(s).slice(0, n));
+const json = (v) => (v == null ? null : JSON.stringify(v));
+
+export async function createRun({ userId, projectId, trigger, mode, scope }, db = defaultDb) {
+  await ready(db);
+  const res = await db.insert(
+    `INSERT INTO project_sync_runs (user_id, project_id, trigger_type, mode, scope, status, started_at)
+     VALUES (?, ?, ?, ?, ?, 'running', ?)`,
+    [userId, projectId, trigger, mode, scope ?? null, toSqlUtc(new Date())]
+  );
+  return res.insertId;
+}
+
+export async function finishRun(runId, { status, summary, error } = {}, db = defaultDb) {
+  await ready(db);
+  await db.update(
+    'UPDATE project_sync_runs SET status = ?, finished_at = ?, summary = ?, error = ? WHERE id = ?',
+    [status, toSqlUtc(new Date()), json(summary), clip(error), runId]
+  );
+}
+
+export async function createSourceRun(runId, source, db = defaultDb) {
+  await ready(db);
+  const res = await db.insert(
+    `INSERT INTO project_sync_source_runs (run_id, source, status, started_at) VALUES (?, ?, 'running', ?)`,
+    [runId, source, toSqlUtc(new Date())]
+  );
+  return res.insertId;
+}
+
+export async function finishSourceRun(id, { status, recordsProcessed, recordsChanged, error, summary } = {}, db = defaultDb) {
+  await ready(db);
+  await db.update(
+    `UPDATE project_sync_source_runs
+        SET status = ?, records_processed = ?, records_changed = ?, error = ?, summary = ?, finished_at = ?
+      WHERE id = ?`,
+    [status, Number(recordsProcessed) || 0, Number(recordsChanged) || 0, clip(error), json(summary),
+      toSqlUtc(new Date()), id]
+  );
+}
+
+const RUN_COLUMNS = 'id, user_id, project_id, trigger_type, mode, scope, status, started_at, finished_at, summary, error';
+const SOURCE_COLUMNS = 'id, run_id, source, status, records_processed, records_changed, error, summary, started_at, finished_at';
+
+export async function listRuns(userId, projectId, { limit = 20, offset = 0 } = {}, db = defaultDb) {
+  await ready(db);
+  const runs = await db.query(
+    `SELECT ${RUN_COLUMNS} FROM project_sync_runs
+      WHERE user_id = ? AND project_id = ?
+      ORDER BY started_at DESC, id DESC LIMIT ${safeLimit(limit, 200)} OFFSET ${safeOffset(offset)}`,
+    [userId, projectId]
+  );
+  let sources = [];
+  if (runs.length) {
+    const ids = runs.map((r) => r.id);
+    sources = await db.query(
+      `SELECT ${SOURCE_COLUMNS} FROM project_sync_source_runs
+        WHERE run_id IN (${ids.map(() => '?').join(', ')}) ORDER BY id ASC`,
+      ids
+    );
+  }
+  return { runs, sources };
+}
+
+export async function listOverview(userId, { limit = 50, offset = 0 } = {}, db = defaultDb) {
+  await ready(db);
+  return db.query(
+    `SELECT s.project_id, s.enabled, s.frequency, s.mode, s.next_run_at, s.last_run_at,
+            s.consecutive_failures, s.paused_reason, p.project_name, p.domain,
+            r.id AS last_run_id, r.status AS last_run_status, r.started_at AS last_run_started_at,
+            r.finished_at AS last_run_finished_at, r.error AS last_run_error
+       FROM project_sync_settings s
+       LEFT JOIN user_projects p ON p.user_id = s.user_id AND p.project_id = s.project_id
+       LEFT JOIN project_sync_runs r ON r.id = (
+              SELECT MAX(r2.id) FROM project_sync_runs r2
+               WHERE r2.user_id = s.user_id AND r2.project_id = s.project_id)
+      WHERE s.user_id = ?
+      ORDER BY s.project_id ASC LIMIT ${safeLimit(limit, 200)} OFFSET ${safeOffset(offset)}`,
+    [userId]
+  );
+}
