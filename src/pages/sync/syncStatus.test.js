@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  statusLabel, statusTone, statusInfo, formatNextRun, describeFrequency, deriveRowState, describeSourceSummary
+} from './syncStatus.js';
+
+const TONES = ['success', 'warning', 'error', 'muted', 'info'];
+
+test('run statuses map to label and tone, never green for failures', () => {
+  assert.deepEqual(statusInfo('completed'), { label: 'Completed', tone: 'success' });
+  assert.equal(statusTone('completed_with_errors'), 'warning');
+  assert.equal(statusTone('failed'), 'error');
+  assert.equal(statusTone('running'), 'info');
+  assert.match(statusLabel('completed_with_errors'), /errors/i);
+});
+
+test('derived states map', () => {
+  assert.equal(statusTone('disabled'), 'muted');
+  assert.equal(statusTone('scheduled'), 'info');
+  assert.equal(statusTone('paused'), 'warning');
+  assert.equal(statusTone('resuming'), 'info');
+  assert.equal(statusTone('needs_reauth'), 'error');
+  assert.equal(statusTone('warning'), 'warning');
+  assert.equal(statusTone('skipped'), 'warning');
+  for (const s of ['running', 'completed', 'completed_with_errors', 'failed', 'disabled', 'scheduled', 'paused', 'resuming', 'needs_reauth', 'warning', 'nope', null]) {
+    assert.ok(TONES.includes(statusTone(s)));
+    assert.ok(statusLabel(s));
+  }
+  assert.deepEqual(statusInfo('bogus'), { label: 'Unknown', tone: 'muted' });
+});
+
+test('formatNextRun uses Asia/Karachi by default and honours timezone', () => {
+  assert.equal(formatNextRun('2026-11-10T09:30:00.000Z'), '10 Nov 2026, 14:30');
+  assert.equal(formatNextRun('2026-11-10T09:30:00.000Z', 'Asia/Karachi'), '10 Nov 2026, 14:30');
+  assert.equal(formatNextRun('2026-11-10T09:30:00.000Z', 'UTC'), '10 Nov 2026, 09:30');
+  assert.equal(formatNextRun('2026-11-10T09:30:00.000Z', 'Not/AZone'), '10 Nov 2026, 14:30');
+  assert.equal(formatNextRun(null), '—');
+  assert.equal(formatNextRun('garbage'), '—');
+});
+
+test('describeFrequency', () => {
+  assert.equal(describeFrequency({ frequency: '1h' }), 'Every hour');
+  assert.equal(describeFrequency({ frequency: '3h' }), 'Every 3 hours');
+  assert.equal(describeFrequency({ frequency: '6h' }), 'Every 6 hours');
+  assert.equal(describeFrequency({ frequency: '12h' }), 'Every 12 hours');
+  assert.equal(describeFrequency({ frequency: 'daily' }), 'Daily');
+  assert.equal(describeFrequency({ frequency: '2d' }), 'Every 2 days');
+  assert.equal(describeFrequency({ frequency: 'weekly' }), 'Weekly');
+  assert.equal(describeFrequency({ frequency: 'monthly' }), 'Monthly');
+  assert.equal(describeFrequency({ frequency: 'custom', customIntervalMinutes: 90 }), 'Every 90 min');
+  assert.equal(describeFrequency({ frequency: 'custom', custom_interval_minutes: 120 }), 'Every 2 hours');
+  assert.equal(describeFrequency({ frequency: 'custom' }), 'Custom');
+  assert.equal(describeFrequency(null), '—');
+});
+
+test('deriveRowState', () => {
+  assert.equal(deriveRowState({ enabled: 0 }), 'disabled');
+  assert.equal(deriveRowState({ enabled: 0, paused_reason: 'Paused by user' }), 'paused');
+  assert.equal(deriveRowState({ enabled: 1, last_run_status: 'running' }), 'running');
+  assert.equal(deriveRowState({ enabled: 1, resuming: true, last_run_status: 'completed' }), 'resuming');
+  assert.equal(deriveRowState({ enabled: 1, last_run_status: 'failed' }), 'failed');
+  assert.equal(deriveRowState({ enabled: 1, last_run_status: 'completed' }), 'completed');
+  assert.equal(deriveRowState({ enabled: 1 }), 'scheduled');
+  assert.equal(deriveRowState({ enabled: 1, last_run_status: 'needs_reauth' }), 'needs_reauth');
+});
+
+test('describeSourceSummary never reports skipped/warnings as ok', () => {
+  assert.deepEqual(describeSourceSummary({ status: 'completed' }), { label: 'Completed', tone: 'success', note: null });
+  const dl = describeSourceSummary({ status: 'completed', summary: { skipped: 'deadline' } });
+  assert.equal(dl.tone, 'warning');
+  assert.match(dl.note, /time limit/i);
+  const rb = describeSourceSummary({ status: 'completed', summary: { warnings: ['robots_unavailable'] } });
+  assert.equal(rb.tone, 'warning');
+  assert.match(rb.note, /robots\.txt/i);
+  const nc = describeSourceSummary({ status: 'skipped', summary: { skipped: 'not_connected' } });
+  assert.notEqual(nc.tone, 'success');
+  assert.match(nc.note, /not connected/i);
+  assert.equal(describeSourceSummary({ status: 'failed' }).tone, 'error');
+  assert.equal(describeSourceSummary({ status: 'needs_reauth' }).tone, 'error');
+  assert.equal(describeSourceSummary({ status: 'completed', summary: { hasMore: true } }).tone, 'warning');
+});

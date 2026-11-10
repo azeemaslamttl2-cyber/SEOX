@@ -32,6 +32,7 @@ import {
   FolderKanban,
   SquareKanban,
   Ticket,
+  RefreshCcw,
 } from "lucide-react";
 
 const nav = [
@@ -40,6 +41,7 @@ const nav = [
     items: [
       { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
       { label: "Projects", to: "/projects", icon: FolderKanban },
+      { label: "Auto Sync", to: "/sync", icon: RefreshCcw },
     ],
   },
   {

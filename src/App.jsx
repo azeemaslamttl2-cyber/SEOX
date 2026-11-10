@@ -62,6 +62,7 @@ const TermsOfService = lazy(() => import("./pages/TermsOfService.jsx"));
 
 /* ---- Projects & settings ---- */
 const ProjectsList = lazy(() => import("./pages/projects/ProjectsList.jsx"));
+const SyncDashboard = lazy(() => import("./pages/sync/SyncDashboard.jsx"));
 const AddProject = lazy(() => import("./pages/projects/AddProject.jsx"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage.jsx"));
 const LegacySettingsRedirect = lazy(() => import("./pages/settings/LegacySettingsRedirect.jsx"));
@@ -327,6 +328,7 @@ export default function App() {
             >
               <Route path="/dashboard" element={<DashboardGate />} />
               <Route path="/projects" element={<ProjectsList />} />
+              <Route path="/sync" element={<SyncDashboard />} />
               {/* Jira tickets. A page rather than another settings tab: it is
                   a working surface across every project, while Settings > Jira
                   stays the per-project connection screen. */}
