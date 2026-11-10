@@ -310,8 +310,9 @@ test('crawlProject: budget exhausted saves frontier and the next call resumes', 
 });
 
 test('crawlProject: queue stops growing at 5000 and flags frontierCapped (nothing queued is dropped)', async () => {
-  const links = Array.from({ length: 5200 }, (_, i) => `/p${i}`);
-  const ctx = { ...makeSite({ '/': page('Home', links) }), mem: makeStore() };
+  const links = Array.from({ length: 5000 }, (_, i) => `/p${i}`);
+  const more = Array.from({ length: 200 }, (_, i) => `/q${i}`);
+  const ctx = { ...makeSite({ '/': page('Home', links), '/p0': page('P0', more) }), mem: makeStore() };
   let t = 0;
   const f = async (u, o) => { const r = await ctx.fakeFetch(u, o); t += 100; return r; };
   const r = await crawlProject({
@@ -714,4 +715,52 @@ test('a failing flush fails the run and stops the other workers', async () => {
   const after = upserts;
   await new Promise((res) => setTimeout(res, 30));
   assert.equal(upserts, after);
+});
+
+// ---------- N-1 / N-2 ----------
+
+test('2MB hostile HTML parses within the time bound and stays within caps', () => {
+  const N = 2_000_000;
+  const inputs = {
+    srcsetFlood: '<img srcset="' + 'a,'.repeat(N / 2) + '">',
+    imgSrcRepeat: '<img src=x>'.repeat(N / 11),
+    imgAltRepeat: '<img src=/a.png alt>'.repeat(N / 20),
+    ltRepeat: '<'.repeat(N),
+    aRepeat: '<a'.repeat(N / 2),
+    validAnchors: Array.from({ length: N / 30 }, (_, i) => `<a href="/p${i}">t</a>`).join('')
+  };
+  for (const [name, html] of Object.entries(inputs)) {
+    const { ms, out } = timed(() => parseCrawlText(html, 'text/html', 'https://e.com/'));
+    assert.ok(ms < 1500, `${name} took ${ms}ms`);
+    assert.ok(out.links.length <= 5000, name);
+    assert.ok(out.resources.length <= 5000 + 2000, name);
+  }
+  assert.equal(parseCrawlText(inputs.validAnchors, 'text/html', 'https://e.com/').truncatedForParse, true);
+  assert.equal(parseCrawlText('<a href=/x>t</a>', 'text/html', 'https://e.com/').truncatedForParse, undefined);
+});
+
+test('seeded random HTML never throws, terminates fast and respects caps', () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const frags = ['<a href="/x">', '</a>', '<img src=/i.png>', '<img srcset="/a 1x, /b 2x">', '<script>', '</script>', '<', '>', '"', '=', ' ', '<h1>', '</h1>', '<meta name=robots content=noindex>', '<title>', '</title>', '<body>', 'text'];
+  const t0 = Date.now();
+  for (let i = 0; i < 300; i += 1) {
+    let html = '';
+    const n = 1 + Math.floor(rnd() * 400);
+    for (let k = 0; k < n; k += 1) html += frags[Math.floor(rnd() * frags.length)];
+    const r = parseCrawlText(html, 'text/html', 'https://e.com/');
+    assert.ok(Array.isArray(r.links) && Array.isArray(r.resources));
+    assert.ok(r.links.length <= 5000);
+  }
+  assert.ok(Date.now() - t0 < 3000);
+});
+
+test('fetchPage rejects IP-literal hosts in reserved ranges and allows public literals', async () => {
+  const ok = async () => resp(200, { 'content-type': 'text/plain' }, 'x');
+  for (const u of ['http://198.51.100.10/', 'http://203.0.113.5/', 'http://192.0.2.1/', 'http://[::1]/', 'http://[2001:db8::1]/']) {
+    await assert.rejects(fetchPage(u, { fetchImpl: ok, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED', u);
+  }
+  assert.equal((await fetchPage('http://93.184.216.34/', { fetchImpl: ok, timeoutMs: 1000 })).status, 200);
+  const redir = async () => resp(302, { location: 'http://203.0.113.5/x' });
+  await assert.rejects(fetchPage('https://e.com/', { fetchImpl: redir, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED');
 });

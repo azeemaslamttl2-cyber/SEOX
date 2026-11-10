@@ -375,6 +375,9 @@ function validateHop(target, base) {
     throw codedError('SSRF_BLOCKED');
   }
   if (!url) throw codedError('SSRF_BLOCKED');
+  // IP literals never reach the connect-time lookup, so validate them here.
+  const literal = url.hostname.replace(/^[|]$/g, '');
+  if (net.isIP(literal) && !isPublicAddress(literal)) throw codedError('SSRF_BLOCKED');
   if (url.port !== '' && url.port !== '80' && url.port !== '443') throw codedError('SSRF_BLOCKED', 'port not allowed');
   if (url.toString().length > MAX_URL_LENGTH) throw codedError('SSRF_BLOCKED', 'URL too long');
   return url;

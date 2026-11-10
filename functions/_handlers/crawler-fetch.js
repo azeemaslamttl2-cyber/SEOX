@@ -109,7 +109,13 @@ export function parseCrawlText(text, contentType, baseUrl) {
   return parseHtml(text, baseUrl);
 }
 
-function parseHtml(html, baseUrl) {
+const MAX_PARSE_CHARS = 1_000_000;
+const MAX_ELEMENTS = 5000;
+const MAX_SRCSET_CANDIDATES = 2000;
+
+function parseHtml(fullHtml, baseUrl) {
+  const truncatedForParse = fullHtml.length > MAX_PARSE_CHARS;
+  const html = truncatedForParse ? fullHtml.slice(0, MAX_PARSE_CHARS) : fullHtml;
   const links = new Set();
   const linkDetails = [];
   const resources = new Map();
@@ -153,6 +159,7 @@ function parseHtml(html, baseUrl) {
     disallow: [],
     contentText: contentSnapshot.text,
     headings: contentSnapshot.headings,
+    ...(truncatedForParse ? { truncatedForParse: true } : {}),
     audit: extractHtmlAudit(html, baseUrl, {
       links: linkUrls,
       resources: resourceUrls,
@@ -364,7 +371,7 @@ function eachElement(html, tag, cb) {
     const c = findCloser(html, tag, st.gt + 1);
     if (c === -1) return;
     const end = c + 3 + tag.length;
-    cb(st, c, end);
+    if (cb(st, c, end) === true) return;
     i = end;
   }
 }
@@ -376,13 +383,14 @@ function matchElements(html, tag) {
       ...parseAttributes(html.slice(st.nameEnd, st.gt)),
       text: html.slice(st.gt + 1, c) || "",
     });
+    return matches.length >= MAX_ELEMENTS;
   });
   return matches;
 }
 
 function matchTags(html, tag) {
   const out = [];
-  eachElement(html, tag, (st, c, end) => out.push(html.slice(st.start, end)));
+  eachElement(html, tag, (st, c, end) => { out.push(html.slice(st.start, end)); return out.length >= MAX_ELEMENTS; });
   return out;
 }
 
@@ -391,7 +399,7 @@ function matchTagBlocks(html, tag) {
   let i = 0;
   for (;;) {
     const st = findStartTag(html, tag, i);
-    if (!st) return out;
+    if (!st || out.length >= MAX_ELEMENTS) return out;
     out.push(html.slice(st.start, st.gt + 1));
     i = st.gt + 1;
   }
@@ -496,7 +504,7 @@ function countMissing(source, keys) {
 
 function parseSrcSet(srcset) {
   return String(srcset)
-    .split(",")
+    .split(",", MAX_SRCSET_CANDIDATES)
     .map((part) => part.trim().split(/\s+/)[0])
     .filter(Boolean);
 }
