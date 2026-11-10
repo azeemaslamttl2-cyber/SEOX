@@ -100,11 +100,15 @@ async function run({ env, project, settings, options = {} }) {
         const timeout = new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error("PageSpeed analysis timed out")), timeoutMs);
         });
-        const response = await Promise.race([Promise.resolve(psiFetch(apiUrl, { timeoutMs })), timeout]);
-        if (!response.ok) return { error: `PageSpeed API returned HTTP ${response.status}` };
-        const data = await response.json().catch(() => ({}));
-        const result = toPageResult(url, data);
-        return result ? { result } : { error: "PageSpeed returned incomplete results." };
+        const work = (async () => {
+          const response = await psiFetch(apiUrl, { timeoutMs });
+          if (!response.ok) return { error: `PageSpeed API returned HTTP ${response.status}` };
+          const data = await response.json().catch(() => ({}));
+          const result = toPageResult(url, data);
+          return result ? { result } : { error: "PageSpeed returned incomplete results." };
+        })();
+        work.catch(() => {});
+        return await Promise.race([work, timeout]);
       } catch (error) {
         return { error: scrub(error?.message || "PageSpeed request failed", apiKey) };
       } finally {

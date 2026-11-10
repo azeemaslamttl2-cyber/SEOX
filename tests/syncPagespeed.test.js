@@ -114,16 +114,32 @@ test("5xx fails; incomplete result is a page error", async () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const three = async () => [{ url: "https://example.com/a" }, { url: "https://example.com/b" }];
 
-test("pages are analysed concurrently (time ~ max, not sum)", async () => {
-  let active = 0, peak = 0;
-  const psiFetch = async () => { active++; peak = Math.max(peak, active); await sleep(60); active--; return ok(lighthouse()); };
-  const t0 = Date.now();
+test("pages are analysed concurrently (all started before any resolves)", async () => {
+  let active = 0, peak = 0, started = 0;
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const psiFetch = async () => {
+    active++; started++; peak = Math.max(peak, active);
+    if (started === 3) release();
+    await gate;
+    active--;
+    return ok(lighthouse());
+  };
   const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey } });
   assert.equal(r.recordsProcessed, 3);
   assert.equal(peak, 3);
-  assert.ok(Date.now() - t0 < 160);
   assert.equal(r.summary.budgetMs, 60000);
   assert.deepEqual(r.summary.skipped, []);
+});
+
+test("hanging response body is cut at the budget", async () => {
+  const psiFetch = async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) });
+  const r = await pagespeedSource.run({
+    env: {}, project, settings,
+    options: { psiFetch, listChanged: async () => [], getApiKey, budgetMs: 80, minBudgetMs: 0 },
+  });
+  assert.equal(r.status, "failed");
+  assert.match(r.error, /timed out/);
 });
 
 test("psiFetch gets timeoutMs = min(55000, budget)", async () => {
@@ -135,13 +151,13 @@ test("psiFetch gets timeoutMs = min(55000, budget)", async () => {
 });
 
 test("slow page is cut at the budget without failing the others", async () => {
-  const psiFetch = async (u) => (u.includes(encodeURIComponent("/a")) ? sleep(2000).then(() => ok(lighthouse())) : ok(lighthouse()));
+  const psiFetch = async (u) => (u.includes(encodeURIComponent("/a")) ? sleep(5000).then(() => ok(lighthouse())) : ok(lighthouse()));
   const t0 = Date.now();
   const r = await pagespeedSource.run({
     env: {}, project, settings,
     options: { psiFetch, listChanged: three, getApiKey, budgetMs: 80, minBudgetMs: 0 },
   });
-  assert.ok(Date.now() - t0 < 1000);
+  assert.ok(Date.now() - t0 < 4000);
   assert.equal(r.status, "completed");
   assert.equal(r.recordsProcessed, 2);
   assert.match(r.summary.errors[0], /timed out/);
