@@ -79,3 +79,16 @@ test('missing settings yield defaults', () => {
   assert.equal(f.frequency, 'daily');
   assert.equal(validateForm(f).ok, true);
 });
+
+test('startAt requires explicit offset or Z', () => {
+  for (const ok of ['', '2026-11-12T09:00:00Z', '2026-11-12T09:00:00+05:00', '2026-11-12T09:00+0500']) {
+    assert.equal(validateForm({ ...base(), startAt: ok }).ok, true, ok);
+  }
+  for (const bad of ['2026-11-12T09:00:00', '2026-11-12', '12345', 'junk', '2026-13-45T09:00:00Z']) {
+    assert.ok(validateForm({ ...base(), startAt: bad }).errors.startAt, bad);
+  }
+});
+
+test('concurrency 6-10 gets a specific hint', () => {
+  assert.match(validateForm({ ...base(), concurrency: '8' }).errors.concurrency, /above the form maximum of 5/);
+});

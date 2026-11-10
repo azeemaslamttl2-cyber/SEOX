@@ -26,6 +26,7 @@ export const LIMITS = {
 export const MAX_PATTERNS = 50;
 export const MAX_PATTERN_LENGTH = 200;
 const DEFAULT_TZ = 'Asia/Karachi';
+const HAS_OFFSET = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
 const NUMERIC = ['maxUrls', 'maxDepth', 'concurrency', 'delayMs', 'timeoutMs'];
 
 const textOf = (v) => (v === null || v === undefined ? '' : String(v));
@@ -110,10 +111,16 @@ export function validateForm(form) {
   if (!MODE_OPTIONS.some((o) => o.value === f.mode)) errors.mode = 'Choose a mode.';
   if (!validTimezone(textOf(f.timezone).trim())) errors.timezone = 'Enter a valid IANA timezone, e.g. Asia/Karachi.';
   const start = textOf(f.startAt).trim();
-  if (start && Number.isNaN(new Date(start).getTime())) errors.startAt = 'Enter a valid date and time, e.g. 2026-11-12T09:00:00+05:00.';
+  if (start && !(HAS_OFFSET.test(start) && !Number.isNaN(new Date(start).getTime()))) {
+    errors.startAt = 'Enter a date and time with an explicit offset or Z, e.g. 2026-11-12T09:00:00+05:00.';
+  }
   checkInt(f, 'maxUrls', 'Max URLs', errors);
   checkInt(f, 'maxDepth', 'Max depth', errors);
   checkInt(f, 'concurrency', 'Concurrency', errors);
+  const conc = Number(textOf(f.concurrency).trim());
+  if (errors.concurrency && Number.isInteger(conc) && conc > 5 && conc <= 10) {
+    errors.concurrency = 'Saved value is above the form maximum of 5. Lower it to save.';
+  }
   checkInt(f, 'delayMs', 'Delay (ms)', errors);
   checkInt(f, 'timeoutMs', 'Timeout (ms)', errors);
   checkPatterns(f.includePatterns, 'includePatterns', 'Include patterns', errors);

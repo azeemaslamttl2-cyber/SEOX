@@ -98,7 +98,7 @@ export default function SyncSettingsForm({ settings, saving, error, saved, onSav
         <Field id="sync-timezone" label="Timezone" error={errors.timezone} hint="IANA name. Run times are shown in this timezone.">
           <input id="sync-timezone" value={form.timezone} onChange={text("timezone")} aria-invalid={Boolean(errors.timezone)} className={inputClass} />
         </Field>
-        <Field id="sync-startAt" label="Start at (optional)" error={errors.startAt} hint="Anchor for the schedule, with offset, e.g. 2026-11-12T09:00:00+05:00. Leave empty to start now.">
+        <Field id="sync-startAt" label="Start at (optional)" error={errors.startAt} hint="Anchor for the schedule, with an explicit offset or Z, e.g. 2026-11-12T09:00:00+05:00. Leave empty to start now.">
           <input id="sync-startAt" value={form.startAt} onChange={text("startAt")} aria-invalid={Boolean(errors.startAt)} className={inputClass} />
         </Field>
       </Section>

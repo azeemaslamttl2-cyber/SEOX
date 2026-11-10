@@ -102,3 +102,22 @@ test('describeSourceCell per-source derivation', () => {
   assert.equal(describeSourceCell([{ source: 'pagespeed', status: 'completed' }], 'gsc', true).label, 'Not run yet');
   assert.equal(describeSourceCell([{ source: 'pagespeed', status: 'completed' }, { source: 'x', status: 'failed' }], ['pagespeed', 'x'], true).tone, 'error');
 });
+
+import { isRunStale, isQueueWatchOver } from './syncStatus.js';
+test('isRunStale age rule', () => {
+  const now = Date.parse('2026-11-10T12:00:00Z');
+  const run = (min, status = 'running') => ({ status, started_at: new Date(now - min * 60000).toISOString() });
+  assert.equal(isRunStale(run(19), now), false);
+  assert.equal(isRunStale(run(21), now), true);
+  assert.equal(isRunStale(run(21, 'completed'), now), false);
+  assert.equal(isRunStale({ status: 'running' }, now), false);
+  assert.equal(isRunStale({ status: 'running', started_at: 'junk' }, now), false);
+  assert.equal(isRunStale(null, now), false);
+});
+test('isQueueWatchOver uses run ids', () => {
+  assert.equal(isQueueWatchOver({ baselineRunId: 5, latest: { id: 6, status: 'completed' }, elapsedMs: 1000 }), true);
+  assert.equal(isQueueWatchOver({ baselineRunId: 5, latest: { id: 5, status: 'completed' }, elapsedMs: 1000 }), false);
+  assert.equal(isQueueWatchOver({ baselineRunId: 5, latest: { id: 5, status: 'running' }, elapsedMs: 1000 }), true);
+  assert.equal(isQueueWatchOver({ baselineRunId: null, latest: null, elapsedMs: 1000 }), false);
+  assert.equal(isQueueWatchOver({ baselineRunId: 5, latest: { id: 5, status: 'completed' }, elapsedMs: 60000 }), true);
+});

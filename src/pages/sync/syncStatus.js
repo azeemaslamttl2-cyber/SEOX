@@ -125,3 +125,22 @@ export function describeSourceCell(sources, keys, enabled) {
   }
   return worst;
 }
+
+export const STALE_RUN_MS = 20 * 60 * 1000;
+export const QUEUE_WATCH_MS = 60 * 1000;
+
+// A 'running' run older than 20 minutes is probably dead; the server cleans it
+// up. A missing/invalid started_at is not treated as stale.
+export function isRunStale(run, now = Date.now()) {
+  if (!run || run.status !== 'running' || !run.started_at) return false;
+  const started = new Date(run.started_at).getTime();
+  if (Number.isNaN(started)) return false;
+  return now - started > STALE_RUN_MS;
+}
+
+// Run-id comparison, so client/server clock skew is irrelevant. The wait ends
+// when the latest run changes or turns running, or after the 60 s ceiling.
+export function isQueueWatchOver({ baselineRunId, latest, elapsedMs }) {
+  if (latest && (latest.id !== baselineRunId || latest.status === 'running')) return true;
+  return elapsedMs >= QUEUE_WATCH_MS;
+}

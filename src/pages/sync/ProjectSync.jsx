@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Loader2, Play, RefreshCw } from "lucide-react";
 import { fetchCrawlPages, fetchProjectSync, runProjectSync, saveProjectSync, setProjectPaused } from "../../lib/syncApi.js";
-import { DEFAULT_TIMEZONE, describeFrequency, describeSourceSummary, formatNextRun, statusInfo } from "./syncStatus.js";
+import { DEFAULT_TIMEZONE, describeFrequency, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, statusInfo } from "./syncStatus.js";
 import SyncSettingsForm from "./SyncSettingsForm.jsx";
 
 const POLL_MS = 5000;
+const STALE_POLL_MS = 30000;
 const PAGES_SIZE = 25;
-const QUEUE_WATCH_MS = 60000;
 const GSC_CONNECT_PATH = "/gsc";
 
 const TONE_CLASS = {
@@ -187,7 +187,9 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
           {error} <button onClick={load} className="ml-2 underline">Retry</button>
         </div>
       )}
-      {!error && !loading && rows.length === 0 ? (
+      {!error && loading && rows.length === 0 ? (
+        <div className="py-10 text-center text-sm text-white/40"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading pages...</div>
+      ) : !error && rows.length === 0 ? (
         <Empty>{total === 0 ? "No pages crawled yet. Run a crawl to discover this site's URLs." : page > 0 ? "No more results." : "No pages in this state."}</Empty>
       ) : (
         !error && (
@@ -375,7 +377,7 @@ export default function ProjectSync() {
   const [tab, setTab] = useState("overview");
   const [runMsg, setRunMsg] = useState(null);
   const [runningLabel, setRunningLabel] = useState("");
-  const [queuedAt, setQueuedAt] = useState(0);
+  const [queued, setQueued] = useState(null); // { baselineRunId, at }
   const [toggling, setToggling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -412,9 +414,10 @@ export default function ProjectSync() {
   const sources = useMemo(() => data?.sources || [], [data]);
   const tz = settings?.timezone || DEFAULT_TIMEZONE;
   const latest = runs[0] || null;
-  const running = latest?.status === "running";
+  const stale = isRunStale(latest);
+  const running = latest?.status === "running" && !stale;
   const resuming = Boolean(settings?.resumeScope?.length);
-  const watching = queuedAt > 0 && !running;
+  const watching = Boolean(queued) && !running;
   const busy = running || resuming || watching;
   const busyReason = running
     ? "A sync is running."
@@ -422,20 +425,24 @@ export default function ProjectSync() {
     ? "The project is resuming a previous run."
     : "A run was just queued.";
 
-  // A queued run stops being "pending" once we see it, or after a minute.
+  // A queued run is "seen" when the latest run id changes or turns running
+  // (no clock comparison); a 60 s ceiling is only a fallback.
   useEffect(() => {
-    if (!queuedAt) return undefined;
-    if (latest && new Date(latest.started_at).getTime() >= queuedAt - 5000) {
-      setQueuedAt(0);
+    if (!queued) return undefined;
+    const check = () => isQueueWatchOver({ baselineRunId: queued.baselineRunId, latest, elapsedMs: Date.now() - queued.at });
+    if (check()) {
+      setQueued(null);
       return undefined;
     }
-    const t = setTimeout(() => setQueuedAt(0), QUEUE_WATCH_MS);
-    return () => clearTimeout(t);
-  }, [queuedAt, latest]);
+    const t = setInterval(() => {
+      if (check()) setQueued(null);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [queued, latest]);
 
   // Poll only while something is in flight and the tab is in front.
   useEffect(() => {
-    if (!busy) return undefined;
+    if (!busy && !stale) return undefined;
     let timer = null;
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -443,7 +450,7 @@ export default function ProjectSync() {
     };
     const start = () => {
       if (timer || document.hidden) return;
-      timer = setInterval(() => load({ silent: true }), POLL_MS);
+      timer = setInterval(() => load({ silent: true }), busy ? POLL_MS : STALE_POLL_MS);
     };
     const onVisibility = () => {
       if (document.hidden) stop();
@@ -458,7 +465,7 @@ export default function ProjectSync() {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [busy, load]);
+  }, [busy, stale, load]);
 
   const run = async (btn) => {
     setRunMsg(null);
@@ -466,7 +473,7 @@ export default function ProjectSync() {
     try {
       await runProjectSync(projectId, { scope: btn.scope, mode: btn.mode });
       setRunMsg({ ok: true, text: "Queued" });
-      setQueuedAt(Date.now());
+      setQueued({ baselineRunId: latest ? latest.id : null, at: Date.now() });
       load({ silent: true });
     } catch (err) {
       setRunMsg({ ok: false, text: err?.message || "Could not start the sync." });
@@ -494,7 +501,7 @@ export default function ProjectSync() {
     setSaved(false);
     try {
       const res = await saveProjectSync(projectId, next);
-      setData((cur) => ({ ...cur, settings: res.settings || { ...cur.settings, ...next } }));
+      setData((cur) => ({ ...cur, settings: { ...cur.settings, ...next, ...(res.settings || {}) } }));
       setSaved(true);
       return true;
     } catch (err) {
@@ -561,6 +568,12 @@ export default function ProjectSync() {
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
       {needsReauth && <div className="mb-4"><ReconnectBanner /></div>}
+      {stale && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <AlertTriangle className="h-4 w-4" />
+          This run looks stuck — it will be cleaned up automatically.
+        </div>
+      )}
 
       <div className={`${panelClass} mb-5`}>
         <div className="flex flex-wrap gap-2">
@@ -591,7 +604,7 @@ export default function ProjectSync() {
             role="tab"
             id={`sync-tab-${t.id}`}
             aria-selected={tab === t.id}
-            aria-controls={`sync-panel-${t.id}`}
+            aria-controls={tab === t.id ? `sync-panel-${t.id}` : undefined}
             tabIndex={tab === t.id ? 0 : -1}
             onClick={() => setTab(t.id)}
             className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition ${tab === t.id ? "border-brand-400 text-white" : "border-transparent text-white/45 hover:text-white/75"}`}
