@@ -576,6 +576,8 @@ CREATE TABLE IF NOT EXISTS `project_sync_settings` (
   `lease_token` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
   `lease_expires_at` datetime DEFAULT NULL,
   `paused_reason` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `resume_scope` varchar(100) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `normal_next_run_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),

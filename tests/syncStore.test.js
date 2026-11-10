@@ -365,3 +365,57 @@ test('setPaused: resume enables and recomputes next_run_at', async () => {
   assert.match(ins.sql, /paused_reason = NULL/);
   assert.equal(ins.params[2], 1);
 });
+
+test('rowToSettings exposes resumeScope array and normalNextRunAt ISO', async () => {
+  const db = fakeDb({ queryOne: () => ({ user_id: 1, project_id: 'p', enabled: 1, resume_scope: 'crawl,pagespeed', normal_next_run_at: '2026-03-04 05:06:07' }) });
+  const s = await getSyncSettings(1, 'p', db);
+  assert.deepEqual(s.resumeScope, ['crawl', 'pagespeed']);
+  assert.equal(s.normalNextRunAt, '2026-03-04T05:06:07.000Z');
+});
+
+test('releaseLease resume: set first, cleared when disabled or re-saved; null clears; undefined untouched', async () => {
+  const NEXT = new Date('2026-03-04T05:11:07Z');
+  const NORMAL = new Date('2026-03-05T05:06:07Z');
+  const NOWD = new Date('2026-03-04T05:06:07Z');
+  let db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: false, resume: { scope: ['crawl', 'pagespeed'], normalNextRunAt: NORMAL } }, NOWD, db);
+  let c = db.calls.find((x) => x.kind === 'update');
+  assert.match(c.sql, /SET resume_scope = CASE WHEN \(enabled = 0 OR \(next_run_at IS NOT NULL AND next_run_at > \?\)\) THEN NULL ELSE \? END, normal_next_run_at = CASE/);
+  assert.ok(c.sql.indexOf('resume_scope') < c.sql.indexOf('next_run_at = CASE WHEN enabled = 0'));
+  assert.deepEqual(c.params.slice(0, 4), ['2026-03-04 05:06:07', 'crawl,pagespeed', '2026-03-04 05:06:07', '2026-03-05 05:06:07']);
+  db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: true, resume: null }, NOWD, db);
+  c = db.calls.find((x) => x.kind === 'update');
+  assert.match(c.sql, /SET resume_scope = NULL, normal_next_run_at = NULL,/);
+  db = fakeDb();
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: false }, NOWD, db);
+  assert.doesNotMatch(db.calls.find((x) => x.kind === 'update').sql, /resume_scope/);
+  await assert.rejects(() => releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, resume: { scope: [], normalNextRunAt: NORMAL } }, NOWD, fakeDb()), /resume/);
+});
+
+test('listOverview failed filter SQL and resuming flag', async () => {
+  let db = fakeDb();
+  await listOverview(4, { failed: '1' }, db);
+  assert.match(db.calls.find((x) => /FROM project_sync_settings s/.test(x.sql)).sql, /\(r\.status IN \('failed', 'completed_with_errors'\) OR s\.consecutive_failures > 0\)/);
+  db = fakeDb();
+  await listOverview(4, { failed: false }, db);
+  assert.doesNotMatch(db.calls.find((x) => /FROM project_sync_settings s/.test(x.sql)).sql, /consecutive_failures > 0/);
+  db = fakeDb({ query: (sql) => (/project_crawl_pages/.test(sql) ? [] : [{ project_id: 'a', resume_scope: 'crawl' }, { project_id: 'b', resume_scope: null }]) });
+  const out = await listOverview(4, {}, db);
+  assert.equal(out[0].resuming, true);
+  assert.deepEqual(out[0].resume_scope, ['crawl']);
+  assert.equal(out[1].resuming, false);
+});
+
+test('setPaused resume resets failures and resume state; pause clears resume state', async () => {
+  const row = { user_id: 4, project_id: 'p1', enabled: 0, frequency: 'daily', mode: 'incremental', timezone: 'UTC', gsc_enabled: 1, consecutive_failures: 7, resume_scope: 'crawl' };
+  let db = fakeDb({ queryOne: (sql) => (/FROM project_sync_settings/.test(sql) ? row : owns(sql)) });
+  const r = await setPaused(4, 'p1', false, null, db);
+  assert.equal(r.settings.consecutiveFailures, 0);
+  const upd = db.calls.filter((c) => c.kind === 'update').pop();
+  assert.match(upd.sql, /consecutive_failures = 0, resume_scope = NULL, normal_next_run_at = NULL/);
+  assert.match(upd.sql, /WHERE user_id = \? AND project_id = \?/);
+  db = fakeDb({ queryOne: (sql) => (/FROM project_sync_settings/.test(sql) ? row : owns(sql)) });
+  await setPaused(4, 'p1', true, 'Paused by user', db);
+  assert.match(db.calls.filter((c) => c.kind === 'update').pop().sql, /resume_scope = NULL, normal_next_run_at = NULL/);
+});

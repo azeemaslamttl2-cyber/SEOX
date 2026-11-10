@@ -7,7 +7,7 @@
  * timezone is irrelevant.
  */
 import * as mysql from './mysql.js';
-import { ensureSyncTables } from './sync-schema.js';
+import { ensureSyncTables, ensureSyncResumeColumns } from './sync-schema.js';
 import { ensureSyncCrawlTables } from './sync-crawl-schema.js';
 import { validateSyncSettings, nextRunAt, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 
@@ -92,6 +92,12 @@ export async function ready(db) {
         throw err;
       }
       try {
+        await ensureSyncResumeColumns(pool);
+      } catch (err) {
+        err.syncSet = 'ensureSyncResumeColumns';
+        throw err;
+      }
+      try {
         await ensureSyncCrawlTables(pool);
       } catch (err) {
         err.syncSet = 'ensureSyncCrawlTables';
@@ -141,13 +147,20 @@ function rowToSettings(row) {
     nextRunAt: fromSqlUtc(row.next_run_at)?.toISOString() ?? null,
     lastRunAt: fromSqlUtc(row.last_run_at)?.toISOString() ?? null,
     consecutiveFailures: Number(row.consecutive_failures) || 0,
-    pausedReason: row.paused_reason ?? null
+    pausedReason: row.paused_reason ?? null,
+    resumeScope: parseResumeScope(row.resume_scope),
+    normalNextRunAt: fromSqlUtc(row.normal_next_run_at)?.toISOString() ?? null
   };
+}
+
+export function parseResumeScope(v) {
+  if (v == null || v === '') return [];
+  return String(v).split(',').map((x) => x.trim()).filter(Boolean);
 }
 
 const SETTINGS_COLUMNS = `user_id, project_id, enabled, crawl_enabled, gsc_enabled, integrations_enabled,
   mode, frequency, custom_interval_minutes, start_at, timezone, options, next_run_at, last_run_at,
-  consecutive_failures, paused_reason`;
+  consecutive_failures, paused_reason, resume_scope, normal_next_run_at`;
 
 const SCHEDULE_TO_FREQUENCY = { weekly: 'weekly', daily: 'daily', monthly: 'monthly' };
 
@@ -193,7 +206,9 @@ export async function getSyncSettings(userId, projectId, db = defaultDb) {
     nextRunAt: null,
     lastRunAt: null,
     consecutiveFailures: 0,
-    pausedReason: null
+    pausedReason: null,
+    resumeScope: [],
+    normalNextRunAt: null
   };
 }
 
@@ -237,7 +252,7 @@ export async function saveSyncSettings(userId, projectId, input, db = defaultDb)
        integrations_enabled = VALUES(integrations_enabled), mode = VALUES(mode),
        frequency = VALUES(frequency), custom_interval_minutes = VALUES(custom_interval_minutes),
        start_at = VALUES(start_at), timezone = VALUES(timezone), options = VALUES(options),
-       next_run_at = VALUES(next_run_at), paused_reason = NULL, updated_at = VALUES(updated_at)`,
+       next_run_at = VALUES(next_run_at), paused_reason = NULL, resume_scope = NULL, normal_next_run_at = NULL, updated_at = VALUES(updated_at)`,
     [
       userId, projectId, s.enabled ? 1 : 0, crawl, gsc, integrations, s.mode, s.frequency,
       s.customIntervalMinutes, toSqlUtc(s.startAt), s.timezone, options, toSqlUtc(next), nowSql, nowSql
@@ -327,33 +342,51 @@ export async function extendLease(userId, projectId, token, now = new Date(), db
  * slot is GREATEST(computed, now + 1 minute). On failure computed =
  * LEAST(slot, now + min(5 * 2^n, 360) minutes), n = current consecutive_failures.
  */
-export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed } = {}, now = new Date(), db = defaultDb) {
+export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed, resume } = {}, now = new Date(), db = defaultDb) {
   const nextSql = toSqlUtc(next);
   if (!nextSql) throw new Error('releaseLease requires a valid nextRunAt');
   await ready(db);
   const nowSql = toSqlUtc(now);
   const minSql = toSqlUtc(new Date(now.getTime() + MINUTE));
   const keep = 'WHEN next_run_at IS NOT NULL AND next_run_at > ? THEN next_run_at';
+  // resume: undefined leaves the saved resume state alone; null clears it;
+  // { scope: [keys], normalNextRunAt } stores it. Disabled projects, or a slot
+  // re-saved during the run (stored next_run_at > now), always clear it. These
+  // assignments come FIRST: MySQL evaluates SET left to right and would see the
+  // already-updated next_run_at otherwise.
+  let resumeSql = '';
+  let resumeParams = [];
+  if (resume === null) {
+    resumeSql = 'resume_scope = NULL, normal_next_run_at = NULL,';
+  } else if (resume) {
+    const scope = (resume.scope || []).join(',').slice(0, 100) || null;
+    const normalSql = toSqlUtc(resume.normalNextRunAt);
+    if (!scope || !normalSql) throw new Error('releaseLease resume requires scope and normalNextRunAt');
+    const clear = '(enabled = 0 OR (next_run_at IS NOT NULL AND next_run_at > ?))';
+    resumeSql = `resume_scope = CASE WHEN ${clear} THEN NULL ELSE ? END,
+              normal_next_run_at = CASE WHEN ${clear} THEN NULL ELSE ? END,`;
+    resumeParams = [nowSql, scope, nowSql, normalSql];
+  }
   if (failed) {
     await db.update(
       `UPDATE project_sync_settings
-          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
+          SET ${resumeSql} lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
               next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
                 ELSE GREATEST(LEAST(?,
                   DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)), ?) END,
               consecutive_failures = consecutive_failures + 1, updated_at = ?
         WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [nowSql, nowSql, nextSql, nowSql, minSql, nowSql, userId, projectId, token]
+      [...resumeParams, nowSql, nowSql, nextSql, nowSql, minSql, nowSql, userId, projectId, token]
     );
   } else {
     await db.update(
       `UPDATE project_sync_settings
-          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
+          SET ${resumeSql} lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
               next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
                 ELSE GREATEST(?, ?) END,
               consecutive_failures = 0, updated_at = ?
         WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [nowSql, nowSql, nextSql, minSql, nowSql, userId, projectId, token]
+      [...resumeParams, nowSql, nowSql, nextSql, minSql, nowSql, userId, projectId, token]
     );
   }
 }
@@ -475,7 +508,7 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
   const rows = await db.query(
     `SELECT s.project_id, s.enabled, s.crawl_enabled, s.gsc_enabled, s.integrations_enabled, s.frequency,
             s.custom_interval_minutes, s.timezone, s.mode, s.next_run_at, s.last_run_at,
-            s.consecutive_failures, s.paused_reason, p.project_name, p.domain,
+            s.consecutive_failures, s.paused_reason, s.resume_scope, s.normal_next_run_at, p.project_name, p.domain,
             r.id AS last_run_id, r.status AS last_run_status, r.started_at AS last_run_started_at,
             r.finished_at AS last_run_finished_at, r.error AS last_run_error
        FROM project_sync_settings s
@@ -507,7 +540,9 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
     }
   }
   return list.map((r) => ({
-    ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at']),
+    ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at', 'normal_next_run_at']),
+    resume_scope: parseResumeScope(r.resume_scope),
+    resuming: parseResumeScope(r.resume_scope).length > 0,
     integrations_enabled: parseJson(r.integrations_enabled, null),
     crawl_stats: stats.get(r.project_id) || { total: 0, byState: Object.fromEntries(CRAWL_STATES.map((k) => [k, 0])) }
   }));
@@ -521,12 +556,22 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
 export async function setPaused(userId, projectId, paused, reason = 'Paused by user', db = defaultDb) {
   const existing = await getSyncSettings(userId, projectId, db);
   if (!existing) return { ok: false, errors: ['Project not found'] };
-  if (!paused) return saveSyncSettings(userId, projectId, { ...existing, enabled: true }, db);
+  if (!paused) {
+    const saved = await saveSyncSettings(userId, projectId, { ...existing, enabled: true }, db);
+    if (!saved.ok) return saved;
+    // Resuming gives a clean slate: forget past failures and any half-finished resume chain.
+    await db.update(
+      `UPDATE project_sync_settings SET consecutive_failures = 0, resume_scope = NULL, normal_next_run_at = NULL, updated_at = ?
+        WHERE user_id = ? AND project_id = ?`,
+      [toSqlUtc(new Date()), userId, projectId]
+    );
+    return { ok: true, settings: { ...saved.settings, consecutiveFailures: 0, pausedReason: null, resumeScope: [], normalNextRunAt: null } };
+  }
   const saved = await saveSyncSettings(userId, projectId, { ...existing, enabled: false }, db);
   if (!saved.ok && saved.errors?.includes('Project not found')) return saved;
   const why = String(reason || 'Paused by user').slice(0, 255);
   await db.update(
-    `UPDATE project_sync_settings SET enabled = 0, next_run_at = NULL, paused_reason = ?, updated_at = ?
+    `UPDATE project_sync_settings SET enabled = 0, next_run_at = NULL, paused_reason = ?, resume_scope = NULL, normal_next_run_at = NULL, updated_at = ?
       WHERE user_id = ? AND project_id = ?`,
     [why, toSqlUtc(new Date()), userId, projectId]
   );

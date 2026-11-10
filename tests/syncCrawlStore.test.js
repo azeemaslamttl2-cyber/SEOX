@@ -186,6 +186,7 @@ test('combined ensure creates both table sets once and retries after rejection',
   let fail = true;
   const pool = {
     async query(sql) {
+      if (/information_schema/.test(sql)) return [[{ COLUMN_NAME: 'resume_scope' }, { COLUMN_NAME: 'normal_next_run_at' }], []];
       const t = /EXISTS (\w+)/.exec(sql)[1];
       seen.push(t);
       if (fail && t === 'project_crawl_pages') throw new Error('boom');

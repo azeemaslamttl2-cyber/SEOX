@@ -36,12 +36,18 @@ export async function fetchSearchAnalytics({
   dimensions = ["date", "query", "page"],
   rowLimit = 25000,
   maxRows = 100000,
+  shouldStop,
 }) {
   rowLimit = Math.max(1, Math.floor(Number(rowLimit) || 1));
   const all = [];
   let startRow = 0;
   let truncated = false;
+  let stopped = false;
   while (all.length < maxRows) {
+    if (typeof shouldStop === "function" && shouldStop()) {
+      stopped = true;
+      break;
+    }
     const page = (await request({ startDate, endDate, dimensions, rowLimit, startRow, dataState: "final" }, site)) || [];
     all.push(...page);
     if (page.length < rowLimit) break;
@@ -50,6 +56,7 @@ export async function fetchSearchAnalytics({
   }
   const rows = all.length > maxRows ? all.slice(0, maxRows) : all;
   rows.truncated = truncated;
+  if (stopped) rows.stopped = true;
   return rows;
 }
 
@@ -154,11 +161,24 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
         return payload?.rows || [];
       });
 
+    // Optional time budget: stop between slices/pages, keep what was fetched. The next
+    // incremental run restarts from the last stored date minus the overlap.
+    const clock = options.clock || Date.now;
+    const budgetStart = clock();
+    const budgetMs = Number.isFinite(options.budgetMs) ? options.budgetMs : null;
+    const shouldStop = () => budgetMs !== null && clock() - budgetStart >= budgetMs;
+    let budgetExhausted = false;
+
     const apiRows = [];
     let truncatedSlices = 0;
     for (const slice of splitWindow(startDate, endDate)) {
-      const part = await fetchSearchAnalytics({ request, site, ...slice, ...(options.rowLimit && { rowLimit: options.rowLimit }), ...(options.maxRows && { maxRows: options.maxRows }) });
+      if (shouldStop()) {
+        budgetExhausted = true;
+        break;
+      }
+      const part = await fetchSearchAnalytics({ request, site, ...slice, shouldStop, ...(options.rowLimit && { rowLimit: options.rowLimit }), ...(options.maxRows && { maxRows: options.maxRows }) });
       if (part.truncated) truncatedSlices += 1;
+      if (part.stopped) budgetExhausted = true;
       for (const row of part) apiRows.push(row);
     }
     const records = [...new Map(apiRows.map((r) => toRecord(r, { project, site })).filter(Boolean).map((r) => [r.id, r])).values()];
@@ -168,6 +188,7 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
     const latestDate = records.reduce((m, r) => (r.date > m ? r.date : m), "") || null;
 
     const summary = { site, mode, startDate, endDate, rowsFetched: apiRows.length };
+    if (budgetExhausted) summary.budgetExhausted = true;
     if (truncatedSlices) {
       summary.truncated = true;
       summary.truncatedSlices = truncatedSlices;

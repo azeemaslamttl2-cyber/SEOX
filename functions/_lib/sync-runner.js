@@ -20,7 +20,7 @@ const DAY = 86400000;
 const gscSource = {
   key: 'gsc',
   enabled: (settings) => !!settings?.gscEnabled,
-  run: ({ env, project, mode }) => syncSearchConsole({ env, project, mode })
+  run: ({ env, project, mode, options }) => syncSearchConsole({ env, project, mode, options })
 };
 
 /** Source registry; sources run in this order. */
@@ -32,13 +32,22 @@ const MINUTE = 60000;
 const RESUME_DELAY_MS = 5 * MINUTE;
 /**
  * The scheduler's curl has a 120 s limit. A tick therefore has a 100 s deadline;
- * each source gets budgetMs = max(15 s, remaining - 15 s headroom) computed when
- * it starts, so one project's sources cannot overrun the deadline. The default
- * claim is a single project per tick for the same reason.
+ * a source starts only if remaining (deadline - now - 10 s headroom) is at least its
+ * minimum useful budget, and then gets budgetMs = min(its cap, remaining). A source
+ * that cannot start is recorded as skipped:'deadline' and joins the resume set.
+ * Exactly one project is claimed per tick (12 projects/hour with a 5-minute cron).
+ *
+ * Resume chain: sources that report hasMore / budgetExhausted or were skipped for the
+ * deadline are stored in resume_scope with the regular slot in normal_next_run_at; the
+ * next claim (<= 5 min later) runs ONLY those sources until the normal slot arrives.
  */
 export const TICK_DEADLINE_MS = 100000;
-const BUDGET_HEADROOM_MS = 15000;
-const MIN_BUDGET_MS = 15000;
+const BUDGET_HEADROOM_MS = 10000;
+/** A source is not started unless this much budget remains (it would be wasted work). */
+export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, crawl: 20000, pagespeed: 35000 };
+/** Per-source ceiling. */
+export const SOURCE_MAX_BUDGET_MS = { gsc: 60000, crawl: 60000, pagespeed: 60000 };
+const DEFAULT_MAX_BUDGET_MS = 60000;
 const PRUNE_EVERY_MS = 3600000;
 let lastPruneAt = 0;
 export function __resetPruneTimerForTests() { lastPruneAt = 0; }
@@ -135,14 +144,29 @@ export async function runProjectSync(env, args, deps = {}) {
 
   let nextSlot = new Date(now.getTime() + DAY);
   let failed = false;
-  let resume = false;
+  let resumeState; // undefined: leave saved state; null: clear; object: store
+  let resumeNext = null;
   try {
     const settings = args.settings || (await store.getSyncSettings(userId, projectId));
-    nextSlot = computeNextSlot(settings, now, trigger);
+    const savedNormal = settings?.normalNextRunAt ? new Date(settings.normalNextRunAt) : null;
+    const savedScope = Array.isArray(settings?.resumeScope) ? settings.resumeScope : [];
+    const chainActive = isValidDate(savedNormal) && savedNormal.getTime() > now.getTime();
+    const resumeSlice = trigger !== 'manual' && savedScope.length > 0 && chainActive;
+    // Resume slices never move the normal grid: the stored slot stays the target.
+    // A full run that arrives after the chain's normal slot anchors on that slot, not on
+    // the (earlier) resume slot it was claimed at, so the grid never drifts.
+    const anchored = settings && isValidDate(savedNormal) && savedScope.length && !chainActive && trigger !== 'manual'
+      ? { ...settings, nextRunAt: savedNormal.toISOString() } : settings;
+    const normalSlot = chainActive ? savedNormal : computeNextSlot(anchored, now, trigger);
+    nextSlot = normalSlot;
     const mode = args.mode || settings?.mode || 'incremental';
 
-    const applicable = applicableSources(settings, scope, trigger, sources);
-    if (!applicable.length) return { runId: null, status: 'skipped' };
+    let applicable = applicableSources(settings, scope, trigger, sources);
+    if (resumeSlice) applicable = applicable.filter((s) => savedScope.includes(s.key));
+    if (!applicable.length) {
+      if (settings?.resumeScope?.length) resumeState = null;
+      return { runId: null, status: 'skipped' };
+    }
 
     const project = await loadProject(userId, projectId);
     if (!project) {
@@ -151,7 +175,7 @@ export async function runProjectSync(env, args, deps = {}) {
       throw error;
     }
 
-    const runId = await store.createRun({ userId, projectId, trigger, mode, scope });
+    const runId = await store.createRun({ userId, projectId, trigger, mode, scope: resumeSlice ? savedScope.join(',') : scope });
     const results = [];
     let leaseLost = false;
     try {
@@ -160,14 +184,32 @@ export async function runProjectSync(env, args, deps = {}) {
           leaseLost = true;
           break;
         }
-        const ctx = { env, project, settings, mode };
+        const cap = SOURCE_MAX_BUDGET_MS[source.key] ?? DEFAULT_MAX_BUDGET_MS;
+        let budgetMs = cap;
         if (Number.isFinite(deadlineMs)) {
-          const left = deadlineMs - resolveNow(deps).getTime();
-          ctx.options = { budgetMs: Math.max(MIN_BUDGET_MS, left - BUDGET_HEADROOM_MS) };
+          const remaining = deadlineMs - resolveNow(deps).getTime() - BUDGET_HEADROOM_MS;
+          if (remaining < (SOURCE_MIN_BUDGET_MS[source.key] ?? 0)) {
+            // Not enough time to do useful work: skip (not a failure) and resume later.
+            const skip = { key: source.key, run: async () => ({ status: 'completed', summary: { skipped: 'deadline' } }) };
+            results.push(await runOneSource(skip, {}, store, runId));
+            continue;
+          }
+          budgetMs = Math.min(cap, remaining);
         }
-        results.push(await runOneSource(source, ctx, store, runId));
+        results.push(await runOneSource(source, { env, project, settings, mode, options: { budgetMs } }, store, runId));
       }
-      resume = results.some((r) => r.summary?.hasMore === true);
+      const resumeKeys = [...new Set(results.filter((r) =>
+        r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline'
+        // a failed source inside a resume slice is retried on the chain, not by a full run
+        || (resumeSlice && r.status === 'failed')).map((r) => r.source))];
+      if (!leaseLost) {
+        if (resumeKeys.length) {
+          resumeNext = new Date(Math.min(now.getTime() + RESUME_DELAY_MS, normalSlot.getTime()));
+          resumeState = { scope: resumeKeys, normalNextRunAt: normalSlot };
+        } else {
+          resumeState = null;
+        }
+      }
       let status = overallStatus(results);
       // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
       failed = results.some((r) => r.status === 'failed');
@@ -184,7 +226,7 @@ export async function runProjectSync(env, args, deps = {}) {
             recordsProcessed: r.recordsProcessed, recordsChanged: r.recordsChanged,
             ...(r.warnings ? { warnings: r.warnings } : {})
           })),
-          ...(resume ? { hasMore: true } : {}),
+          ...(resumeState ? { resume: resumeState.scope } : {}),
           ...(leaseLost ? { leaseLost: true } : {})
         },
         error: errors || undefined
@@ -204,14 +246,14 @@ export async function runProjectSync(env, args, deps = {}) {
     throw error;
   } finally {
     try {
-      await store.releaseLease(userId, projectId, token, { nextRunAt: resume ? new Date(now.getTime() + RESUME_DELAY_MS) : nextSlot, failed }, now);
+      await store.releaseLease(userId, projectId, token, { nextRunAt: resumeNext || nextSlot, failed, resume: resumeState }, now);
     } catch (error) {
       console.error('[sync-runner] releaseLease failed:', safeError(error));
     }
   }
 }
 
-export async function runSyncTick(env, { limit = 1 } = {}, deps = {}) {
+export async function runSyncTick(env, _opts = {}, deps = {}) {
   const store = { ...realStore, ...(deps.store || {}) };
   const heartbeat = deps.recordHeartbeat || realRecordHeartbeat;
   const started = Date.now();
@@ -221,19 +263,19 @@ export async function runSyncTick(env, { limit = 1 } = {}, deps = {}) {
 
   // Housekeeping first; never fatal.
   try {
-    await (deps.reapStaleRuns || realReap)({ olderThanMinutes: 30 });
+    await (deps.reapStaleRuns || realReap)({ olderThanMinutes: 30, now });
   } catch (error) {
     console.error('[sync-runner] reapStaleRuns failed:', safeError(error));
   }
   if (now.getTime() - lastPruneAt >= PRUNE_EVERY_MS) {
     lastPruneAt = now.getTime();
     try {
-      await (deps.pruneOldRuns || realPrune)({ olderThanDays: 90 });
+      await (deps.pruneOldRuns || realPrune)({ olderThanDays: 90, now });
     } catch (error) {
       console.error('[sync-runner] pruneOldRuns failed:', safeError(error));
     }
   }
-  const claimed = await store.claimDueProjects(token, limit, now);
+  const claimed = await store.claimDueProjects(token, 1, now);
   const results = [];
 
   for (let i = 0; i < claimed.length; i += 1) {

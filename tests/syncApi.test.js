@@ -234,3 +234,15 @@ test('POST run accepts crawl/pagespeed scope, bypasses flag; 422 when nothing ap
   res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'all' }), env: {} }, none.deps);
   assert.equal(res.status, 422);
 });
+
+test('tick: body limit is clamped to exactly 1', async () => {
+  for (const body of ['{}', '{"limit":10}', '{"limit":0}', '{"limit":"5"}']) {
+    let got;
+    const res = await handleSyncJobsRequest(
+      { request: new Request('http://x/api/sync/jobs', { method: 'POST', headers: { 'x-sync-scheduler-token': TOKEN }, body }), env: { SYNC_SCHEDULER_TOKEN: TOKEN } },
+      { runSyncTick: async (e, o) => { got = o; return { claimed: 0, results: [] }; }, configureDb: () => {} }
+    );
+    assert.equal(res.status, 200);
+    assert.equal(got.limit, 1);
+  }
+});

@@ -26,6 +26,8 @@ const SYNC_TABLE_STATEMENTS = [
       lease_token VARCHAR(64) NULL,
       lease_expires_at DATETIME NULL,
       paused_reason VARCHAR(255) NULL,
+      resume_scope VARCHAR(100) NULL,
+      normal_next_run_at DATETIME NULL,
       created_at DATETIME NOT NULL,
       updated_at DATETIME NOT NULL,
       PRIMARY KEY (id),
@@ -75,5 +77,32 @@ export async function ensureSyncTables(pool) {
   if (!pool) return;
   for (const sql of SYNC_TABLE_STATEMENTS) {
     await pool.query(sql);
+  }
+}
+
+// Additive columns for installs created before the resume chain existed
+// (fresh installs get them from the CREATE above). Mirrors ensureProfileColumns.
+const RESUME_COLUMNS = [
+  ["resume_scope", "VARCHAR(100) NULL"],
+  ["normal_next_run_at", "DATETIME NULL"],
+];
+
+export async function ensureSyncResumeColumns(pool) {
+  if (!pool) return;
+  const names = RESUME_COLUMNS.map(([name]) => name);
+  const [rows] = await pool.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_sync_settings' AND COLUMN_NAME IN (${names.map(() => "?").join(", ")})`,
+    names
+  );
+  const existing = new Set((rows || []).map((row) => String(row.COLUMN_NAME || row.column_name).toLowerCase()));
+  for (const [name, definition] of RESUME_COLUMNS) {
+    if (existing.has(name)) continue;
+    try {
+      await pool.query(`ALTER TABLE project_sync_settings ADD COLUMN ${name} ${definition}`);
+    } catch (error) {
+      if (error?.code === "ER_DUP_FIELDNAME" || error?.errno === 1060) continue;
+      throw error;
+    }
   }
 }

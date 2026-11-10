@@ -190,3 +190,29 @@ test("sanitizer strips JSON-style and bare refresh tokens", async () => {
   const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
   assert.doesNotMatch(r.error, /1\/\/|0gABC|0gZZZ/);
 });
+
+test("syncSearchConsole honours options.budgetMs: stops between slices, keeps fetched rows, flags budgetExhausted", async () => {
+  let t = 0;
+  const reqs = [];
+  const d = makeDeps({
+    clock: () => t,
+    budgetMs: 1000,
+    request: async (body) => {
+      reqs.push(body.startDate);
+      t += 600; // each analytics page costs 600 ms of fake time
+      return [{ keys: [body.startDate, "kw", "https://example.com/a"], clicks: 1, impressions: 5, ctr: 0.2, position: 3 }];
+    },
+  });
+  const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
+  assert.equal(r.status, "completed");
+  assert.equal(r.summary.budgetExhausted, true);
+  assert.equal(reqs.length, 2); // 0ms and 600ms start a page; 1200ms >= 1000ms stops
+  assert.equal(r.recordsProcessed, 2);
+  assert.equal(d.writes.length, 1);
+});
+
+test("syncSearchConsole without a budget never reports budgetExhausted", async () => {
+  const d = makeDeps();
+  const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
+  assert.equal(r.summary.budgetExhausted, undefined);
+});

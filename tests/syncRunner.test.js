@@ -124,7 +124,7 @@ test('invalid settings still release with a valid Date', async () => {
 test('tick claims, runs sequentially, heartbeats, isolates errors', async () => {
   const store = fakeStore({
     claimDueProjects: async (token, limit) => {
-      assert.equal(limit, 2);
+      assert.equal(limit, 1); // always one project per tick, whatever the caller asks
       assert.ok(token);
       return [
         { userId: 1, projectId: 'p1', settings: { ...baseSettings } },
@@ -273,8 +273,8 @@ test('tick defaults to claiming 1 project, reaps first, prunes at most hourly', 
   const store = fakeStore({ claimDueProjects: async (t, limit) => { order.push('claim'); assert.equal(limit, 1); return []; } });
   const d = {
     ...deps(store, []), now: () => new Date(clock), recordHeartbeat: async () => {},
-    reapStaleRuns: async (o) => { order.push('reap'); assert.deepEqual(o, { olderThanMinutes: 30 }); },
-    pruneOldRuns: async (o) => { order.push('prune'); assert.deepEqual(o, { olderThanDays: 90 }); }
+    reapStaleRuns: async (o) => { order.push('reap'); assert.deepEqual(o, { olderThanMinutes: 30, now: new Date(clock) }); },
+    pruneOldRuns: async (o) => { order.push('prune'); assert.deepEqual(o, { olderThanDays: 90, now: new Date(clock) }); }
   };
   await runSyncTick({}, {}, d);
   assert.deepEqual(order, ['reap', 'prune', 'claim']);
@@ -308,15 +308,130 @@ test('tick passes per-source budgets bounded by the 100s tick deadline', async (
     ...deps(store, [src('a', async (ctx) => { seen.push(ctx.options.budgetMs); return { status: 'completed' }; })]),
     recordHeartbeat: async () => {}, reapStaleRuns: async () => {}, pruneOldRuns: async () => {}
   });
-  assert.deepEqual(seen, [85000]);
+  assert.deepEqual(seen, [60000]);
 });
 
-test('nearly exhausted deadline gives small budgets (floor 15s); manual runs get none', async () => {
+
+// ---- resume chain ----
+const T0 = NOW.getTime();
+function chain(over = {}) {
+  const st = {
+    ...baseSettings, crawlEnabled: true, integrations: ['pagespeed'], nextRunAt: NOW.toISOString(),
+    resumeScope: [], normalNextRunAt: null, ...over
+  };
+  const calls = { gsc: 0, crawl: 0, pagespeed: 0 };
+  const crawlResults = [];
+  const store = fakeStore({ getSyncSettings: async () => ({ ...st }) });
+  const sources = [
+    src('gsc', async () => { calls.gsc += 1; return { status: 'completed' }; }, (s) => s.gscEnabled),
+    src('crawl', async () => { calls.crawl += 1; const r = crawlResults.shift(); if (r instanceof Error) throw r; return { status: 'completed', summary: r || {} }; }, (s) => s.crawlEnabled),
+    src('pagespeed', async () => { calls.pagespeed += 1; return { status: 'completed' }; }, (s) => s.integrations.includes('pagespeed'))
+  ];
+  // Claim at `at`, run, then apply the release to the saved settings like the real store.
+  const slice = async (at, extra = {}) => {
+    const n = store.log.releases.length;
+    await runProjectSync({}, { ...args, settings: { ...st }, ...extra }, {
+      store, sources, now: () => new Date(at), deps: undefined,
+      loadProject: async () => ({ user_id: 1, project_id: 'p1', domain: 'a.com' })
+    });
+    const rel = store.log.releases[n];
+    st.nextRunAt = new Date(Math.max(rel.nextRunAt.getTime(), at + 60000)).toISOString();
+    if (rel.resume === null) { st.resumeScope = []; st.normalNextRunAt = null; }
+    else if (rel.resume) { st.resumeScope = rel.resume.scope; st.normalNextRunAt = rel.resume.normalNextRunAt.toISOString(); }
+    st.lastRunAt = new Date(at).toISOString();
+    return rel;
+  };
+  return { st, calls, crawlResults, slice, store };
+}
+
+test('resume chain: crawl-only slices, GSC/PSI run once, normal grid unchanged, full run at the normal slot', async () => {
+  const c = chain();
+  c.crawlResults.push({ hasMore: true }, { hasMore: true }, { hasMore: true }, {});
+  const r0 = await c.slice(T0);
+  const normal = r0.resume.normalNextRunAt.getTime();
+  assert.deepEqual(r0.resume.scope, ['crawl']);
+  assert.equal(r0.nextRunAt.getTime(), T0 + MIN5);
+  assert.deepEqual(c.calls, { gsc: 1, crawl: 1, pagespeed: 1 });
+  const r1 = await c.slice(T0 + MIN5);
+  assert.deepEqual(c.calls, { gsc: 1, crawl: 2, pagespeed: 1 });
+  assert.equal(r1.resume.normalNextRunAt.getTime(), normal);
+  assert.equal(r1.nextRunAt.getTime(), T0 + 2 * MIN5);
+  const r2 = await c.slice(T0 + 2 * MIN5);
+  assert.equal(r2.resume.normalNextRunAt.getTime(), normal);
+  const r3 = await c.slice(T0 + 3 * MIN5);
+  assert.deepEqual(c.calls, { gsc: 1, crawl: 4, pagespeed: 1 });
+  assert.equal(r3.resume, null);
+  assert.equal(r3.nextRunAt.getTime(), normal);
+  assert.equal(normal, T0 + 86400000);
+  // normal slot arrives: everything runs again and the grid advances by exactly one period
+  const r4 = await c.slice(normal);
+  assert.deepEqual(c.calls, { gsc: 2, crawl: 5, pagespeed: 2 });
+  assert.equal(r4.nextRunAt.getTime(), normal + 86400000);
+});
+
+test('resume: normal slot arriving mid-chain runs everything and anchors on the normal slot', async () => {
+  const normal = T0 + 3 * 60000;
+  const c = chain({ resumeScope: ['crawl'], normalNextRunAt: new Date(normal).toISOString(), nextRunAt: new Date(T0 - 1000).toISOString() });
+  const rel = await c.slice(T0 + MIN5);
+  assert.deepEqual(c.calls, { gsc: 1, crawl: 1, pagespeed: 1 });
+  assert.equal(rel.resume, null);
+  assert.equal(rel.nextRunAt.getTime(), normal + 86400000);
+});
+
+test('resume slice: failed crawl keeps the chain, failed flag set, never later than the normal slot, GSC untouched', async () => {
+  const normal = T0 + 3 * 60000;
+  const c = chain({ resumeScope: ['crawl'], normalNextRunAt: new Date(normal).toISOString() });
+  c.crawlResults.push(new Error('boom'));
+  const rel = await c.slice(T0);
+  assert.equal(rel.failed, true);
+  assert.deepEqual(c.calls, { gsc: 0, crawl: 1, pagespeed: 0 });
+  assert.deepEqual(rel.resume.scope, ['crawl']);
+  assert.equal(rel.nextRunAt.getTime(), normal);
+});
+
+test('slow first source exhausts the tick deadline: later sources skipped:deadline and resumed', async () => {
+  let clock = T0;
+  const store = fakeStore();
   const seen = [];
-  const mkSrc = (k) => src(k, async (ctx) => { seen.push([k, ctx.options?.budgetMs]); return { status: 'completed' }; });
-  await runProjectSync({}, { ...args, deadlineMs: NOW.getTime() + 20000 }, deps(fakeStore(), [mkSrc('crawl'), mkSrc('pagespeed')]));
-  assert.deepEqual(seen, [['crawl', 15000], ['pagespeed', 15000]]);
+  const sources = [
+    src('gsc', async (ctx) => { seen.push(ctx.options.budgetMs); clock += 85000; return { status: 'completed' }; }),
+    src('crawl', async () => { throw new Error('must not run'); }),
+    src('pagespeed', async () => { throw new Error('must not run'); })
+  ];
+  const r = await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, {
+    store, sources, now: () => new Date(clock), loadProject: async () => ({ user_id: 1, project_id: 'p1' })
+  });
+  assert.equal(r.status, 'completed');
+  assert.deepEqual(seen, [60000]);
+  assert.deepEqual(store.log.finishedSources.map((x) => x.status), ['completed', 'skipped', 'skipped']);
+  assert.deepEqual(store.log.finishedSources[1].summary, { skipped: 'deadline' });
+  const rel = store.log.releases[0];
+  assert.deepEqual(rel.resume.scope, ['crawl', 'pagespeed']);
+  assert.equal(rel.failed, false);
+  assert.equal(rel.nextRunAt.getTime(), T0 + MIN5);
+});
+
+test('budgets: min(cap, remaining); pagespeed needs 35s; manual runs use the caps', async () => {
+  const seen = [];
+  const mk = (k) => src(k, async (ctx) => { seen.push([k, ctx.options.budgetMs]); return { status: 'completed' }; });
+  // remaining = 100000 - 55000 - 10000 = 35000: crawl gets 35000 (cap 60000), pagespeed exactly its minimum
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 55000 + 45000 }, {
+    store: fakeStore(), sources: [mk('crawl'), mk('pagespeed')], now: () => new Date(T0 + 55000),
+    loadProject: async () => ({ user_id: 1, project_id: 'p1' })
+  });
+  assert.deepEqual(seen, [['crawl', 35000], ['pagespeed', 35000]]);
   seen.length = 0;
-  await runProjectSync({}, args, deps(fakeStore(), [mkSrc('crawl')]));
-  assert.deepEqual(seen, [['crawl', undefined]]);
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 40000 }, deps(store, [mk('crawl'), mk('pagespeed')]));
+  assert.deepEqual(seen, [['crawl', 30000]]);
+  assert.deepEqual(store.log.finishedSources.map((x) => x.status), ['completed', 'skipped']);
+  seen.length = 0;
+  await runProjectSync({}, { ...args, trigger: 'manual', scope: 'crawl' }, deps(fakeStore(), [mk('crawl')]));
+  assert.deepEqual(seen, [['crawl', 60000]]);
+});
+
+test('budgetExhausted joins the resume set', async () => {
+  const store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('gsc', ok({ budgetExhausted: true }))]));
+  assert.deepEqual(store.log.releases[0].resume.scope, ['gsc']);
 });

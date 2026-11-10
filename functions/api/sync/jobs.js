@@ -29,7 +29,8 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
 
   try {
     const body = await request.json().catch(() => ({}));
-    const limit = Math.max(1, Math.min(Number(body?.limit) || 1, 10));
+    // One project per tick (time bound); body.limit is accepted but clamped to 1.
+    const limit = 1;
     (deps.configureDb || configureMysqlConnection)(env);
     const run = deps.runSyncTick || realRunSyncTick;
     const result = await run(env, { limit });

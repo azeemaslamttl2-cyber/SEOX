@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureSyncTables } from "../functions/_lib/sync-schema.js";
+import { ensureSyncTables, ensureSyncResumeColumns } from "../functions/_lib/sync-schema.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MYSQL_TABLES = fs.readFileSync(path.join(ROOT, "mysql_tables.sql"), "utf8");
@@ -90,4 +90,40 @@ test("project_sync_source_runs cascades from project_sync_runs", async () => {
   assert.match(sql, /run_id BIGINT NOT NULL/);
   assert.match(sql, /FOREIGN KEY \(run_id\) REFERENCES project_sync_runs \(id\) ON DELETE CASCADE/);
   assert.doesNotMatch(sql, /REFERENCES\s+user_projects/i);
+});
+
+test("fresh CREATE and mysql_tables.sql include the resume columns", async () => {
+  const pool = fakePool();
+  await ensureSyncTables(pool);
+  const sql = statementFor(pool.calls, "project_sync_settings");
+  assert.match(sql, /resume_scope VARCHAR\(100\) NULL/);
+  assert.match(sql, /normal_next_run_at DATETIME NULL/);
+  assert.match(MYSQL_TABLES, /`resume_scope` varchar\(100\)/);
+  assert.match(MYSQL_TABLES, /`normal_next_run_at` datetime/);
+});
+
+test("ensureSyncResumeColumns adds only missing columns, tolerates duplicate races, rethrows others", async () => {
+  const mk = (existing, alterError) => {
+    const calls = [];
+    return {
+      calls,
+      async query(sql) {
+        calls.push(sql);
+        if (/information_schema/.test(sql)) return [existing.map((n) => ({ COLUMN_NAME: n })), []];
+        if (alterError) throw alterError;
+        return [{}, []];
+      },
+    };
+  };
+  let pool = mk(["resume_scope"]);
+  await ensureSyncResumeColumns(pool);
+  const alters = pool.calls.filter((s) => /ALTER TABLE/.test(s));
+  assert.equal(alters.length, 1);
+  assert.match(alters[0], /ADD COLUMN normal_next_run_at DATETIME NULL/);
+  pool = mk([]);
+  await ensureSyncResumeColumns(pool);
+  assert.equal(pool.calls.filter((s) => /ALTER/.test(s)).length, 2);
+  await assert.doesNotReject(ensureSyncResumeColumns(mk([], Object.assign(new Error("dup"), { errno: 1060 }))));
+  await assert.rejects(ensureSyncResumeColumns(mk([], Object.assign(new Error("denied"), { code: "ER_TABLEACCESS_DENIED_ERROR" }))), /denied/);
+  await assert.doesNotReject(ensureSyncResumeColumns(null));
 });
