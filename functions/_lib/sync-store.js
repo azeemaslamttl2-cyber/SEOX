@@ -73,13 +73,30 @@ export function __resetSyncSchemaMemoForTests() {
   schemaPromise = null;
 }
 
+let poolOverride = null;
+
+/** Test hook: inject a fake pool for the default-db ensure path (pass null to clear). */
+export function __setPoolForTests(pool) {
+  poolOverride = pool;
+}
+
 export async function ready(db) {
   if (db !== defaultDb) return;
   if (!schemaPromise) {
     schemaPromise = Promise.resolve().then(async () => {
-      const pool = mysql.getPool();
-      await ensureSyncTables(pool);
-      await ensureSyncCrawlTables(pool);
+      const pool = poolOverride || mysql.getPool();
+      try {
+        await ensureSyncTables(pool);
+      } catch (err) {
+        err.syncSet = 'ensureSyncTables';
+        throw err;
+      }
+      try {
+        await ensureSyncCrawlTables(pool);
+      } catch (err) {
+        err.syncSet = 'ensureSyncCrawlTables';
+        throw err;
+      }
     });
     schemaPromise.catch(() => { schemaPromise = null; });
   }
@@ -87,7 +104,7 @@ export async function ready(db) {
     await schemaPromise;
   } catch (err) {
     schemaPromise = null;
-    console.error('[sync-store] ensureSyncTables failed:', err?.message || err);
+    console.error(`[sync-store] ${err?.syncSet || 'ensureSyncTables'} failed:`, err?.message || err);
   }
 }
 

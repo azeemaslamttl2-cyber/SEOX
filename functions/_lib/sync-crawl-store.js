@@ -43,7 +43,7 @@ export function contentHash({ title, metaDescription, canonical, h1, contentText
 /** Failed fetches (status >= 400) are handled by recordFailures, not here. */
 export function classifyPage(existing, fetched) {
   if (fetched && Number(fetched.status) >= 400) return { state: 'error', changed: false };
-  if (!existing) return { state: 'new', changed: true };
+  if (!existing || existing.content_hash == null) return { state: 'new', changed: true };
   if (existing.state === 'removed') return { state: 'updated', changed: true };
   if (existing.content_hash === fetched.contentHash) return { state: 'unchanged', changed: false };
   return { state: 'updated', changed: true };
@@ -60,6 +60,7 @@ async function loadExisting(userId, projectId, hashes, columns, db) {
   return new Map((rows || []).map((r) => [r.url_hash, r]));
 }
 
+// Pages with status >= 400 are skipped here and must be passed to recordFailures.
 export async function upsertPages(userId, projectId, pages, now = new Date(), db = defaultDb) {
   await ready(db);
   const counts = { new: 0, updated: 0, unchanged: 0 };
@@ -76,26 +77,31 @@ export async function upsertPages(userId, projectId, pages, now = new Date(), db
     const batch = entries.slice(i, i + BATCH);
     const existing = await loadExisting(userId, projectId, batch.map(([h]) => h), 'content_hash, state', db);
 
-    const unchangedHashes = [];
+    const unchangedByStatus = new Map();
     const writes = [];
     for (const [hash, p] of batch) {
       const cHash = p.contentHash || contentHash(p);
       const { state } = classifyPage(existing.get(hash) || null, { status: p.status, contentHash: cHash });
       if (state === 'unchanged') {
         counts.unchanged += 1;
-        unchangedHashes.push(hash);
+        const st = intOrNull(p.status);
+        if (!unchangedByStatus.has(st)) unchangedByStatus.set(st, []);
+        unchangedByStatus.get(st).push(hash);
       } else {
         counts[state] += 1;
         writes.push([hash, p, cHash, state]);
       }
     }
 
-    if (unchangedHashes.length) {
-      await db.update(
-        `UPDATE project_crawl_pages SET last_crawled_at = ?, consecutive_failures = 0, state = 'unchanged'
-          WHERE user_id = ? AND project_id = ? AND url_hash IN (${unchangedHashes.map(() => '?').join(', ')})`,
-        [nowSql, userId, projectId, ...unchangedHashes]
-      );
+    for (const [st, hashes] of unchangedByStatus) {
+      for (let j = 0; j < hashes.length; j += BATCH) {
+        const chunk = hashes.slice(j, j + BATCH);
+        await db.update(
+          `UPDATE project_crawl_pages SET last_crawled_at = ?, consecutive_failures = 0, state = 'unchanged', status_code = ?
+            WHERE user_id = ? AND project_id = ? AND url_hash IN (${chunk.map(() => '?').join(', ')})`,
+          [nowSql, st, userId, projectId, ...chunk]
+        );
+      }
     }
 
     if (writes.length) {
@@ -143,16 +149,16 @@ export async function recordFailures(userId, projectId, failures, now = new Date
     const existing = await loadExisting(userId, projectId, batch.map(([h]) => h), 'consecutive_failures', db);
     for (const [hash, f] of batch) {
       const row = existing.get(hash);
-      const failures = (row ? Number(row.consecutive_failures) || 0 : 0) + 1;
+      const failCount = (row ? Number(row.consecutive_failures) || 0 : 0) + 1;
       const blocked = f.blocked === true || f.error === 'robots';
-      const state = blocked ? 'blocked' : failures >= removeAfter ? 'removed' : 'error';
+      const state = blocked ? 'blocked' : failCount >= removeAfter ? 'removed' : 'error';
       const status = intOrNull(f.status);
       if (row) {
         await db.update(
           `UPDATE project_crawl_pages
               SET status_code = ?, consecutive_failures = ?, state = ?, last_crawled_at = ?
             WHERE user_id = ? AND project_id = ? AND url_hash = ?`,
-          [status, failures, state, nowSql, userId, projectId, hash]
+          [status, failCount, state, nowSql, userId, projectId, hash]
         );
       } else {
         await db.insert(
@@ -160,7 +166,7 @@ export async function recordFailures(userId, projectId, failures, now = new Date
              (user_id, project_id, url_hash, url, status_code, depth, state, consecutive_failures,
               first_seen_at, last_crawled_at, last_changed_at)
            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-          [userId, projectId, hash, clip(f.url, 1000), status, state, failures, nowSql, nowSql, nowSql].map(nn)
+          [userId, projectId, hash, clip(f.url, 1000), status, state, failCount, nowSql, nowSql, nowSql].map(nn)
         );
       }
     }
@@ -214,11 +220,11 @@ export async function saveCrawlState(userId, projectId, state = {}, db = default
 
 // ---------- reads ----------
 
-export async function getKnownUrls(userId, projectId, limit = 1000, db = defaultDb) {
+export async function getKnownUrls(userId, projectId, limit = 1000, { includeRemoved = false } = {}, db = defaultDb) {
   await ready(db);
   return db.query(
-    `SELECT url, url_hash FROM project_crawl_pages
-      WHERE user_id = ? AND project_id = ? AND state <> 'removed'
+    `SELECT url, url_hash, state FROM project_crawl_pages
+      WHERE user_id = ? AND project_id = ?${includeRemoved ? '' : " AND state <> 'removed'"}
       ORDER BY id ASC LIMIT ${safeLimit(limit, 100000)}`,
     [userId, projectId]
   );

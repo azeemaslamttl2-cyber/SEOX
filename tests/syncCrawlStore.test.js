@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { __resetSyncSchemaMemoForTests, __setPoolForTests, ready, defaultDb } from '../functions/_lib/sync-store.js';
 import { ensureSyncCrawlTables } from '../functions/_lib/sync-crawl-schema.js';
 import {
   classifyPage, urlHash, contentHash, upsertPages, recordFailures, loadCrawlState,
@@ -135,7 +136,11 @@ test('crawl state load/save, known urls and stats are scoped', async () => {
   assert.match(ins.sql, /ON DUPLICATE KEY UPDATE/);
   assert.ok(ins.params.every((p) => p !== undefined));
 
-  assert.deepEqual(await getKnownUrls(1, 'p1', 10, db), [{ url: 'u', url_hash: 'h' }]);
+  assert.deepEqual(await getKnownUrls(1, 'p1', 10, {}, db), [{ url: 'u', url_hash: 'h' }]);
+  assert.match(db.calls.at(-1).sql, /state <> 'removed'/);
+  await getKnownUrls(1, 'p1', 10, { includeRemoved: true }, db);
+  assert.doesNotMatch(db.calls.at(-1).sql, /removed/);
+  assert.match(db.calls.at(-1).sql, /SELECT url, url_hash, state/);
   const st = await crawlStats(1, 'p1', db);
   assert.equal(st.total, 3);
   assert.equal(st.byState.new, 2);
@@ -156,4 +161,55 @@ test('ensureSyncCrawlTables is additive and has unique keys', async () => {
   const sql = fs.readFileSync(new URL('../mysql_tables.sql', import.meta.url), 'utf8');
   assert.match(sql, /CREATE TABLE IF NOT EXISTS `project_crawl_pages`/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS `project_crawl_state`/);
+});
+
+test('classifyPage: existing row with null content_hash is new', () => {
+  assert.deepEqual(classifyPage({ content_hash: null, state: 'error' }, { status: 200, contentHash: 'a' }), { state: 'new', changed: true });
+});
+
+test('upsertPages: unchanged touches are grouped by status and chunked at 200', async () => {
+  const mk = (i, status) => page(`https://a.com/${i}`, 'a', { status });
+  const pages = [...Array.from({ length: 250 }, (_, i) => mk(i, 200)), mk('x', 204)];
+  const db = fakeDb({
+    query: (sql, params) => params.slice(2).map((h) => ({ url_hash: h, content_hash: 'a', state: 'error' }))
+  });
+  const r = await upsertPages(1, 'p1', pages, NOW, db);
+  assert.equal(r.unchanged, 251);
+  const upd = db.calls.filter((c) => c.kind === 'update');
+  assert.equal(upd.length, 3);
+  assert.ok(upd.every((c) => /status_code = \?/.test(c.sql)));
+  assert.deepEqual(upd.map((c) => c.params[1]).sort(), [200, 200, 204]);
+});
+
+test('combined ensure creates both table sets once and retries after rejection', async () => {
+  const seen = [];
+  let fail = true;
+  const pool = {
+    async query(sql) {
+      const t = /EXISTS (\w+)/.exec(sql)[1];
+      seen.push(t);
+      if (fail && t === 'project_crawl_pages') throw new Error('boom');
+      return [{}, []];
+    }
+  };
+  const origErr = console.error;
+  const logs = [];
+  console.error = (...a) => logs.push(a.join(' '));
+  try {
+    __setPoolForTests(pool);
+    __resetSyncSchemaMemoForTests();
+    await ready(defaultDb);
+    assert.match(logs[0], /ensureSyncCrawlTables failed/);
+    fail = false;
+    seen.length = 0;
+    await ready(defaultDb);
+    await ready(defaultDb);
+    assert.equal(seen.filter((t) => t === 'project_sync_settings').length, 1);
+    assert.equal(seen.filter((t) => t === 'project_crawl_pages').length, 1);
+    assert.equal(seen.filter((t) => t === 'project_crawl_state').length, 1);
+  } finally {
+    console.error = origErr;
+    __setPoolForTests(null);
+    __resetSyncSchemaMemoForTests();
+  }
 });
