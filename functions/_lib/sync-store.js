@@ -35,7 +35,13 @@ export function toSqlUtc(date) {
 /** Interpret a DATETIME string / Date from mysql2 as UTC. */
 export function fromSqlUtc(value) {
   if (value == null || value === '') return null;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : new Date(value.getTime());
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    // mysql2 builds Dates in the process-local zone from the stored UTC
+    // wall-clock string, so read the LOCAL components back as UTC.
+    return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate(),
+      value.getHours(), value.getMinutes(), value.getSeconds()));
+  }
   const s = String(value).trim();
   const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)/.exec(s);
   if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
@@ -123,6 +129,24 @@ const SETTINGS_COLUMNS = `user_id, project_id, enabled, crawl_enabled, gsc_enabl
 
 const SCHEDULE_TO_FREQUENCY = { weekly: 'weekly', daily: 'daily', monthly: 'monthly' };
 
+function seedFromProject(project) {
+  const limit = Number(project.url_limit);
+  return {
+    frequency: SCHEDULE_TO_FREQUENCY[String(project.schedule || '').toLowerCase()] || 'daily',
+    maxUrls: Number.isInteger(limit) && limit >= 1 && limit <= 100000 ? limit : DEFAULT_SYNC_SETTINGS.maxUrls
+  };
+}
+
+/**
+ * Settings are saved with full-replace semantics (omitted fields revert to
+ * defaults). To apply a partial update, validate the merged object:
+ * validateSyncSettings(mergeSyncSettings(existing, patch)). Shallow merge;
+ * arrays in the patch replace the saved ones.
+ */
+export function mergeSyncSettings(existing, patch) {
+  return { ...(existing || {}), ...(patch || {}) };
+}
+
 // ---------- settings ----------
 
 export async function getSyncSettings(userId, projectId, db = defaultDb) {
@@ -138,26 +162,17 @@ export async function getSyncSettings(userId, projectId, db = defaultDb) {
     [userId, projectId]
   );
   if (!project) return null;
-  const limit = Number(project.url_limit);
   return {
     ...DEFAULT_SYNC_SETTINGS,
     includePatterns: [],
     excludePatterns: [],
-    crawlEnabled: false,
-    gscEnabled: false,
-    integrations: null,
-    frequency: SCHEDULE_TO_FREQUENCY[String(project.schedule || '').toLowerCase()] || 'daily',
-    maxUrls: Number.isInteger(limit) && limit >= 1 && limit <= 100000 ? limit : DEFAULT_SYNC_SETTINGS.maxUrls,
+    integrations: [],
+    ...seedFromProject(project),
     nextRunAt: null,
     lastRunAt: null,
     consecutiveFailures: 0,
     pausedReason: null
   };
-}
-
-function flag(v, fallback = 0) {
-  if (v === undefined || v === null) return fallback;
-  return v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0;
 }
 
 export async function saveSyncSettings(userId, projectId, input, db = defaultDb) {
@@ -184,10 +199,9 @@ export async function saveSyncSettings(userId, projectId, input, db = defaultDb)
     includePatterns: s.includePatterns,
     excludePatterns: s.excludePatterns
   });
-  const src = input && typeof input === 'object' ? input : {};
-  const crawl = flag(src.crawlEnabled);
-  const gsc = flag(src.gscEnabled);
-  const integrations = src.integrations != null ? JSON.stringify(src.integrations) : null;
+  const crawl = s.crawlEnabled ? 1 : 0;
+  const gsc = s.gscEnabled ? 1 : 0;
+  const integrations = JSON.stringify(s.integrations);
   const nowSql = toSqlUtc(now);
 
   await db.insert(
@@ -217,6 +231,7 @@ export async function saveSyncSettings(userId, projectId, input, db = defaultDb)
 // ---------- lease ----------
 
 export async function claimDueProjects(token, limit, now = new Date(), db = defaultDb) {
+  if (!(Number(limit) >= 1)) return [];
   await ready(db);
   const n = safeLimit(limit);
   const nowSql = toSqlUtc(now);
@@ -241,12 +256,22 @@ export async function claimProjectNow(userId, projectId, token, now = new Date()
   await ready(db);
   const nowSql = toSqlUtc(now);
   const leaseUntil = toSqlUtc(new Date(now.getTime() + LEASE_MINUTES * MINUTE));
-  // Make sure a (disabled) row exists so a manual run can lease it.
-  await db.insert(
-    `INSERT IGNORE INTO project_sync_settings (user_id, project_id, enabled, created_at, updated_at)
-     VALUES (?, ?, 0, ?, ?)`,
-    [userId, projectId, nowSql, nowSql]
+  // Make sure a (disabled) row exists so a manual run can lease it. The row is
+  // seeded from user_projects and only created for a project the user owns.
+  const project = await db.queryOne(
+    'SELECT schedule, url_limit FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1',
+    [userId, projectId]
   );
+  if (project) {
+    const seed = seedFromProject(project);
+    await db.insert(
+      `INSERT IGNORE INTO project_sync_settings
+         (user_id, project_id, enabled, frequency, options, created_at, updated_at)
+       SELECT user_id, project_id, 0, ?, ?, ?, ?
+         FROM user_projects WHERE user_id = ? AND project_id = ?`,
+      [seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }), nowSql, nowSql, userId, projectId]
+    );
+  }
   const res = await db.update(
     `UPDATE project_sync_settings
         SET lease_token = ?, lease_expires_at = ?
@@ -257,31 +282,40 @@ export async function claimProjectNow(userId, projectId, token, now = new Date()
 }
 
 /**
- * Clear the lease only if the token matches. On failure the next run is
- * min(normal slot, now + backoff(consecutive_failures)) computed in SQL from
- * the current counter, so it is atomic with the lease check.
+ * Clear the lease only if the token matches. `nextRunAt` (the normal next slot)
+ * is required: an invalid/missing value throws before any SQL. In SQL, a
+ * disabled project always gets NULL; a slot re-computed by saveSyncSettings
+ * during the run (stored next_run_at > now) is preserved; otherwise the new
+ * slot is GREATEST(computed, now + 1 minute). On failure computed =
+ * LEAST(slot, now + min(5 * 2^n, 360) minutes), n = current consecutive_failures.
  */
 export async function releaseLease(userId, projectId, token, { nextRunAt: next, failed } = {}, now = new Date(), db = defaultDb) {
+  const nextSql = toSqlUtc(next);
+  if (!nextSql) throw new Error('releaseLease requires a valid nextRunAt');
   await ready(db);
   const nowSql = toSqlUtc(now);
-  const nextSql = toSqlUtc(next);
+  const minSql = toSqlUtc(new Date(now.getTime() + MINUTE));
+  const keep = 'WHEN next_run_at IS NOT NULL AND next_run_at > ? THEN next_run_at';
   if (failed) {
     await db.update(
       `UPDATE project_sync_settings
           SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
-              next_run_at = CASE WHEN ? IS NULL THEN NULL ELSE LEAST(?,
-                DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)) END,
+              next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
+                ELSE GREATEST(LEAST(?,
+                  DATE_ADD(?, INTERVAL LEAST(5 * POW(2, LEAST(consecutive_failures, 20)), 360) MINUTE)), ?) END,
               consecutive_failures = consecutive_failures + 1, updated_at = ?
         WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [nowSql, nextSql, nextSql, nowSql, nowSql, userId, projectId, token]
+      [nowSql, nowSql, nextSql, nowSql, minSql, nowSql, userId, projectId, token]
     );
   } else {
     await db.update(
       `UPDATE project_sync_settings
-          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?, next_run_at = ?,
+          SET lease_token = NULL, lease_expires_at = NULL, last_run_at = ?,
+              next_run_at = CASE WHEN enabled = 0 THEN NULL ${keep}
+                ELSE GREATEST(?, ?) END,
               consecutive_failures = 0, updated_at = ?
         WHERE user_id = ? AND project_id = ? AND lease_token = ?`,
-      [nowSql, nextSql, nowSql, userId, projectId, token]
+      [nowSql, nowSql, nextSql, minSql, nowSql, userId, projectId, token]
     );
   }
 }

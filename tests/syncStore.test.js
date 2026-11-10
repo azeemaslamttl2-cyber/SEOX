@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
   claimDueProjects, claimProjectNow, releaseLease, createRun, finishRun,
-  createSourceRun, finishSourceRun, listRuns, listOverview,
+  createSourceRun, finishSourceRun, listRuns, listOverview, mergeSyncSettings,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
 
@@ -29,7 +29,7 @@ test('toSqlUtc / fromSqlUtc round-trip as UTC', () => {
   const d = new Date('2026-03-04T05:06:07.890Z');
   assert.equal(toSqlUtc(d), '2026-03-04 05:06:07');
   assert.equal(fromSqlUtc('2026-03-04 05:06:07').toISOString(), '2026-03-04T05:06:07.000Z');
-  assert.equal(fromSqlUtc(new Date('2026-03-04T05:06:07Z')).toISOString(), '2026-03-04T05:06:07.000Z');
+  assert.equal(fromSqlUtc(new Date(2026, 2, 4, 5, 6, 7)).toISOString(), '2026-03-04T05:06:07.000Z');
   assert.equal(fromSqlUtc(null), null);
   assert.equal(toSqlUtc(null), null);
 });
@@ -145,9 +145,11 @@ test('claimDueProjects sanitises limit', async () => {
   const db = fakeDb();
   await claimDueProjects('t', 99999, new Date(), db);
   assert.match(db.calls[0].sql, /LIMIT 500$/);
-  const db2 = fakeDb();
-  await claimDueProjects('t', 'abc', new Date(), db2);
-  assert.match(db2.calls[0].sql, /LIMIT 1$/);
+  for (const bad of [0, -1, 'abc']) {
+    const db2 = fakeDb();
+    assert.deepEqual(await claimDueProjects('t', bad, new Date(), db2), []);
+    assert.equal(db2.calls.length, 0);
+  }
 });
 
 test('claimDueProjects returns [] when nothing claimed', async () => {
@@ -165,23 +167,79 @@ test('claimProjectNow true/false by affectedRows, scoped', async () => {
   assert.equal(await claimProjectNow(1, 'p', 'tok', new Date(), busy), false);
 });
 
-test('releaseLease guards on lease_token and scope; backoff capped by normal slot', async () => {
+const NOW = new Date('2026-05-05T10:00:00Z');
+const NEXT = new Date('2026-05-05T11:00:00Z');
+
+test('releaseLease failure: token guard, disabled->NULL, keeps re-saved slot, backoff<=slot, >= now+1m', async () => {
   const db = fakeDb({ update: () => ({ affectedRows: 0 }) });
-  const next = new Date('2026-05-05T11:00:00Z');
-  await releaseLease(1, 'p', 'wrong', { nextRunAt: next, failed: true }, new Date('2026-05-05T10:00:00Z'), db);
+  await releaseLease(1, 'p', 'wrong', { nextRunAt: NEXT, failed: true }, NOW, db);
   const up = db.calls[0];
   assert.match(up.sql, /WHERE user_id = \? AND project_id = \? AND lease_token = \?/);
   assert.match(up.sql, /lease_token = NULL, lease_expires_at = NULL/);
-  assert.match(up.sql, /LEAST\(/);
+  assert.match(up.sql, /CASE WHEN enabled = 0 THEN NULL WHEN next_run_at IS NOT NULL AND next_run_at > \? THEN next_run_at/);
+  assert.match(up.sql, /GREATEST\(LEAST\(\?, DATE_ADD\(\?, INTERVAL LEAST\(5 \* POW\(2, LEAST\(consecutive_failures, 20\)\), 360\) MINUTE\)\), \?\)/);
   assert.match(up.sql, /consecutive_failures = consecutive_failures \+ 1/);
   assert.doesNotMatch(up.sql, /NOW\(\)/);
+  assert.ok(up.params.includes('2026-05-05 11:00:00'));
+  assert.ok(up.params.includes('2026-05-05 10:01:00'));
+  assert.equal(up.params[up.params.length - 1], 'wrong');
 });
 
-test('releaseLease success resets failures and uses normal slot', async () => {
+test('releaseLease success: resets failures, same CASE guards, GREATEST(slot, now+1m)', async () => {
   const db = fakeDb();
-  await releaseLease(1, 'p', 'tok', { nextRunAt: new Date('2026-05-05T11:00:00Z'), failed: false }, new Date(), db);
-  assert.match(db.calls[0].sql, /consecutive_failures = 0/);
-  assert.ok(db.calls[0].params.includes('2026-05-05 11:00:00'));
+  await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: false }, NOW, db);
+  const up = db.calls[0];
+  assert.match(up.sql, /consecutive_failures = 0/);
+  assert.match(up.sql, /CASE WHEN enabled = 0 THEN NULL WHEN next_run_at IS NOT NULL AND next_run_at > \? THEN next_run_at ELSE GREATEST\(\?, \?\) END/);
+  assert.ok(up.params.includes('2026-05-05 11:00:00'));
+  assert.ok(up.params.includes('2026-05-05 10:01:00'));
+});
+
+test('releaseLease throws on missing/invalid nextRunAt before any SQL', async () => {
+  for (const bad of [undefined, null, new Date('nope')]) {
+    const db = fakeDb();
+    await assert.rejects(() => releaseLease(1, 'p', 'tok', { nextRunAt: bad, failed: false }, NOW, db), /nextRunAt/);
+    assert.equal(db.calls.length, 0);
+  }
+});
+
+test('fromSqlUtc reinterprets a local-built Date as UTC wall-clock', () => {
+  assert.equal(fromSqlUtc(new Date(2026, 10, 10, 12, 0, 0)).toISOString(), '2026-11-10T12:00:00.000Z');
+});
+
+test('claimProjectNow seeds skeleton row from user_projects, only when owned', async () => {
+  const db = fakeDb({
+    queryOne: (sql) => (/FROM user_projects/.test(sql) ? { schedule: 'weekly', url_limit: 777 } : null)
+  });
+  assert.equal(await claimProjectNow(1, 'p', 'tok', NOW, db), true);
+  const ins = db.calls.find((c) => c.kind === 'insert');
+  assert.match(ins.sql, /INSERT IGNORE INTO project_sync_settings/);
+  assert.match(ins.sql, /SELECT user_id, project_id, 0, \?, \?, \?, \? FROM user_projects WHERE user_id = \? AND project_id = \?/);
+  assert.equal(ins.params[0], 'weekly');
+  assert.equal(JSON.parse(ins.params[1]).maxUrls, 777);
+});
+
+test('claimProjectNow without a user_projects row: no insert, false', async () => {
+  const db = fakeDb({ update: () => ({ affectedRows: 0 }) });
+  assert.equal(await claimProjectNow(1, 'nope', 'tok', NOW, db), false);
+  assert.equal(db.calls.filter((c) => c.kind === 'insert').length, 0);
+});
+
+test('saveSyncSettings stores validated flags/integrations; rejects unknown integration', async () => {
+  const db = fakeDb({ queryOne: owns });
+  const r = await saveSyncSettings(7, 'p1', { enabled: true, crawlEnabled: 'yes', integrations: ['gbp', 'gbp'] }, db);
+  assert.equal(r.ok, true);
+  const ins = db.calls.find((c) => c.kind === 'insert');
+  assert.equal(ins.params[3], 1);
+  assert.equal(ins.params[4], 1);
+  assert.equal(ins.params[5], '["gbp"]');
+  const bad = fakeDb({ queryOne: owns });
+  assert.equal((await saveSyncSettings(7, 'p1', { integrations: ['x'] }, bad)).ok, false);
+});
+
+test('mergeSyncSettings shallow-merges a patch over saved settings', () => {
+  const m = mergeSyncSettings({ enabled: true, frequency: 'daily', integrations: ['gbp'] }, { frequency: '6h', integrations: [] });
+  assert.deepEqual(m, { enabled: true, frequency: '6h', integrations: [] });
 });
 
 test('run create/finish and source runs', async () => {

@@ -5,7 +5,8 @@ import {
   DEFAULT_SYNC_SETTINGS,
   nextRunAt,
   catchUpNextRunAt,
-  validateSyncSettings
+  validateSyncSettings,
+  SYNC_INTEGRATION_KEYS
 } from '../functions/_lib/sync-schedule.js';
 
 const d = (s) => new Date(s);
@@ -116,4 +117,20 @@ test('2d across DST keeps local wall-clock time', () => {
   // Mar 8 09:00 EDT = 13:00Z (DST began that morning)
   assert.equal(nextRunAt(s, d('2026-03-06T14:00:00Z')).toISOString(), '2026-03-08T13:00:00.000Z');
   assert.equal(nextRunAt(s, d('2026-03-08T13:00:00Z')).toISOString(), '2026-03-10T13:00:00.000Z');
+});
+
+test('validateSyncSettings: crawl/gsc flags and integrations', () => {
+  const def = validateSyncSettings({});
+  assert.equal(def.value.crawlEnabled, false);
+  assert.equal(def.value.gscEnabled, true);
+  assert.deepEqual(def.value.integrations, []);
+  for (const t of ['yes', 'on', 'true', 1, true]) {
+    assert.equal(validateSyncSettings({ crawlEnabled: t }).value.crawlEnabled, true);
+  }
+  assert.equal(validateSyncSettings({ gscEnabled: 'off' }).value.gscEnabled, false);
+  assert.deepEqual(SYNC_INTEGRATION_KEYS, ['pagespeed', 'gbp']);
+  assert.deepEqual(validateSyncSettings({ integrations: ['gbp', 'gbp', 'pagespeed'] }).value.integrations, ['gbp', 'pagespeed']);
+  assert.equal(validateSyncSettings({ integrations: ['evil'] }).ok, false);
+  assert.equal(validateSyncSettings({ integrations: 'gbp' }).ok, false);
+  assert.equal(validateSyncSettings({ integrations: new Array(11).fill('gbp') }).ok, false);
 });

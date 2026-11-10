@@ -15,11 +15,16 @@ export const FREQUENCIES = Object.freeze({
   custom: null
 });
 
+export const SYNC_INTEGRATION_KEYS = Object.freeze(['pagespeed', 'gbp']);
+
 export const MIN_CUSTOM_INTERVAL_MINUTES = 60;
 export const MAX_CUSTOM_INTERVAL_MINUTES = 525600;
 
 export const DEFAULT_SYNC_SETTINGS = Object.freeze({
   enabled: false,
+  crawlEnabled: false,
+  gscEnabled: true,
+  integrations: Object.freeze([]),
   frequency: 'daily',
   customIntervalMinutes: null,
   startAt: null,
@@ -205,10 +210,23 @@ function has(input, key) {
 export function validateSyncSettings(input) {
   const src = input && typeof input === 'object' ? input : {};
   const errors = [];
-  const value = { ...DEFAULT_SYNC_SETTINGS, includePatterns: [], excludePatterns: [] };
+  const value = { ...DEFAULT_SYNC_SETTINGS, integrations: [], includePatterns: [], excludePatterns: [] };
 
   if (src.enabled !== undefined) value.enabled = coerceBool(src.enabled);
   if (src.respectRobots !== undefined) value.respectRobots = coerceBool(src.respectRobots);
+  if (src.crawlEnabled !== undefined) value.crawlEnabled = coerceBool(src.crawlEnabled);
+  if (src.gscEnabled !== undefined) value.gscEnabled = coerceBool(src.gscEnabled);
+
+  if (src.integrations !== undefined && src.integrations !== null) {
+    const arr = src.integrations;
+    if (!Array.isArray(arr) || arr.length > 10) {
+      errors.push('integrations must be an array of at most 10 entries');
+    } else if (arr.some((k) => typeof k !== 'string' || !SYNC_INTEGRATION_KEYS.includes(k))) {
+      errors.push(`integrations entries must be one of: ${SYNC_INTEGRATION_KEYS.join(', ')}`);
+    } else {
+      value.integrations = [...new Set(arr)];
+    }
+  }
 
   if (has(src, 'frequency')) {
     if (typeof src.frequency === 'string' && Object.prototype.hasOwnProperty.call(FREQUENCIES, src.frequency)) {
