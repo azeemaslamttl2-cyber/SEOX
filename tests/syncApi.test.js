@@ -53,11 +53,21 @@ function mk(over = {}) {
     mergeSyncSettings: (a, b) => ({ ...a, ...b }),
     listRuns: async () => ({ runs: [{ id: 1, user_id: 'A' }], sources: [] }),
     claimProjectNow: async (u, p, t) => { calls.claim.push(t); return true; },
+    listOverview: async (u, o) => { calls.overview = { u, o }; return u === 'A' ? [{ project_id: 'p1', user_id: 'A', crawl_stats: { total: 0, byState: {} } }] : []; },
+    setPaused: async (u, p, paused, reason) => {
+      calls.pause = { u, p, paused, reason };
+      return u === 'A' && p === 'p1' ? { ok: true, settings: { enabled: !paused } } : { ok: false, errors: ['Project not found'] };
+    },
     ...over.store
   };
   const deps = {
     verifyAccessToken: async () => ({ uid: over.uid || 'A' }),
     store,
+    crawlStore: {
+      crawlStats: async () => ({ total: 2, byState: { new: 2 }, lastCrawledAt: null }),
+      listPages: async (u, p, o) => { calls.pages = { u, p, o }; return [{ id: 1, user_id: u, url: 'https://a.com/' }]; },
+      ...over.crawlStore
+    },
     runProjectSync: async (e, a) => { calls.run.push(a); return { runId: 1, status: 'completed' }; },
     ...over.deps
   };
@@ -159,4 +169,68 @@ test('POST run with no applicable source => 422, no claim', async () => {
   assert.equal(res.status, 422);
   assert.deepEqual(await res.json(), { error: 'No sync source is enabled for this scope.' });
   assert.equal(calls.claim.length, 0);
+});
+
+test('GET existing also returns crawlStats', async () => {
+  const { deps } = mk();
+  const body = await (await handleSyncRequest({ request: req('GET', null, '?projectId=p1'), env: {} }, deps)).json();
+  assert.equal(body.crawlStats.total, 2);
+});
+
+test('GET overview: scoped to caller, bounded paging, filters, user_id stripped', async () => {
+  const { deps, calls } = mk();
+  const res = await handleSyncRequest({ request: req('GET', null, '?view=overview&limit=9999&offset=-5&status=failed&automation=on&mode=full&failed=1'), env: {} }, deps);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.projects[0].user_id, undefined);
+  assert.deepEqual(calls.overview, { u: 'A', o: { limit: 200, offset: 0, status: 'failed', automation: 'on', mode: 'full', failed: true } });
+  const other = mk({ uid: 'B' });
+  const b2 = await (await handleSyncRequest({ request: req('GET', null, '?view=overview'), env: {} }, other.deps)).json();
+  assert.deepEqual(b2.projects, []);
+  assert.equal(other.calls.overview.o.limit, 50);
+});
+
+test('GET overview: unknown status filter => 400', async () => {
+  const { deps } = mk({ store: { listOverview: async () => { const e = new Error('status must be one of: x'); e.status = 400; throw e; } } });
+  const res = await handleSyncRequest({ request: req('GET', null, '?view=overview&status=bogus'), env: {} }, deps);
+  assert.equal(res.status, 400);
+});
+
+test('GET pages: returns pages and stats; other user => 404; bad state => 400', async () => {
+  const { deps, calls } = mk();
+  const res = await handleSyncRequest({ request: req('GET', null, '?projectId=p1&view=pages&state=new&limit=10&offset=20'), env: {} }, deps);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.pages[0].user_id, undefined);
+  assert.equal(body.stats.total, 2);
+  assert.deepEqual(calls.pages.o, { state: 'new', limit: 10, offset: 20 });
+  const b = mk({ uid: 'B' });
+  assert.equal((await handleSyncRequest({ request: req('GET', null, '?projectId=p1&view=pages'), env: {} }, b.deps)).status, 404);
+  assert.equal((await handleSyncRequest({ request: req('GET', null, '?projectId=p1&view=pages&state=zzz'), env: {} }, deps)).status, 400);
+});
+
+test('PUT pause true/false calls setPaused; foreign project 404; non-boolean 400', async () => {
+  const { deps, calls } = mk();
+  let res = await handleSyncRequest({ request: req('PUT', { projectId: 'p1', pause: true }), env: {} }, deps);
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls.pause, { u: 'A', p: 'p1', paused: true, reason: 'Paused by user' });
+  assert.equal(calls.save.length, 0);
+  res = await handleSyncRequest({ request: req('PUT', { projectId: 'p1', pause: false }), env: {} }, deps);
+  assert.equal((await res.json()).settings.enabled, true);
+  const b = mk({ uid: 'B' });
+  assert.equal((await handleSyncRequest({ request: req('PUT', { projectId: 'p1', pause: true }), env: {} }, b.deps)).status, 404);
+  assert.equal((await handleSyncRequest({ request: req('PUT', { projectId: 'p1', pause: 'yes' }), env: {} }, deps)).status, 400);
+});
+
+test('POST run accepts crawl/pagespeed scope, bypasses flag; 422 when nothing applies; bad scope 400', async () => {
+  const { deps } = mk();
+  let res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'crawl' }), env: {} }, deps);
+  assert.equal(res.status, 202);
+  res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'pagespeed' }), env: {} }, deps);
+  assert.equal(res.status, 202);
+  res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'bogus' }), env: {} }, deps);
+  assert.equal(res.status, 400);
+  const none = mk({ store: { getSyncSettings: async () => ({ ...okSettings, gscEnabled: false, crawlEnabled: false }) } });
+  res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'all' }), env: {} }, none.deps);
+  assert.equal(res.status, 422);
 });

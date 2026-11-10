@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
   claimDueProjects, claimProjectNow, releaseLease, extendLease, createRun, finishRun,
-  createSourceRun, finishSourceRun, listRuns, listOverview, mergeSyncSettings,
+  createSourceRun, finishSourceRun, listRuns, listOverview, setPaused, mergeSyncSettings,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
 
@@ -311,4 +311,57 @@ test('listRuns/listOverview return ISO strings for DATETIME fields (host-TZ inde
   assert.equal(ov[0].next_run_at, iso);
   assert.equal(ov[0].last_run_at, null);
   assert.equal(ov[0].last_run_finished_at, iso);
+});
+
+test('listOverview whitelisted filters are bound params; unknown values throw 400', async () => {
+  const db = fakeDb();
+  await listOverview(4, { status: 'failed', automation: 'on', mode: 'full', failed: true }, db);
+  const c = db.calls.find((x) => /FROM project_sync_settings s/.test(x.sql));
+  assert.match(c.sql, /r\.status = \?/);
+  assert.match(c.sql, /s\.enabled = \?/);
+  assert.match(c.sql, /s\.mode = \?/);
+  assert.deepEqual(c.params, [4, 'failed', 1, 'full']);
+  assert.doesNotMatch(c.sql, /ORDER BY[^L]*(options|summary|integrations)/);
+  for (const bad of [{ status: 'x; DROP' }, { automation: 'maybe' }, { mode: 'turbo' }]) {
+    await assert.rejects(() => listOverview(4, bad, db), (e) => e.status === 400);
+  }
+});
+
+test('listOverview does one grouped crawl-stats query for the page, no N+1', async () => {
+  const db = fakeDb({
+    query: (sql) => (/project_crawl_pages/.test(sql)
+      ? [{ project_id: 'a', state: 'new', n: 3 }, { project_id: 'a', state: 'error', n: 1 }]
+      : [{ project_id: 'a' }, { project_id: 'b' }])
+  });
+  const out = await listOverview(4, {}, db);
+  assert.equal(db.calls.filter((c) => /project_crawl_pages/.test(c.sql)).length, 1);
+  assert.match(db.calls[db.calls.length - 1].sql, /project_id IN \(\?, \?\)/);
+  assert.equal(out[0].crawl_stats.total, 4);
+  assert.equal(out[0].crawl_stats.byState.new, 3);
+  assert.equal(out[1].crawl_stats.total, 0);
+});
+
+test('setPaused: pause disables, clears next_run_at, scoped; unknown project not ok', async () => {
+  const db = fakeDb({ queryOne: (sql) => (/FROM project_sync_settings/.test(sql) ? { user_id: 4, project_id: 'p1', enabled: 1, frequency: 'daily', mode: 'incremental', timezone: 'UTC', gsc_enabled: 1 } : owns(sql)) });
+  const r = await setPaused(4, 'p1', true, 'Paused by user', db);
+  assert.equal(r.ok, true);
+  assert.equal(r.settings.enabled, false);
+  const upd = db.calls.filter((c) => c.kind === 'update').pop();
+  assert.match(upd.sql, /enabled = 0, next_run_at = NULL, paused_reason = \?/);
+  assert.match(upd.sql, /WHERE user_id = \? AND project_id = \?/);
+  assert.equal(upd.params[0], 'Paused by user');
+  assert.deepEqual(upd.params.slice(2), [4, 'p1']);
+  const none = await setPaused(4, 'zz', true, 'x', fakeDb());
+  assert.equal(none.ok, false);
+});
+
+test('setPaused: resume enables and recomputes next_run_at', async () => {
+  const db = fakeDb({ queryOne: (sql) => (/FROM project_sync_settings/.test(sql) ? { user_id: 4, project_id: 'p1', enabled: 0, frequency: 'daily', mode: 'incremental', timezone: 'UTC', gsc_enabled: 1, paused_reason: 'Paused by user' } : owns(sql)) });
+  const r = await setPaused(4, 'p1', false, null, db);
+  assert.equal(r.ok, true);
+  assert.equal(r.settings.enabled, true);
+  assert.ok(r.settings.nextRunAt);
+  const ins = db.calls.find((c) => c.kind === 'insert');
+  assert.match(ins.sql, /paused_reason = NULL/);
+  assert.equal(ins.params[2], 1);
 });

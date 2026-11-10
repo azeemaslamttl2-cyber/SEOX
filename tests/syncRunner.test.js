@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runProjectSync, runSyncTick, SOURCES } from '../functions/_lib/sync-runner.js';
+import { runProjectSync, runSyncTick, SOURCES, SYNC_SOURCE_KEYS, __resetPruneTimerForTests } from '../functions/_lib/sync-runner.js';
 
 const NOW = new Date('2026-06-01T10:00:00Z');
 const baseSettings = {
@@ -32,8 +32,9 @@ const deps = (store, sources) => ({
 });
 const args = { userId: 1, projectId: 'p1', trigger: 'scheduled', token: 't' };
 
-test('registry has gsc', () => {
-  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc']);
+test('registry has gsc, crawl, pagespeed in order', () => {
+  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc', 'crawl', 'pagespeed']);
+  assert.deepEqual(SYNC_SOURCE_KEYS, ['gsc', 'crawl', 'pagespeed']);
 });
 
 test('one failure + one success => completed_with_errors, both rows', async () => {
@@ -226,4 +227,96 @@ test('applicableSources respects scope, enabled and manual explicit scope', asyn
   assert.equal(applicableSources({}, 'all', 'manual', off).length, 0);
   assert.equal(applicableSources({}, 'gsc', 'manual', off).length, 1);
   assert.equal(applicableSources({}, 'gsc', 'scheduled', off).length, 0);
+});
+
+const MIN5 = 5 * 60000;
+const ok = (summary) => async () => ({ status: 'completed', summary });
+
+test('hasMore => next slot is now + 5 minutes; finished => normal slot', async () => {
+  let store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('a', ok({ hasMore: true })), src('b', ok({}))]));
+  assert.equal(store.log.releases[0].nextRunAt.getTime(), NOW.getTime() + MIN5);
+  assert.equal(store.log.releases[0].failed, false);
+  store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('a', ok({ hasMore: false }))]));
+  assert.equal(store.log.releases[0].nextRunAt.getTime(), NOW.getTime() + 86400000);
+});
+
+test('hasMore plus failed source: 5 minute slot, failed flag follows Stage 1 rule', async () => {
+  let store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => { throw new Error('x'); }), src('b', ok({ hasMore: true }))
+  ]));
+  assert.equal(r.status, 'completed_with_errors');
+  assert.equal(store.log.releases[0].nextRunAt.getTime(), NOW.getTime() + MIN5);
+  assert.equal(store.log.releases[0].failed, true);
+  store = fakeStore();
+  await runProjectSync({}, args, deps(store, [
+    src('a', async () => ({ status: 'needs_reauth', error: 'r' })), src('b', ok({ hasMore: true }))
+  ]));
+  assert.equal(store.log.releases[0].failed, false);
+});
+
+test('robotsUnavailable is a warning: completed_with_errors, recorded in source summary', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [src('crawl', ok({ robotsUnavailable: true }))]));
+  assert.equal(r.status, 'completed_with_errors');
+  assert.equal(store.log.finishedSources[0].status, 'completed');
+  assert.deepEqual(store.log.finishedSources[0].summary.warnings, ['robots_unavailable']);
+  assert.equal(store.log.releases[0].failed, false);
+});
+
+test('tick defaults to claiming 1 project, reaps first, prunes at most hourly', async () => {
+  __resetPruneTimerForTests();
+  const order = [];
+  let clock = NOW.getTime();
+  const store = fakeStore({ claimDueProjects: async (t, limit) => { order.push('claim'); assert.equal(limit, 1); return []; } });
+  const d = {
+    ...deps(store, []), now: () => new Date(clock), recordHeartbeat: async () => {},
+    reapStaleRuns: async (o) => { order.push('reap'); assert.deepEqual(o, { olderThanMinutes: 30 }); },
+    pruneOldRuns: async (o) => { order.push('prune'); assert.deepEqual(o, { olderThanDays: 90 }); }
+  };
+  await runSyncTick({}, {}, d);
+  assert.deepEqual(order, ['reap', 'prune', 'claim']);
+  clock += 30 * 60000;
+  await runSyncTick({}, {}, d);
+  assert.deepEqual(order.slice(3), ['reap', 'claim']);
+  clock += 31 * 60000;
+  await runSyncTick({}, {}, d);
+  assert.deepEqual(order.slice(5), ['reap', 'prune', 'claim']);
+});
+
+test('reapStaleRuns / pruneOldRuns failure does not fail the tick', async () => {
+  __resetPruneTimerForTests();
+  const store = fakeStore();
+  const orig = console.error; console.error = () => {};
+  try {
+    const out = await runSyncTick({}, {}, {
+      ...deps(store, []), recordHeartbeat: async () => {},
+      reapStaleRuns: async () => { throw new Error('db down Bearer abc123'); },
+      pruneOldRuns: async () => { throw new Error('nope'); }
+    });
+    assert.equal(out.claimed, 0);
+  } finally { console.error = orig; }
+});
+
+test('tick passes per-source budgets bounded by the 100s tick deadline', async () => {
+  __resetPruneTimerForTests();
+  const seen = [];
+  const store = fakeStore({ claimDueProjects: async () => [{ userId: 1, projectId: 'p1', settings: { ...baseSettings } }] });
+  await runSyncTick({}, {}, {
+    ...deps(store, [src('a', async (ctx) => { seen.push(ctx.options.budgetMs); return { status: 'completed' }; })]),
+    recordHeartbeat: async () => {}, reapStaleRuns: async () => {}, pruneOldRuns: async () => {}
+  });
+  assert.deepEqual(seen, [85000]);
+});
+
+test('nearly exhausted deadline gives small budgets (floor 15s); manual runs get none', async () => {
+  const seen = [];
+  const mkSrc = (k) => src(k, async (ctx) => { seen.push([k, ctx.options?.budgetMs]); return { status: 'completed' }; });
+  await runProjectSync({}, { ...args, deadlineMs: NOW.getTime() + 20000 }, deps(fakeStore(), [mkSrc('crawl'), mkSrc('pagespeed')]));
+  assert.deepEqual(seen, [['crawl', 15000], ['pagespeed', 15000]]);
+  seen.length = 0;
+  await runProjectSync({}, args, deps(fakeStore(), [mkSrc('crawl')]));
+  assert.deepEqual(seen, [['crawl', undefined]]);
 });

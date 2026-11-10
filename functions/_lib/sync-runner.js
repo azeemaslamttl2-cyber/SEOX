@@ -10,18 +10,38 @@ import * as realStore from './sync-store.js';
 import { queryOne as mysqlQueryOne } from './mysql.js';
 import { recordHeartbeat as realRecordHeartbeat } from './rate-limit.js';
 import { syncSearchConsole, sanitizeMessage } from './sync-gsc.js';
+import { crawlSource } from './sync-crawl.js';
+import { pagespeedSource } from './sync-pagespeed.js';
+import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { catchUpNextRunAt, nextRunAt, validateSyncSettings } from './sync-schedule.js';
 
 const DAY = 86400000;
 
-/** Stage 1 source registry. Stage 2 appends more entries. */
-export const SOURCES = [
-  {
-    key: 'gsc',
-    enabled: (settings) => !!settings?.gscEnabled,
-    run: ({ env, project, mode }) => syncSearchConsole({ env, project, mode })
-  }
-];
+const gscSource = {
+  key: 'gsc',
+  enabled: (settings) => !!settings?.gscEnabled,
+  run: ({ env, project, mode }) => syncSearchConsole({ env, project, mode })
+};
+
+/** Source registry; sources run in this order. */
+export const SOURCES = [gscSource, crawlSource, pagespeedSource];
+/** Valid manual scopes are 'all' plus these keys (API validation and UI). */
+export const SYNC_SOURCE_KEYS = ['gsc', 'crawl', 'pagespeed'];
+
+const MINUTE = 60000;
+const RESUME_DELAY_MS = 5 * MINUTE;
+/**
+ * The scheduler's curl has a 120 s limit. A tick therefore has a 100 s deadline;
+ * each source gets budgetMs = max(15 s, remaining - 15 s headroom) computed when
+ * it starts, so one project's sources cannot overrun the deadline. The default
+ * claim is a single project per tick for the same reason.
+ */
+export const TICK_DEADLINE_MS = 100000;
+const BUDGET_HEADROOM_MS = 15000;
+const MIN_BUDGET_MS = 15000;
+const PRUNE_EVERY_MS = 3600000;
+let lastPruneAt = 0;
+export function __resetPruneTimerForTests() { lastPruneAt = 0; }
 
 const defaultLoadProject = (userId, projectId) =>
   mysqlQueryOne('SELECT user_id, project_id, domain, full_url, project_name FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
@@ -64,7 +84,7 @@ function computeNextSlot(settings, now, trigger) {
 function overallStatus(results) {
   const counted = results.filter((r) => r.status !== 'skipped');
   const errors = counted.filter((r) => r.status === 'failed' || r.status === 'needs_reauth');
-  if (errors.length === 0) return 'completed';
+  if (errors.length === 0) return counted.some((r) => r.warnings?.length) ? 'completed_with_errors' : 'completed';
   return errors.length === counted.length ? 'failed' : 'completed_with_errors';
 }
 
@@ -83,6 +103,10 @@ async function runOneSource(source, ctx, store, runId) {
       error: raw?.error ? sanitizeMessage(raw.error) : undefined,
       summary: raw?.summary
     };
+    if (status !== 'skipped' && raw?.summary?.robotsUnavailable === true) {
+      result.warnings = ['robots_unavailable'];
+      result.summary = { ...raw.summary, warnings: ['robots_unavailable'] };
+    }
   } catch (error) {
     result = { source: source.key, status: 'failed', recordsProcessed: 0, recordsChanged: 0, error: safeError(error), summary: undefined };
   }
@@ -103,7 +127,7 @@ export function applicableSources(settings, scope = 'all', trigger = 'scheduled'
 }
 
 export async function runProjectSync(env, args, deps = {}) {
-  const { userId, projectId, trigger, scope = 'all', token } = args;
+  const { userId, projectId, trigger, scope = 'all', token, deadlineMs } = args;
   const store = { ...realStore, ...(deps.store || {}) };
   const sources = deps.sources || SOURCES;
   const loadProject = deps.loadProject || defaultLoadProject;
@@ -111,6 +135,7 @@ export async function runProjectSync(env, args, deps = {}) {
 
   let nextSlot = new Date(now.getTime() + DAY);
   let failed = false;
+  let resume = false;
   try {
     const settings = args.settings || (await store.getSyncSettings(userId, projectId));
     nextSlot = computeNextSlot(settings, now, trigger);
@@ -135,8 +160,14 @@ export async function runProjectSync(env, args, deps = {}) {
           leaseLost = true;
           break;
         }
-        results.push(await runOneSource(source, { env, project, settings, mode }, store, runId));
+        const ctx = { env, project, settings, mode };
+        if (Number.isFinite(deadlineMs)) {
+          const left = deadlineMs - resolveNow(deps).getTime();
+          ctx.options = { budgetMs: Math.max(MIN_BUDGET_MS, left - BUDGET_HEADROOM_MS) };
+        }
+        results.push(await runOneSource(source, ctx, store, runId));
       }
+      resume = results.some((r) => r.summary?.hasMore === true);
       let status = overallStatus(results);
       // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
       failed = results.some((r) => r.status === 'failed');
@@ -150,8 +181,10 @@ export async function runProjectSync(env, args, deps = {}) {
         summary: {
           sources: results.map((r) => ({
             source: r.source, status: r.status,
-            recordsProcessed: r.recordsProcessed, recordsChanged: r.recordsChanged
+            recordsProcessed: r.recordsProcessed, recordsChanged: r.recordsChanged,
+            ...(r.warnings ? { warnings: r.warnings } : {})
           })),
+          ...(resume ? { hasMore: true } : {}),
           ...(leaseLost ? { leaseLost: true } : {})
         },
         error: errors || undefined
@@ -171,19 +204,35 @@ export async function runProjectSync(env, args, deps = {}) {
     throw error;
   } finally {
     try {
-      await store.releaseLease(userId, projectId, token, { nextRunAt: nextSlot, failed }, now);
+      await store.releaseLease(userId, projectId, token, { nextRunAt: resume ? new Date(now.getTime() + RESUME_DELAY_MS) : nextSlot, failed }, now);
     } catch (error) {
       console.error('[sync-runner] releaseLease failed:', safeError(error));
     }
   }
 }
 
-export async function runSyncTick(env, { limit = 2 } = {}, deps = {}) {
+export async function runSyncTick(env, { limit = 1 } = {}, deps = {}) {
   const store = { ...realStore, ...(deps.store || {}) };
   const heartbeat = deps.recordHeartbeat || realRecordHeartbeat;
   const started = Date.now();
   const token = randomUUID();
   const now = resolveNow(deps);
+  const deadlineMs = now.getTime() + TICK_DEADLINE_MS;
+
+  // Housekeeping first; never fatal.
+  try {
+    await (deps.reapStaleRuns || realReap)({ olderThanMinutes: 30 });
+  } catch (error) {
+    console.error('[sync-runner] reapStaleRuns failed:', safeError(error));
+  }
+  if (now.getTime() - lastPruneAt >= PRUNE_EVERY_MS) {
+    lastPruneAt = now.getTime();
+    try {
+      await (deps.pruneOldRuns || realPrune)({ olderThanDays: 90 });
+    } catch (error) {
+      console.error('[sync-runner] pruneOldRuns failed:', safeError(error));
+    }
+  }
   const claimed = await store.claimDueProjects(token, limit, now);
   const results = [];
 
@@ -197,7 +246,7 @@ export async function runSyncTick(env, { limit = 2 } = {}, deps = {}) {
       }
       const r = await runProjectSync(
         env,
-        { userId: item.userId, projectId: item.projectId, trigger: 'scheduled', token, settings: item.settings },
+        { userId: item.userId, projectId: item.projectId, trigger: 'scheduled', token, settings: item.settings, deadlineMs },
         deps
       );
       results.push({ projectId: item.projectId, runId: r.runId, status: r.status });

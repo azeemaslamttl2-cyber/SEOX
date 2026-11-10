@@ -434,10 +434,47 @@ export async function listRuns(userId, projectId, { limit = 20, offset = 0 } = {
   };
 }
 
-export async function listOverview(userId, { limit = 50, offset = 0 } = {}, db = defaultDb) {
+export const RUN_STATUSES = ['running', 'completed', 'completed_with_errors', 'failed'];
+const CRAWL_STATES = ['new', 'updated', 'unchanged', 'removed', 'blocked', 'error'];
+
+function badFilter(message) {
+  const error = new Error(message);
+  error.status = 400;
+  return error;
+}
+
+/**
+ * Projects overview for one user. Filters are whitelisted (anything else
+ * throws a 400-tagged error): status (last run status), automation (on|off),
+ * mode (full|incremental), failed (last run failed/with errors or backing off).
+ * Crawl stats for the page of projects come from ONE grouped query. Never
+ * ORDER BY a JSON column.
+ */
+export async function listOverview(userId, { limit = 50, offset = 0, status, automation, mode, failed } = {}, db = defaultDb) {
+  const where = ['s.user_id = ?'];
+  const params = [userId];
+  if (status != null && status !== '') {
+    if (!RUN_STATUSES.includes(status)) throw badFilter(`status must be one of: ${RUN_STATUSES.join(', ')}`);
+    where.push('r.status = ?');
+    params.push(status);
+  }
+  if (automation != null && automation !== '') {
+    if (!['on', 'off'].includes(automation)) throw badFilter('automation must be one of: on, off');
+    where.push('s.enabled = ?');
+    params.push(automation === 'on' ? 1 : 0);
+  }
+  if (mode != null && mode !== '') {
+    if (!['full', 'incremental'].includes(mode)) throw badFilter('mode must be one of: full, incremental');
+    where.push('s.mode = ?');
+    params.push(mode);
+  }
+  if (failed === true || failed === 1 || failed === '1' || failed === 'true') {
+    where.push("(r.status IN ('failed', 'completed_with_errors') OR s.consecutive_failures > 0)");
+  }
   await ready(db);
   const rows = await db.query(
-    `SELECT s.project_id, s.enabled, s.frequency, s.mode, s.next_run_at, s.last_run_at,
+    `SELECT s.project_id, s.enabled, s.crawl_enabled, s.gsc_enabled, s.integrations_enabled, s.frequency,
+            s.custom_interval_minutes, s.timezone, s.mode, s.next_run_at, s.last_run_at,
             s.consecutive_failures, s.paused_reason, p.project_name, p.domain,
             r.id AS last_run_id, r.status AS last_run_status, r.started_at AS last_run_started_at,
             r.finished_at AS last_run_finished_at, r.error AS last_run_error
@@ -446,9 +483,52 @@ export async function listOverview(userId, { limit = 50, offset = 0 } = {}, db =
        LEFT JOIN project_sync_runs r ON r.id = (
               SELECT MAX(r2.id) FROM project_sync_runs r2
                WHERE r2.user_id = s.user_id AND r2.project_id = s.project_id)
-      WHERE s.user_id = ?
+      WHERE ${where.join(' AND ')}
       ORDER BY s.project_id ASC LIMIT ${safeLimit(limit, 200)} OFFSET ${safeOffset(offset)}`,
-    [userId]
+    params
   );
-  return rows.map((r) => withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at']));
+  const list = rows || [];
+  const stats = new Map();
+  if (list.length) {
+    const ids = list.map((r) => r.project_id);
+    const grouped = await db.query(
+      `SELECT project_id, state, COUNT(*) AS n FROM project_crawl_pages
+        WHERE user_id = ? AND project_id IN (${ids.map(() => '?').join(', ')})
+        GROUP BY project_id, state`,
+      [userId, ...ids]
+    );
+    for (const g of grouped || []) {
+      if (!stats.has(g.project_id)) stats.set(g.project_id, { total: 0, byState: Object.fromEntries(CRAWL_STATES.map((k) => [k, 0])) });
+      if (g.state === undefined) continue;
+      const st = stats.get(g.project_id);
+      const n = Number(g.n) || 0;
+      st.byState[g.state] = (st.byState[g.state] || 0) + n;
+      st.total += n;
+    }
+  }
+  return list.map((r) => ({
+    ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at']),
+    integrations_enabled: parseJson(r.integrations_enabled, null),
+    crawl_stats: stats.get(r.project_id) || { total: 0, byState: Object.fromEntries(CRAWL_STATES.map((k) => [k, 0])) }
+  }));
+}
+
+/**
+ * Pause or resume automation. Resume re-saves the settings with enabled=1 (this
+ * recomputes next_run_at and clears paused_reason); pause disables, clears
+ * next_run_at and records the reason. Scoped by user_id + project_id.
+ */
+export async function setPaused(userId, projectId, paused, reason = 'Paused by user', db = defaultDb) {
+  const existing = await getSyncSettings(userId, projectId, db);
+  if (!existing) return { ok: false, errors: ['Project not found'] };
+  if (!paused) return saveSyncSettings(userId, projectId, { ...existing, enabled: true }, db);
+  const saved = await saveSyncSettings(userId, projectId, { ...existing, enabled: false }, db);
+  if (!saved.ok && saved.errors?.includes('Project not found')) return saved;
+  const why = String(reason || 'Paused by user').slice(0, 255);
+  await db.update(
+    `UPDATE project_sync_settings SET enabled = 0, next_run_at = NULL, paused_reason = ?, updated_at = ?
+      WHERE user_id = ? AND project_id = ?`,
+    [why, toSqlUtc(new Date()), userId, projectId]
+  );
+  return { ok: true, settings: { ...(saved.ok ? saved.settings : existing), enabled: false, nextRunAt: null, pausedReason: why } };
 }

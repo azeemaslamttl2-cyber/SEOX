@@ -1,15 +1,19 @@
 // GET  /api/sync?projectId=            -> { settings, runs, sources }
 // PUT  /api/sync { projectId, settings } -> validated save (partial patch merged onto saved settings)
 // POST /api/sync { projectId, action: 'run', scope, mode } -> 202 { queued: true, scope, mode }
+// GET  /api/sync?view=overview&limit&offset&status&automation&mode&failed=1 -> { projects }
+// GET  /api/sync?projectId=&view=pages&state&limit&offset -> { pages, stats }
+// PUT  /api/sync { projectId, pause: true|false } -> pause/resume automation
 // All require a session and only touch the caller's own projects.
 
 import { randomUUID } from 'node:crypto';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { verifyAccessToken as realVerify } from '../../_lib/mysql-storage.js';
 import * as realStore from '../../_lib/sync-store.js';
-import { runProjectSync as realRunProjectSync, applicableSources, SOURCES } from '../../_lib/sync-runner.js';
+import * as realCrawlStore from '../../_lib/sync-crawl-store.js';
+import { runProjectSync as realRunProjectSync, applicableSources, SOURCES, SYNC_SOURCE_KEYS } from '../../_lib/sync-runner.js';
 
-const SCOPES = ['all', 'gsc'];
+const SCOPES = ['all', ...SYNC_SOURCE_KEYS];
 const MODES = ['full', 'incremental'];
 
 const clean = (msg) => String(msg || '').replace(/Bearer\s+\S+/gi, '[redacted]').slice(0, 300);
@@ -18,6 +22,7 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
   const headers = { ...corsHeaders('GET, POST, PUT, OPTIONS'), 'Cache-Control': 'no-store' };
   if (request.method === 'OPTIONS') return emptyResponse(204, headers);
   const store = { ...realStore, ...(deps.store || {}) };
+  const crawlStore = { ...realCrawlStore, ...(deps.crawlStore || {}) };
   const verify = deps.verifyAccessToken || realVerify;
   const runProjectSync = deps.runProjectSync || realRunProjectSync;
   const fail = (status, error, extra = {}) => jsonResponse({ error, ...extra }, status, headers);
@@ -27,13 +32,37 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
     const userId = decoded.uid;
 
     if (request.method === 'GET') {
-      const projectId = new URL(request.url).searchParams.get('projectId');
+      const q = new URL(request.url).searchParams;
+      const view = q.get('view');
+      const limit = Math.max(1, Math.min(Number.parseInt(q.get('limit'), 10) || 50, 200));
+      const offset = Math.max(0, Number.parseInt(q.get('offset'), 10) || 0);
+      if (view === 'overview') {
+        const rows = await store.listOverview(userId, {
+          limit, offset,
+          status: q.get('status') || undefined,
+          automation: q.get('automation') || undefined,
+          mode: q.get('mode') || undefined,
+          failed: q.get('failed') === '1'
+        });
+        return jsonResponse({ projects: rows.map(({ user_id, ...rest }) => rest), limit, offset }, 200, headers);
+      }
+      const projectId = q.get('projectId');
       if (!projectId) return fail(400, 'projectId is required');
       const settings = await store.getSyncSettings(userId, projectId);
       if (!settings) return fail(404, 'Project not found');
+      if (view === 'pages') {
+        const state = q.get('state') || undefined;
+        if (state && !realCrawlStore.PAGE_STATES.includes(state)) return fail(400, `state must be one of: ${realCrawlStore.PAGE_STATES.join(', ')}`);
+        const [pages, stats] = await Promise.all([
+          crawlStore.listPages(userId, projectId, { state, limit, offset }),
+          crawlStore.crawlStats(userId, projectId)
+        ]);
+        return jsonResponse({ pages: pages.map(({ user_id, ...rest }) => rest), stats }, 200, headers);
+      }
       const { runs, sources } = await store.listRuns(userId, projectId, { limit: 20 });
+      const crawlStats = await crawlStore.crawlStats(userId, projectId);
       return jsonResponse(
-        { settings, runs: runs.map(({ user_id, ...rest }) => rest), sources },
+        { settings, runs: runs.map(({ user_id, ...rest }) => rest), sources, crawlStats },
         200,
         headers
       );
@@ -45,6 +74,15 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
     if (!projectId || typeof projectId !== 'string') return fail(400, 'projectId is required');
 
     if (request.method === 'PUT') {
+      if (body.pause !== undefined) {
+        if (typeof body.pause !== 'boolean') return fail(400, 'pause must be true or false');
+        const res = await store.setPaused(userId, projectId, body.pause, 'Paused by user');
+        if (!res.ok) {
+          if (res.errors?.includes('Project not found')) return fail(404, 'Project not found');
+          return fail(400, (res.errors || ['Invalid settings']).join('; '), { errors: res.errors });
+        }
+        return jsonResponse({ settings: res.settings }, 200, headers);
+      }
       const existing = await store.getSyncSettings(userId, projectId);
       if (!existing) return fail(404, 'Project not found');
       const patch = body.settings && typeof body.settings === 'object' ? body.settings : {};

@@ -29,7 +29,7 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
 
   try {
     const body = await request.json().catch(() => ({}));
-    const limit = Math.max(1, Math.min(Number(body?.limit) || 2, 10));
+    const limit = Math.max(1, Math.min(Number(body?.limit) || 1, 10));
     (deps.configureDb || configureMysqlConnection)(env);
     const run = deps.runSyncTick || realRunSyncTick;
     const result = await run(env, { limit });
