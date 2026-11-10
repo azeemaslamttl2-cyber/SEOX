@@ -33,15 +33,35 @@ test("reapStaleRuns only targets running rows older than cutoff, bound params", 
   const runUpd = db.calls[2];
   assert.match(runUpd.sql, /project_sync_runs/);
   assert.match(runUpd.sql, /status = 'running'/);
-  assert.ok(runUpd.params.includes("2026-11-10 12:00:00"));
-  assert.ok(runUpd.params.includes("Interrupted (service restart or timeout)."));
-  assert.equal(db.calls.length, 3);
+  assert.deepEqual(srcUpd.params, ["2026-11-10 12:00:00", "Interrupted (service restart or timeout).", 1, 2]);
+  assert.deepEqual(runUpd.params, ["2026-11-10 12:00:00", "Interrupted (service restart or timeout).", 1, 2]);
+  assert.equal(db.calls.length, 4); // select, source update, run update, orphan pass
 });
 
 test("reapStaleRuns does nothing when nothing is stale", async () => {
   const db = fakeDb({ selects: [[]] });
   assert.deepEqual(await reapStaleRuns({ now, db }), { runs: 0, sources: 0 });
-  assert.equal(db.calls.length, 1);
+  assert.equal(db.calls.length, 2); // select + orphan pass only
+  assert.match(db.calls[1].sql, /project_sync_source_runs/);
+});
+
+test("reapStaleRuns marks orphaned running source rows whose parent already finished", async () => {
+  const db = fakeDb({ selects: [[]], updates: [{ affectedRows: 4 }] });
+  const r = await reapStaleRuns({ now, db });
+  assert.deepEqual(r, { runs: 0, sources: 4 });
+  const c = db.calls[1];
+  assert.match(c.sql, /UPDATE project_sync_source_runs/);
+  assert.match(c.sql, /status = 'running' AND started_at < ?/);
+  assert.match(c.sql, /LIMIT 500/);
+  // recent sources are excluded by the cutoff param
+  assert.deepEqual(c.params, ["2026-11-10 12:00:00", "Interrupted (service restart or timeout).", "2026-11-10 11:30:00"]);
+});
+
+test("both functions work with an injected db (ready is a no-op for non-default db)", async () => {
+  const db = fakeDb();
+  await reapStaleRuns({ now, db });
+  await pruneOldRuns({ now, db });
+  assert.ok(db.calls.length >= 2);
 });
 
 test("reapStaleRuns loops over full batches", async () => {

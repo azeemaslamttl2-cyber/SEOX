@@ -71,10 +71,12 @@ test("deduplicates homepage and skips private/invalid changed URLs", async () =>
 });
 
 test("missing API key fails", async () => {
+  let calls = 0;
   const r = await pagespeedSource.run({
     env: {}, project, settings,
-    options: { psiFetch: async () => assert.fail("no call"), listChanged: async () => [], getApiKey: async () => "" },
+    options: { psiFetch: async () => (calls++, ok({})), listChanged: async () => [], getApiKey: async () => "" },
   });
+  assert.equal(calls, 0);
   assert.equal(r.status, "failed");
   assert.equal(r.error, "PageSpeed API key not configured.");
 });
@@ -107,4 +109,67 @@ test("5xx fails; incomplete result is a page error", async () => {
     options: { psiFetch: async () => ok({}), listChanged: async () => [], getApiKey },
   });
   assert.equal(r.status, "failed");
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const three = async () => [{ url: "https://example.com/a" }, { url: "https://example.com/b" }];
+
+test("pages are analysed concurrently (time ~ max, not sum)", async () => {
+  let active = 0, peak = 0;
+  const psiFetch = async () => { active++; peak = Math.max(peak, active); await sleep(60); active--; return ok(lighthouse()); };
+  const t0 = Date.now();
+  const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey } });
+  assert.equal(r.recordsProcessed, 3);
+  assert.equal(peak, 3);
+  assert.ok(Date.now() - t0 < 160);
+  assert.equal(r.summary.budgetMs, 60000);
+  assert.deepEqual(r.summary.skipped, []);
+});
+
+test("psiFetch gets timeoutMs = min(55000, budget)", async () => {
+  const seen = [];
+  const psiFetch = async (u, o) => (seen.push(o.timeoutMs), ok(lighthouse()));
+  await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: async () => [], getApiKey } });
+  await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: async () => [], getApiKey, budgetMs: 20000 } });
+  assert.deepEqual(seen, [55000, 20000]);
+});
+
+test("slow page is cut at the budget without failing the others", async () => {
+  const psiFetch = async (u) => (u.includes(encodeURIComponent("/a")) ? sleep(2000).then(() => ok(lighthouse())) : ok(lighthouse()));
+  const t0 = Date.now();
+  const r = await pagespeedSource.run({
+    env: {}, project, settings,
+    options: { psiFetch, listChanged: three, getApiKey, budgetMs: 80, minBudgetMs: 0 },
+  });
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(r.status, "completed");
+  assert.equal(r.recordsProcessed, 2);
+  assert.match(r.summary.errors[0], /timed out/);
+});
+
+test("mid-run 429 on one page keeps the successful pages", async () => {
+  const psiFetch = async (u) => (u.includes(encodeURIComponent("/b")) ? { ok: false, status: 429, json: async () => ({}) } : ok(lighthouse()));
+  const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey } });
+  assert.equal(r.status, "completed");
+  assert.equal(r.recordsProcessed, 2);
+  assert.match(r.summary.errors[0], /429/);
+  assert.equal(JSON.stringify(r).includes(KEY), false);
+});
+
+test("5xx on all pages: every page still attempted, failed, no key", async () => {
+  let calls = 0;
+  const psiFetch = async () => (calls++, { ok: false, status: 503, json: async () => ({}) });
+  const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey } });
+  assert.equal(calls, 3);
+  assert.equal(r.status, "failed");
+  assert.equal(JSON.stringify(r).includes(KEY), false);
+});
+
+test("budget below minimum skips pages", async () => {
+  let calls = 0;
+  const psiFetch = async () => (calls++, ok(lighthouse()));
+  const r = await pagespeedSource.run({ env: {}, project, settings, options: { psiFetch, listChanged: three, getApiKey, budgetMs: 5000 } });
+  assert.equal(calls, 0);
+  assert.equal(r.status, "failed");
+  assert.equal(r.summary.skipped.length, 3);
 });

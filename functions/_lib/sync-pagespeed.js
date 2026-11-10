@@ -11,6 +11,8 @@ import { sanitizeMessage } from "./sync-gsc.js";
 
 const PSI_ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 const MAX_CHANGED_PAGES = 2;
+const DEFAULT_BUDGET_MS = 60000;
+const MIN_ATTEMPT_MS = 10000;
 
 function scrub(message, apiKey) {
   let text = String(message ?? "");
@@ -41,8 +43,8 @@ function toPageResult(url, data) {
   };
 }
 
-const defaultPsiFetch = (apiUrl) =>
-  googleFetch(apiUrl, { headers: { Accept: "application/json" } }, { timeoutMs: 55000, retries: 0, label: "PageSpeed API" });
+const defaultPsiFetch = (apiUrl, { timeoutMs = 55000 } = {}) =>
+  googleFetch(apiUrl, { headers: { Accept: "application/json" } }, { timeoutMs, retries: 0, label: "PageSpeed API" });
 
 function homepageUrl(project) {
   if (project.full_url) return String(project.full_url);
@@ -84,33 +86,49 @@ async function run({ env, project, settings, options = {} }) {
     }
     if (!urls.length) return { status: "failed", ...empty, error: "No valid public URL to analyse.", summary: { pages: [] } };
 
-    const pages = [];
-    const errors = [];
-    for (const url of urls) {
+    const clock = options.clock || Date.now;
+    const budgetMs = Number.isFinite(options.budgetMs) ? options.budgetMs : DEFAULT_BUDGET_MS;
+    const minBudgetMs = Number.isFinite(options.minBudgetMs) ? options.minBudgetMs : MIN_ATTEMPT_MS;
+    const startedAt = clock();
+    const remaining = Math.max(0, budgetMs - (clock() - startedAt));
+    const timeoutMs = Math.min(55000, remaining);
+    const skipped = [];
+    const attempt = async (url) => {
       const apiUrl = `${PSI_ENDPOINT}?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apiKey)}&strategy=mobile&category=performance&category=accessibility&category=seo&category=best-practices`;
+      let timer;
       try {
-        const response = await psiFetch(apiUrl);
-        if (!response.ok) {
-          errors.push(`PageSpeed API returned HTTP ${response.status}`);
-          if (response.status === 429 || response.status >= 500) break;
-          continue;
-        }
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("PageSpeed analysis timed out")), timeoutMs);
+        });
+        const response = await Promise.race([Promise.resolve(psiFetch(apiUrl, { timeoutMs })), timeout]);
+        if (!response.ok) return { error: `PageSpeed API returned HTTP ${response.status}` };
         const data = await response.json().catch(() => ({}));
         const result = toPageResult(url, data);
-        if (!result) {
-          errors.push("PageSpeed returned incomplete results.");
-          continue;
-        }
-        pages.push(result);
+        return result ? { result } : { error: "PageSpeed returned incomplete results." };
       } catch (error) {
-        errors.push(scrub(error?.message || "PageSpeed request failed", apiKey));
+        return { error: scrub(error?.message || "PageSpeed request failed", apiKey) };
+      } finally {
+        clearTimeout(timer);
       }
+    };
+    let toRun = urls;
+    if (timeoutMs < minBudgetMs) {
+      skipped.push(...urls);
+      toRun = [];
+    }
+    const settled = await Promise.allSettled(toRun.map(attempt));
+    const pages = [];
+    const errors = [];
+    for (const s of settled) {
+      const v = s.status === "fulfilled" ? s.value : { error: scrub(s.reason?.message, apiKey) };
+      if (v.result) pages.push(v.result);
+      else errors.push(v.error);
     }
 
     if (!pages.length) {
-      return { status: "failed", ...empty, error: scrub(errors[0] || "PageSpeed analysis failed.", apiKey), summary: { pages: [] } };
+      return { status: "failed", ...empty, error: scrub(errors[0] || "PageSpeed analysis failed.", apiKey), summary: { pages: [], budgetMs, skipped } };
     }
-    const summary = { pages };
+    const summary = { pages, budgetMs, skipped };
     if (errors.length) summary.errors = errors.map((e) => scrub(e, apiKey));
     return { status: "completed", recordsProcessed: pages.length, recordsChanged: 0, summary };
   } catch (error) {
