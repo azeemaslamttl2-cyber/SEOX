@@ -230,6 +230,18 @@ export async function getKnownUrls(userId, projectId, limit = 1000, { includeRem
   );
 }
 
+/** url_hash values of pages touched (crawled or failed) at/after `since`; used to derive the per-cycle seen-set. */
+export async function getCrawledHashesSince(userId, projectId, since, limit = 100000, db = defaultDb) {
+  await ready(db);
+  const rows = await db.query(
+    `SELECT url_hash FROM project_crawl_pages
+      WHERE user_id = ? AND project_id = ? AND last_crawled_at >= ?
+      LIMIT ${safeLimit(limit, 200000)}`,
+    [userId, projectId, toSqlUtc(since)]
+  );
+  return (rows || []).map((r) => r.url_hash);
+}
+
 export async function crawlStats(userId, projectId, db = defaultDb) {
   await ready(db);
   const rows = await db.query(
