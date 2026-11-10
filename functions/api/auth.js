@@ -78,7 +78,12 @@ async function ensureUsersTable(pool, env = process.env) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   `);
   await ensureProfileColumns(pool);
-  await ensurePasskeysTable(pool);
+  // Only passkey routes need this table; never let it break password/Google login.
+  try {
+    await ensurePasskeysTable(pool);
+  } catch (error) {
+    console.error('ensurePasskeysTable failed:', error?.message);
+  }
 }
 
 async function serializeUser(row, env) {
@@ -197,7 +202,10 @@ async function profileRoute(request, env, input) {
       return Response.json({ ok: true, profile: result.profile });
     });
   } catch (error) {
-    return Response.json({ ok: false, error: error?.message || 'Profile request failed.' }, { status: error?.status || 500 });
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error('Profile route failed:', error);
+    const message = status < 500 ? error?.message || 'Profile request failed.' : 'Profile request failed.';
+    return Response.json({ ok: false, error: message }, { status });
   }
 }
 

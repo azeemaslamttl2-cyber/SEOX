@@ -21,7 +21,13 @@ export async function ensureProfileColumns(pool) {
   const existing = new Set((rows || []).map((row) => String(row.COLUMN_NAME || row.column_name).toLowerCase()));
   for (const [name, definition] of PROFILE_COLUMNS) {
     if (existing.has(name)) continue;
-    await pool.query(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+    try {
+      await pool.query(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+    } catch (error) {
+      // A concurrent first request already added the column.
+      if (error?.code === 'ER_DUP_FIELDNAME' || error?.errno === 1060) continue;
+      throw error;
+    }
   }
 }
 

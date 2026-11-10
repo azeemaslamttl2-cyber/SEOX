@@ -39,6 +39,25 @@ test("ensureProfileColumns only adds the missing ones", async () => {
   assert.equal(pool.calls.filter((c) => /ALTER TABLE/i.test(c.sql)).length, 2);
 });
 
+function racingPool(alterError) {
+  return {
+    async query(sql) {
+      if (/information_schema\.COLUMNS/i.test(sql)) return [[], []];
+      if (/^\s*ALTER TABLE/i.test(sql)) throw alterError;
+      return [{}, []];
+    },
+  };
+}
+
+test("ensureProfileColumns ignores duplicate-column races", async () => {
+  await ensureProfileColumns(racingPool({ code: "ER_DUP_FIELDNAME", errno: 1060 }));
+  await ensureProfileColumns(racingPool({ errno: 1060 }));
+});
+
+test("ensureProfileColumns rethrows other ALTER errors", async () => {
+  await assert.rejects(ensureProfileColumns(racingPool({ code: "ER_ACCESS_DENIED_ERROR" })));
+});
+
 test("ensurePasskeysTable issues one CREATE TABLE statement", async () => {
   const pool = fakePool([]);
   await ensurePasskeysTable(pool);

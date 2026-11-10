@@ -3,7 +3,7 @@ import { AlertCircle, KeyRound, Loader2 } from "lucide-react";
 import { COMPANY_SIZES, ROLES } from "../lib/profileOptions.js";
 import { passkeyErrorMessage, registerPasskey } from "../lib/auth.js";
 import { saveProfile } from "../lib/mysqlAuth.js";
-import { getPersistedAuthUser, getSessionToken, persistAuthUser } from "../lib/authSession.js";
+import { clearSession, getPersistedAuthUser, getSessionToken, persistAuthUser } from "../lib/authSession.js";
 
 function passkeysSupported() {
   return typeof window !== "undefined" && Boolean(window.PublicKeyCredential);
@@ -47,6 +47,11 @@ export default function CompleteProfileModal({ onDone }) {
       if (passkeysSupported()) setStep("passkey");
       else onDone?.();
     } catch (err) {
+      if (err?.status === 401) {
+        // Session expired: leave the non-dismissable modal by signing out.
+        clearSession();
+        return;
+      }
       setError(err?.message || "Could not save your details. Please try again.");
     } finally {
       setBusy(false);
