@@ -101,7 +101,9 @@ export async function googleJson(url, init, label) {
   const response = await googleFetch(url, init, { label });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw fail("GSC_API_ERROR", payload?.error?.message || `${label} returned HTTP ${response.status}`);
+    const error = fail("GSC_API_ERROR", payload?.error?.message || `${label} returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }

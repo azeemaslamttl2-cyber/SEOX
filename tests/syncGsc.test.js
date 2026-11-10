@@ -134,3 +134,59 @@ test("unexpected errors fail without leaking tokens", async () => {
   assert.doesNotMatch(r.error, /ya29|Bearer|1\/\/xyz/);
   assert.doesNotMatch(JSON.stringify(r), /ya29/);
 });
+
+test("401 from sites list or analytics -> needs_reauth; 403 quota -> failed; invalid_grant message -> needs_reauth", async () => {
+  const withStatus = (status, msg = "denied") => Object.assign(new Error(msg), { code: "GSC_API_ERROR", status });
+  const run = async (o) => (await syncSearchConsole({ env: {}, project, mode: "full", options: makeDeps(o).options })).status;
+  assert.equal(await run({ loadSite: async () => { throw withStatus(401); } }), "needs_reauth");
+  assert.equal(await run({ request: async () => { throw withStatus(401); } }), "needs_reauth");
+  assert.equal(await run({ request: async () => { throw withStatus(403, "Quota exceeded"); } }), "failed");
+  assert.equal(await run({ loadSite: async () => { throw new Error("invalid_grant: Token has been revoked"); } }), "needs_reauth");
+});
+
+test("long values are truncated but ids use untruncated values", async () => {
+  const prefix = "x".repeat(1000);
+  const rows = [
+    { keys: ["2026-11-01", "q".repeat(900), prefix + "a"], clicks: 1, impressions: 1, ctr: 1, position: 1 },
+    { keys: ["2026-11-01", "q".repeat(900), prefix + "b"], clicks: 1, impressions: 1, ctr: 1, position: 1 },
+  ];
+  const d = makeDeps({ request: async () => rows });
+  const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
+  assert.equal(r.status, "completed");
+  const p = d.writes[0].params;
+  assert.notEqual(p[0], p[11]);
+  assert.equal(p[4].length, 500);
+  assert.equal(p[5].length, 1000);
+});
+
+test("75-day window is fetched in 3 contiguous slices; capped slice sets truncated", async () => {
+  const calls = [];
+  const d = makeDeps({ request: async (body) => { calls.push([body.startDate, body.endDate]); return []; } });
+  d.options.db.query = async (sql) => (/MAX\(/.test(sql) ? [{ last: "2026-08-28" }] : { affectedRows: 0 });
+  const r = await syncSearchConsole({ env: {}, project, mode: "incremental", options: d.options });
+  assert.deepEqual(calls, [
+    ["2026-08-25", "2026-09-23"],
+    ["2026-09-24", "2026-10-23"],
+    ["2026-10-24", "2026-11-07"],
+  ]);
+  assert.equal(r.summary.truncated, undefined);
+
+  const rows = await fetchSearchAnalytics({ request: async () => [1, 2], site: "s", startDate: "a", endDate: "b", rowLimit: 2, maxRows: 4 });
+  assert.equal(rows.truncated, true);
+  const capped = makeDeps({ request: async () => Array.from({ length: 2 }, (_, i) => ({ keys: ["2026-11-01", "q" + i, "p"], impressions: 1 })) });
+  const r2 = await syncSearchConsole({ env: {}, project, mode: "full", options: { ...capped.options, rowLimit: 2, maxRows: 2 } });
+  assert.equal(r2.status, "completed");
+  assert.equal(r2.summary.truncated, true);
+  assert.equal(r2.summary.truncatedSlices, 3);
+});
+
+test("rowLimit 0 does not hang", async () => {
+  const rows = await fetchSearchAnalytics({ request: async () => [], site: "s", startDate: "a", endDate: "b", rowLimit: 0 });
+  assert.equal(rows.length, 0);
+});
+
+test("sanitizer strips JSON-style and bare refresh tokens", async () => {
+  const d = makeDeps({ loadSite: async () => { throw new Error('bad {"refresh_token": "1//0gABC-d", "x":1} and 1//0gZZZ'); } });
+  const r = await syncSearchConsole({ env: {}, project, mode: "full", options: d.options });
+  assert.doesNotMatch(r.error, /1\/\/|0gABC|0gZZZ/);
+});

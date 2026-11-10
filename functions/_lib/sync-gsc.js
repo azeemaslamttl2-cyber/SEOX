@@ -37,23 +37,43 @@ export async function fetchSearchAnalytics({
   rowLimit = 25000,
   maxRows = 100000,
 }) {
+  rowLimit = Math.max(1, Math.floor(Number(rowLimit) || 1));
   const all = [];
   let startRow = 0;
+  let truncated = false;
   while (all.length < maxRows) {
     const page = (await request({ startDate, endDate, dimensions, rowLimit, startRow, dataState: "final" }, site)) || [];
     all.push(...page);
     if (page.length < rowLimit) break;
     startRow += rowLimit;
+    if (all.length >= maxRows) truncated = true;
   }
-  return all.length > maxRows ? all.slice(0, maxRows) : all;
+  const rows = all.length > maxRows ? all.slice(0, maxRows) : all;
+  rows.truncated = truncated;
+  return rows;
 }
+
+export function splitWindow(startDate, endDate, sliceDays = 30) {
+  const slices = [];
+  const endMs = dayMs(endDate);
+  for (let cur = dayMs(startDate); cur <= endMs; cur += sliceDays * DAY_MS) {
+    slices.push({ startDate: isoDay(cur), endDate: isoDay(Math.min(cur + (sliceDays - 1) * DAY_MS, endMs)) });
+  }
+  return slices;
+}
+
+const clip = (value, max) => {
+  const chars = Array.from(String(value ?? ""));
+  return chars.length > max ? chars.slice(0, max).join("") : chars.join("");
+};
 
 export function sanitizeMessage(message) {
   return String(message || "Search Console sync failed.")
     .replace(/Authorization:?\s*Bearer\s+\S+/gi, "[redacted]")
     .replace(/Bearer\s+\S+/gi, "[redacted]")
     .replace(/ya29\.[\w-]+/g, "[redacted]")
-    .replace(/(refresh_token|access_token|client_secret)=[^\s&]+/gi, "$1=[redacted]")
+    .replace(/["']?(refresh_token|access_token|client_secret)["']?\s*[:=]\s*["']?[^\s&"',]+/gi, "$1=[redacted]")
+    .replace(/1\/\/[\w-]+/g, "[redacted]")
     .slice(0, 500);
 }
 
@@ -66,8 +86,8 @@ function toRecord(row, { project, site }) {
   return {
     id: gscRowId({ projectId: project.project_id, siteUrl: site, date, query, page }),
     date,
-    query: query ?? "",
-    page: page ?? "",
+    query: clip(query, 500),
+    page: clip(page, 1000),
     clicks: num(row.clicks),
     impressions,
     position: Math.round(num(row.position) * 100) / 100,
@@ -78,7 +98,7 @@ function toRecord(row, { project, site }) {
 async function upsertBatch(db, project, site, batch) {
   const params = [];
   for (const r of batch) {
-    params.push(r.id, String(project.user_id), project.project_id, site, r.query, r.page, r.clicks, r.impressions, r.position, r.ctr, r.date);
+    params.push(r.id, String(project.user_id), project.project_id, clip(site, 500), r.query, r.page, r.clicks, r.impressions, r.position, r.ctr, r.date);
   }
   await db.query(
     `INSERT INTO gsc_history (id, user_id, project_id, site_url, query, page_url, clicks, impressions, position, ctr, snapshot_date, created_at)
@@ -134,14 +154,24 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
         return payload?.rows || [];
       });
 
-    const apiRows = await fetchSearchAnalytics({ request, site, startDate, endDate });
-    const records = apiRows.map((r) => toRecord(r, { project, site })).filter(Boolean);
+    const apiRows = [];
+    let truncatedSlices = 0;
+    for (const slice of splitWindow(startDate, endDate)) {
+      const part = await fetchSearchAnalytics({ request, site, ...slice, ...(options.rowLimit && { rowLimit: options.rowLimit }), ...(options.maxRows && { maxRows: options.maxRows }) });
+      if (part.truncated) truncatedSlices += 1;
+      for (const row of part) apiRows.push(row);
+    }
+    const records = [...new Map(apiRows.map((r) => toRecord(r, { project, site })).filter(Boolean).map((r) => [r.id, r])).values()];
     for (let i = 0; i < records.length; i += BATCH_SIZE) {
       await upsertBatch(db, project, site, records.slice(i, i + BATCH_SIZE));
     }
     const latestDate = records.reduce((m, r) => (r.date > m ? r.date : m), "") || null;
 
     const summary = { site, mode, startDate, endDate, rowsFetched: apiRows.length };
+    if (truncatedSlices) {
+      summary.truncated = true;
+      summary.truncatedSlices = truncatedSlices;
+    }
     try {
       const data = await (options.listSitemaps || defaultListSitemaps)(site, token);
       const list = data?.sitemap || [];
@@ -160,7 +190,12 @@ export async function syncSearchConsole({ env, project, mode = "incremental", no
     if (code === "GSC_NOT_CONNECTED") {
       return { status: "completed", ...empty, summary: { skipped: "not_connected" } };
     }
-    const status = code === "GSC_TOKEN_INVALID" || code === "GSC_TOKEN_EXPIRED" ? "needs_reauth" : "failed";
-    return { status, ...empty, error: sanitizeMessage(error?.message), summary: { code: code || null } };
+    const message = sanitizeMessage(error?.message);
+    const reauth =
+      code === "GSC_TOKEN_INVALID" ||
+      code === "GSC_TOKEN_EXPIRED" ||
+      error?.status === 401 ||
+      /invalid_grant|UNAUTHENTICATED|revoked|invalid credentials/i.test(message);
+    return { status: reauth ? "needs_reauth" : "failed", ...empty, error: message, summary: { code: code || null } };
   }
 }
