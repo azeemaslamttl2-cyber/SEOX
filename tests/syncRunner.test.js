@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runProjectSync, runSyncTick, SOURCES } from '../functions/_lib/sync-runner.js';
+
+const NOW = new Date('2026-06-01T10:00:00Z');
+const baseSettings = {
+  enabled: true, gscEnabled: true, integrations: [], frequency: 'daily', customIntervalMinutes: null,
+  startAt: null, timezone: 'UTC', mode: 'incremental', lastRunAt: null,
+  includePatterns: [], excludePatterns: []
+};
+
+function fakeStore(overrides = {}) {
+  const log = { runs: [], finishedRuns: [], sourceRuns: [], finishedSources: [], releases: [] };
+  const store = {
+    log,
+    getSyncSettings: async () => ({ ...baseSettings }),
+    createRun: async (a) => { log.runs.push(a); return 7; },
+    finishRun: async (id, a) => { log.finishedRuns.push({ id, ...a }); },
+    createSourceRun: async (runId, source) => { log.sourceRuns.push(source); return log.sourceRuns.length; },
+    finishSourceRun: async (id, a) => { log.finishedSources.push({ id, ...a }); },
+    releaseLease: async (u, p, t, o) => { log.releases.push({ u, p, t, ...o }); },
+    claimDueProjects: async () => [],
+    ...overrides
+  };
+  return store;
+}
+const src = (key, run, enabled = () => true) => ({ key, enabled, run });
+const deps = (store, sources) => ({
+  store, sources, now: () => NOW,
+  loadProject: async () => ({ user_id: 1, project_id: 'p1', domain: 'a.com' })
+});
+const args = { userId: 1, projectId: 'p1', trigger: 'scheduled', token: 't' };
+
+test('registry has gsc', () => {
+  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc']);
+});
+
+test('one failure + one success => completed_with_errors, both rows', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => { throw new Error('boom Bearer abc123'); }),
+    src('b', async () => ({ status: 'completed', recordsProcessed: 3, recordsChanged: 2, summary: {} }))
+  ]));
+  assert.equal(r.status, 'completed_with_errors');
+  assert.equal(store.log.sourceRuns.length, 2);
+  assert.equal(store.log.finishedSources[0].status, 'failed');
+  assert.ok(!JSON.stringify(store.log.finishedSources[0]).includes('abc123'));
+  assert.equal(store.log.releases[0].failed, false);
+  assert.ok(store.log.releases[0].nextRunAt instanceof Date);
+});
+
+test('all failing => failed and lease failed flag', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => { throw new Error('x'); }),
+    src('b', async () => ({ status: 'needs_reauth', error: 'reauth' }))
+  ]));
+  assert.equal(r.status, 'failed');
+  assert.equal(store.log.releases[0].failed, true);
+});
+
+test('needs_reauth with a success => completed_with_errors, called once', async () => {
+  const store = fakeStore();
+  let calls = 0;
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => { calls += 1; return { status: 'needs_reauth', error: 'x' }; }),
+    src('b', async () => ({ status: 'completed' }))
+  ]));
+  assert.equal(r.status, 'completed_with_errors');
+  assert.equal(calls, 1);
+});
+
+test('skipped sources are not errors', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => ({ status: 'completed', summary: { skipped: 'not_connected' } }))
+  ]));
+  assert.equal(r.status, 'completed');
+  assert.equal(store.log.finishedSources[0].status, 'skipped');
+});
+
+test('lease released in finally even when createRun throws; error not masked', async () => {
+  const store = fakeStore({ createRun: async () => { throw new Error('db down'); } });
+  await assert.rejects(runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'completed' }))])), /db down/);
+  assert.equal(store.log.releases.length, 1);
+});
+
+test('a throwing releaseLease does not mask the result', async () => {
+  const store = fakeStore({ releaseLease: async () => { throw new Error('release broke'); } });
+  const orig = console.error; console.error = () => {};
+  try {
+    const r = await runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'completed' }))]));
+    assert.equal(r.status, 'completed');
+  } finally { console.error = orig; }
+});
+
+test('scope filters sources', async () => {
+  const store = fakeStore();
+  const ran = [];
+  await runProjectSync({}, { ...args, scope: 'gsc' }, deps(store, [
+    src('gsc', async () => { ran.push('gsc'); return { status: 'completed' }; }),
+    src('other', async () => { ran.push('other'); return { status: 'completed' }; })
+  ]));
+  assert.deepEqual(ran, ['gsc']);
+});
+
+test('no applicable source => no run row, lease released, skipped', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [src('a', async () => ({}), () => false)]));
+  assert.deepEqual(r, { runId: null, status: 'skipped' });
+  assert.equal(store.log.runs.length, 0);
+  assert.equal(store.log.releases.length, 1);
+});
+
+test('invalid settings still release with a valid Date', async () => {
+  const store = fakeStore({ getSyncSettings: async () => ({ ...baseSettings, frequency: 'bogus' }) });
+  await runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'completed' }))]));
+  assert.ok(store.log.releases[0].nextRunAt instanceof Date);
+  assert.ok(!Number.isNaN(store.log.releases[0].nextRunAt.getTime()));
+});
+
+test('tick claims, runs sequentially, heartbeats, isolates errors', async () => {
+  const store = fakeStore({
+    claimDueProjects: async (token, limit) => {
+      assert.equal(limit, 2);
+      assert.ok(token);
+      return [
+        { userId: 1, projectId: 'p1', settings: { ...baseSettings } },
+        { userId: 2, projectId: 'p2', settings: { ...baseSettings } }
+      ];
+    }
+  });
+  let n = 0;
+  const beats = [];
+  const d = {
+    ...deps(store, [src('a', async () => { n += 1; if (n === 1) throw new Error('x'); return { status: 'completed' }; })]),
+    loadProject: async (u, p) => { if (p === 'p2') throw new Error('gone'); return { user_id: u, project_id: p }; },
+    recordHeartbeat: async (w, o) => { beats.push({ w, o }); }
+  };
+  const orig = console.error; console.error = () => {};
+  let out;
+  try { out = await runSyncTick({}, { limit: 2 }, d); } finally { console.error = orig; }
+  assert.equal(out.claimed, 2);
+  assert.equal(out.results.length, 2);
+  assert.equal(beats[0].w, 'sync');
+  assert.equal(store.log.releases.length, 2);
+});
