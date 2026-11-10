@@ -367,6 +367,14 @@ async function readCapped(response, maxBytes, signal) {
   return { text: cut.toString('utf8'), bytes: cut.length, truncated };
 }
 
+export const stripBrackets = (hostname) => String(hostname ?? '').replace(/^\[|\]$/g, '');
+
+/** True when the host is an IP literal (v4, or v6 with or without brackets) that is not publicly routable. */
+export function isNonPublicIpLiteral(hostname) {
+  const literal = stripBrackets(hostname);
+  return net.isIP(literal) !== 0 && !isPublicAddress(literal);
+}
+
 function validateHop(target, base) {
   let url;
   try {
@@ -376,8 +384,7 @@ function validateHop(target, base) {
   }
   if (!url) throw codedError('SSRF_BLOCKED');
   // IP literals never reach the connect-time lookup, so validate them here.
-  const literal = url.hostname.replace(/^[|]$/g, '');
-  if (net.isIP(literal) && !isPublicAddress(literal)) throw codedError('SSRF_BLOCKED');
+  if (isNonPublicIpLiteral(url.hostname)) throw codedError('SSRF_BLOCKED');
   if (url.port !== '' && url.port !== '80' && url.port !== '443') throw codedError('SSRF_BLOCKED', 'port not allowed');
   if (url.toString().length > MAX_URL_LENGTH) throw codedError('SSRF_BLOCKED', 'URL too long');
   return url;

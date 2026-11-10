@@ -199,6 +199,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
     // ---- workers ----
     const totals = { newPages: 0, updatedPages: 0, unchangedPages: 0, failedPages: 0, blockedPages: 0 };
     let attempted = 0;
+    let truncatedPages = 0;
     let pageBuf = [];
     let failBuf = [];
     let stop = false;
@@ -256,6 +257,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
         return;
       }
       const parsed = fetched.parsed || {};
+      if (parsed.truncatedForParse) truncatedPages += 1;
       const audit = parsed.audit || {};
       pageBuf.push({
         url,
@@ -326,7 +328,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
 
     // ---- persist ----
     const finished = queue.length === 0 || pagesThisCycle >= maxUrls;
-    const summary = { ...totals, pagesThisCycle, queueLeft: finished ? 0 : queue.length, hasMore: !finished };
+    const summary = { ...totals, truncatedForParse: truncatedPages, pagesThisCycle, queueLeft: finished ? 0 : queue.length, hasMore: !finished };
     if (frontierCapped) summary.frontierCapped = true;
     if (robotsUnavailable) summary.robotsUnavailable = true;
     if (finished) {

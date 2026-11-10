@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCrawlText } from '../functions/_handlers/crawler-fetch.js';
 import { urlHash, contentHash, classifyPage } from '../functions/_lib/sync-crawl-store.js';
-import { fetchPage, matchesPatterns, parseRobots, isAllowedByRobots, isPublicAddress, makeSafeLookup } from '../functions/_lib/sync-crawl-fetch.js';
+import { fetchPage, matchesPatterns, parseRobots, isAllowedByRobots, isPublicAddress, makeSafeLookup, stripBrackets, isNonPublicIpLiteral } from '../functions/_lib/sync-crawl-fetch.js';
 import { crawlProject, crawlSource } from '../functions/_lib/sync-crawl.js';
 
 // ---------- matchesPatterns ----------
@@ -763,4 +763,30 @@ test('fetchPage rejects IP-literal hosts in reserved ranges and allows public li
   assert.equal((await fetchPage('http://93.184.216.34/', { fetchImpl: ok, timeoutMs: 1000 })).status, 200);
   const redir = async () => resp(302, { location: 'http://203.0.113.5/x' });
   await assert.rejects(fetchPage('https://e.com/', { fetchImpl: redir, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED');
+});
+
+test('bracketed IPv6 literals are judged by the new helper, not only by isBlockedFetchHostname', () => {
+  assert.equal(stripBrackets('[::1]'), '::1');
+  assert.equal(stripBrackets('example.com'), 'example.com');
+  for (const h of ['[::1]', '[2001:db8::1]', '[fc00::1]', '[::ffff:198.51.100.10]', '198.51.100.10']) {
+    assert.equal(isNonPublicIpLiteral(h), true, h);
+  }
+  assert.equal(isNonPublicIpLiteral('[2606:4700:4700::1111]'), false);
+  assert.equal(isNonPublicIpLiteral('93.184.216.34'), false);
+  assert.equal(isNonPublicIpLiteral('example.com'), false);
+  assert.equal(isPublicAddress(stripBrackets('[2606:4700:4700::1111]')), true);
+});
+
+test('crawlProject summary counts pages truncated for parsing', async () => {
+  const ctx = { ...makeSite({ '/': page('Home', ['/a']), '/a': page('A') }), mem: makeStore() };
+  const orig = ctx.fakeFetch;
+  ctx.fakeFetch = async (u, o) => {
+    const r = await orig(u, o);
+    if (u.endsWith('/a')) r.parsed = { ...r.parsed, truncatedForParse: true };
+    return r;
+  };
+  const r = await run(ctx);
+  assert.equal(r.summary.truncatedForParse, 1);
+  const none = { ...makeSite({ '/': page('Home') }), mem: makeStore() };
+  assert.equal((await run(none)).summary.truncatedForParse, 0);
 });
