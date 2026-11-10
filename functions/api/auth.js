@@ -7,6 +7,8 @@ import { loadProfile, saveProfile } from '../_lib/profile-store.js';
 import { getAdminSettings } from '../_lib/app-settings.js';
 import { ensureProfileColumns, ensurePasskeysTable } from '../_lib/auth-schema.js';
 import { appOrigin, googleRedirectUri } from '../_lib/google-redirects.js';
+import { passkeyRp } from '../_lib/passkeys.js';
+import { passkeyRegisterOptions, passkeyRegisterVerify, passkeyLoginOptions, passkeyLoginVerify } from '../_lib/passkey-routes.js';
 
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -199,6 +201,29 @@ async function profileRoute(request, env, input) {
   }
 }
 
+// Passkey routes. `auth` routes require a signed-in user; `db` routes need the
+// pool. Errors with a status below 500 are our own messages (e.g. requireUser's
+// 401); anything else is logged and answered with a generic message so library
+// or database error text never reaches the client.
+async function passkeyRoute(request, env, body, handler, { auth = false, db = true } = {}) {
+  try {
+    const user = auth ? await requireUser(request, env) : null;
+    const rp = passkeyRp(request, env);
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    if (!db) return await handler({ user, body, rp, env, now });
+    return await withPool(env, async (pool) => {
+      if (!pool) return Response.json({ ok: false, error: 'Database is not configured.' }, { status: 500 });
+      await ensureUsersTable(pool, env);
+      return handler({ pool, user, body, rp, env, now, serializeUser });
+    });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error('Passkey route failed:', error);
+    const message = status < 500 ? error.message : 'Passkey request failed.';
+    return Response.json({ ok: false, error: message }, { status });
+  }
+}
+
 export async function onRequestGet({ request, env }) {
   if (new URL(request.url).pathname.endsWith('/profile')) {
     return profileRoute(request, env);
@@ -276,6 +301,19 @@ export async function onRequestPost({ request, env }) {
 
     if (path.endsWith('/profile')) {
       return profileRoute(request, env, body);
+    }
+
+    if (path.endsWith('/passkey/register/options')) {
+      return passkeyRoute(request, env, body, passkeyRegisterOptions, { auth: true });
+    }
+    if (path.endsWith('/passkey/register/verify')) {
+      return passkeyRoute(request, env, body, passkeyRegisterVerify, { auth: true });
+    }
+    if (path.endsWith('/passkey/login/options')) {
+      return passkeyRoute(request, env, body, passkeyLoginOptions, { db: false });
+    }
+    if (path.endsWith('/passkey/login/verify')) {
+      return passkeyRoute(request, env, body, passkeyLoginVerify);
     }
 
     if (path.endsWith('/register')) {
