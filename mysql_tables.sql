@@ -555,3 +555,66 @@ CREATE TABLE IF NOT EXISTS `yandex_connections` (
 /*!40014 SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1) */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40111 SET SQL_NOTES=IFNULL(@OLD_SQL_NOTES, 1) */;
+-- Dumping structure for table code-step-mysql.project_sync_settings
+CREATE TABLE IF NOT EXISTS `project_sync_settings` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `crawl_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `gsc_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `integrations_enabled` json DEFAULT NULL,
+  `mode` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'manual',
+  `frequency` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'daily',
+  `custom_interval_minutes` int DEFAULT NULL,
+  `start_at` datetime DEFAULT NULL,
+  `timezone` varchar(64) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'UTC',
+  `options` json DEFAULT NULL,
+  `next_run_at` datetime DEFAULT NULL,
+  `last_run_at` datetime DEFAULT NULL,
+  `consecutive_failures` int NOT NULL DEFAULT '0',
+  `lease_token` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `lease_expires_at` datetime DEFAULT NULL,
+  `paused_reason` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_sync_settings_project` (`user_id`,`project_id`),
+  KEY `idx_project_sync_settings_due` (`enabled`,`next_run_at`),
+  CONSTRAINT `fk_project_sync_settings_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_sync_runs
+CREATE TABLE IF NOT EXISTS `project_sync_runs` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `trigger_type` varchar(20) COLLATE utf8mb4_general_ci NOT NULL,
+  `mode` varchar(20) COLLATE utf8mb4_general_ci NOT NULL,
+  `scope` varchar(50) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `status` varchar(30) COLLATE utf8mb4_general_ci NOT NULL,
+  `started_at` datetime NOT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  `summary` json DEFAULT NULL,
+  `error` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_project_sync_runs_project` (`user_id`,`project_id`,`started_at`),
+  CONSTRAINT `fk_project_sync_runs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_sync_source_runs
+CREATE TABLE IF NOT EXISTS `project_sync_source_runs` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `run_id` bigint NOT NULL,
+  `source` varchar(50) COLLATE utf8mb4_general_ci NOT NULL,
+  `status` varchar(30) COLLATE utf8mb4_general_ci NOT NULL,
+  `records_processed` int NOT NULL DEFAULT '0',
+  `records_changed` int NOT NULL DEFAULT '0',
+  `error` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `summary` json DEFAULT NULL,
+  `started_at` datetime NOT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_project_sync_source_runs_run` (`run_id`),
+  CONSTRAINT `fk_project_sync_source_runs_run` FOREIGN KEY (`run_id`) REFERENCES `project_sync_runs` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
