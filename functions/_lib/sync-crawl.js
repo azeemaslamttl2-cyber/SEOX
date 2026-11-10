@@ -2,20 +2,24 @@
  * Server-side crawler source for automated project sync (stage 2).
  *
  * Runs one time-boxed slice per invocation. Resume state lives in
- * project_crawl_state (frontier JSON + counters); the per-cycle "seen" set is
- * derived from the DB (pages touched since the cycle began) plus the frontier,
- * so no extra columns are needed.
+ * project_crawl_state (frontier JSON `{ rootHost, items }` + counters); the
+ * per-cycle "seen" set is derived from the DB (pages touched since the cycle
+ * began) plus the frontier, so no extra columns are needed.
  */
 import { parsePublicHttpUrl } from './url-security.js';
 import { normalizeCrawlUrl, isLikelyAsset, shouldParseForLinks } from '../../src/lib/siteCrawler.js';
+import { scanSitemapLocs } from '../_handlers/crawler-fetch.js';
+import { tuneOutboundNetworking } from './google-fetch.js';
 import * as defaultStore from './sync-crawl-store.js';
-import { fetchPage as defaultFetchPage, matchesPatterns, parseRobots, isAllowedByRobots, SEOX_UA } from './sync-crawl-fetch.js';
+import { fetchPage as defaultFetchPage, matchesPatterns, parseRobots, isAllowedByRobots, SEOX_UA, MAX_URL_LENGTH } from './sync-crawl-fetch.js';
 
 const MAX_CONCURRENCY = 5;
 const MAX_FRONTIER = 5000;
 const MAX_SITEMAP_URLS = 5000;
 const MAX_SITEMAP_CHILDREN = 20;
 const MAX_CRAWL_DELAY_MS = 10000;
+const MAX_REQUEST_MS = 30000;
+const GRACE_MS = 5000;
 const FLUSH_EVERY = 50;
 
 const clampInt = (v, lo, hi, dflt) => {
@@ -24,14 +28,6 @@ const clampInt = (v, lo, hi, dflt) => {
 };
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hostKey = (host) => String(host).toLowerCase().replace(/^www\./, '');
-
-function sitemapLocs(text) {
-  const out = [];
-  for (const m of String(text || '').matchAll(/<loc[^>]*>\s*([^<]+?)\s*<\/loc>/gi)) {
-    out.push(m[1].replace(/&amp;/g, '&'));
-  }
-  return out;
-}
 
 function linkUrl(item) {
   return typeof item === 'string' ? item : item?.url || '';
@@ -46,16 +42,23 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
   const budgetMs = options.budgetMs ?? 60000;
   const nowDate = now || options.now || new Date();
   const startedAt = clock();
-  const outOfBudget = () => clock() - startedAt >= budgetMs;
+  const remainingMs = () => budgetMs - (clock() - startedAt);
+  const outOfBudget = () => remainingMs() <= 0;
 
   const maxUrls = clampInt(settings.maxUrls, 1, 100000, 5000);
   const maxDepth = clampInt(settings.maxDepth, 1, 20, 10);
   const concurrency = clampInt(settings.concurrency, 1, MAX_CONCURRENCY, 3);
-  const timeoutMs = clampInt(settings.timeoutMs, 1000, 60000, 15000);
+  const timeoutSetting = clampInt(settings.timeoutMs, 1000, 60000, 15000);
   let delayMs = clampInt(settings.delayMs, 0, MAX_CRAWL_DELAY_MS, 250);
   const respectRobots = settings.respectRobots !== false;
   const includePatterns = settings.includePatterns || [];
   const excludePatterns = settings.excludePatterns || [];
+
+  // Never let one request outlive the invocation budget by more than a small grace period.
+  const requestOpts = () => ({
+    timeoutMs: Math.max(1000, Math.min(timeoutSetting, remainingMs() + GRACE_MS, MAX_REQUEST_MS)),
+    userAgent: SEOX_UA
+  });
 
   let root;
   try {
@@ -70,27 +73,51 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
 
   const inScope = (u) => {
     try {
+      if (String(u).length > MAX_URL_LENGTH) return false;
       const p = new URL(u);
-      return (p.protocol === 'http:' || p.protocol === 'https:') && hostKey(p.hostname) === rootKey;
+      return (p.protocol === 'http:' || p.protocol === 'https:') && hostKey(p.hostname) === rootKey && p.port === root.port;
     } catch {
       return false;
     }
   };
-  const fetchOpts = { timeoutMs, userAgent: SEOX_UA };
+  const eligible = (norm) => !isLikelyAsset(norm) && inScope(norm) && matchesPatterns(norm, includePatterns, excludePatterns);
 
   try {
+    try { await tuneOutboundNetworking(); } catch { /* tuning is best-effort */ }
+
     // ---- state ----
     const state = await store.loadCrawlState(userId, projectId, db);
-    const resuming = Boolean(state && state.status === 'running' && Array.isArray(state.frontier) && state.frontier.length);
+    const saved = state?.frontier;
+    const savedItems = Array.isArray(saved) ? saved : Array.isArray(saved?.items) ? saved.items : null;
+    const savedHost = Array.isArray(saved) ? null : saved?.rootHost ?? null;
+    const resuming = Boolean(
+      state && state.status === 'running' && savedItems && savedItems.length &&
+      (savedHost === null || savedHost === rootKey)
+    );
     const cycleStartedAt = resuming && state.cycleStartedAt ? state.cycleStartedAt : nowDate;
     let pagesThisCycle = resuming ? state.pagesThisCycle : 0;
 
     // ---- robots ----
     let rules = { disallow: [], allow: [], sitemaps: [], crawlDelayMs: null };
+    let robotsUnavailable = false;
     try {
-      const rp = await doFetch(new URL('/robots.txt', root.origin).toString(), fetchOpts);
+      const rp = await doFetch(new URL('/robots.txt', root.origin).toString(), requestOpts());
       if (rp.status === 200) rules = parseRobots(rp.text, SEOX_UA);
-    } catch { /* no robots available: treat as allow-all */ }
+      else if (rp.status >= 500) robotsUnavailable = true;
+    } catch {
+      robotsUnavailable = true;
+    }
+    if (robotsUnavailable && respectRobots) {
+      // Unknown robots policy: do not crawl this slice (treated as disallow-all) and leave state untouched.
+      return {
+        status: 'completed', recordsProcessed: 0, recordsChanged: 0,
+        summary: {
+          newPages: 0, updatedPages: 0, unchangedPages: 0, failedPages: 0, blockedPages: 0,
+          pagesThisCycle: resuming ? pagesThisCycle : 0, queueLeft: resuming ? savedItems.length : 0,
+          hasMore: false, robotsUnavailable: true
+        }
+      };
+    }
     if (respectRobots && rules.crawlDelayMs != null) {
       delayMs = Math.min(MAX_CRAWL_DELAY_MS, Math.max(delayMs, rules.crawlDelayMs));
     }
@@ -98,26 +125,31 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
     // ---- queue / seen ----
     const queue = [];
     const seen = new Set();
+    let frontierCapped = false;
     const enqueue = (rawUrl, depth, { force = false } = {}) => {
+      if (String(rawUrl).length > MAX_URL_LENGTH) return false;
       const norm = normalizeCrawlUrl(rawUrl);
       if (!norm || depth > maxDepth) return false;
-      if (!force) {
-        if (isLikelyAsset(norm) || !inScope(norm) || !matchesPatterns(norm, includePatterns, excludePatterns)) return false;
-      }
-      const h = store.urlHash ? store.urlHash(norm) : norm;
+      if (!force && !eligible(norm)) return false;
+      const h = store.urlHash(norm);
       if (seen.has(h)) return false;
       if (pagesThisCycle + queue.length >= maxUrls) return false;
+      if (queue.length >= MAX_FRONTIER) { frontierCapped = true; return false; }
       seen.add(h);
       queue.push({ url: norm, depth });
       return true;
     };
 
     if (resuming) {
-      for (const f of state.frontier) {
-        if (f && f.url) {
-          seen.add(store.urlHash(f.url));
-          queue.push({ url: f.url, depth: Number(f.depth) || 0 });
-        }
+      for (const f of savedItems) {
+        if (!f || !f.url) continue;
+        // Re-validate everything read back from storage.
+        const norm = normalizeCrawlUrl(String(f.url));
+        if (!norm || norm.length > MAX_URL_LENGTH || !eligible(norm)) continue;
+        const h = store.urlHash(norm);
+        if (seen.has(h)) continue;
+        seen.add(h);
+        queue.push({ url: norm, depth: Math.min(maxDepth, Math.max(0, Number(f.depth) || 0)) });
       }
       const done = await store.getCrawledHashesSince(userId, projectId, cycleStartedAt, 200000, db);
       for (const h of done) seen.add(h);
@@ -129,9 +161,10 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
         .slice(0, MAX_SITEMAP_CHILDREN);
       let read = 0;
       const readSitemap = async (u) => {
+        if (outOfBudget()) return null;
         try {
-          const sp = await doFetch(u, fetchOpts);
-          return sp.status === 200 ? { text: sp.text } : null;
+          const sp = await doFetch(u, requestOpts());
+          return sp.status === 200 ? sp.text : null;
         } catch {
           return null;
         }
@@ -139,15 +172,15 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
       const found = [];
       for (const sm of sitemapUrls) {
         if (read >= MAX_SITEMAP_URLS || outOfBudget()) break;
-        const first = await readSitemap(sm);
-        if (!first) continue;
-        const locs = sitemapLocs(first.text);
-        if (/<sitemapindex/i.test(first.text)) {
+        const text = await readSitemap(sm);
+        if (text == null) continue;
+        const locs = scanSitemapLocs(text, { maxLocs: MAX_SITEMAP_URLS, maxLen: MAX_URL_LENGTH });
+        if (/<sitemapindex/i.test(text.slice(0, 4096))) {
           for (const child of locs.filter(inScope).slice(0, MAX_SITEMAP_CHILDREN)) {
             if (read >= MAX_SITEMAP_URLS || outOfBudget()) break;
-            const c = await readSitemap(child);
-            if (!c) continue;
-            const cl = sitemapLocs(c.text).slice(0, MAX_SITEMAP_URLS - read);
+            const ct = await readSitemap(child);
+            if (ct == null) continue;
+            const cl = scanSitemapLocs(ct, { maxLocs: MAX_SITEMAP_URLS - read, maxLen: MAX_URL_LENGTH });
             read += cl.length;
             found.push(...cl);
           }
@@ -168,7 +201,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
     let attempted = 0;
     let pageBuf = [];
     let failBuf = [];
-    let inflight = 0;
+    let stop = false;
 
     const flush = async () => {
       const pages = pageBuf; pageBuf = [];
@@ -182,11 +215,23 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
       if (failures.length) await store.recordFailures(userId, projectId, failures, nowDate, db);
     };
 
+    // Shared limiter: one request start per delay interval across all workers.
+    let nextSlot = 0;
+    const acquireSlot = async () => {
+      if (delayMs <= 0) return true;
+      const t = clock();
+      const startAt = Math.max(t, nextSlot);
+      if (startAt - t >= remainingMs()) return false; // would only wake after the budget is gone
+      nextSlot = startAt + delayMs;
+      if (startAt > t) await sleep(startAt - t);
+      return !outOfBudget();
+    };
+
     const processItem = async (item) => {
       const { url, depth } = item;
       let fetched;
       try {
-        fetched = await doFetch(url, fetchOpts);
+        fetched = await doFetch(url, requestOpts());
       } catch (error) {
         if (error?.code === 'SSRF_BLOCKED') {
           totals.blockedPages += 1;
@@ -203,8 +248,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
           failBuf.push({ url, status: fetched.status, error: 'redirect_offsite' });
           return;
         }
-        const fh = store.urlHash(fetched.finalUrl);
-        seen.add(fh);
+        seen.add(store.urlHash(fetched.finalUrl));
       }
       if (Number(fetched.status) >= 400) {
         totals.failedPages += 1;
@@ -231,15 +275,16 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
         const base = fetched.finalUrl || url;
         for (const l of Array.isArray(parsed.links) ? parsed.links : []) {
           const target = linkUrl(l);
-          if (!target) continue;
+          if (!target || target.length > MAX_URL_LENGTH) continue;
           try { enqueue(new URL(target, base).toString(), depth + 1); } catch { /* bad link */ }
         }
       }
     };
 
+    let inflight = 0;
     const worker = async () => {
       for (;;) {
-        if (outOfBudget() || pagesThisCycle >= maxUrls) return;
+        if (stop || outOfBudget() || pagesThisCycle >= maxUrls) return;
         const item = queue.shift();
         if (!item) {
           if (inflight === 0) return;
@@ -256,24 +301,34 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
           }
         }
         inflight += 1;
-        pagesThisCycle += 1;
-        attempted += 1;
         try {
+          if (!(await acquireSlot())) {
+            queue.unshift(item); // not started: keep it in the frontier
+            return;
+          }
+          pagesThisCycle += 1;
+          attempted += 1;
           await processItem(item);
           if (pageBuf.length + failBuf.length >= FLUSH_EVERY) await flush();
+        } catch (error) {
+          stop = true;
+          throw error;
         } finally {
           inflight -= 1;
         }
-        if (delayMs > 0) await sleep(delayMs);
       }
     };
 
-    await Promise.all(Array.from({ length: concurrency }, worker));
+    const settled = await Promise.allSettled(Array.from({ length: concurrency }, worker));
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
     await flush();
 
     // ---- persist ----
     const finished = queue.length === 0 || pagesThisCycle >= maxUrls;
     const summary = { ...totals, pagesThisCycle, queueLeft: finished ? 0 : queue.length, hasMore: !finished };
+    if (frontierCapped) summary.frontierCapped = true;
+    if (robotsUnavailable) summary.robotsUnavailable = true;
     if (finished) {
       await store.saveCrawlState(userId, projectId, {
         status: 'idle', cycleStartedAt, frontier: null, seenCount: seen.size, sitemapDone: true, pagesThisCycle
@@ -282,13 +337,9 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
         Object.assign(summary, await store.crawlStats(userId, projectId, db));
       } catch { /* stats are optional */ }
     } else {
-      let frontier = queue;
-      if (frontier.length > MAX_FRONTIER) {
-        frontier = [...frontier].sort((a, b) => a.depth - b.depth).slice(0, MAX_FRONTIER);
-        summary.frontierTrimmed = true;
-      }
       await store.saveCrawlState(userId, projectId, {
-        status: 'running', cycleStartedAt, frontier, seenCount: seen.size, sitemapDone: true, pagesThisCycle
+        status: 'running', cycleStartedAt, frontier: { rootHost: rootKey, items: queue },
+        seenCount: seen.size, sitemapDone: true, pagesThisCycle
       }, db);
     }
 

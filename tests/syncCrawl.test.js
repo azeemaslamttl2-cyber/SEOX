@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCrawlText } from '../functions/_handlers/crawler-fetch.js';
 import { urlHash, contentHash, classifyPage } from '../functions/_lib/sync-crawl-store.js';
-import { fetchPage, matchesPatterns, parseRobots, isAllowedByRobots } from '../functions/_lib/sync-crawl-fetch.js';
+import { fetchPage, matchesPatterns, parseRobots, isAllowedByRobots, isPublicAddress, makeSafeLookup } from '../functions/_lib/sync-crawl-fetch.js';
 import { crawlProject, crawlSource } from '../functions/_lib/sync-crawl.js';
 
 // ---------- matchesPatterns ----------
@@ -295,7 +295,7 @@ test('crawlProject: budget exhausted saves frontier and the next call resumes', 
   assert.ok(r1.summary.queueLeft > 0);
   const st = ctx.mem.getState();
   assert.equal(st.status, 'running');
-  assert.ok(Array.isArray(st.frontier) && st.frontier.length > 0);
+  assert.ok(Array.isArray(st.frontier.items) && st.frontier.items.length > 0);
   const firstRound = new Set(ctx.fetched.filter((u) => !u.endsWith('robots.txt') && !u.endsWith('sitemap.xml')));
   ctx.fetched.length = 0;
 
@@ -309,7 +309,7 @@ test('crawlProject: budget exhausted saves frontier and the next call resumes', 
   assert.equal(ctx.mem.pages.size, 5);
 });
 
-test('crawlProject: persisted frontier is capped at 5000 and flags frontierTrimmed', async () => {
+test('crawlProject: queue stops growing at 5000 and flags frontierCapped (nothing queued is dropped)', async () => {
   const links = Array.from({ length: 5200 }, (_, i) => `/p${i}`);
   const ctx = { ...makeSite({ '/': page('Home', links) }), mem: makeStore() };
   let t = 0;
@@ -319,8 +319,9 @@ test('crawlProject: persisted frontier is capped at 5000 and flags frontierTrimm
     options: { fetchPage: f, store: ctx.mem.store, sleep: async () => {}, clock: () => t, budgetMs: 350 }
   });
   assert.equal(r.summary.hasMore, true);
-  assert.equal(ctx.mem.getState().frontier.length, 5000);
-  assert.equal(r.summary.frontierTrimmed, true);
+  assert.ok(ctx.mem.getState().frontier.items.length <= 5000 && ctx.mem.getState().frontier.items.length >= 4990);
+  assert.equal(ctx.mem.getState().frontier.rootHost, 'example.com');
+  assert.equal(r.summary.frontierCapped, true);
 });
 
 test('crawlProject: concurrency is hard-capped at 5', async () => {
@@ -362,4 +363,355 @@ test('crawlProject: full mode re-queues removed known URLs', async () => {
   assert.ok(!ctx.fetched.includes(`${HOST}/old`));
   await run(ctx, {}, {}, 'full');
   assert.ok(ctx.fetched.includes(`${HOST}/old`));
+});
+
+// ======================= review fixes =======================
+
+const timed = (fn) => { const t = Date.now(); const out = fn(); return { ms: Date.now() - t, out }; };
+
+// ---------- C-1: ReDoS ----------
+
+test('ReDoS: sitemap scanner is linear on hostile input and handles CDATA/entities/caps', async () => {
+  const { scanSitemapLocs } = await import('../functions/_handlers/crawler-fetch.js');
+  for (const hostile of ['<loc>' + ' '.repeat(2_000_000) + 'x', '<loc>'.repeat(300_000), '<LOC ' .repeat(300_000)]) {
+    assert.ok(timed(() => scanSitemapLocs(hostile)).ms < 1500);
+  }
+  const xml = '<URLSET><Url><LOC> https://e.com/a?x=1&amp;y=2 </LOC></Url><loc><![CDATA[https://e.com/c]]></loc></URLSET>';
+  assert.deepEqual(scanSitemapLocs(xml), ['https://e.com/a?x=1&y=2', 'https://e.com/c']);
+  const many = '<loc>https://e.com/x</loc>'.repeat(6000);
+  assert.equal(scanSitemapLocs(many).length, 5000);
+  assert.deepEqual(scanSitemapLocs(`<loc>https://e.com/${'a'.repeat(3000)}</loc>`), []);
+});
+
+test('ReDoS: robots and glob matching are linear on hostile patterns', () => {
+  const path = '/' + 'a'.repeat(2000);
+  const rules = { disallow: ['/*a*a*a*a*b', '/*a*a*a*a*a*a*a*a*b'], allow: [] };
+  assert.ok(timed(() => isAllowedByRobots(path, rules)).ms < 500);
+  assert.equal(isAllowedByRobots(path, rules), true);
+  assert.ok(timed(() => matchesPatterns('https://e.com' + path, [], ['*a*a*a*a*b'])).ms < 500);
+  // oversized URL is skipped before matching
+  assert.equal(matchesPatterns('https://e.com/' + 'a'.repeat(3000), [], []), false);
+  // semantics
+  assert.equal(isAllowedByRobots('/x/y.pdf', { disallow: ['/*.pdf$'], allow: [] }), false);
+  assert.equal(isAllowedByRobots('/x/y.pdf?z', { disallow: ['/*.pdf$'], allow: [] }), true);
+  assert.equal(isAllowedByRobots('/shop', { disallow: ['/shop'], allow: ['/shop$'] }), true);
+});
+
+test('parseRobots caps rules per group and rule length', () => {
+  const text = 'User-agent: *\n' + Array.from({ length: 800 }, (_, i) => `Disallow: /r${i}`).join('\n') + `\nDisallow: /${'x'.repeat(600)}\n`;
+  const r = parseRobots(text, 'SEOXBot/1.0');
+  assert.equal(r.disallow.length, 500);
+});
+
+test('parseRobots user-agent matching: empty/short tokens do not match, prefix >=4 does', () => {
+  const t = (agent) => parseRobots(`User-agent: ${agent}\nDisallow: /x\n`, SEOX_UA_FOR_TEST).disallow.length;
+  assert.equal(t(''), 0);
+  assert.equal(t('s'), 0);
+  assert.equal(t('bot'), 0);
+  assert.equal(t('seox'), 1);
+  assert.equal(t('SEOXBot'), 1);
+  assert.equal(t('*'), 1);
+  assert.equal(t('googlebot'), 0);
+});
+const SEOX_UA_FOR_TEST = 'SEOXBot/1.0 (+https://seox.local/crawler; compatible; site-audit)';
+
+test('ReDoS: HTML parser stays fast on hostile 1MB inputs', () => {
+  const N = 1_000_000;
+  const inputs = {
+    aRepeat: '<a'.repeat(N / 2),
+    ltRepeat: '<'.repeat(N),
+    unclosed: '<div'.repeat(N / 4),
+    scripts: '<script'.repeat(N / 7),
+    metas: '<meta '.repeat(N / 6),
+    h1s: '<h1>'.repeat(N / 4),
+    srcset: '<img ' + 'srcset="'.repeat(N / 8) + '>',
+    longAttr: '<a ' + 'x'.repeat(N) + '>',
+    manyEq: '<a ' + 'a='.repeat(N / 2) + '>'
+  };
+  for (const [name, html] of Object.entries(inputs)) {
+    const { ms } = timed(() => parseCrawlText(html, 'text/html', 'https://e.com/'));
+    assert.ok(ms < 2000, `${name} took ${ms}ms`);
+  }
+  assert.ok(timed(() => parseCrawlText('<loc>' + ' '.repeat(N) + 'x', 'application/xml', 'https://e.com/s.xml')).ms < 1500);
+});
+
+test('HTML parser output unchanged for normal pages', () => {
+  const html = '<html><head><title>My &amp; Title</title><meta name="description" content="Desc"><link rel="canonical" href="/c"></head>' +
+    '<body><h1>Head <b>one</b></h1><script>var a=1;</script><a href="/x" rel="nofollow">X <i>y</i></a><img src=/i.png alt=""></body></html>';
+  const r = parseCrawlText(html, 'text/html', 'https://e.com/p');
+  assert.equal(r.audit.titleText, 'My & Title');
+  assert.equal(r.audit.h1Text, 'Head one');
+  assert.equal(r.audit.metaDescriptionText, 'Desc');
+  assert.equal(r.audit.canonicalUrl, 'https://e.com/c');
+  assert.deepEqual(r.links.map((l) => [l.url, l.anchor, l.nofollow]), [['https://e.com/x', 'X y', true]]);
+  assert.match(r.contentText, /Head one X y/);
+  assert.equal(r.audit.missingImageAltCount, 1);
+});
+
+test('fetchPage does not run the HTML/XML parser for sitemaps', async () => {
+  const fetchImpl = async () => resp(200, { 'content-type': 'application/xml' }, '<urlset><loc>' + ' '.repeat(50000) + 'x');
+  const p = await fetchPage('https://e.com/sitemap.xml', { fetchImpl, timeoutMs: 1000 });
+  assert.deepEqual(p.parsed.links, []);
+  assert.ok(p.text.length > 50000);
+});
+
+// ---------- C-2: SSRF ----------
+
+test('isPublicAddress: v4/v6 ranges', () => {
+  const no = ['0.0.0.0', '10.1.1.1', '100.64.0.1', '127.0.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.0.0.1', '192.0.2.1',
+    '192.168.1.1', '198.18.0.1', '198.19.255.255', '198.51.100.7', '203.0.113.9', '224.0.0.1', '240.0.0.1', '255.255.255.255',
+    '::', '::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:10.0.0.1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'ff02::1', '64:ff9b::7f00:1',
+    '64:ff9b::10.0.0.1', '2001:db8::1', '::127.0.0.1', '2002:7f00:1::1', 'garbage', ''];
+  for (const ip of no) assert.equal(isPublicAddress(ip), false, ip);
+  const yes = ['8.8.8.8', '1.1.1.1', '93.184.216.34', '172.15.0.1', '172.32.0.1', '100.63.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '2a00:1450:4001::200e'];
+  for (const ip of yes) assert.equal(isPublicAddress(ip), true, ip);
+});
+
+const callLookup = (lookup, host, opts = {}) => new Promise((resolve) => lookup(host, opts, (err, a, f) => resolve({ err, a, f })));
+
+test('makeSafeLookup: public only allowed, any private answer rejects, errors fail closed', async () => {
+  const mk = (answers) => makeSafeLookup(async () => answers);
+  let r = await callLookup(mk([{ address: '93.184.216.34', family: 4 }]), 'e.com', { all: true });
+  assert.equal(r.err, null);
+  assert.deepEqual(r.a, [{ address: '93.184.216.34', family: 4 }]);
+  r = await callLookup(mk([{ address: '93.184.216.34', family: 4 }]), 'e.com');
+  assert.equal(r.a, '93.184.216.34');
+  assert.equal(r.f, 4);
+  for (const bad of [
+    [{ address: '10.0.0.5', family: 4 }],
+    [{ address: 'fd00::1', family: 6 }],
+    [{ address: '::ffff:127.0.0.1', family: 6 }],
+    [{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }],
+    [{ address: '2606:4700::1', family: 6 }, { address: '169.254.169.254', family: 4 }],
+    []
+  ]) {
+    r = await callLookup(mk(bad), 'evil.example', { all: true });
+    assert.ok(r.err, JSON.stringify(bad));
+    assert.equal(r.a, undefined);
+  }
+  r = await callLookup(makeSafeLookup(async () => { throw new Error('ESERVFAIL'); }), 'e.com', { all: true });
+  assert.ok(r.err);
+  r = await callLookup(mk([{ address: '93.184.216.34', family: 4 }, { address: '2606:4700::1', family: 6 }]), 'e.com', { all: true, family: 6 });
+  assert.deepEqual(r.a.map((x) => x.family), [6]);
+});
+
+test('fetchPage default transport rejects private/mixed/error DNS even when no fetchImpl is injected', async () => {
+  // No fetchImpl: the real node transport is used, but the injected resolver blocks before any socket opens.
+  const priv = async () => [{ address: '10.0.0.7', family: 4 }];
+  await assert.rejects(fetchPage('https://rebind.example/', { lookupImpl: priv, timeoutMs: 2000 }), (e) => e.code === 'SSRF_BLOCKED');
+  const aaaa = async () => [{ address: '::1', family: 6 }];
+  await assert.rejects(fetchPage('http://aaaa.example/', { lookupImpl: aaaa, timeoutMs: 2000 }), (e) => e.code === 'SSRF_BLOCKED');
+  const mixed = async () => [{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }];
+  await assert.rejects(fetchPage('http://mixed.example/', { lookupImpl: mixed, timeoutMs: 2000 }), (e) => e.code === 'SSRF_BLOCKED');
+  const boom = async () => { throw new Error('SERVFAIL secret'); };
+  await assert.rejects(fetchPage('http://err.example/', { lookupImpl: boom, timeoutMs: 2000 }), (e) => e.code === 'FETCH_FAILED' && !/secret/.test(e.message));
+});
+
+test('fetchPage only allows ports 80 and 443 on every hop', async () => {
+  let called = 0;
+  const fetchImpl = async () => { called += 1; return resp(200); };
+  await assert.rejects(fetchPage('http://e.com:8080/', { fetchImpl, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED' && /port not allowed/.test(e.message));
+  await assert.rejects(fetchPage('https://e.com:22/', { fetchImpl, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED');
+  assert.equal(called, 0);
+  const redir = async () => resp(302, { location: 'http://e.com:6379/' });
+  await assert.rejects(fetchPage('https://e.com/', { fetchImpl: redir, timeoutMs: 1000 }), (e) => e.code === 'SSRF_BLOCKED' && /port not allowed/.test(e.message));
+  const ok = async () => resp(200, { 'content-type': 'text/plain' }, 'x');
+  assert.equal((await fetchPage('https://e.com:443/a', { fetchImpl: ok, timeoutMs: 1000 })).status, 200);
+});
+
+test('crawlProject: other ports are out of scope', async () => {
+  const ctx = { ...makeSite({ '/': page('Home', ['https://example.com:8443/x', '/ok']), '/ok': page('OK') }), mem: makeStore() };
+  await run(ctx);
+  assert.ok(!ctx.fetched.some((u) => u.includes(':8443')));
+  assert.ok(ctx.fetched.includes(`${HOST}/ok`));
+});
+
+// ---------- I-5: fetch body handling ----------
+
+function readerResp(chunks, { neverResolve = false } = {}) {
+  const state = { reads: 0, cancelled: false };
+  const body = {
+    getReader() {
+      let i = 0;
+      return {
+        read() {
+          state.reads += 1;
+          if (neverResolve) return new Promise(() => {});
+          return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true });
+        },
+        async cancel() { state.cancelled = true; }
+      };
+    },
+    async cancel() { state.cancelled = true; }
+  };
+  return { state, response: { status: 200, headers: { get: (k) => ({ 'content-type': 'text/plain' })[k.toLowerCase()] ?? null }, body } };
+}
+
+test('fetchPage stops reading and cancels the stream once maxBytes is exceeded', async () => {
+  const chunks = Array.from({ length: 10 }, () => Buffer.alloc(600, 97));
+  const { state, response } = readerResp(chunks);
+  const p = await fetchPage('https://e.com/big.txt', { fetchImpl: async () => response, timeoutMs: 1000, maxBytes: 1000 });
+  assert.equal(p.text.length, 1000);
+  assert.equal(p.truncated, true);
+  assert.equal(state.cancelled, true);
+  assert.equal(state.reads, 2);
+});
+
+test('fetchPage aborts a stalled body with TIMEOUT using a real short timer', async () => {
+  const { state, response } = readerResp([], { neverResolve: true });
+  const t = Date.now();
+  await assert.rejects(fetchPage('https://e.com/slow.txt', { fetchImpl: async () => response, timeoutMs: 60 }), (e) => e.code === 'TIMEOUT');
+  assert.ok(Date.now() - t < 1500);
+  assert.equal(state.cancelled, true);
+  await assert.rejects(fetchPage('https://e.com/', { fetchImpl: () => new Promise(() => {}), timeoutMs: 60 }), (e) => e.code === 'TIMEOUT');
+});
+
+// ---------- I-5a: resume must not refetch ----------
+
+const resumeSite = () => ({
+  '/': page('Home', ['/a', '/b']),
+  '/a': page('A', ['/', '/c']),
+  '/b': page('B', ['/']),
+  '/c': page('C', ['/'])
+});
+
+async function twoSlices(storeOverride) {
+  const ctx = { ...makeSite(resumeSite()), mem: makeStore() };
+  const store = { ...ctx.mem.store, ...(storeOverride || {}) };
+  let t = 0;
+  const f = async (u, o) => { const r = await ctx.fakeFetch(u, o); t += 100; return r; };
+  const base = { fetchPage: f, store, sleep: async () => {}, clock: () => t };
+  const s = { ...SETTINGS, concurrency: 1 };
+  await crawlProject({ env: {}, project: PROJECT, settings: s, mode: 'incremental', now: NOW, options: { ...base, budgetMs: 250 } });
+  ctx.fetched.length = 0;
+  const r2 = await crawlProject({ env: {}, project: PROJECT, settings: s, mode: 'incremental', now: new Date(NOW.getTime() + 300000), options: { ...base, budgetMs: 100000 } });
+  return { ctx, r2 };
+}
+
+test('resume: links back to already crawled pages are not refetched in slice 2', async () => {
+  const { ctx, r2 } = await twoSlices();
+  assert.equal(r2.summary.hasMore, false);
+  assert.ok(!ctx.fetched.includes(`${HOST}/`), 'home was refetched');
+  assert.equal(ctx.fetched.filter((u) => u === `${HOST}/a`).length, 1);
+});
+
+test('resume negative control: without the DB-derived seen-set the home page IS refetched', async () => {
+  const { ctx } = await twoSlices({ getCrawledHashesSince: async () => [] });
+  assert.ok(ctx.fetched.includes(`${HOST}/`));
+});
+
+// ---------- I-3: resumed frontier validation ----------
+
+test('resume re-validates frontier items and accepts the legacy array shape', async () => {
+  const ctx = { ...makeSite({ '/ok': page('OK'), '/x.png': 'img' }), mem: makeStore() };
+  const items = [
+    { url: `${HOST}/ok`, depth: 1 },
+    { url: 'https://evil.example/steal', depth: 1 },
+    { url: `${HOST}/logo.png`, depth: 1 },
+    { url: 'https://example.com:8443/p', depth: 1 },
+    { url: 'http://127.0.0.1/admin', depth: 1 }
+  ];
+  const mem = ctx.mem;
+  await mem.store.saveCrawlState(1, 'p1', { status: 'running', cycleStartedAt: NOW, frontier: items, pagesThisCycle: 1 });
+  const r = await run(ctx);
+  assert.deepEqual(ctx.fetched.filter((u) => !u.endsWith('robots.txt')), [`${HOST}/ok`]);
+  assert.equal(r.summary.hasMore, false);
+});
+
+test('resume with a different persisted rootHost resets the cycle', async () => {
+  const ctx = { ...makeSite({ '/': page('Home') }), mem: makeStore() };
+  await ctx.mem.store.saveCrawlState(1, 'p1', {
+    status: 'running', cycleStartedAt: NOW, pagesThisCycle: 9,
+    frontier: { rootHost: 'old.example', items: [{ url: 'https://old.example/zzz', depth: 1 }] }
+  });
+  const r = await run(ctx);
+  assert.ok(ctx.fetched.includes(`${HOST}/`));
+  assert.ok(!ctx.fetched.some((u) => u.includes('old.example')));
+  assert.equal(r.summary.pagesThisCycle, 1);
+});
+
+// ---------- I-1: time bounds / shared limiter ----------
+
+test('worst case stays within budget + 35s (nearly spent budget, slow page, 10s crawl-delay)', async () => {
+  let t = 0;
+  const clock = () => t;
+  const sleep = async (ms) => { t += ms; };
+  const site = makeSite({ '/robots.txt': 'User-agent: *\nCrawl-delay: 10', '/': page('Home', ['/a', '/b', '/c']), '/a': page('A'), '/b': page('B'), '/c': page('C') });
+  const seenTimeouts = [];
+  const f = async (u, o) => {
+    seenTimeouts.push(o.timeoutMs);
+    const r = await site.fakeFetch(u, o);
+    t += Math.min(o.timeoutMs, u.endsWith('/') ? 20000 : 1000); // slow home page: bounded by its timeout
+    return r;
+  };
+  const mem = makeStore();
+  const r = await crawlProject({
+    env: {}, project: PROJECT, settings: { ...SETTINGS, concurrency: 3, delayMs: 250, timeoutMs: 60000 }, mode: 'incremental', now: NOW,
+    options: { fetchPage: f, store: mem.store, sleep, clock, budgetMs: 60000 }
+  });
+  assert.equal(r.status, 'completed');
+  assert.ok(t <= 60000 + 35000, `elapsed ${t}`);
+  assert.ok(seenTimeouts.every((x) => x <= 30000));
+  assert.ok(Math.min(...seenTimeouts) >= 1000);
+});
+
+test('per-request timeout shrinks as the budget is spent and no sleep happens once out of budget', async () => {
+  let t = 0;
+  const sleeps = [];
+  const timeouts = [];
+  const site = makeSite({ '/': page('Home', ['/a']), '/a': page('A') });
+  const f = async (u, o) => { timeouts.push(o.timeoutMs); t += 4000; return site.fakeFetch(u, o); };
+  await crawlProject({
+    env: {}, project: PROJECT, settings: { ...SETTINGS, concurrency: 1, delayMs: 5000, timeoutMs: 15000 }, mode: 'incremental', now: NOW,
+    options: { fetchPage: f, store: makeStore().store, sleep: async (ms) => { sleeps.push(ms); t += ms; }, clock: () => t, budgetMs: 6000 }
+  });
+  assert.ok(timeouts.every((x) => x <= 11000));
+  assert.ok(sleeps.every((ms) => ms < 6000));
+});
+
+test('delay is a shared limiter across workers (one start per interval)', async () => {
+  let t = 0;
+  const starts = [];
+  const site = makeSite({ '/': page('Home', ['/a', '/b', '/c', '/d']), '/a': page('A'), '/b': page('B'), '/c': page('C'), '/d': page('D') });
+  const f = async (u, o) => { if (!u.endsWith('robots.txt') && !u.endsWith('sitemap.xml')) starts.push(t); return site.fakeFetch(u, o); };
+  await crawlProject({
+    env: {}, project: PROJECT, settings: { ...SETTINGS, concurrency: 4, delayMs: 100 }, mode: 'incremental', now: NOW,
+    options: { fetchPage: f, store: makeStore().store, sleep: async (ms) => { t += ms; }, clock: () => t, budgetMs: 100000 }
+  });
+  assert.equal(starts.length, 5);
+  for (let i = 1; i < starts.length; i += 1) assert.ok(starts[i] - starts[i - 1] >= 100, `gap ${starts[i] - starts[i - 1]}`);
+});
+
+// ---------- robots availability, failures ----------
+
+test('robots.txt 5xx with respectRobots: nothing is crawled, robotsUnavailable reported, state untouched', async () => {
+  const ctx = { ...makeSite({ '/': page('Home') }), mem: makeStore() };
+  const orig = ctx.fakeFetch;
+  ctx.fakeFetch = async (u, o) => (u.endsWith('/robots.txt')
+    ? { url: u, finalUrl: u, status: 503, contentType: 'text/html', sizeKb: 0, loadMs: 1, text: '', parsed: { links: [] } }
+    : orig(u, o));
+  const r = await run(ctx);
+  assert.equal(r.status, 'completed');
+  assert.equal(r.summary.robotsUnavailable, true);
+  assert.equal(r.recordsProcessed, 0);
+  assert.ok(!ctx.fetched.includes(`${HOST}/`));
+  assert.equal(ctx.mem.log.saves.length, 0);
+  const r2 = await run(ctx, {}, { respectRobots: false });
+  assert.equal(r2.summary.newPages, 1);
+});
+
+test('a failing flush fails the run and stops the other workers', async () => {
+  const links = Array.from({ length: 200 }, (_, i) => `/p${i}`);
+  const ctx = { ...makeSite({ '/': page('Home', links) }), mem: makeStore() };
+  let upserts = 0;
+  const store = { ...ctx.mem.store, async upsertPages() { upserts += 1; throw new Error('db down'); } };
+  const r = await crawlProject({
+    env: {}, project: PROJECT, settings: { ...SETTINGS, concurrency: 5 }, mode: 'incremental', now: NOW,
+    options: { fetchPage: ctx.fakeFetch, store, sleep: async () => {} }
+  });
+  assert.equal(r.status, 'failed');
+  assert.ok(!/db down/.test(r.error));
+  const after = upserts;
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(upserts, after);
 });
