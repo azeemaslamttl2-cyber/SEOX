@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,7 +10,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { fetchOverview } from "../../lib/syncApi.js";
-import { deriveRowState, describeFrequency, formatNextRun, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
+import { deriveRowState, describeFrequency, describeSourceCell, formatNextRun, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
 
 const PAGE_SIZE = 50;
 const REFRESH_MS = 15000;
@@ -83,9 +83,25 @@ function StatusChip({ row }) {
   );
 }
 
-// These columns show configuration, not results, so they are never green.
-function EnabledChip({ on }) {
-  return on ? <Chip tone="info">Enabled</Chip> : <Chip tone="muted">Off</Chip>;
+// Result of the last run for this source; with no result it is configuration
+// only ("Not run yet"), never green.
+function SourceCell({ sources, keys, enabled }) {
+  const cell = describeSourceCell(sources, keys, enabled);
+  if (!cell.hasResult && !keys.length) return <span className="text-white/35">{"—"}</span>;
+  return (
+    <div className="flex max-w-[180px] flex-col gap-1">
+      <Chip tone={cell.tone} title={cell.note || undefined}>
+        {(cell.tone === "warning" || cell.tone === "error") && <AlertTriangle className="h-3 w-3" />}
+        {cell.label}
+      </Chip>
+      {!cell.hasResult && <span className="text-[11px] text-white/35">Auto sync {cell.note === "Enabled" ? "enabled" : "off"}</span>}
+    </div>
+  );
+}
+
+function otherKeys(row) {
+  const keys = (row.last_run_sources || []).map((x) => x.source).filter((k) => k !== "gsc" && k !== "crawl");
+  return keys.length ? keys : ["pagespeed"];
 }
 
 function otherApisCount(row) {
@@ -110,6 +126,7 @@ export default function SyncDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -119,7 +136,7 @@ export default function SyncDashboard() {
       else setLoading(true);
       try {
         const payload = await fetchOverview({
-          limit: PAGE_SIZE,
+          limit: PAGE_SIZE + 1,
           offset: page * PAGE_SIZE,
           status: filters.status,
           automation: filters.automation,
@@ -127,7 +144,9 @@ export default function SyncDashboard() {
           failed: filters.failed,
         });
         if (id !== requestId.current) return;
-        setRows(Array.isArray(payload.projects) ? payload.projects : []);
+        const list = Array.isArray(payload.projects) ? payload.projects : [];
+        setHasMore(list.length > PAGE_SIZE);
+        setRows(list.slice(0, PAGE_SIZE));
         setError("");
         setHasLoaded(true);
       } catch (err) {
@@ -186,7 +205,7 @@ export default function SyncDashboard() {
     setFilters((current) => ({ ...current, [key]: event.target.value }));
   };
   const filtered = Boolean(filters.status || filters.automation || filters.mode || filters.failed);
-  const canNext = rows.length === PAGE_SIZE;
+  const canNext = hasMore;
 
   return (
     <section className="pb-10">
@@ -205,13 +224,13 @@ export default function SyncDashboard() {
           disabled={loading || refreshing}
           className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing || (loading && hasLoaded) ? "animate-spin" : ""}`} />
           Refresh
         </button>
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4" />
             {error}
@@ -251,22 +270,22 @@ export default function SyncDashboard() {
         </label>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
+      <div aria-busy={loading || refreshing} className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px]">
             <thead>
               <tr className="border-b border-white/[0.06]">
-                <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-white/40">Project</th>
-                <th className={thClass}>Website</th>
-                <th className={thClass}>Automation</th>
-                <th className={thClass}>Mode</th>
-                <th className={thClass}>Frequency</th>
-                <th className={thClass}>Last run</th>
-                <th className={thClass}>Next run</th>
-                <th className={thClass}>URLs (total / new / updated)</th>
-                <th className={thClass}>GSC</th>
-                <th className={thClass}>Other APIs</th>
-                <th className={thClass}>Status</th>
+                <th scope="col" className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-white/40">Project</th>
+                <th scope="col" className={thClass}>Website</th>
+                <th scope="col" className={thClass}>Automation</th>
+                <th scope="col" className={thClass}>Mode</th>
+                <th scope="col" className={thClass}>Frequency</th>
+                <th scope="col" className={thClass}>Last run</th>
+                <th scope="col" className={thClass}>Next run</th>
+                <th scope="col" className={thClass}>URLs (total / new / updated)</th>
+                <th scope="col" className={thClass}>GSC</th>
+                <th scope="col" className={thClass}>Other APIs</th>
+                <th scope="col" className={thClass}>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -282,7 +301,9 @@ export default function SyncDashboard() {
               {!loading && !error && rows.length === 0 && (
                 <tr>
                   <td colSpan={11} className="px-5 py-12 text-center text-sm text-white/45">
-                    {filtered
+                    {page > 0
+                      ? "No more results."
+                      : filtered
                       ? "No projects match your filters."
                       : "No projects have auto sync configured yet. Open a project's sync settings to turn on scheduled syncs."}
                   </td>
@@ -304,9 +325,13 @@ export default function SyncDashboard() {
                       className="cursor-pointer border-b border-white/[0.03] transition hover:bg-white/[0.02]"
                     >
                       <td className="px-5 py-3.5">
-                        <span className="truncate text-[13px] font-semibold text-white">
+                        <Link
+                          to={`/sync/${encodeURIComponent(row.project_id)}`}
+                          onClick={(event) => event.stopPropagation()}
+                          className="truncate text-[13px] font-semibold text-white hover:text-brand-300 focus:underline"
+                        >
                           {row.project_name || row.domain || "Untitled"}
-                        </span>
+                        </Link>
                       </td>
                       <td className="px-4 py-3.5 text-[13px] text-white/60">{row.domain || "—"}</td>
                       <td className="px-4 py-3.5">
@@ -336,15 +361,13 @@ export default function SyncDashboard() {
                           <span className="text-white/35">No URLs yet</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5"><EnabledChip on={Boolean(row.gsc_enabled)} /></td>
+                      <td className="px-4 py-3.5"><SourceCell sources={row.last_run_sources} keys={["gsc"]} enabled={Boolean(row.gsc_enabled)} /></td>
                       <td className="px-4 py-3.5">
-                        {apis === null ? (
-                          <span className="text-white/35">{"—"}</span>
-                        ) : apis > 0 ? (
-                          <Chip tone="info">{apis} enabled</Chip>
-                        ) : (
-                          <Chip tone="muted">Off</Chip>
-                        )}
+                        <SourceCell
+                          sources={row.last_run_sources}
+                          keys={otherKeys(row)}
+                          enabled={apis === null ? false : apis > 0}
+                        />
                       </td>
                       <td className="px-4 py-3.5"><StatusChip row={row} /></td>
                     </tr>

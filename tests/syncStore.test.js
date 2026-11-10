@@ -448,3 +448,30 @@ test('releaseLease keepFailures keeps the counter on success only', async () => 
   await releaseLease(1, 'p', 'tok', { nextRunAt: NEXT, failed: true, keepFailures: true }, NOWD, db);
   assert.match(db.calls.find((x) => x.kind === 'update').sql, /consecutive_failures = consecutive_failures \+ 1/);
 });
+
+test('listOverview attaches last_run_sources from one grouped query; none when no run ids', async () => {
+  let db = fakeDb({
+    query: (sql) => (/FROM project_sync_settings s/.test(sql)
+      ? [{ project_id: 'a', last_run_id: 7 }, { project_id: 'b', last_run_id: null }, { project_id: 'c', last_run_id: 8 }]
+      : /FROM project_sync_source_runs/.test(sql)
+        ? [
+          { run_id: 7, source: 'gsc', status: 'completed', records_processed: '5', summary: '{"hasMore":true}' },
+          { run_id: 7, source: 'crawl', status: 'failed', records_processed: 0, summary: 'not json' }
+        ]
+        : [])
+  });
+  const out = await listOverview(1, {}, db);
+  const q = db.calls.filter((x) => /FROM project_sync_source_runs/.test(x.sql));
+  assert.equal(q.length, 1);
+  assert.match(q[0].sql, /SELECT run_id, source, status, records_processed, summary FROM project_sync_source_runs WHERE run_id IN \(\?, \?\)/);
+  assert.deepEqual(q[0].params, [7, 8]);
+  assert.deepEqual(out[0].last_run_sources, [
+    { source: 'gsc', status: 'completed', recordsProcessed: 5, summary: { hasMore: true } },
+    { source: 'crawl', status: 'failed', recordsProcessed: 0, summary: null }
+  ]);
+  assert.deepEqual(out[1].last_run_sources, []);
+  assert.deepEqual(out[2].last_run_sources, []);
+  db = fakeDb({ query: (sql) => (/FROM project_sync_settings s/.test(sql) ? [{ project_id: 'a', last_run_id: null }] : []) });
+  await listOverview(1, {}, db);
+  assert.equal(db.calls.filter((x) => /FROM project_sync_source_runs/.test(x.sql)).length, 0);
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  statusLabel, statusTone, statusInfo, formatNextRun, describeFrequency, deriveRowState, describeSourceSummary
+  statusLabel, statusTone, statusInfo, formatNextRun, describeFrequency, deriveRowState, describeSourceSummary, describeSourceCell
 } from './syncStatus.js';
 
 const TONES = ['success', 'warning', 'error', 'muted', 'info'];
@@ -49,6 +49,7 @@ test('describeFrequency', () => {
   assert.equal(describeFrequency({ frequency: 'monthly' }), 'Monthly');
   assert.equal(describeFrequency({ frequency: 'custom', customIntervalMinutes: 90 }), 'Every 90 min');
   assert.equal(describeFrequency({ frequency: 'custom', custom_interval_minutes: 120 }), 'Every 2 hours');
+  assert.equal(describeFrequency({ frequency: 'custom', customIntervalMinutes: 1440 }), 'Every 1 day');
   assert.equal(describeFrequency({ frequency: 'custom' }), 'Custom');
   assert.equal(describeFrequency(null), '—');
 });
@@ -78,4 +79,26 @@ test('describeSourceSummary never reports skipped/warnings as ok', () => {
   assert.equal(describeSourceSummary({ status: 'failed' }).tone, 'error');
   assert.equal(describeSourceSummary({ status: 'needs_reauth' }).tone, 'error');
   assert.equal(describeSourceSummary({ status: 'completed', summary: { hasMore: true } }).tone, 'warning');
+});
+
+test('describeSourceCell per-source derivation', () => {
+  const cell = (src, enabled = true) => describeSourceCell(src, 'gsc', enabled);
+  assert.equal(cell([{ source: 'gsc', status: 'completed' }]).tone, 'success');
+  assert.equal(cell([{ source: 'gsc', status: 'failed' }]).tone, 'error');
+  assert.equal(cell([{ source: 'gsc', status: 'needs_reauth' }]).tone, 'error');
+  const dl = cell([{ source: 'gsc', status: 'skipped', summary: { skipped: 'deadline' } }]);
+  assert.equal(dl.tone, 'warning');
+  assert.equal(dl.label, 'Skipped: time budget');
+  const nc = cell([{ source: 'gsc', status: 'skipped', summary: { skipped: 'not_connected' } }]);
+  assert.equal(nc.tone, 'warning');
+  assert.equal(nc.label, 'Not connected');
+  const rb = cell([{ source: 'gsc', status: 'completed', summary: { warnings: ['robots_unavailable'] } }]);
+  assert.equal(rb.tone, 'warning');
+  assert.equal(rb.label, 'Robots.txt unavailable');
+  const none = cell([]);
+  assert.equal(none.label, 'Not run yet');
+  assert.equal(none.tone, 'info');
+  assert.equal(cell([], false).tone, 'muted');
+  assert.equal(describeSourceCell([{ source: 'pagespeed', status: 'completed' }], 'gsc', true).label, 'Not run yet');
+  assert.equal(describeSourceCell([{ source: 'pagespeed', status: 'completed' }, { source: 'x', status: 'failed' }], ['pagespeed', 'x'], true).tone, 'error');
 });

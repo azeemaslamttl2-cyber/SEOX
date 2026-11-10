@@ -545,7 +545,26 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
       st.total += n;
     }
   }
+  const runIds = [...new Set(list.map((r) => r.last_run_id).filter((id) => id != null))];
+  const bySources = new Map();
+  if (runIds.length) {
+    const srcRows = await db.query(
+      `SELECT run_id, source, status, records_processed, summary FROM project_sync_source_runs
+        WHERE run_id IN (${runIds.map(() => '?').join(', ')}) ORDER BY id ASC`,
+      runIds
+    );
+    for (const sr of srcRows || []) {
+      if (!bySources.has(sr.run_id)) bySources.set(sr.run_id, []);
+      bySources.get(sr.run_id).push({
+        source: sr.source,
+        status: sr.status,
+        recordsProcessed: Number(sr.records_processed) || 0,
+        summary: parseJson(sr.summary, null)
+      });
+    }
+  }
   return list.map((r) => ({
+    last_run_sources: bySources.get(r.last_run_id) || [],
     ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at', 'normal_next_run_at']),
     resume_scope: parseResumeScope(r.resume_scope),
     resuming: parseResumeScope(r.resume_scope).length > 0,

@@ -52,7 +52,7 @@ export function describeFrequency(settings) {
   if (settings.frequency === 'custom') {
     const minutes = Number(settings.customIntervalMinutes ?? settings.custom_interval_minutes);
     if (!Number.isFinite(minutes) || minutes <= 0) return 'Custom';
-    if (minutes % 1440 === 0) return minutes === 1440 ? 'Every day' : `Every ${minutes / 1440} days`;
+    if (minutes % 1440 === 0) return `Every ${minutes / 1440} day${minutes === 1440 ? '' : 's'}`;
     if (minutes % 60 === 0) return minutes === 60 ? 'Every hour' : `Every ${minutes / 60} hours`;
     return `Every ${minutes} min`;
   }
@@ -69,6 +69,12 @@ export function deriveRowState(row) {
   return row.last_run_status;
 }
 
+const SHORT = {
+  deadline: 'Skipped: time budget',
+  not_connected: 'Not connected',
+  robots_unavailable: 'Robots.txt unavailable',
+  hasMore: 'Partial: more to fetch'
+};
 const SKIP_NOTES = {
   not_connected: 'Not connected, so this source was skipped.',
   deadline: 'Stopped early because the run hit its time limit; the rest will be picked up next run.'
@@ -94,4 +100,28 @@ export function describeSourceSummary(source) {
   if (tone === 'success' && notes.length) tone = 'warning';
   if (status === 'skipped') tone = tone === 'error' ? tone : 'warning';
   return { label, tone, note: notes.length ? notes.join(' ') : null };
+}
+
+// Table cell for one or more sources (e.g. ['gsc'] or ['pagespeed']) from the
+// last run's per-source results. With no result it is configuration only and
+// never success-toned.
+const TONE_RANK = { error: 3, warning: 2, info: 1, success: 0, muted: 0 };
+export function describeSourceCell(sources, keys, enabled) {
+  const wanted = Array.isArray(keys) ? keys : [keys];
+  const mine = (Array.isArray(sources) ? sources : []).filter((s) => wanted.includes(s.source));
+  if (!mine.length) {
+    return { label: 'Not run yet', tone: enabled ? 'info' : 'muted', note: enabled ? 'Enabled' : 'Off', hasResult: false };
+  }
+  let worst = null;
+  for (const src of mine) {
+    const d = describeSourceSummary(src);
+    const summary = src.summary && typeof src.summary === 'object' ? src.summary : {};
+    let label = d.label;
+    if (typeof summary.skipped === 'string') label = SHORT[summary.skipped] || 'Skipped';
+    else if (Array.isArray(summary.warnings) && summary.warnings.length) label = SHORT[summary.warnings[0]] || 'Warning';
+    else if (summary.hasMore && d.tone === 'warning') label = SHORT.hasMore;
+    const cell = { label, tone: d.tone, note: d.note, hasResult: true };
+    if (!worst || TONE_RANK[cell.tone] > TONE_RANK[worst.tone]) worst = cell;
+  }
+  return worst;
 }
