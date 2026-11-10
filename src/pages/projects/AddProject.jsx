@@ -100,14 +100,14 @@ export default function AddProject() {
   const available = (sites || []).filter((s) => !existing.has(s.domain));
 
   return (
-    <div className="min-h-screen bg-[#eaebed] px-4 py-14 text-[#2b2f33]">
+    <div className="min-h-screen bg-[#eaebed] px-4 py-12 font-[Inter,system-ui,sans-serif] text-[#2b2f33]">
       <div className="mx-auto max-w-[960px]">
-        <h1 className="text-center text-[32px] font-bold">Import or add your project</h1>
+        <h1 className="text-center text-[32px] font-bold leading-tight">Import or add your project</h1>
         <p className="mt-4 text-center text-[18px] text-[#6f757b]">
-          Please note that you can use these tools only for websites you own.
+          Please note that you can use SEOX Webmaster Tools only for websites you own.
         </p>
 
-        <div className="mt-12 grid gap-0 rounded-sm bg-white p-10 shadow-sm md:grid-cols-[1fr_auto_1fr]">
+        <div className="mt-14 grid gap-0 bg-white px-10 py-10 md:grid-cols-[1fr_auto_1fr]">
           <section className="flex flex-col pr-10">
             <p className="text-[26px] font-medium tracking-tight">
               <span className="text-[#4285f4]">G</span>
@@ -115,7 +115,7 @@ export default function AddProject() {
               <span className="text-[#fbbc05]">o</span>
               <span className="text-[#4285f4]">g</span>
               <span className="text-[#34a853]">l</span>
-              <span className="text-[#ea4335]">e</span> <span className="text-[#5f6368]">Search Console</span>
+              <span className="text-[#ea4335]">e</span> <span className="tracking-tight text-[#5f6368]">Search Console</span>
             </p>
             <h2 className="mt-10 text-[18px] font-semibold">Import from GSC</h2>
             <ul className="mt-5 space-y-3 text-[16px]">
