@@ -618,3 +618,48 @@ CREATE TABLE IF NOT EXISTS `project_sync_source_runs` (
   KEY `idx_project_sync_source_runs_run` (`run_id`),
   CONSTRAINT `fk_project_sync_source_runs_run` FOREIGN KEY (`run_id`) REFERENCES `project_sync_runs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_crawl_pages
+CREATE TABLE IF NOT EXISTS `project_crawl_pages` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `url_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
+  `url` varchar(1000) COLLATE utf8mb4_general_ci NOT NULL,
+  `status_code` smallint DEFAULT NULL,
+  `content_hash` char(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `prev_content_hash` char(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `title` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `meta_description` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `canonical` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `h1` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `robots_meta` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `content_type` varchar(120) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `size_kb` int DEFAULT NULL,
+  `load_ms` int DEFAULT NULL,
+  `depth` smallint NOT NULL DEFAULT '0',
+  `state` varchar(20) COLLATE utf8mb4_general_ci NOT NULL,
+  `consecutive_failures` smallint NOT NULL DEFAULT '0',
+  `first_seen_at` datetime NOT NULL,
+  `last_crawled_at` datetime NOT NULL,
+  `last_changed_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_crawl_pages_url` (`user_id`,`project_id`,`url_hash`),
+  KEY `idx_project_crawl_pages_state` (`user_id`,`project_id`,`state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_crawl_state
+CREATE TABLE IF NOT EXISTS `project_crawl_state` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `status` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'idle',
+  `cycle_started_at` datetime DEFAULT NULL,
+  `frontier` json DEFAULT NULL,
+  `seen_count` int NOT NULL DEFAULT '0',
+  `sitemap_done` tinyint(1) NOT NULL DEFAULT '0',
+  `pages_this_cycle` int NOT NULL DEFAULT '0',
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_crawl_state_project` (`user_id`,`project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

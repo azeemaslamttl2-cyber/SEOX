@@ -8,9 +8,10 @@
  */
 import * as mysql from './mysql.js';
 import { ensureSyncTables } from './sync-schema.js';
+import { ensureSyncCrawlTables } from './sync-crawl-schema.js';
 import { validateSyncSettings, nextRunAt, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 
-const defaultDb = {
+export const defaultDb = {
   query: (sql, params) => mysql.query(sql, params),
   queryOne: (sql, params) => mysql.queryOne(sql, params),
   insert: (sql, params) => mysql.insert(sql, params),
@@ -72,10 +73,14 @@ export function __resetSyncSchemaMemoForTests() {
   schemaPromise = null;
 }
 
-async function ready(db) {
+export async function ready(db) {
   if (db !== defaultDb) return;
   if (!schemaPromise) {
-    schemaPromise = Promise.resolve().then(() => ensureSyncTables(mysql.getPool()));
+    schemaPromise = Promise.resolve().then(async () => {
+      const pool = mysql.getPool();
+      await ensureSyncTables(pool);
+      await ensureSyncCrawlTables(pool);
+    });
     schemaPromise.catch(() => { schemaPromise = null; });
   }
   try {
