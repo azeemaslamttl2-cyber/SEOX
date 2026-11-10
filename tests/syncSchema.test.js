@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ensureSyncTables } from "../functions/_lib/sync-schema.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MYSQL_TABLES = fs.readFileSync(path.join(ROOT, "mysql_tables.sql"), "utf8");
 
 function fakePool() {
   const calls = [];
@@ -51,6 +57,21 @@ test("project_sync_settings has unique (user_id, project_id) and lease columns",
   assert.match(sql, /lease_expires_at DATETIME NULL/);
   assert.match(sql, /KEY \w+ \(next_run_at, enabled\)|KEY \w+ \(enabled, next_run_at\)/);
   assert.doesNotMatch(sql, /REFERENCES\s+user_projects/i);
+});
+
+test("project_sync_settings defaults match app defaults (mode incremental, timezone Asia/Karachi) in JS and mysql_tables.sql", async () => {
+  const pool = fakePool();
+  await ensureSyncTables(pool);
+  const js = statementFor(pool.calls, "project_sync_settings");
+  assert.match(js, /mode VARCHAR\(20\) NOT NULL DEFAULT 'incremental'/);
+  assert.match(js, /timezone VARCHAR\(64\) NOT NULL DEFAULT 'Asia\/Karachi'/);
+
+  const start = MYSQL_TABLES.indexOf("CREATE TABLE IF NOT EXISTS `project_sync_settings`");
+  assert.ok(start >= 0, "mysql_tables.sql has project_sync_settings");
+  const end = MYSQL_TABLES.indexOf(";", start);
+  const block = MYSQL_TABLES.slice(start, end);
+  assert.match(block, /`mode`\s+varchar\(20\)[^\n]*DEFAULT 'incremental'/);
+  assert.match(block, /`timezone`\s+varchar\(64\)[^\n]*DEFAULT 'Asia\/Karachi'/);
 });
 
 test("project_sync_runs indexes (user_id, project_id, started_at) and has no FK to user_projects", async () => {
