@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
-  claimDueProjects, claimProjectNow, releaseLease, createRun, finishRun,
+  claimDueProjects, claimProjectNow, releaseLease, extendLease, createRun, finishRun,
   createSourceRun, finishSourceRun, listRuns, listOverview, mergeSyncSettings,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
@@ -279,4 +279,15 @@ test('listOverview scoped by user', async () => {
 test('schema memo reset hook exists', () => {
   assert.equal(typeof __resetSyncSchemaMemoForTests, 'function');
   __resetSyncSchemaMemoForTests();
+});
+
+test('extendLease: token-guarded UTC update, true/false by affectedRows', async () => {
+  const now = new Date('2026-03-04T05:06:07Z');
+  let db = fakeDb({ update: () => ({ affectedRows: 1 }) });
+  assert.equal(await extendLease(1, 'p', 'tok', now, db), true);
+  const c = db.calls.find((x) => x.kind === 'update');
+  assert.match(c.sql, /SET lease_expires_at = \? WHERE user_id = \? AND project_id = \? AND lease_token = \? AND lease_expires_at > \?/);
+  assert.deepEqual(c.params, ['2026-03-04 05:21:07', 1, 'p', 'tok', '2026-03-04 05:06:07']);
+  db = fakeDb({ update: () => ({ affectedRows: 0 }) });
+  assert.equal(await extendLease(1, 'p', 'tok', now, db), false);
 });

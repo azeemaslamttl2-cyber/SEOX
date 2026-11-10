@@ -101,8 +101,10 @@ export async function runProjectSync(env, args, deps = {}) {
     nextSlot = computeNextSlot(settings, now);
     const mode = args.mode || settings?.mode || 'incremental';
 
+    // A manual run of an explicit source ignores that source's enabled flag.
+    const explicitManual = trigger === 'manual' && scope !== 'all';
     const applicable = sources.filter(
-      (s) => (scope === 'all' || s.key === scope) && s.enabled(settings || {})
+      (s) => (scope === 'all' || s.key === scope) && (explicitManual || s.enabled(settings || {}))
     );
     if (!applicable.length) return { runId: null, status: 'skipped' };
 
@@ -115,12 +117,22 @@ export async function runProjectSync(env, args, deps = {}) {
 
     const runId = await store.createRun({ userId, projectId, trigger, mode, scope });
     const results = [];
+    let leaseLost = false;
     try {
       for (const source of applicable) {
+        if (!(await store.extendLease(userId, projectId, token, resolveNow(deps)))) {
+          leaseLost = true;
+          break;
+        }
         results.push(await runOneSource(source, { env, project, settings, mode }, store, runId));
       }
-      const status = overallStatus(results);
-      failed = status === 'failed';
+      let status = overallStatus(results);
+      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
+      failed = results.some((r) => r.status === 'failed');
+      if (leaseLost) {
+        status = 'completed_with_errors';
+        failed = false;
+      }
       const errors = results.filter((r) => r.error).map((r) => `${r.source}: ${r.error}`).join('; ');
       await store.finishRun(runId, {
         status,
@@ -128,7 +140,8 @@ export async function runProjectSync(env, args, deps = {}) {
           sources: results.map((r) => ({
             source: r.source, status: r.status,
             recordsProcessed: r.recordsProcessed, recordsChanged: r.recordsChanged
-          }))
+          })),
+          ...(leaseLost ? { leaseLost: true } : {})
         },
         error: errors || undefined
       });
@@ -163,8 +176,14 @@ export async function runSyncTick(env, { limit = 2 } = {}, deps = {}) {
   const claimed = await store.claimDueProjects(token, limit, now);
   const results = [];
 
-  for (const item of claimed) {
+  for (let i = 0; i < claimed.length; i += 1) {
+    const item = claimed[i];
     try {
+      if (i > 0 && !(await store.extendLease(item.userId, item.projectId, token, resolveNow(deps)))) {
+        console.error('[sync-runner] lease lost before start; skipping project');
+        results.push({ projectId: item.projectId, runId: null, status: 'skipped_lease_lost' });
+        continue;
+      }
       const r = await runProjectSync(
         env,
         { userId: item.userId, projectId: item.projectId, trigger: 'scheduled', token, settings: item.settings },

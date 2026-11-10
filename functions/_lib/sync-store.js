@@ -282,6 +282,22 @@ export async function claimProjectNow(userId, projectId, token, now = new Date()
 }
 
 /**
+ * Push the lease expiry out by LEASE_MINUTES while this token still owns it.
+ * Returns false when the lease was lost (expired or taken over).
+ */
+export async function extendLease(userId, projectId, token, now = new Date(), db = defaultDb) {
+  await ready(db);
+  const nowSql = toSqlUtc(now);
+  const leaseUntil = toSqlUtc(new Date(now.getTime() + LEASE_MINUTES * MINUTE));
+  const res = await db.update(
+    `UPDATE project_sync_settings SET lease_expires_at = ?
+      WHERE user_id = ? AND project_id = ? AND lease_token = ? AND lease_expires_at > ?`,
+    [leaseUntil, userId, projectId, token, nowSql]
+  );
+  return !!(res && res.affectedRows === 1);
+}
+
+/**
  * Clear the lease only if the token matches. `nextRunAt` (the normal next slot)
  * is required: an invalid/missing value throws before any SQL. In SQL, a
  * disabled project always gets NULL; a slot re-computed by saveSyncSettings

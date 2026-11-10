@@ -22,8 +22,8 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
   if (!expected) return jsonResponse({ error: 'Sync scheduler is not configured.' }, 503, headers);
 
   const supplied =
-    request.headers.get('x-sync-scheduler-token') ||
-    String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    String(request.headers.get('x-sync-scheduler-token') || '').trim() ||
+    String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!timingSafeEqual(supplied, expected)) return jsonResponse({ error: 'Unauthorized' }, 401, headers);
 
   try {
@@ -33,7 +33,7 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
     const result = await run(env, { limit });
     return jsonResponse({ success: true, ...result }, 200, headers);
   } catch (error) {
-    console.error('[sync-jobs] tick failed:', String(error?.message || '').replace(expected, '[redacted]').slice(0, 300));
+    console.error('[sync-jobs] tick failed:', String(error?.message || '').split(expected).join('[redacted]').slice(0, 300));
     return jsonResponse({ error: 'Sync tick failed.' }, 500, headers);
   }
 }

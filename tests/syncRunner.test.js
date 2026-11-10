@@ -20,6 +20,7 @@ function fakeStore(overrides = {}) {
     finishSourceRun: async (id, a) => { log.finishedSources.push({ id, ...a }); },
     releaseLease: async (u, p, t, o) => { log.releases.push({ u, p, t, ...o }); },
     claimDueProjects: async () => [],
+    extendLease: async () => true,
     ...overrides
   };
   return store;
@@ -45,7 +46,7 @@ test('one failure + one success => completed_with_errors, both rows', async () =
   assert.equal(store.log.sourceRuns.length, 2);
   assert.equal(store.log.finishedSources[0].status, 'failed');
   assert.ok(!JSON.stringify(store.log.finishedSources[0]).includes('abc123'));
-  assert.equal(store.log.releases[0].failed, false);
+  assert.equal(store.log.releases[0].failed, true);
   assert.ok(store.log.releases[0].nextRunAt instanceof Date);
 });
 
@@ -144,4 +145,63 @@ test('tick claims, runs sequentially, heartbeats, isolates errors', async () => 
   assert.equal(out.results.length, 2);
   assert.equal(beats[0].w, 'sync');
   assert.equal(store.log.releases.length, 2);
+});
+
+test('reauth-only run: status failed but release failed:false', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'needs_reauth', error: 'x' }))]));
+  assert.equal(r.status, 'failed');
+  assert.equal(store.log.releases[0].failed, false);
+});
+
+test('throw-only run releases failed:true; mixed reauth+thrown too', async () => {
+  let store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('a', async () => { throw new Error('x'); })]));
+  assert.equal(store.log.releases[0].failed, true);
+  store = fakeStore();
+  await runProjectSync({}, args, deps(store, [
+    src('a', async () => ({ status: 'needs_reauth' })),
+    src('b', async () => { throw new Error('x'); })
+  ]));
+  assert.equal(store.log.releases[0].failed, true);
+});
+
+test('lease lost between sources stops the run', async () => {
+  let n = 0;
+  const store = fakeStore({ extendLease: async () => { n += 1; return n < 2; } });
+  const ran = [];
+  const r = await runProjectSync({}, args, deps(store, [
+    src('a', async () => { ran.push('a'); return { status: 'completed' }; }),
+    src('b', async () => { ran.push('b'); return { status: 'completed' }; })
+  ]));
+  assert.deepEqual(ran, ['a']);
+  assert.equal(r.status, 'completed_with_errors');
+  assert.equal(store.log.finishedRuns[0].summary.leaseLost, true);
+});
+
+test('tick skips a project whose lease was lost', async () => {
+  const store = fakeStore({
+    claimDueProjects: async () => [
+      { userId: 1, projectId: 'p1', settings: { ...baseSettings } },
+      { userId: 2, projectId: 'p2', settings: { ...baseSettings } }
+    ],
+    extendLease: async (u) => u !== 2
+  });
+  const orig = console.error; console.error = () => {};
+  let out;
+  try {
+    out = await runSyncTick({}, {}, { ...deps(store, [src('a', async () => ({ status: 'completed' }))]), recordHeartbeat: async () => {} });
+  } finally { console.error = orig; }
+  assert.equal(out.results[1].status, 'skipped_lease_lost');
+});
+
+test('manual explicit scope ignores source enabled; scope all honours it', async () => {
+  const mkSrc = (ran) => [src('gsc', async () => { ran.push(1); return { status: 'completed' }; }, () => false)];
+  let ran = [];
+  await runProjectSync({}, { ...args, trigger: 'manual', scope: 'gsc' }, deps(fakeStore(), mkSrc(ran)));
+  assert.equal(ran.length, 1);
+  ran = [];
+  const r = await runProjectSync({}, { ...args, trigger: 'manual', scope: 'all' }, deps(fakeStore(), mkSrc(ran)));
+  assert.equal(ran.length, 0);
+  assert.equal(r.status, 'skipped');
 });
