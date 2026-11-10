@@ -214,7 +214,7 @@ test('claimProjectNow seeds skeleton row from user_projects, only when owned', a
   assert.equal(await claimProjectNow(1, 'p', 'tok', NOW, db), true);
   const ins = db.calls.find((c) => c.kind === 'insert');
   assert.match(ins.sql, /INSERT IGNORE INTO project_sync_settings/);
-  assert.match(ins.sql, /SELECT user_id, project_id, 0, 0, ?, ?, ?, ?, ? FROM user_projects WHERE user_id = ? AND project_id = ?/);
+  assert.match(ins.sql, /SELECT user_id, project_id, 0, 0, \?, \?, \?, \?, \? FROM user_projects WHERE user_id = \? AND project_id = \?/);
   assert.equal(ins.params[0], 1);
   assert.equal(ins.params[1], 'weekly');
   assert.equal(JSON.parse(ins.params[2]).maxUrls, 777);
