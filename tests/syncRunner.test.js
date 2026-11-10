@@ -205,3 +205,25 @@ test('manual explicit scope ignores source enabled; scope all honours it', async
   assert.equal(ran.length, 0);
   assert.equal(r.status, 'skipped');
 });
+
+test('late start keeps the grid: next slot is claimed slot + 1 period', async () => {
+  const claimed = '2026-06-01T09:58:30.000Z';
+  const store = fakeStore({ getSyncSettings: async () => ({ ...baseSettings, nextRunAt: claimed }) });
+  await runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'completed' }))]));
+  assert.equal(store.log.releases[0].nextRunAt.toISOString(), '2026-06-02T09:58:30.000Z');
+});
+
+test('after multi-day downtime: exactly one future slot on the claimed grid', async () => {
+  const claimed = '2026-05-27T09:58:30.000Z';
+  const store = fakeStore({ getSyncSettings: async () => ({ ...baseSettings, nextRunAt: claimed }) });
+  await runProjectSync({}, args, deps(store, [src('a', async () => ({ status: 'completed' }))]));
+  assert.equal(store.log.releases[0].nextRunAt.toISOString(), '2026-06-02T09:58:30.000Z');
+});
+
+test('applicableSources respects scope, enabled and manual explicit scope', async () => {
+  const { applicableSources } = await import('../functions/_lib/sync-runner.js');
+  const off = [src('gsc', async () => ({}), () => false)];
+  assert.equal(applicableSources({}, 'all', 'manual', off).length, 0);
+  assert.equal(applicableSources({}, 'gsc', 'manual', off).length, 1);
+  assert.equal(applicableSources({}, 'gsc', 'scheduled', off).length, 0);
+});

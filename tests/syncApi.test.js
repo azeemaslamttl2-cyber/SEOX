@@ -142,3 +142,21 @@ test('POST invalid scope/mode/action => 400', async () => {
     assert.equal(res.status, 400);
   }
 });
+
+test('tick: configureDb called only after auth passes', async () => {
+  let n = 0;
+  const d = { configureDb: () => { n += 1; }, runSyncTick: async () => ({ claimed: 0, results: [] }) };
+  await handleSyncJobsRequest({ request: jobsReq(), env: {} }, d);
+  await handleSyncJobsRequest({ request: jobsReq({ 'x-sync-scheduler-token': 'bad' }), env: { SYNC_SCHEDULER_TOKEN: TOKEN } }, d);
+  assert.equal(n, 0);
+  await handleSyncJobsRequest({ request: jobsReq({ 'x-sync-scheduler-token': TOKEN }), env: { SYNC_SCHEDULER_TOKEN: TOKEN } }, d);
+  assert.equal(n, 1);
+});
+
+test('POST run with no applicable source => 422, no claim', async () => {
+  const { deps, calls } = mk({ store: { getSyncSettings: async () => ({ ...okSettings, gscEnabled: false }) } });
+  const res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run' }), env: {} }, deps);
+  assert.equal(res.status, 422);
+  assert.deepEqual(await res.json(), { error: 'No sync source is enabled for this scope.' });
+  assert.equal(calls.claim.length, 0);
+});

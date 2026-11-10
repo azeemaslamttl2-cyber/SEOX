@@ -266,10 +266,10 @@ export async function claimProjectNow(userId, projectId, token, now = new Date()
     const seed = seedFromProject(project);
     await db.insert(
       `INSERT IGNORE INTO project_sync_settings
-         (user_id, project_id, enabled, frequency, options, created_at, updated_at)
-       SELECT user_id, project_id, 0, ?, ?, ?, ?
+         (user_id, project_id, enabled, crawl_enabled, gsc_enabled, frequency, options, created_at, updated_at)
+       SELECT user_id, project_id, 0, 0, ?, ?, ?, ?, ?
          FROM user_projects WHERE user_id = ? AND project_id = ?`,
-      [seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }), nowSql, nowSql, userId, projectId]
+      [DEFAULT_SYNC_SETTINGS.gscEnabled ? 1 : 0, seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }), nowSql, nowSql, userId, projectId]
     );
   }
   const res = await db.update(
@@ -379,6 +379,13 @@ export async function finishSourceRun(id, { status, recordsProcessed, recordsCha
   );
 }
 
+const isoOrNull = (v) => fromSqlUtc(v)?.toISOString() ?? null;
+const withIso = (row, keys) => {
+  const out = { ...row };
+  for (const k of keys) if (k in out) out[k] = isoOrNull(out[k]);
+  return out;
+};
+
 const RUN_COLUMNS = 'id, user_id, project_id, trigger_type, mode, scope, status, started_at, finished_at, summary, error';
 const SOURCE_COLUMNS = 'id, run_id, source, status, records_processed, records_changed, error, summary, started_at, finished_at';
 
@@ -399,12 +406,15 @@ export async function listRuns(userId, projectId, { limit = 20, offset = 0 } = {
       ids
     );
   }
-  return { runs, sources };
+  return {
+    runs: runs.map((r) => withIso(r, ['started_at', 'finished_at'])),
+    sources: sources.map((r) => withIso(r, ['started_at', 'finished_at']))
+  };
 }
 
 export async function listOverview(userId, { limit = 50, offset = 0 } = {}, db = defaultDb) {
   await ready(db);
-  return db.query(
+  const rows = await db.query(
     `SELECT s.project_id, s.enabled, s.frequency, s.mode, s.next_run_at, s.last_run_at,
             s.consecutive_failures, s.paused_reason, p.project_name, p.domain,
             r.id AS last_run_id, r.status AS last_run_status, r.started_at AS last_run_started_at,
@@ -418,4 +428,5 @@ export async function listOverview(userId, { limit = 50, offset = 0 } = {}, db =
       ORDER BY s.project_id ASC LIMIT ${safeLimit(limit, 200)} OFFSET ${safeOffset(offset)}`,
     [userId]
   );
+  return rows.map((r) => withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at']));
 }

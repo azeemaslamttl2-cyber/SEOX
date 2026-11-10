@@ -2,6 +2,7 @@
 // Machine auth: shared secret SYNC_SCHEDULER_TOKEN (X-Sync-Scheduler-Token or Bearer).
 
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
+import { configureMysqlConnection } from '../../_lib/mysql.js';
 import { runSyncTick as realRunSyncTick } from '../../_lib/sync-runner.js';
 
 function timingSafeEqual(a, b) {
@@ -29,6 +30,7 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
   try {
     const body = await request.json().catch(() => ({}));
     const limit = Math.max(1, Math.min(Number(body?.limit) || 2, 10));
+    (deps.configureDb || configureMysqlConnection)(env);
     const run = deps.runSyncTick || realRunSyncTick;
     const result = await run(env, { limit });
     return jsonResponse({ success: true, ...result }, 200, headers);

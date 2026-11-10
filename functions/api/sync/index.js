@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { verifyAccessToken as realVerify } from '../../_lib/mysql-storage.js';
 import * as realStore from '../../_lib/sync-store.js';
-import { runProjectSync as realRunProjectSync } from '../../_lib/sync-runner.js';
+import { runProjectSync as realRunProjectSync, applicableSources, SOURCES } from '../../_lib/sync-runner.js';
 
 const SCOPES = ['all', 'gsc'];
 const MODES = ['full', 'incremental'];
@@ -64,6 +64,10 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
     const mode = body.mode === undefined ? settings.mode : body.mode;
     if (!SCOPES.includes(scope)) return fail(400, `scope must be one of: ${SCOPES.join(', ')}`);
     if (!MODES.includes(mode)) return fail(400, `mode must be one of: ${MODES.join(', ')}`);
+
+    if (!applicableSources(settings, scope, 'manual', deps.sources || SOURCES).length) {
+      return fail(422, 'No sync source is enabled for this scope.');
+    }
 
     const token = randomUUID();
     const claimed = await store.claimProjectNow(userId, projectId, token);

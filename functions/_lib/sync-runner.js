@@ -24,7 +24,7 @@ export const SOURCES = [
 ];
 
 const defaultLoadProject = (userId, projectId) =>
-  mysqlQueryOne('SELECT * FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
+  mysqlQueryOne('SELECT user_id, project_id, domain, full_url, project_name FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
 
 function resolveNow(deps) {
   const n = typeof deps.now === 'function' ? deps.now() : deps.now;
@@ -36,16 +36,25 @@ const safeError = (error) => sanitizeMessage(error?.message || 'Sync failed.');
 const isValidDate = (d) => d instanceof Date && !Number.isNaN(d.getTime());
 
 /** Always returns a valid Date: the next slot, or now + 1 day as a last resort. */
-function computeNextSlot(settings, now) {
+function computeNextSlot(settings, now, trigger) {
   const fallback = new Date(now.getTime() + DAY);
   try {
     if (!settings) return fallback;
     const v = validateSyncSettings(settings);
     if (!v.ok) return fallback;
-    const last = settings.lastRunAt ? new Date(settings.lastRunAt) : null;
-    const lastRunAt = isValidDate(last) ? last : null;
-    let next = settings.enabled ? catchUpNextRunAt(v.value, lastRunAt, now) : null;
-    if (!isValidDate(next)) next = nextRunAt(v.value, now);
+    let sched = v.value;
+    let base = settings.lastRunAt ? new Date(settings.lastRunAt) : null;
+    if (trigger !== 'manual') {
+      // Anchor on the claimed slot so a late start does not shift the grid.
+      const claimed = settings.nextRunAt ? new Date(settings.nextRunAt) : null;
+      if (isValidDate(claimed) && claimed.getTime() <= now.getTime()) {
+        base = claimed;
+        if (!sched.startAt) sched = { ...sched, startAt: claimed.toISOString() };
+      }
+    }
+    const lastRunAt = isValidDate(base) ? base : null;
+    let next = settings.enabled ? catchUpNextRunAt(sched, lastRunAt, now) : null;
+    if (!isValidDate(next)) next = nextRunAt(sched, now);
     return isValidDate(next) ? next : fallback;
   } catch {
     return fallback;
@@ -87,6 +96,12 @@ async function runOneSource(source, ctx, store, runId) {
   return result;
 }
 
+/** Sources a run would execute. A manual run of an explicit source ignores its enabled flag. */
+export function applicableSources(settings, scope = 'all', trigger = 'scheduled', sources = SOURCES) {
+  const explicitManual = trigger === 'manual' && scope !== 'all';
+  return sources.filter((s) => (scope === 'all' || s.key === scope) && (explicitManual || s.enabled(settings || {})));
+}
+
 export async function runProjectSync(env, args, deps = {}) {
   const { userId, projectId, trigger, scope = 'all', token } = args;
   const store = { ...realStore, ...(deps.store || {}) };
@@ -98,14 +113,10 @@ export async function runProjectSync(env, args, deps = {}) {
   let failed = false;
   try {
     const settings = args.settings || (await store.getSyncSettings(userId, projectId));
-    nextSlot = computeNextSlot(settings, now);
+    nextSlot = computeNextSlot(settings, now, trigger);
     const mode = args.mode || settings?.mode || 'incremental';
 
-    // A manual run of an explicit source ignores that source's enabled flag.
-    const explicitManual = trigger === 'manual' && scope !== 'all';
-    const applicable = sources.filter(
-      (s) => (scope === 'all' || s.key === scope) && (explicitManual || s.enabled(settings || {}))
-    );
+    const applicable = applicableSources(settings, scope, trigger, sources);
     if (!applicable.length) return { runId: null, status: 'skipped' };
 
     const project = await loadProject(userId, projectId);

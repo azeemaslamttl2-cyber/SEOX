@@ -214,9 +214,10 @@ test('claimProjectNow seeds skeleton row from user_projects, only when owned', a
   assert.equal(await claimProjectNow(1, 'p', 'tok', NOW, db), true);
   const ins = db.calls.find((c) => c.kind === 'insert');
   assert.match(ins.sql, /INSERT IGNORE INTO project_sync_settings/);
-  assert.match(ins.sql, /SELECT user_id, project_id, 0, \?, \?, \?, \? FROM user_projects WHERE user_id = \? AND project_id = \?/);
-  assert.equal(ins.params[0], 'weekly');
-  assert.equal(JSON.parse(ins.params[1]).maxUrls, 777);
+  assert.match(ins.sql, /SELECT user_id, project_id, 0, 0, ?, ?, ?, ?, ? FROM user_projects WHERE user_id = ? AND project_id = ?/);
+  assert.equal(ins.params[0], 1);
+  assert.equal(ins.params[1], 'weekly');
+  assert.equal(JSON.parse(ins.params[2]).maxUrls, 777);
 });
 
 test('claimProjectNow without a user_projects row: no insert, false', async () => {
@@ -290,4 +291,24 @@ test('extendLease: token-guarded UTC update, true/false by affectedRows', async 
   assert.deepEqual(c.params, ['2026-03-04 05:21:07', 1, 'p', 'tok', '2026-03-04 05:06:07']);
   db = fakeDb({ update: () => ({ affectedRows: 0 }) });
   assert.equal(await extendLease(1, 'p', 'tok', now, db), false);
+});
+
+test('listRuns/listOverview return ISO strings for DATETIME fields (host-TZ independent)', async () => {
+  const local = new Date(2026, 2, 4, 5, 6, 7); // mysql2 builds local-zone Dates from UTC wall clock
+  const iso = '2026-03-04T05:06:07.000Z';
+  let db = fakeDb({
+    query: (sql) => (/FROM project_sync_source_runs/.test(sql)
+      ? [{ id: 1, run_id: 9, started_at: local, finished_at: null }]
+      : [{ id: 9, started_at: local, finished_at: '2026-03-04 05:06:07' }])
+  });
+  const out = await listRuns(1, 'p', {}, db);
+  assert.equal(out.runs[0].started_at, iso);
+  assert.equal(out.runs[0].finished_at, iso);
+  assert.equal(out.sources[0].started_at, iso);
+  assert.equal(out.sources[0].finished_at, null);
+  db = fakeDb({ query: () => [{ project_id: 'p', next_run_at: local, last_run_at: null, last_run_started_at: local, last_run_finished_at: local }] });
+  const ov = await listOverview(1, {}, db);
+  assert.equal(ov[0].next_run_at, iso);
+  assert.equal(ov[0].last_run_at, null);
+  assert.equal(ov[0].last_run_finished_at, iso);
 });
