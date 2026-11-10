@@ -2,7 +2,8 @@ import bcrypt from 'bcryptjs';
 import process from 'node:process';
 import { createPool } from 'mysql2/promise';
 import { SignJWT, jwtVerify } from 'jose';
-import { issueAccessToken } from '../_lib/auth-token.js';
+import { issueAccessToken, requireUser } from '../_lib/auth-token.js';
+import { loadProfile, saveProfile } from '../_lib/profile-store.js';
 import { getAdminSettings } from '../_lib/app-settings.js';
 import { ensureProfileColumns, ensurePasskeysTable } from '../_lib/auth-schema.js';
 import { appOrigin, googleRedirectUri } from '../_lib/google-redirects.js';
@@ -179,7 +180,29 @@ async function findOrCreateGoogleUser(pool, profile, env) {
   return serializeUser(rows[0], env);
 }
 
+async function profileRoute(request, env, input) {
+  try {
+    const user = await requireUser(request, env);
+    return await withPool(env, async (pool) => {
+      if (!pool) return Response.json({ ok: false, error: 'Database is not configured.' }, { status: 500 });
+      await ensureUsersTable(pool, env);
+      if (input === undefined) {
+        return Response.json({ ok: true, profile: await loadProfile(pool, user.id) });
+      }
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const result = await saveProfile(pool, user.id, input, now);
+      if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 400 });
+      return Response.json({ ok: true, profile: result.profile });
+    });
+  } catch (error) {
+    return Response.json({ ok: false, error: error?.message || 'Profile request failed.' }, { status: error?.status || 500 });
+  }
+}
+
 export async function onRequestGet({ request, env }) {
+  if (new URL(request.url).pathname.endsWith('/profile')) {
+    return profileRoute(request, env);
+  }
   try {
     const url = new URL(request.url);
     const { clientId, clientSecret } = await googleConfig(env);
@@ -250,6 +273,10 @@ export async function onRequestPost({ request, env }) {
   try {
     const body = await request.json().catch(() => ({}));
     const path = new URL(request.url).pathname;
+
+    if (path.endsWith('/profile')) {
+      return profileRoute(request, env, body);
+    }
 
     if (path.endsWith('/register')) {
       const email = normalizeEmail(body.email);
