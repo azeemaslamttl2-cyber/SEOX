@@ -4,6 +4,7 @@ import { createPool } from 'mysql2/promise';
 import { SignJWT, jwtVerify } from 'jose';
 import { issueAccessToken } from '../_lib/auth-token.js';
 import { getAdminSettings } from '../_lib/app-settings.js';
+import { ensureProfileColumns, ensurePasskeysTable } from '../_lib/auth-schema.js';
 import { appOrigin, googleRedirectUri } from '../_lib/google-redirects.js';
 
 function normalizeEmail(email) {
@@ -73,6 +74,8 @@ async function ensureUsersTable(pool, env = process.env) {
       UNIQUE KEY uq_users_email (email)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   `);
+  await ensureProfileColumns(pool);
+  await ensurePasskeysTable(pool);
 }
 
 async function serializeUser(row, env) {
@@ -83,6 +86,7 @@ async function serializeUser(row, env) {
     provider: row.provider || 'email',
     createdAt: row.created_at || row.createdAt || null,
     updatedAt: row.updated_at || row.updatedAt || null,
+    profileCompleted: Boolean(row.profile_completed_at),
     uid: String(row.id),
     accessToken: await issueAccessToken(row, env),
   };
@@ -145,7 +149,7 @@ async function findOrCreateGoogleUser(pool, profile, env) {
   }
 
   const [existingRows] = await pool.query(
-    'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
+    'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
     [email]
   );
   let user = existingRows[0];
@@ -162,14 +166,14 @@ async function findOrCreateGoogleUser(pool, profile, env) {
       [email, displayName, now, now]
     );
     const [rows] = await pool.query(
-      'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?',
+      'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?',
       [inserted.insertId]
     );
     user = rows[0];
   }
 
   const [rows] = await pool.query(
-    'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?',
+    'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?',
     [user.id]
   );
   return serializeUser(rows[0], env);
@@ -276,7 +280,7 @@ export async function onRequestPost({ request, env }) {
             'INSERT INTO users (email, password_hash, display_name, provider, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
             [email, passwordHash, displayName || null, 'email', now, now]
           );
-          const [rows] = await pool.query('SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?', [result.insertId]);
+          const [rows] = await pool.query('SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?', [result.insertId]);
           const user = rows[0];
           return Response.json({ ok: true, user: await serializeUser(user, env) });
         }
@@ -286,6 +290,7 @@ export async function onRequestPost({ request, env }) {
           email,
           displayName,
           provider: 'email',
+          profileCompleted: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -304,7 +309,7 @@ export async function onRequestPost({ request, env }) {
       return withPool(env, async (pool) => {
         if (pool) {
           await ensureUsersTable(pool, env);
-          const [rows] = await pool.query('SELECT id, email, display_name, password_hash, provider, created_at, updated_at FROM users WHERE email = ? LIMIT 1', [email]);
+          const [rows] = await pool.query('SELECT id, email, display_name, password_hash, provider, profile_completed_at, created_at, updated_at FROM users WHERE email = ? LIMIT 1', [email]);
           const user = rows[0];
           try {
             const masked = password ? `len:${password.length}` : 'empty';

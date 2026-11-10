@@ -411,10 +411,34 @@ CREATE TABLE IF NOT EXISTS `users` (
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   `deleted_at` datetime DEFAULT NULL COMMENT 'Soft delete',
+  `company_size` varchar(30) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `job_role` varchar(60) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `referral_source` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `newsletter_opt_in` tinyint(1) NOT NULL DEFAULT '0',
+  `profile_completed_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_users_email` (`email`),
   KEY `idx_users_admin_token` (`admin_token`)
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Data exporting was unselected.
+
+-- Dumping structure for table code-step-mysql.user_passkeys
+CREATE TABLE IF NOT EXISTS `user_passkeys` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `credential_id` varchar(512) COLLATE utf8mb4_general_ci NOT NULL,
+  `public_key` blob NOT NULL,
+  `counter` bigint unsigned NOT NULL DEFAULT '0',
+  `transports` varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `label` varchar(100) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `last_used_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_user_passkeys_credential` (`credential_id`(255)),
+  KEY `idx_user_passkeys_user` (`user_id`),
+  CONSTRAINT `fk_user_passkeys_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Data exporting was unselected.
 
