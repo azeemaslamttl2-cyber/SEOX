@@ -83,3 +83,10 @@ Rules that keep numbers consistent: every module reads the same rollup rows; cou
 ## Non-goals
 
 Replacing the Research/Suggest/Ubersuggest engines; multi-country dashboards; changing the sync scheduler's contracts (the new source plugs into the existing registry and resume mechanism).
+
+## Decisions (answered 2026-11-10)
+
+1. Relevance: rules first, DeepSeek (existing key) only for uncertain/new keywords, batched.
+2. No country/device/search-type dimensions now (web search, all countries/devices).
+3. Replace the browser-side GSC fetch on New / Low Hanging / Lost with the server dataset.
+4. Low-hanging default: position 4–20, ≥ 50 impressions (configurable).
