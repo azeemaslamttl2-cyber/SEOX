@@ -211,7 +211,8 @@ export default function AddProject() {
                   type="button"
                   onClick={runImport}
                   disabled={importing || selected.size === 0}
-                  className="mt-6 flex h-[46px] items-center justify-center gap-2 rounded bg-[#2b2f33] px-6 text-[16px] font-medium text-white disabled:opacity-50"
+                  className="mt-6 flex h-[46px] items-center justify-center gap-2 rounded bg-[#2b2f33] px-6 text-[16px] font-medium !text-white disabled:opacity-50"
+                  style={{ color: "#fff" }}
                 >
                   {importing && <Loader2 className="h-4 w-4 animate-spin" />}
                   Import {selected.size || ""} {selected.size === 1 ? "project" : "projects"}
