@@ -790,3 +790,28 @@ test('crawlProject summary counts pages truncated for parsing', async () => {
   const none = { ...makeSite({ '/': page('Home') }), mem: makeStore() };
   assert.equal((await run(none)).summary.truncatedForParse, 0);
 });
+
+test('matchesPatterns: cumulative budget exhausts and flags exceeded; per-call limit is small', () => {
+  const budget = { left: 40, exceeded: false };
+  const pats = ['/a/*/b/*/c/*'];
+  let seen = 0;
+  for (let i = 0; i < 50; i += 1) {
+    matchesPatterns(`https://e.com/a/x${i}/b/y/c/z`, pats, [], budget);
+    seen += 1;
+    if (budget.exceeded) break;
+  }
+  assert.equal(budget.exceeded, true);
+  assert.ok(seen < 50);
+  assert.equal(matchesPatterns('https://e.com/a/x/b/y/c/z', pats, [], budget), false);
+  // without a budget behaviour is unchanged
+  assert.equal(matchesPatterns('https://e.com/a/x/b/y/c/z', pats, []), true);
+});
+
+test('crawlProject: exhausted pattern budget treats further links as out of scope and flags it', async () => {
+  const ctx = { ...makeSite({ '/': page('Home', ['/a', '/b', '/c', '/d']), '/a': page('A'), '/b': page('B'), '/c': page('C'), '/d': page('D') }), mem: makeStore() };
+  const r = await run(ctx, { patternBudgetSteps: 5 }, { includePatterns: ['/*'] });
+  assert.equal(r.status, 'completed');
+  assert.equal(r.summary.patternBudgetExceeded, true);
+  const full = await run({ ...makeSite({ '/': page('Home', ['/a', '/b']), '/a': page('A'), '/b': page('B') }), mem: makeStore() }, {}, { includePatterns: ['/*'] });
+  assert.equal(full.summary.patternBudgetExceeded, undefined);
+});

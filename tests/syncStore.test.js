@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
   claimDueProjects, claimProjectNow, releaseLease, extendLease, createRun, finishRun,
-  createSourceRun, finishSourceRun, listRuns, listOverview, setPaused, mergeSyncSettings,
+  createSourceRun, finishSourceRun, listRuns, listOverview, listLatestSources, setPaused, mergeSyncSettings,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
 
@@ -449,29 +449,37 @@ test('releaseLease keepFailures keeps the counter on success only', async () => 
   assert.match(db.calls.find((x) => x.kind === 'update').sql, /consecutive_failures = consecutive_failures \+ 1/);
 });
 
-test('listOverview attaches last_run_sources from one grouped query; none when no run ids', async () => {
-  let db = fakeDb({
+test('listOverview attaches latest source row per (project, source) from one grouped, user-scoped query', async () => {
+  const db = fakeDb({
     query: (sql) => (/FROM project_sync_settings s/.test(sql)
-      ? [{ project_id: 'a', last_run_id: 7 }, { project_id: 'b', last_run_id: null }, { project_id: 'c', last_run_id: 8 }]
+      ? [{ project_id: 'a', last_run_id: 7 }, { project_id: 'b', last_run_id: null }]
       : /FROM project_sync_source_runs/.test(sql)
         ? [
-          { run_id: 7, source: 'gsc', status: 'completed', records_processed: '5', summary: '{"hasMore":true}' },
-          { run_id: 7, source: 'crawl', status: 'failed', records_processed: 0, summary: 'not json' }
+          { project_id: 'a', source: 'gsc', status: 'completed', records_processed: '5', summary: '{"hasMore":true}', started_at: '2026-03-04 05:06:07', finished_at: null },
+          { project_id: 'a', source: 'crawl', status: 'failed', records_processed: 0, summary: 'not json', error: 'x', started_at: '2026-03-04 06:00:00', finished_at: '2026-03-04 06:01:00' }
         ]
         : [])
   });
   const out = await listOverview(1, {}, db);
   const q = db.calls.filter((x) => /FROM project_sync_source_runs/.test(x.sql));
   assert.equal(q.length, 1);
-  assert.match(q[0].sql, /SELECT run_id, source, status, records_processed, summary FROM project_sync_source_runs WHERE run_id IN \(\?, \?\)/);
-  assert.deepEqual(q[0].params, [7, 8]);
+  assert.match(q[0].sql, /MAX\(sr2\.id\) AS max_id/);
+  assert.match(q[0].sql, /WHERE r\.user_id = \? AND r\.project_id IN \(\?, \?\)/);
+  assert.match(q[0].sql, /GROUP BY r\.project_id, sr2\.source\) m ON m\.max_id = sr\.id/);
+  assert.doesNotMatch(q[0].sql, /ORDER BY/);
+  assert.deepEqual(q[0].params, [1, 'a', 'b']);
   assert.deepEqual(out[0].last_run_sources, [
-    { source: 'gsc', status: 'completed', recordsProcessed: 5, summary: { hasMore: true } },
-    { source: 'crawl', status: 'failed', recordsProcessed: 0, summary: null }
+    { source: 'gsc', status: 'completed', recordsProcessed: 5, summary: { hasMore: true }, error: null, started_at: '2026-03-04T05:06:07.000Z', finished_at: null },
+    { source: 'crawl', status: 'failed', recordsProcessed: 0, summary: null, error: 'x', started_at: '2026-03-04T06:00:00.000Z', finished_at: '2026-03-04T06:01:00.000Z' }
   ]);
   assert.deepEqual(out[1].last_run_sources, []);
-  assert.deepEqual(out[2].last_run_sources, []);
-  db = fakeDb({ query: (sql) => (/FROM project_sync_settings s/.test(sql) ? [{ project_id: 'a', last_run_id: null }] : []) });
-  await listOverview(1, {}, db);
-  assert.equal(db.calls.filter((x) => /FROM project_sync_source_runs/.test(x.sql)).length, 0);
+});
+
+test('listLatestSources: scoped query for one project, no project_id in rows', async () => {
+  const db = fakeDb({ query: () => [{ project_id: 'p1', source: 'gsc', status: 'completed', summary: '{}', started_at: '2026-03-04 05:06:07', finished_at: null }] });
+  const out = await listLatestSources(7, 'p1', db);
+  assert.deepEqual(db.calls[0].params, [7, 'p1']);
+  assert.equal(out[0].project_id, undefined);
+  assert.equal(out[0].started_at, '2026-03-04T05:06:07.000Z');
+  assert.deepEqual(await listLatestSources(7, 'p1', fakeDb()), []);
 });

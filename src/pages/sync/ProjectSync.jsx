@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Loader2, Play, RefreshCw } from "lucide-react";
 import { fetchCrawlPages, fetchProjectSync, runProjectSync, saveProjectSync, setProjectPaused } from "../../lib/syncApi.js";
-import { DEFAULT_TIMEZONE, describeFrequency, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, statusInfo } from "./syncStatus.js";
+import { DEFAULT_TIMEZONE, deriveRowState, describeFrequency, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, pickLatestSource, pollIntervalMs, statusInfo } from "./syncStatus.js";
 import SyncSettingsForm from "./SyncSettingsForm.jsx";
 
 const POLL_MS = 5000;
 const STALE_POLL_MS = 30000;
+const RESUME_POLL_MS = 45000;
 const PAGES_SIZE = 25;
 const GSC_CONNECT_PATH = "/gsc";
 
@@ -119,14 +120,6 @@ function Score({ value }) {
   return <Chip tone={tone}>{Math.round(Number(value))}</Chip>;
 }
 
-function latestSource(runs, sources, key) {
-  for (const run of runs) {
-    const found = sources.find((s) => s.run_id === run.id && s.source === key);
-    if (found) return { run, source: found };
-  }
-  return null;
-}
-
 function CrawlTab({ projectId, tz, stats: initialStats }) {
   const [state, setState] = useState("");
   const [page, setPage] = useState(0);
@@ -234,10 +227,9 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
   );
 }
 
-function GscTab({ runs, sources, tz }) {
-  const hit = latestSource(runs, sources, "gsc");
-  if (!hit) return <Empty>Search Console has not synced yet. Run a Search Console sync once it is connected.</Empty>;
-  const { source, run } = hit;
+function GscTab({ latestSources, tz }) {
+  const source = pickLatestSource(latestSources, "gsc");
+  if (!source) return <Empty>Search Console has not synced yet. Run a Search Console sync once it is connected.</Empty>;
   const s = source.summary || {};
   return (
     <div className="space-y-4">
@@ -245,7 +237,7 @@ function GscTab({ runs, sources, tz }) {
       <div className={panelClass}>
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <SourceChip source={source} />
-          <span className="text-xs text-white/40">Last attempt {formatNextRun(source.started_at || run.started_at, tz)}</span>
+          <span className="text-xs text-white/40">Last result {formatNextRun(source.started_at, tz)}</span>
         </div>
         {source.error && <p className="mb-3 text-sm text-red-300">{source.error}</p>}
         {s.skipped === "not_connected" && (
@@ -265,23 +257,23 @@ function GscTab({ runs, sources, tz }) {
   );
 }
 
-function OtherTab({ runs, sources, settings, tz }) {
-  const hit = latestSource(runs, sources, "pagespeed");
+function OtherTab({ latestSources, settings, tz }) {
+  const hit = pickLatestSource(latestSources, "pagespeed");
   const enabled = (settings.integrations || []).includes("pagespeed");
-  const summary = hit?.source.summary || {};
+  const summary = hit?.summary || {};
   const pages = Array.isArray(summary.pages) ? summary.pages : [];
-  const failed = hit?.source.status === "failed";
+  const failed = hit?.status === "failed";
   return (
     <div className="space-y-4">
       <div className={panelClass}>
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <h3 className="text-sm font-semibold text-white">PageSpeed</h3>
-          {hit ? <SourceChip source={hit.source} /> : <Chip tone={enabled ? "info" : "muted"}>{enabled ? "Enabled, not run yet" : "Off"}</Chip>}
-          {hit && <span className="text-xs text-white/40">{formatNextRun(hit.source.started_at || hit.run.started_at, tz)}</span>}
+          {hit ? <SourceChip source={hit} /> : <Chip tone={enabled ? "info" : "muted"}>{enabled ? "Enabled, not run yet" : "Off"}</Chip>}
+          {hit && <span className="text-xs text-white/40">Last result {formatNextRun(hit.started_at, tz)}</span>}
         </div>
         {!hit && <p className="text-sm text-white/45">No PageSpeed results yet.</p>}
-        {hit?.source.error && <p className="mb-3 text-sm text-red-300">{hit.source.error}</p>}
-        {hit && <SourceNotes source={hit.source} />}
+        {hit?.error && <p className="mb-3 text-sm text-red-300">{hit.error}</p>}
+        {hit && <SourceNotes source={hit} />}
         {Array.isArray(summary.errors) && summary.errors.map((e) => <p key={e} className="mt-2 text-xs text-amber-200/90">{e}</p>)}
         {hit && !failed && pages.length === 0 && <p className="text-sm text-white/45">The last run returned no page scores.</p>}
         {pages.length > 0 && (
@@ -391,7 +383,7 @@ export default function ProjectSync() {
       try {
         const res = await fetchProjectSync(projectId);
         if (id !== reqId.current) return;
-        setData({ settings: res.settings || {}, runs: res.runs || [], sources: res.sources || [], crawlStats: res.crawlStats || null });
+        setData({ settings: res.settings || {}, runs: res.runs || [], sources: res.sources || [], crawlStats: res.crawlStats || null, latestSources: res.latestSources || [] });
         setError("");
       } catch (err) {
         if (id === reqId.current) setError(err?.status === 404 ? "Project not found." : err?.message || "Could not load sync data.");
@@ -418,12 +410,11 @@ export default function ProjectSync() {
   const running = latest?.status === "running" && !stale;
   const resuming = Boolean(settings?.resumeScope?.length);
   const watching = Boolean(queued) && !running;
-  const busy = running || resuming || watching;
-  const busyReason = running
-    ? "A sync is running."
-    : resuming
-    ? "The project is resuming a previous run."
-    : "A run was just queued.";
+  // A resume chain is informational only: the server allows manual runs mid-chain.
+  const busy = running || watching;
+  const busyReason = running ? "A sync is running." : "A run was just queued.";
+  const latestSources = useMemo(() => data?.latestSources || [], [data]);
+  const pollMs = busy ? POLL_MS : stale ? STALE_POLL_MS : pollIntervalMs({ running: false, resuming }, { resumingMs: RESUME_POLL_MS });
 
   // A queued run is "seen" when the latest run id changes or turns running
   // (no clock comparison); a 60 s ceiling is only a fallback.
@@ -442,7 +433,7 @@ export default function ProjectSync() {
 
   // Poll only while something is in flight and the tab is in front.
   useEffect(() => {
-    if (!busy && !stale) return undefined;
+    if (!pollMs) return undefined;
     let timer = null;
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -450,7 +441,7 @@ export default function ProjectSync() {
     };
     const start = () => {
       if (timer || document.hidden) return;
-      timer = setInterval(() => load({ silent: true }), busy ? POLL_MS : STALE_POLL_MS);
+      timer = setInterval(() => load({ silent: true }), pollMs);
     };
     const onVisibility = () => {
       if (document.hidden) stop();
@@ -465,7 +456,7 @@ export default function ProjectSync() {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [busy, stale, load]);
+  }, [pollMs, load]);
 
   const run = async (btn) => {
     setRunMsg(null);
@@ -542,14 +533,10 @@ export default function ProjectSync() {
     );
   }
 
-  const needsReauth = latestSource(runs, sources, "gsc")?.source.status === "needs_reauth";
+  const needsReauth = pickLatestSource(latestSources, "gsc")?.status === "needs_reauth";
   const status = running
     ? "running"
-    : resuming
-    ? "resuming"
-    : !settings.enabled
-    ? settings.pausedReason ? "paused" : "disabled"
-    : latest ? latest.status : "scheduled";
+    : deriveRowState({ last_run_status: latest?.status, resuming, enabled: settings.enabled, paused_reason: settings.pausedReason });
   const statusChip = statusInfo(status);
   const lastSources = latest ? sources.filter((s) => s.run_id === latest.id) : [];
 
@@ -618,7 +605,7 @@ export default function ProjectSync() {
         {tab === "overview" && (
           <div className="space-y-4">
             <div className={`${panelClass} grid grid-cols-2 gap-5 sm:grid-cols-4`}>
-              <Stat label="Status"><Chip tone={statusChip.tone}>{statusChip.label}</Chip></Stat>
+              <Stat label="Status"><Chip tone={statusChip.tone}>{statusChip.label}</Chip>{resuming && status !== "resuming" && !running && <span className="ml-2 text-[11px] text-sky-200/80">resuming</span>}{resuming && !running && <span className="ml-2 text-[11px] text-sky-200/80">{status === "resuming" ? "Crawl in progress (resuming)" : ""}</span>}</Stat>
               <Stat label="Last run">{latest ? formatNextRun(latest.started_at, tz) : "Never run"}</Stat>
               <Stat label="Next run">{settings.enabled && settings.nextRunAt ? formatNextRun(settings.nextRunAt, tz) : "Not scheduled"}</Stat>
               <Stat label="Frequency">{describeFrequency(settings)} · {settings.mode}</Stat>
@@ -650,8 +637,8 @@ export default function ProjectSync() {
           </div>
         )}
         {tab === "crawl" && <CrawlTab projectId={projectId} tz={tz} stats={data.crawlStats} />}
-        {tab === "gsc" && <GscTab runs={runs} sources={sources} tz={tz} />}
-        {tab === "other" && <OtherTab runs={runs} sources={sources} settings={settings} tz={tz} />}
+        {tab === "gsc" && <GscTab latestSources={latestSources} tz={tz} />}
+        {tab === "other" && <OtherTab latestSources={latestSources} settings={settings} tz={tz} />}
         {tab === "history" && <HistoryTab runs={runs} sources={sources} tz={tz} />}
         {tab === "settings" && <SyncSettingsForm settings={settings} saving={saving} error={saveError} saved={saved} onSave={save} />}
       </div>

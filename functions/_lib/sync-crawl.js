@@ -20,6 +20,7 @@ const MAX_SITEMAP_CHILDREN = 20;
 const MAX_CRAWL_DELAY_MS = 10000;
 const MAX_REQUEST_MS = 30000;
 const GRACE_MS = 5000;
+const PATTERN_SLICE_BUDGET = 5_000_000;
 const FLUSH_EVERY = 50;
 
 const clampInt = (v, lo, hi, dflt) => {
@@ -80,7 +81,10 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
       return false;
     }
   };
-  const eligible = (norm) => !isLikelyAsset(norm) && inScope(norm) && matchesPatterns(norm, includePatterns, excludePatterns);
+  // Cumulative pattern-matching step budget for this slice; once spent, further discovered
+  // links count as out of scope (summary.patternBudgetExceeded).
+  const patternBudget = { left: Number.isFinite(options.patternBudgetSteps) ? options.patternBudgetSteps : PATTERN_SLICE_BUDGET, exceeded: false };
+  const eligible = (norm) => !isLikelyAsset(norm) && inScope(norm) && matchesPatterns(norm, includePatterns, excludePatterns, patternBudget);
 
   try {
     try { await tuneOutboundNetworking(); } catch { /* tuning is best-effort */ }
@@ -331,6 +335,7 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
     const summary = { ...totals, truncatedForParse: truncatedPages, pagesThisCycle, queueLeft: finished ? 0 : queue.length, hasMore: !finished };
     if (frontierCapped) summary.frontierCapped = true;
     if (robotsUnavailable) summary.robotsUnavailable = true;
+    if (patternBudget.exceeded) summary.patternBudgetExceeded = true;
     if (finished) {
       await store.saveCrawlState(userId, projectId, {
         status: 'idle', cycleStartedAt, frontier: null, seenCount: seen.size, sitemapDone: true, pagesThisCycle

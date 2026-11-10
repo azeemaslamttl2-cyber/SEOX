@@ -63,19 +63,39 @@ export function describeFrequency(settings) {
 export function deriveRowState(row) {
   if (!row) return 'disabled';
   if (row.last_run_status === 'running') return 'running';
-  if (row.resuming) return 'resuming';
+  if (row.resuming) {
+    // A resume chain must never hide a bad last run behind a neutral chip.
+    return row.last_run_status === 'failed' || row.last_run_status === 'completed_with_errors' ? row.last_run_status : 'resuming';
+  }
   if (!row.enabled) return row.paused_reason ? 'paused' : 'disabled';
   if (!row.last_run_status) return 'scheduled';
   return row.last_run_status;
 }
 
+// True when the chip should carry a small 'resuming' note (state is not already 'resuming').
+export const isRowResumingNote = (row) => Boolean(row?.resuming) && deriveRowState(row) !== 'resuming' && deriveRowState(row) !== 'running';
+
+// Polling interval: fast only while a run is actually running; slow while merely resuming.
+export function pollIntervalMs({ running, resuming }, { runningMs, resumingMs = 45000 } = {}) {
+  if (running) return runningMs;
+  if (resuming) return resumingMs;
+  return null;
+}
+
+// Latest source row for a key from the server's per-source latest list.
+export function pickLatestSource(latestSources, key) {
+  return (Array.isArray(latestSources) ? latestSources : []).find((s) => s?.source === key) || null;
+}
+
 const SHORT = {
+  not_configured: 'Not configured',
   deadline: 'Skipped: time budget',
   not_connected: 'Not connected',
   robots_unavailable: 'Robots.txt unavailable',
   hasMore: 'Partial: more to fetch'
 };
 const SKIP_NOTES = {
+  not_configured: 'PageSpeed API key not configured',
   not_connected: 'Not connected, so this source was skipped.',
   deadline: 'Stopped early because the run hit its time limit; the rest will be picked up next run.'
 };
@@ -97,6 +117,7 @@ export function describeSourceSummary(source) {
   const base = statusInfo(status);
   let tone = base.tone;
   let label = base.label;
+  if (summary.skipped === 'not_configured') label = 'PageSpeed API key not configured';
   if (tone === 'success' && notes.length) tone = 'warning';
   if (status === 'skipped') tone = tone === 'error' ? tone : 'warning';
   return { label, tone, note: notes.length ? notes.join(' ') : null };
@@ -120,7 +141,7 @@ export function describeSourceCell(sources, keys, enabled) {
     if (typeof summary.skipped === 'string') label = SHORT[summary.skipped] || 'Skipped';
     else if (Array.isArray(summary.warnings) && summary.warnings.length) label = SHORT[summary.warnings[0]] || 'Warning';
     else if (summary.hasMore && d.tone === 'warning') label = SHORT.hasMore;
-    const cell = { label, tone: d.tone, note: d.note, hasResult: true };
+    const cell = { label, tone: d.tone, note: d.note, hasResult: true, at: src.started_at || null };
     if (!worst || TONE_RANK[cell.tone] > TONE_RANK[worst.tone]) worst = cell;
   }
   return worst;

@@ -10,10 +10,11 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { fetchOverview } from "../../lib/syncApi.js";
-import { deriveRowState, describeFrequency, describeSourceCell, formatNextRun, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
+import { deriveRowState, describeFrequency, describeSourceCell, formatNextRun, isRowResumingNote, pollIntervalMs, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
 
 const PAGE_SIZE = 50;
 const REFRESH_MS = 15000;
+const RESUME_REFRESH_MS = 60000;
 
 const TONE_CLASS = {
   success: "bg-emerald-500/15 text-emerald-300",
@@ -69,6 +70,7 @@ function StatusChip({ row }) {
         )}
         {label}
       </Chip>
+      {isRowResumingNote(row) && <span className="text-[11px] text-sky-200/80">resuming</span>}
       {row.consecutive_failures > 0 && state !== "failed" && (
         <span className="text-[11px] text-amber-300/80">
           {row.consecutive_failures} failed run{row.consecutive_failures === 1 ? "" : "s"} in a row
@@ -83,7 +85,7 @@ function StatusChip({ row }) {
   );
 }
 
-// Result of the last run for this source; with no result it is configuration
+// Latest result for this source (across runs); with no result it is configuration
 // only ("Not run yet"), never green.
 function SourceCell({ sources, keys, enabled }) {
   const cell = describeSourceCell(sources, keys, enabled);
@@ -94,6 +96,7 @@ function SourceCell({ sources, keys, enabled }) {
         {(cell.tone === "warning" || cell.tone === "error") && <AlertTriangle className="h-3 w-3" />}
         {cell.label}
       </Chip>
+      {cell.hasResult && cell.at && <span className="text-[11px] text-white/35">Last result {formatNextRun(cell.at)}</span>}
       {!cell.hasResult && <span className="text-[11px] text-white/35">Auto sync {cell.note === "Enabled" ? "enabled" : "off"}</span>}
     </div>
   );
@@ -170,12 +173,11 @@ export default function SyncDashboard() {
   }, [load]);
 
   // Poll only while something visible is in flight and the tab is in front.
-  const anyActive = rows.some((row) => {
-    const state = deriveRowState(row);
-    return state === "running" || state === "resuming";
-  });
+  const anyRunning = rows.some((row) => deriveRowState(row) === "running");
+  const anyResuming = rows.some((row) => Boolean(row.resuming));
+  const refreshMs = pollIntervalMs({ running: anyRunning, resuming: anyResuming }, { runningMs: REFRESH_MS, resumingMs: RESUME_REFRESH_MS });
   useEffect(() => {
-    if (!anyActive) return undefined;
+    if (!refreshMs) return undefined;
     let timer = null;
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -183,7 +185,7 @@ export default function SyncDashboard() {
     };
     const start = () => {
       if (timer || document.hidden) return;
-      timer = setInterval(() => load({ silent: true }), REFRESH_MS);
+      timer = setInterval(() => load({ silent: true }), refreshMs);
     };
     const onVisibility = () => {
       if (document.hidden) stop();
@@ -198,7 +200,7 @@ export default function SyncDashboard() {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [anyActive, load]);
+  }, [refreshMs, load]);
 
   const setFilter = (key) => (event) => {
     setPage(0);

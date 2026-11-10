@@ -29,7 +29,9 @@ export const SOURCES = [gscSource, crawlSource, pagespeedSource];
 export const SYNC_SOURCE_KEYS = ['gsc', 'crawl', 'pagespeed'];
 
 const MINUTE = 60000;
-const RESUME_DELAY_MS = 5 * MINUTE;
+// 4.5 min (not 5): a slice released at tick start + 4:30 is always due by the next */5 cron tick.
+const RESUME_DELAY_MS = 4.5 * MINUTE;
+const GRACE_MS = 5000;
 /**
  * The scheduler's curl has a 120 s limit. A tick therefore has a 100 s deadline;
  * a source starts only if remaining (deadline - now - 10 s headroom) is at least its
@@ -201,7 +203,7 @@ export async function runProjectSync(env, args, deps = {}) {
           let remaining = deadlineMs - resolveNow(deps).getTime() - BUDGET_HEADROOM_MS;
           // While PageSpeed is still pending behind the crawl, keep its minimum budget free.
           if (source.key === 'crawl' && applicable.slice(idx + 1).some((s) => s.key === 'pagespeed')) {
-            remaining -= SOURCE_MIN_BUDGET_MS.pagespeed;
+            remaining -= SOURCE_MIN_BUDGET_MS.pagespeed + GRACE_MS + 5000;
           }
           if (remaining < (SOURCE_MIN_BUDGET_MS[source.key] ?? 0)) {
             // Not enough time to do useful work: skip (not a failure) and resume later.

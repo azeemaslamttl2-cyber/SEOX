@@ -229,7 +229,7 @@ test('applicableSources respects scope, enabled and manual explicit scope', asyn
   assert.equal(applicableSources({}, 'gsc', 'scheduled', off).length, 0);
 });
 
-const MIN5 = 5 * 60000;
+const MIN5 = 270000; // resume delay: 4.5 minutes
 const ok = (summary) => async () => ({ status: 'completed', summary });
 
 test('hasMore => next slot is now + 5 minutes; finished => normal slot', async () => {
@@ -416,9 +416,9 @@ test('slow first source exhausts the tick deadline: later sources skipped:deadli
 test('budgets: min(cap, remaining); crawl reserves PageSpeed minimum; manual runs use the caps', async () => {
   const seen = [];
   const mk = (k) => src(k, async (ctx) => { seen.push([k, ctx.options.budgetMs]); return { status: 'completed' }; });
-  // remaining = 100000 - 10000 = 90000: crawl gets 90000 - 35000 = 55000, pagespeed min(cap 60000, 90000)
+  // remaining = 90000: crawl gets 90000 - (35000 + 5000 grace + 5000) = 45000, pagespeed min(cap 60000, 90000)
   await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, deps(fakeStore(), [mk('crawl'), mk('pagespeed')]));
-  assert.deepEqual(seen, [['crawl', 55000], ['pagespeed', 60000]]);
+  assert.deepEqual(seen, [['crawl', 45000], ['pagespeed', 60000]]);
   seen.length = 0;
   // remaining 30000: crawl would leave PageSpeed starved (30000 - 35000 < 20000) => both skipped for deadline
   const store = fakeStore();
@@ -431,7 +431,7 @@ test('budgets: min(cap, remaining); crawl reserves PageSpeed minimum; manual run
   assert.deepEqual(seen, [['crawl', 60000]]);
 });
 
-test('full run: crawl exhausting its capped budget still leaves PageSpeed its 35s', async () => {
+test('full run: crawl exhausting its capped budget still leaves PageSpeed more than its 35s', async () => {
   let clock = T0;
   const seen = [];
   const sources = [
@@ -440,7 +440,7 @@ test('full run: crawl exhausting its capped budget still leaves PageSpeed its 35
   ];
   const store = fakeStore();
   await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, { store, sources, now: () => new Date(clock), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
-  assert.deepEqual(seen, [['crawl', 55000], ['pagespeed', 35000]]);
+  assert.deepEqual(seen, [['crawl', 45000], ['pagespeed', 45000]]);
 });
 
 test('budgetExhausted joins the resume set', async () => {
@@ -546,4 +546,35 @@ test('tick passes its start time so resume slices are due on the next tick', asy
     recordHeartbeat: async () => {}, reapStaleRuns: async () => {}, pruneOldRuns: async () => {}
   });
   assert.equal(store.log.releases[0].nextRunAt.getTime(), T0 + MIN5);
+});
+
+test('typical full run (GSC 20s + crawl using its budget plus 5s grace) still gets PageSpeed to run', async () => {
+  let clock = T0;
+  const seen = [];
+  const store = fakeStore();
+  const sources = [
+    src('gsc', async () => { clock += 20000; return { status: 'completed' }; }),
+    src('crawl', async (ctx) => { seen.push(['crawl', ctx.options.budgetMs]); clock += ctx.options.budgetMs + 5000; return { status: 'completed' }; }),
+    src('pagespeed', async (ctx) => { seen.push(['pagespeed', ctx.options.budgetMs]); return { status: 'completed' }; })
+  ];
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, { store, sources, now: () => new Date(clock), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(store.log.finishedSources.map((x) => x.status), ['completed', 'completed', 'completed']);
+  assert.equal(seen[0][1], 25000);
+  assert.ok(seen[1][1] >= 35000);
+  assert.equal(store.log.releases[0].resume, null);
+});
+
+test('unconfigured PageSpeed (skipped: not_configured) is a skip: no failure, no chain', async () => {
+  const store = fakeStore();
+  const r = await runProjectSync({}, args, deps(store, [src('pagespeed', async () => ({ status: 'completed', summary: { skipped: 'not_configured', pages: [] } }))]));
+  assert.equal(r.status, 'completed');
+  assert.equal(store.log.finishedSources[0].status, 'skipped');
+  assert.equal(store.log.releases[0].failed, false);
+  assert.equal(store.log.releases[0].resume, null);
+});
+
+test('resume delay is 4.5 minutes', async () => {
+  const store = fakeStore();
+  await runProjectSync({}, args, deps(store, [src('a', ok({ hasMore: true }))]));
+  assert.equal(store.log.releases[0].nextRunAt.getTime() - NOW.getTime(), 270000);
 });

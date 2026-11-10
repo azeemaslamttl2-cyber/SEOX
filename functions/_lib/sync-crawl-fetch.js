@@ -24,7 +24,7 @@ const MAX_RULES_PER_GROUP = 500;
 const MAX_RULE_LENGTH = 500;
 const MAX_STARS = 10;
 const MAX_PATTERNS = 100;
-const MATCH_WORK_LIMIT = 2_000_000;
+const MATCH_WORK_LIMIT = 50_000;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const TEXT_TYPES = ['text/', 'application/json', 'application/javascript', 'application/xml', 'application/xhtml+xml', 'application/rss+xml', 'application/atom+xml'];
@@ -85,7 +85,13 @@ const countStars = (p) => {
 // ---------- patterns ----------
 
 /** Glob (`*` only) match against path+query and the full URL. Exclude wins; empty include allows all. */
-export function matchesPatterns(url, includePatterns = [], excludePatterns = []) {
+export function matchesPatterns(url, includePatterns = [], excludePatterns = [], budget) {
+  // `budget` ({ left, exceeded }) is an optional cumulative step budget shared across calls
+  // (one crawl slice). Once spent, further URLs are treated as out of scope.
+  if (budget && budget.left <= 0) {
+    budget.exceeded = true;
+    return false;
+  }
   const raw = String(url ?? '');
   if (raw.length > MAX_URL_LENGTH) return false;
   let targets;
@@ -96,6 +102,7 @@ export function matchesPatterns(url, includePatterns = [], excludePatterns = [])
     return false;
   }
   const work = { left: MATCH_WORK_LIMIT };
+  const settle = () => { if (budget) budget.left -= MATCH_WORK_LIMIT - work.left; };
   const hit = (patterns) => {
     try {
       return (patterns || [])
@@ -107,9 +114,11 @@ export function matchesPatterns(url, includePatterns = [], excludePatterns = [])
       throw e;
     }
   };
-  if (hit(excludePatterns)) return false;
+  if (hit(excludePatterns)) { settle(); return false; }
   const inc = (includePatterns || []).filter(Boolean);
-  return inc.length === 0 || hit(inc);
+  const result = inc.length === 0 || hit(inc);
+  settle();
+  return result;
 }
 
 // ---------- robots ----------

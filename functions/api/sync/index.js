@@ -61,8 +61,9 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
       }
       const { runs, sources } = await store.listRuns(userId, projectId, { limit: 20 });
       const crawlStats = await crawlStore.crawlStats(userId, projectId);
+      const latestSources = store.listLatestSources ? await store.listLatestSources(userId, projectId) : [];
       return jsonResponse(
-        { settings, runs: runs.map(({ user_id, ...rest }) => rest), sources, crawlStats },
+        { settings, runs: runs.map(({ user_id, ...rest }) => rest), sources, latestSources, crawlStats },
         200,
         headers
       );

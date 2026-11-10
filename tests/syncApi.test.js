@@ -53,6 +53,7 @@ function mk(over = {}) {
     mergeSyncSettings: (a, b) => ({ ...a, ...b }),
     listRuns: async () => ({ runs: [{ id: 1, user_id: 'A' }], sources: [] }),
     claimProjectNow: async (u, p, t) => { calls.claim.push(t); return true; },
+    listLatestSources: async (u, p) => [{ id: 9, run_id: 3, source: 'gsc', status: 'completed', started_at: '2026-03-04T05:06:07.000Z' }],
     listOverview: async (u, o) => { calls.overview = { u, o }; return u === 'A' ? [{ project_id: 'p1', user_id: 'A', crawl_stats: { total: 0, byState: {} } }] : []; },
     setPaused: async (u, p, paused, reason) => {
       calls.pause = { u, p, paused, reason };
@@ -245,4 +246,10 @@ test('tick: body limit is clamped to exactly 1', async () => {
     assert.equal(res.status, 200);
     assert.equal(got.limit, 1);
   }
+});
+
+test('GET project returns latestSources', async () => {
+  const { deps } = mk();
+  const body = await (await handleSyncRequest({ request: req('GET', null, '?projectId=p1'), env: {} }, deps)).json();
+  assert.equal(body.latestSources[0].source, 'gsc');
 });

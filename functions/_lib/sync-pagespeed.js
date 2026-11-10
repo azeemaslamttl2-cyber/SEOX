@@ -57,7 +57,8 @@ async function run({ env, project, settings, options = {} }) {
   let apiKey = "";
   try {
     apiKey = await (options.getApiKey || ((e) => getAdminSetting("pagespeed_api_key", e)))(env);
-    if (!apiKey) return { status: "failed", ...empty, error: "PageSpeed API key not configured.", summary: { pages: [] } };
+    // Not configured is a skip, not a failure: it must not back off or join the resume chain.
+    if (!apiKey) return { status: "completed", ...empty, summary: { skipped: "not_configured", pages: [] } };
 
     const psiFetch = options.psiFetch || defaultPsiFetch;
     const listChanged =

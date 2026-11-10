@@ -121,3 +121,42 @@ test('isQueueWatchOver uses run ids', () => {
   assert.equal(isQueueWatchOver({ baselineRunId: null, latest: null, elapsedMs: 1000 }), false);
   assert.equal(isQueueWatchOver({ baselineRunId: 5, latest: { id: 5, status: 'completed' }, elapsedMs: 60000 }), true);
 });
+
+import { isRowResumingNote, pollIntervalMs, pickLatestSource } from './syncStatus.js';
+
+test('resuming never hides a failed or errored last run; plain resuming stays resuming', () => {
+  assert.equal(deriveRowState({ enabled: true, resuming: true, last_run_status: 'completed' }), 'resuming');
+  assert.equal(deriveRowState({ enabled: true, resuming: true, last_run_status: 'failed' }), 'failed');
+  assert.equal(deriveRowState({ enabled: true, resuming: true, last_run_status: 'completed_with_errors' }), 'completed_with_errors');
+  assert.equal(deriveRowState({ enabled: true, resuming: true, last_run_status: 'running' }), 'running');
+  assert.equal(isRowResumingNote({ enabled: true, resuming: true, last_run_status: 'failed' }), true);
+  assert.equal(isRowResumingNote({ enabled: true, resuming: true, last_run_status: 'completed' }), false);
+  assert.equal(isRowResumingNote({ enabled: true, resuming: false, last_run_status: 'failed' }), false);
+});
+
+test('polling: fast only while running, slow while merely resuming, none otherwise', () => {
+  assert.equal(pollIntervalMs({ running: true, resuming: true }, { runningMs: 5000 }), 5000);
+  assert.equal(pollIntervalMs({ running: false, resuming: true }, { runningMs: 5000, resumingMs: 60000 }), 60000);
+  assert.ok(pollIntervalMs({ running: false, resuming: true }, { runningMs: 5000 }) >= 30000);
+  assert.equal(pollIntervalMs({ running: false, resuming: false }, { runningMs: 5000 }), null);
+});
+
+test('latest-per-source: cell picks each key independently and carries its own timestamp', () => {
+  const latest = [
+    { source: 'gsc', status: 'completed', summary: {}, started_at: '2026-11-10T01:00:00.000Z' },
+    { source: 'crawl', status: 'completed', summary: { hasMore: true }, started_at: '2026-11-10T09:00:00.000Z' }
+  ];
+  assert.equal(pickLatestSource(latest, 'gsc').started_at, '2026-11-10T01:00:00.000Z');
+  assert.equal(pickLatestSource(latest, 'pagespeed'), null);
+  const gsc = describeSourceCell(latest, ['gsc'], true);
+  assert.equal(gsc.tone, 'success');
+  assert.equal(gsc.at, '2026-11-10T01:00:00.000Z');
+  assert.equal(describeSourceCell(latest, ['crawl'], true).tone, 'warning');
+});
+
+test('unconfigured PageSpeed gets a plain-language label', () => {
+  const src = { status: 'skipped', summary: { skipped: 'not_configured' } };
+  assert.equal(describeSourceSummary(src).label, 'PageSpeed API key not configured');
+  assert.equal(describeSourceSummary(src).tone, 'warning');
+  assert.equal(describeSourceCell([{ source: 'pagespeed', ...src }], ['pagespeed'], true).label, 'Not configured');
+});

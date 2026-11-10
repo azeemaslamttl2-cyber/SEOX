@@ -473,6 +473,38 @@ export async function listRuns(userId, projectId, { limit = 20, offset = 0 } = {
   };
 }
 
+/**
+ * Most recent source-run row for each (project, source) among the given projects,
+ * scoped by user. One grouped query, bounded by the page-sized IN list.
+ */
+export async function latestSourceRows(userId, projectIds, db = defaultDb) {
+  const ids = [...new Set((projectIds || []).filter((x) => x != null))];
+  if (!ids.length) return [];
+  await ready(db);
+  const rows = await db.query(
+    `SELECT m.project_id, sr.id, sr.run_id, sr.source, sr.status, sr.records_processed, sr.records_changed,
+            sr.error, sr.summary, sr.started_at, sr.finished_at
+       FROM project_sync_source_runs sr
+       JOIN (SELECT r.project_id, sr2.source, MAX(sr2.id) AS max_id
+               FROM project_sync_source_runs sr2
+               JOIN project_sync_runs r ON r.id = sr2.run_id
+              WHERE r.user_id = ? AND r.project_id IN (${ids.map(() => '?').join(', ')})
+              GROUP BY r.project_id, sr2.source) m ON m.max_id = sr.id`,
+    [userId, ...ids]
+  );
+  return (rows || []).map((r) => ({
+    ...r,
+    summary: parseJson(r.summary, null),
+    started_at: isoOrNull(r.started_at),
+    finished_at: isoOrNull(r.finished_at)
+  }));
+}
+
+export async function listLatestSources(userId, projectId, db = defaultDb) {
+  const rows = await latestSourceRows(userId, [projectId], db);
+  return rows.map(({ project_id, ...rest }) => rest);
+}
+
 export const RUN_STATUSES = ['running', 'completed', 'completed_with_errors', 'failed'];
 const CRAWL_STATES = ['new', 'updated', 'unchanged', 'removed', 'blocked', 'error'];
 
@@ -545,26 +577,24 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
       st.total += n;
     }
   }
-  const runIds = [...new Set(list.map((r) => r.last_run_id).filter((id) => id != null))];
+  // Latest source row per (project, source): resume slices are crawl-only, so the last
+  // run alone would hide GSC / PageSpeed results for most of a day.
+  const latest = await latestSourceRows(userId, list.map((r) => r.project_id), db);
   const bySources = new Map();
-  if (runIds.length) {
-    const srcRows = await db.query(
-      `SELECT run_id, source, status, records_processed, summary FROM project_sync_source_runs
-        WHERE run_id IN (${runIds.map(() => '?').join(', ')}) ORDER BY id ASC`,
-      runIds
-    );
-    for (const sr of srcRows || []) {
-      if (!bySources.has(sr.run_id)) bySources.set(sr.run_id, []);
-      bySources.get(sr.run_id).push({
-        source: sr.source,
-        status: sr.status,
-        recordsProcessed: Number(sr.records_processed) || 0,
-        summary: parseJson(sr.summary, null)
-      });
-    }
+  for (const sr of latest) {
+    if (!bySources.has(sr.project_id)) bySources.set(sr.project_id, []);
+    bySources.get(sr.project_id).push({
+      source: sr.source,
+      status: sr.status,
+      recordsProcessed: Number(sr.records_processed) || 0,
+      summary: sr.summary,
+      error: sr.error ?? null,
+      started_at: sr.started_at,
+      finished_at: sr.finished_at
+    });
   }
   return list.map((r) => ({
-    last_run_sources: bySources.get(r.last_run_id) || [],
+    last_run_sources: bySources.get(r.project_id) || [],
     ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at', 'normal_next_run_at']),
     resume_scope: parseResumeScope(r.resume_scope),
     resuming: parseResumeScope(r.resume_scope).length > 0,

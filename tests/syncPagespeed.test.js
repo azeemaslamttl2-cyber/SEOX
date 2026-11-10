@@ -77,8 +77,9 @@ test("missing API key fails", async () => {
     options: { psiFetch: async () => (calls++, ok({})), listChanged: async () => [], getApiKey: async () => "" },
   });
   assert.equal(calls, 0);
-  assert.equal(r.status, "failed");
-  assert.equal(r.error, "PageSpeed API key not configured.");
+  assert.equal(r.status, "completed");
+  assert.equal(r.summary.skipped, "not_configured");
+  assert.equal(r.recordsProcessed, 0);
 });
 
 test("429 fails with code and no key", async () => {
