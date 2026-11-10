@@ -57,7 +57,7 @@ test("the settings categories are not collapsed back into three tabs", () => {
   // appended as an optional integration panel; further integrations belong on
   // the end too, not interleaved.
   assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "deepseek"]);
-  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek", "jira"]);
+  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek", "jira", "security"]);
 });
 
 test("the integration tabs render their existing panels rather than new storage", () => {

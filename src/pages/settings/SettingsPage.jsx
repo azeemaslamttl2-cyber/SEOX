@@ -6,11 +6,13 @@ import AppCredentialsPanel from "./panels/AppCredentialsPanel.jsx";
 import StripePanel from "./panels/StripePanel.jsx";
 import DeepSeekPanel from "./panels/DeepSeekPanel.jsx";
 import JiraPanel from "./panels/JiraPanel.jsx";
+import PasskeyPanel from "./panels/PasskeyPanel.jsx";
 
 const PANELS = {
   stripe: StripePanel,
   deepseek: DeepSeekPanel,
   jira: JiraPanel,
+  security: PasskeyPanel,
 };
 
 /**

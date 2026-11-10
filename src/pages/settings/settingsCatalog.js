@@ -140,6 +140,13 @@ export const SETTINGS_TABS = [
       "Connect a Jira project so SEO findings can be sent to your development backlog and their status tracked back into SEOX. Configured per project, so each site can use its own Jira.",
     panel: "jira",
   },
+  {
+    id: "security",
+    label: "Security",
+    icon: ShieldCheck,
+    description: "Add a passkey so you can sign in with your fingerprint, face or device PIN.",
+    panel: "security",
+  },
 ];
 
 export const DEFAULT_TAB_ID = SETTINGS_TABS[0].id;
