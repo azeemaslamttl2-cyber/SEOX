@@ -87,7 +87,7 @@ async function refreshAccessToken(env, connection) {
   return data.access_token;
 }
 
-async function getAccessToken(env, userId, projectId) {
+export async function getAccessToken(env, userId, projectId) {
   const connection = await loadConnection(userId, projectId);
   if (!connection?.access_token && !connection?.refresh_token) {
     throw fail("GSC_NOT_CONNECTED", "Search Console is not connected for this project owner.");
@@ -97,13 +97,27 @@ async function getAccessToken(env, userId, projectId) {
   return refreshAccessToken(env, connection);
 }
 
-async function googleJson(url, init, label) {
+export async function googleJson(url, init, label) {
   const response = await googleFetch(url, init, { label });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     throw fail("GSC_API_ERROR", payload?.error?.message || `${label} returned HTTP ${response.status}`);
   }
   return payload;
+}
+
+/**
+ * Token -> sites list -> matching property for a project. Throws the same coded
+ * errors as resolveGscData (GSC_NOT_CONNECTED, GSC_TOKEN_*, GSC_SITE_NOT_FOUND).
+ * Returns { site, token, sitesAvailable }.
+ */
+export async function loadMatchedSite({ env, project }) {
+  const token = await getAccessToken(env, project.user_id, project.project_id);
+  const sites = await googleJson(SITES_ENDPOINT, { headers: { Authorization: `Bearer ${token}` } }, "Search Console sites");
+  const list = sites?.siteEntry || [];
+  const site = findMatchingSiteForProject(list, project.full_url, project.domain);
+  if (!site) throw fail("GSC_SITE_NOT_FOUND", `No Google Search Console property matched ${project.domain || project.full_url}.`);
+  return { site, token, sitesAvailable: list.length };
 }
 
 /**
