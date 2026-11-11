@@ -140,3 +140,18 @@ test('non-numeric uid is rejected as 401', async () => {
   const h = harness({ uid: 'abc', admin: true });
   assert.equal((await h.call('GET', '?view=new&projectId=p1')).status, 401);
 });
+
+test('auth-lookup 503 is propagated with a generic message; unexpected errors stay 500', async () => {
+  const h = harness();
+  const orig = console.error; console.error = () => {};
+  try {
+    const res = await handleKeywordIntelRequest({ request: new Request('http://x/api/keywords/intel?projectId=p1', { headers: { authorization: 'Bearer t' } }), env: {} }, {
+      service: h.service,
+      verifyAccessToken: async () => { const e = new Error('mysql password=hunter2 down'); e.status = 503; throw e; }
+    });
+    assert.equal(res.status, 503);
+    const text = await res.text();
+    assert.doesNotMatch(text, /hunter2/);
+    assert.equal(JSON.parse(text).error, 'Service temporarily unavailable');
+  } finally { console.error = orig; }
+});

@@ -15,7 +15,7 @@
  * Ranked list queries select only narrow columns (keyword ids) in the sorted step and fetch the wide
  * columns (top_page VARCHAR(1000)) in a second keyed read, so the 256 KB prod sort buffer is safe.
  */
-import { defaultDb, ready, toSqlUtc } from './sync-store.js';
+import { defaultDb, ready, toSqlUtc, fromSqlUtc } from './sync-store.js';
 import { getKwSettings, saveKwSettings } from './kw-settings.js';
 import { isVisible, keywordHash, normalizeKeyword } from './kw-relevance.js';
 import { setKeywordOverride } from './kw-relevance-ai.js';
@@ -69,7 +69,7 @@ export function resolveWindow({ range, from, to } = {}, now = new Date()) {
   if (r !== 'custom') {
     const days = RANGE_DAYS[r];
     if (!days) throw bad(`range must be one of: ${[...Object.keys(RANGE_DAYS), 'custom'].join(', ')}`);
-    return { kind: 'standard', windowDays: days, ...windowFor(days, nowDate, LAG_DAYS) };
+    return { kind: 'standard', windowDays: days, days, capped: false, ...windowFor(days, nowDate, LAG_DAYS) };
   }
   if (!validIso(from) || !validIso(to)) throw bad('from and to must be ISO dates (YYYY-MM-DD) for a custom range');
   if (from > to) throw bad('from must be on or before to');
@@ -79,7 +79,7 @@ export function resolveWindow({ range, from, to } = {}, now = new Date()) {
   if (to > latest) throw bad(`to must be on or before ${latest} (Search Console data lags ${LAG_DAYS} days)`);
   const prevEndMs = dayMs(from) - DAY_MS;
   return {
-    kind: 'custom', start: from, end: to,
+    kind: 'custom', windowDays: null, capped: false, start: from, end: to,
     prevStart: isoDay(prevEndMs - (days - 1) * DAY_MS), prevEnd: isoDay(prevEndMs), days
   };
 }
@@ -99,18 +99,24 @@ const RELEVANCE_FILTERS = {
   overridden: { sql: 'k.override_state IS NOT NULL', js: (i) => !!i.overrideState }
 };
 
+// Fail-closed visibility: the denormalised r.visible flag AND the live classification/override must agree.
+export const VISIBLE_SQL = "r.visible = 1 AND (k.override_state = 'relevant' OR (k.override_state IS NULL AND k.relevance_category IN ('highly_relevant', 'relevant')))";
+// Lost rows are guarded against stale flags: lost needs no impressions now, declining needs some.
+export const LOST_SQL = '((r.is_lost = 1 AND r.impressions = 0) OR (r.is_declining = 1 AND r.impressions > 0))';
+
 const KIND_SQL = {
   new: 'r.is_new = 1',
   'low-hanging': 'r.is_low_hanging = 1',
-  lost: '(r.is_lost = 1 OR r.is_declining = 1)',
-  dashboard: '(r.is_new = 1 OR r.is_low_hanging = 1 OR r.is_lost = 1 OR r.is_declining = 1)',
+  lost: LOST_SQL,
+  dashboard: `(r.is_new = 1 OR r.is_low_hanging = 1 OR ${LOST_SQL})`,
   all: null
 };
+const isLostItem = (i) => (i.flags.isLost && i.impressions === 0) || (i.flags.isDeclining && i.impressions > 0);
 const KIND_JS = {
   new: (i) => i.flags.isNew,
   'low-hanging': (i) => i.flags.isLowHanging,
-  lost: (i) => i.flags.isLost || i.flags.isDeclining,
-  dashboard: (i) => i.flags.isNew || i.flags.isLowHanging || i.flags.isLost || i.flags.isDeclining,
+  lost: (i) => isLostItem(i),
+  dashboard: (i) => i.flags.isNew || i.flags.isLowHanging || isLostItem(i),
   all: () => true
 };
 
@@ -134,7 +140,7 @@ export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'a
   ];
   const params = [uid(userId), projectId, windowDays, uid(userId), projectId];
   if (KIND_SQL[kind]) clauses.push(KIND_SQL[kind]);
-  if (relevance === 'default') clauses.push('r.visible = 1');
+  if (relevance === 'default') clauses.push(VISIBLE_SQL);
   else if (RELEVANCE_FILTERS[relevance].sql) {
     clauses.push(RELEVANCE_FILTERS[relevance].sql);
     if (RELEVANCE_FILTERS[relevance].arg) params.push(RELEVANCE_FILTERS[relevance].arg);
@@ -160,11 +166,12 @@ export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'a
 
 // ---------- sorting ----------
 
+// Position sort: rows without impressions (position 0) always go last.
 const SORT_COLUMNS = {
   rank: { sql: 'r.rank_score', js: (i) => i.rankScore, dir: 'desc' },
   clicks: { sql: 'r.clicks', js: (i) => i.clicks, dir: 'desc' },
   impressions: { sql: 'r.impressions', js: (i) => i.impressions, dir: 'desc' },
-  position: { sql: 'r.position', js: (i) => i.position, dir: 'asc' },
+  position: { sql: 'r.impressions = 0 ASC, r.position', js: (i) => i.position, dir: 'asc' },
   ctr: { sql: 'r.ctr', js: (i) => i.ctr, dir: 'desc' },
   first_observed: { sql: 'k.first_observed_at', js: (i) => i.firstObserved || '', dir: 'desc' },
   keyword: { sql: 'k.keyword', js: (i) => String(i.keyword).toLowerCase(), dir: 'asc' }
@@ -234,15 +241,21 @@ const ROW_COLUMNS = `r.keyword_id AS keyword_id, r.clicks, r.impressions, r.ctr,
   k.keyword, k.is_branded, k.relevance_score, k.relevance_category, k.relevance_reason, k.override_state,
   DATE_FORMAT(k.first_observed_at, '%Y-%m-%d') AS first_observed`;
 
-function kindsOf(flags) {
+function kindsOf(flags, impressions) {
   const out = [];
   if (flags.isNew) out.push('new');
   if (flags.isLowHanging) out.push('low-hanging');
-  if (flags.isLost || flags.isDeclining) out.push('lost');
+  if (lostStatusOf(flags, impressions)) out.push('lost');
   return out;
 }
 
-function toItem(row, isAdmin) {
+function lostStatusOf(flags, impressions) {
+  if (flags.isLost && impressions === 0) return 'lost';
+  if (flags.isDeclining && impressions > 0) return 'declining';
+  return null;
+}
+
+function toItem(row) {
   const flags = { isNew: !!num(row.is_new), isLost: !!num(row.is_lost), isDeclining: !!num(row.is_declining), isLowHanging: !!num(row.is_low_hanging) };
   const item = {
     keywordId: num(row.keyword_id),
@@ -257,14 +270,14 @@ function toItem(row, isAdmin) {
     prevPosition: num(row.prev_position),
     topPage: row.top_page ?? null,
     prevTopPage: row.prev_top_page ?? null,
-    lastSeenDate: row.last_seen_date ?? null,
-    firstObserved: row.first_observed ?? null,
-    lostStatus: flags.isLost ? 'lost' : flags.isDeclining ? 'declining' : null,
+    lastSeenDate: dateStr(row.last_seen_date),
+    firstObserved: dateStr(row.first_observed),
+    lostStatus: lostStatusOf(flags, num(row.impressions)),
     relevanceScore: row.relevance_score == null ? null : num(row.relevance_score),
     relevanceCategory: row.relevance_category ?? null,
     isBranded: !!num(row.is_branded),
     rankScore: num(row.rank_score),
-    kinds: kindsOf(flags),
+    kinds: kindsOf(flags, num(row.impressions)),
     // internal (stripped by publicRow)
     flags, visible: !!num(row.visible), overrideState: row.override_state ?? null, _reason: row.relevance_reason ?? null
   };
@@ -274,6 +287,11 @@ function toItem(row, isAdmin) {
 export function publicRow(item, isAdmin) {
   const { flags, visible, overrideState, _reason, rankScore, kinds, ...rest } = item;
   const out = { ...rest, kinds };
+  if (!isAdmin) {
+    // Effective relevance only: never expose hidden/partial/needs_review values to non-admins.
+    out.relevanceCategory = overrideState === 'relevant' ? 'relevant'
+      : (rest.relevanceCategory === 'highly_relevant' || rest.relevanceCategory === 'relevant') ? rest.relevanceCategory : null;
+  }
   if (isAdmin) {
     out.relevanceReason = _reason;
     out.overrideState = overrideState;
@@ -288,23 +306,36 @@ function parseSummary(v) {
   if (typeof v === 'string' && v) { try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : {}; } catch { return {}; } }
   return {};
 }
+// DATETIME columns are stored as UTC wall clock; always go through fromSqlUtc (host TZ is not UTC in prod).
 function toIso(v) {
-  if (!v) return null;
-  const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  return fromSqlUtc(v)?.toISOString() ?? null;
+}
+// DATE columns: strings stay 'YYYY-MM-DD'; mysql2 Dates are built from LOCAL components.
+export function dateStr(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return null;
+    const p = (n) => String(n).padStart(2, '0');
+    return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+  }
+  const m = /^\d{4}-\d\d-\d\d/.exec(String(v));
+  return m ? m[0] : null;
 }
 
 async function readLastSynced(db, userId, projectId) {
-  const row = await db.queryOne(
+  // Latest completed gsc run that actually pulled data (skipped runs, e.g. not_connected, do not count).
+  const rows = await db.query(
     `SELECT sr.finished_at AS finished_at, sr.summary AS summary
        FROM project_sync_source_runs sr
        JOIN project_sync_runs r ON r.id = sr.run_id
       WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc' AND sr.status = 'completed'
-      ORDER BY sr.id DESC LIMIT 1`,
+      ORDER BY sr.id DESC LIMIT 10`,
     [uid(userId), projectId]
   );
-  if (!row || parseSummary(row.summary).skipped) return null;
-  return toIso(row.finished_at);
+  for (const row of rows || []) {
+    if (!parseSummary(row.summary).skipped) return toIso(row.finished_at);
+  }
+  return null;
 }
 
 /**
@@ -321,9 +352,12 @@ export async function deriveSyncState(db, userId, projectId, stats, now = new Da
       [uid(userId), projectId, cutoff]
     );
     if (r) return true;
-    const s = await db.queryOne('SELECT resume_scope FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
+    const s = await db.queryOne('SELECT resume_scope, updated_at FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
     const scope = String(s?.resume_scope || '').split(',').map((x) => x.trim());
-    return scope.includes('keywords') || scope.includes('gsc');
+    if (!(scope.includes('keywords') || scope.includes('gsc'))) return false;
+    // A stale resume_scope (not touched for 24 h) must not keep the project in 'syncing' forever.
+    const touched = fromSqlUtc(s.updated_at);
+    return !!touched && now.getTime() - touched.getTime() < 24 * 3600000;
   };
   if (!stats.rollupRows) {
     const lastRun = await db.queryOne(
@@ -346,23 +380,26 @@ export async function deriveSyncState(db, userId, projectId, stats, now = new Da
   if (stats.visibleRows > 0) return { syncState: 'ready', syncing: await running() };
   if (await running()) return { syncState: 'syncing', syncing: true };
   const kc = await db.queryOne(
-    `SELECT COUNT(*) AS total, SUM(CASE WHEN relevance_category IS NULL OR relevance_category = 'needs_review' THEN 1 ELSE 0 END) AS pending
-       FROM project_keywords WHERE user_id = ? AND project_id = ?`,
-    [uid(userId), projectId]
+    `SELECT COUNT(*) AS total, SUM(CASE WHEN k.override_state IS NULL AND (k.relevance_category IS NULL OR k.relevance_category = 'needs_review') THEN 1 ELSE 0 END) AS pending
+       FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
+      WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND k.user_id = ? AND k.project_id = ?
+        AND (r.impressions > 0 OR r.prev_impressions > 0)`,
+    [uid(userId), projectId, stats.windowDays, uid(userId), projectId]
   );
-  const total = num(kc?.total);
-  if (total > 0 && num(kc?.pending) * 2 > total) return { syncState: 'pending_classification', syncing: false };
+  // Any not-yet-classified keyword in the window means the empty list may be transient.
+  if (num(kc?.pending) > 0) return { syncState: 'pending_classification', syncing: false };
   return { syncState: 'no_relevant', syncing: false };
 }
 
 async function rollupStats(db, userId, projectId, windowDays) {
   const row = await db.queryOne(
-    `SELECT COUNT(*) AS n, SUM(CASE WHEN visible = 1 THEN 1 ELSE 0 END) AS vis
-       FROM project_keyword_rollups
-      WHERE user_id = ? AND project_id = ? AND window_days = ? AND (impressions > 0 OR prev_impressions > 0)`,
-    [uid(userId), projectId, windowDays]
+    `SELECT COUNT(*) AS n, SUM(CASE WHEN ${VISIBLE_SQL} THEN 1 ELSE 0 END) AS vis
+       FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
+      WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND k.user_id = ? AND k.project_id = ?
+        AND (r.impressions > 0 OR r.prev_impressions > 0)`,
+    [uid(userId), projectId, windowDays, uid(userId), projectId]
   );
-  return { rollupRows: num(row?.n), visibleRows: num(row?.vis) };
+  return { rollupRows: num(row?.n), visibleRows: num(row?.vis), windowDays };
 }
 
 // ---------- custom range (live, bounded) ----------
@@ -405,9 +442,10 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
     [...cur, ...prev, projectId, String(userId), spanFrom, window.end, ...queries]
   );
   const obsRows = await db.query(
-    `SELECT query COLLATE utf8mb4_bin AS q, DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date, DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS last_date
+    `SELECT query COLLATE utf8mb4_bin AS q, DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date,
+            DATE_FORMAT(MAX(CASE WHEN snapshot_date <= ? THEN snapshot_date END), '%Y-%m-%d') AS last_date
        FROM gsc_history WHERE project_id = ? AND user_id = ? AND query IN (${ph}) GROUP BY query COLLATE utf8mb4_bin`,
-    [projectId, String(userId), ...queries]
+    [window.end, projectId, String(userId), ...queries]
   );
   const merged = new Map();
   const slot = (q) => {
@@ -427,8 +465,8 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
   }
   for (const r of obsRows || []) {
     const m = slot(r.q); if (!m) continue;
-    if (!m.first || r.first_date < m.first) m.first = r.first_date;
-    if (!m.last || r.last_date > m.last) m.last = r.last_date;
+    if (r.first_date && (!m.first || r.first_date < m.first)) m.first = r.first_date;
+    if (r.last_date && (!m.last || r.last_date > m.last)) m.last = r.last_date;
   }
   for (const r of pageRows || []) {
     const m = slot(r.q); if (!m || !r.page) continue;
@@ -446,8 +484,13 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
 
   const minRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date ASC LIMIT 1", [projectId, String(userId)]);
   const maxRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date DESC LIMIT 1", [projectId, String(userId)]);
-  const coverage = await syncCoverage(uid(userId), projectId, window, db);
-  const ctx = { window, coverageComplete: coverage.complete, projectMinDate: minRow?.d || null, projectMaxDate: maxRow?.d || null };
+  // Coverage: a range ending within 7 days of the latest stored data must pass the same completed-run check as
+  // the rollups (a failed/partial pull must not yield new/lost flags). Older ranges are final history, so
+  // coverage is treated as complete. The project max date used for the history span is capped at window.end.
+  const latest = maxRow?.d || null;
+  const recent = !!latest && window.end >= isoDay(dayMs(latest) - 7 * DAY_MS);
+  const coverageComplete = recent ? (await syncCoverage(uid(userId), projectId, window, db)).complete : true;
+  const ctx = { window, coverageComplete, projectMinDate: minRow?.d || null, projectMaxDate: latest && latest < window.end ? latest : window.end };
 
   const bestPage = (pages) => {
     let bp = null; let bi = -1;
@@ -472,12 +515,12 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
       prevClicks: pm.clicks, prevImpressions: pm.impressions,
       prevCtr: Math.round(pm.ctr * 100) / 100, prevPosition: Math.round((pm.position ?? 0) * 100) / 100,
       topPage: bestPage(m.curPages), prevTopPage: bestPage(m.prevPages),
-      lastSeenDate: m.last, firstObserved: kw.first_observed ?? m.first,
-      lostStatus: flags.isLost ? 'lost' : flags.isDeclining ? 'declining' : null,
+      lastSeenDate: dateStr(m.last), firstObserved: dateStr(kw.first_observed) ?? m.first,
+      lostStatus: lostStatusOf(flags, cm.impressions),
       relevanceScore: kw.relevance_score == null ? null : num(kw.relevance_score),
       relevanceCategory: kw.relevance_category ?? null,
       isBranded: !!num(kw.is_branded), rankScore: Number.isFinite(rank) ? rank : 0,
-      kinds: kindsOf(flags), flags, visible, overrideState: kw.override_state ?? null, _reason: kw.relevance_reason ?? null
+      kinds: kindsOf(flags, cm.impressions), flags, visible, overrideState: kw.override_state ?? null, _reason: kw.relevance_reason ?? null
     });
   }
   return { items, capped: queries.length >= CUSTOM_CANDIDATES };
@@ -487,6 +530,7 @@ function sortItems(items, sort, dir) {
   const col = SORT_COLUMNS[sort];
   const mul = dir === 'asc' ? 1 : -1;
   return [...items].sort((a, b) => {
+    if (sort === 'position' && (a.impressions === 0) !== (b.impressions === 0)) return a.impressions === 0 ? 1 : -1;
     const x = col.js(a); const y = col.js(b);
     if (x < y) return -1 * mul;
     if (x > y) return 1 * mul;
@@ -543,7 +587,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
   return {
     rows: rows.map((r) => publicRow(r, isAdmin)),
     total, limit: o.limit, offset: o.offset,
-    window: { ...window, ...(window.kind === 'custom' ? { capped } : {}) },
+    window: { ...window, capped },
     syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
   };
 }
@@ -552,13 +596,14 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
 
 async function standardTotals(db, userId, projectId, windowDays) {
   const row = await db.queryOne(
-    `SELECT SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position * impressions) AS pw,
-            SUM(CASE WHEN visible = 1 THEN clicks ELSE 0 END) AS v_clicks,
-            SUM(CASE WHEN visible = 1 THEN impressions ELSE 0 END) AS v_impressions,
-            SUM(CASE WHEN visible = 1 THEN position * impressions ELSE 0 END) AS v_pw
-       FROM project_keyword_rollups
-      WHERE user_id = ? AND project_id = ? AND window_days = ? AND (impressions > 0 OR prev_impressions > 0)`,
-    [uid(userId), projectId, windowDays]
+    `SELECT SUM(r.clicks) AS clicks, SUM(r.impressions) AS impressions, SUM(r.position * r.impressions) AS pw,
+            SUM(CASE WHEN ${VISIBLE_SQL} THEN r.clicks ELSE 0 END) AS v_clicks,
+            SUM(CASE WHEN ${VISIBLE_SQL} THEN r.impressions ELSE 0 END) AS v_impressions,
+            SUM(CASE WHEN ${VISIBLE_SQL} THEN r.position * r.impressions ELSE 0 END) AS v_pw
+       FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
+      WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND k.user_id = ? AND k.project_id = ?
+        AND (r.impressions > 0 OR r.prev_impressions > 0)`,
+    [uid(userId), projectId, windowDays, uid(userId), projectId]
   );
   return {
     totals: { ...shapeTotals({ clicks: row?.clicks, impressions: row?.impressions, posWeighted: row?.pw }), scope: 'all_keywords' },
@@ -580,19 +625,24 @@ async function customTotals(db, userId, projectId, window) {
   return { ...shapeTotals({ clicks: row?.clicks, impressions: row?.impressions, posWeighted: row?.pw }), scope: 'all_keywords' };
 }
 
-const emptyCounts = () => ({ new: 0, lowHanging: 0, lost: 0, declining: 0, totalRelevant: 0, highlyRelevant: 0, branded: 0, nonBranded: 0 });
+const emptyCounts = () => ({ new: 0, lowHanging: 0, lost: 0, declining: 0, lostTotal: 0, totalRelevant: 0, highlyRelevant: 0, branded: 0, nonBranded: 0 });
 
-/** Counts use the SAME predicate pieces as the list (kind 'all'), independent of any limit/offset. */
-export async function keywordCounts(userId, projectId, opts = {}, role = 'user', db = defaultDb) {
-  const isAdmin = isAdminRole(role);
-  const { settings, window, now } = await loadContext(userId, projectId, opts, db);
-  const o = normalizeOptions('all', { ...opts, sort: undefined, dir: undefined, limit: undefined, offset: undefined }, { isAdmin, defaultLimit: settings.defaultLimit });
-  const pred = buildPredicate({ kind: 'all', relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays, userId, projectId });
-  let counts = emptyCounts(); let totals; let relevantTotals; let stats; let capped = false;
+/**
+ * Counts for one prepared context. `loaded` (custom ranges only) is the shared loadCustomItems result so a
+ * dashboard computes it once. Uses the SAME predicate pieces as the list (kind 'all'), independent of limit/offset.
+ * lostTotal = rows the Lost list returns (lost OR declining, guarded); new / lowHanging equal their list totals.
+ */
+async function buildCounts(userId, projectId, ctx, o, db, loaded) {
+  const { window, now } = ctx;
+  const pred = buildPredicate({ kind: 'all', relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays ?? 0, userId, projectId });
+  let counts = emptyCounts(); let totals; let relevantTotals; let stats;
 
   if (window.kind === 'standard') {
     const row = await db.queryOne(
-      `SELECT SUM(r.is_new) AS n_new, SUM(r.is_low_hanging) AS n_low, SUM(r.is_lost) AS n_lost, SUM(r.is_declining) AS n_decl,
+      `SELECT SUM(r.is_new) AS n_new, SUM(r.is_low_hanging) AS n_low,
+              SUM(CASE WHEN r.is_lost = 1 AND r.impressions = 0 THEN 1 ELSE 0 END) AS n_lost,
+              SUM(CASE WHEN r.is_declining = 1 AND r.impressions > 0 THEN 1 ELSE 0 END) AS n_decl,
+              SUM(CASE WHEN ${LOST_SQL} THEN 1 ELSE 0 END) AS n_lost_total,
               COUNT(*) AS n_total,
               SUM(CASE WHEN k.override_state IS NULL AND k.relevance_category = 'highly_relevant' THEN 1 ELSE 0 END) AS n_high,
               SUM(k.is_branded) AS n_branded,
@@ -602,19 +652,19 @@ export async function keywordCounts(userId, projectId, opts = {}, role = 'user',
       pred.params
     );
     counts = {
-      new: num(row?.n_new), lowHanging: num(row?.n_low), lost: num(row?.n_lost), declining: num(row?.n_decl),
+      new: num(row?.n_new), lowHanging: num(row?.n_low), lost: num(row?.n_lost), declining: num(row?.n_decl), lostTotal: num(row?.n_lost_total),
       totalRelevant: num(row?.n_total), highlyRelevant: num(row?.n_high), branded: num(row?.n_branded), nonBranded: num(row?.n_nonbranded)
     };
     ({ totals, relevantTotals } = await standardTotals(db, userId, projectId, window.windowDays));
     stats = await rollupStats(db, userId, projectId, window.windowDays);
   } else {
-    const loaded = await loadCustomItems(db, userId, projectId, window, settings);
-    capped = loaded.capped;
     const customPred = buildPredicate({ kind: 'all', relevance: o.relevance, brand: o.brand, q: o.q, windowDays: 0, userId, projectId });
     const sel = loaded.items.filter(customPred.matches);
     counts = {
       new: sel.filter((i) => i.flags.isNew).length, lowHanging: sel.filter((i) => i.flags.isLowHanging).length,
-      lost: sel.filter((i) => i.flags.isLost).length, declining: sel.filter((i) => i.flags.isDeclining).length,
+      lost: sel.filter((i) => i.flags.isLost && i.impressions === 0).length,
+      declining: sel.filter((i) => i.flags.isDeclining && i.impressions > 0).length,
+      lostTotal: sel.filter(isLostItem).length,
       totalRelevant: sel.length,
       highlyRelevant: sel.filter((i) => !i.overrideState && i.relevanceCategory === 'highly_relevant').length,
       branded: sel.filter((i) => i.isBranded).length, nonBranded: sel.filter((i) => !i.isBranded).length
@@ -623,8 +673,8 @@ export async function keywordCounts(userId, projectId, opts = {}, role = 'user',
     const vis = loaded.items.filter((i) => i.visible && (i.impressions > 0 || i.prevImpressions > 0));
     relevantTotals = {
       ...shapeTotals({
-        clicks: vis.reduce((s, i) => s + i.clicks, 0), impressions: vis.reduce((s, i) => s + i.impressions, 0),
-        posWeighted: vis.reduce((s, i) => s + i.position * i.impressions, 0)
+        clicks: vis.reduce((a, i) => a + i.clicks, 0), impressions: vis.reduce((a, i) => a + i.impressions, 0),
+        posWeighted: vis.reduce((a, i) => a + i.position * i.impressions, 0)
       }),
       scope: 'visible_keywords'
     };
@@ -634,46 +684,56 @@ export async function keywordCounts(userId, projectId, opts = {}, role = 'user',
   const lastSyncedAt = await readLastSynced(db, userId, projectId);
   return {
     counts, totals, relevantTotals,
-    window: { ...window, ...(window.kind === 'custom' ? { capped } : {}) },
+    window: { ...window, capped: window.kind === 'custom' ? !!loaded.capped : false },
     syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
   };
 }
 
-// ---------- dashboard ----------
-
-/** top: <= settings.defaultLimit visible rows, best rank across new/low-hanging/lost (each row has `kinds`). */
-export async function dashboardSummary(userId, projectId, opts = {}, db = defaultDb) {
-  const [list, counts] = await Promise.all([
-    listDashboardTop(userId, projectId, opts, db),
-    keywordCounts(userId, projectId, { range: opts.range, from: opts.from, to: opts.to, now: opts.now }, 'user', db)
-  ]);
-  return {
-    top: list.rows, counts: counts.counts, totals: counts.totals, relevantTotals: counts.relevantTotals,
-    window: counts.window, lastSyncedAt: counts.lastSyncedAt, syncState: counts.syncState, syncing: counts.syncing
-  };
+export async function keywordCounts(userId, projectId, opts = {}, role = 'user', db = defaultDb) {
+  const isAdmin = isAdminRole(role);
+  const ctx = await loadContext(userId, projectId, opts, db);
+  const o = normalizeOptions('all', { ...opts, sort: undefined, dir: undefined, limit: undefined, offset: undefined }, { isAdmin, defaultLimit: ctx.settings.defaultLimit });
+  const loaded = ctx.window.kind === 'custom' ? await loadCustomItems(db, userId, projectId, ctx.window, ctx.settings) : null;
+  return buildCounts(userId, projectId, ctx, o, db, loaded);
 }
 
-async function listDashboardTop(userId, projectId, opts, db) {
-  const { settings, window } = await loadContext(userId, projectId, opts, db);
+// ---------- dashboard ----------
+
+/**
+ * top: <= settings.defaultLimit visible rows, best rank across new/low-hanging/lost (each row has `kinds`).
+ * ONE context load and (custom ranges) ONE live aggregation feed both the top list and the counts.
+ */
+export async function dashboardSummary(userId, projectId, opts = {}, db = defaultDb) {
+  const ctx = await loadContext(userId, projectId, opts, db);
+  const { settings, window } = ctx;
+  const loaded = window.kind === 'custom' ? await loadCustomItems(db, userId, projectId, window, settings) : null;
+  const o = normalizeOptions('all', {}, { isAdmin: false, defaultLimit: settings.defaultLimit });
   const limit = Math.min(MAX_LIMIT, Math.max(1, settings.defaultLimit));
+  let top;
   if (window.kind === 'standard') {
     const pred = buildPredicate({ kind: 'dashboard', windowDays: window.windowDays, userId, projectId });
     const from = 'FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id';
     const ids = await db.query(`SELECT r.keyword_id AS keyword_id ${from} WHERE ${pred.where} ORDER BY r.rank_score DESC, k.id ASC LIMIT ${limit}`, pred.params);
     const keyIds = (ids || []).map((r) => num(r.keyword_id));
-    if (!keyIds.length) return { rows: [] };
-    const detail = await db.query(
-      `SELECT ${ROW_COLUMNS} ${from}
-        WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND r.keyword_id IN (${placeholders(keyIds.length)})`,
-      [uid(userId), projectId, window.windowDays, ...keyIds]
-    );
-    const byId = new Map((detail || []).map((d) => [num(d.keyword_id), toItem(d, false)]));
-    return { rows: keyIds.map((id) => byId.get(id)).filter(Boolean).map((i) => publicRow(i, false)) };
+    top = [];
+    if (keyIds.length) {
+      const detail = await db.query(
+        `SELECT ${ROW_COLUMNS} ${from}
+          WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND r.keyword_id IN (${placeholders(keyIds.length)})`,
+        [uid(userId), projectId, window.windowDays, ...keyIds]
+      );
+      const byId = new Map((detail || []).map((d) => [num(d.keyword_id), toItem(d)]));
+      top = keyIds.map((id) => byId.get(id)).filter(Boolean).map((i) => publicRow(i, false));
+    }
+  } else {
+    const pred = buildPredicate({ kind: 'dashboard', windowDays: 0, userId, projectId });
+    top = sortItems(loaded.items.filter(pred.matches), 'rank', 'desc').slice(0, limit).map((i) => publicRow(i, false));
   }
-  const loaded = await loadCustomItems(db, userId, projectId, window, settings);
-  const pred = buildPredicate({ kind: 'dashboard', windowDays: 0, userId, projectId });
-  const rows = sortItems(loaded.items.filter(pred.matches), 'rank', 'desc').slice(0, limit);
-  return { rows: rows.map((i) => publicRow(i, false)) };
+  const c = await buildCounts(userId, projectId, ctx, o, db, loaded);
+  return {
+    top, counts: c.counts, totals: c.totals, relevantTotals: c.relevantTotals,
+    window: c.window, lastSyncedAt: c.lastSyncedAt, syncState: c.syncState, syncing: c.syncing
+  };
 }
 
 // ---------- admin ----------

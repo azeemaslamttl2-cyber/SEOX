@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   resolveWindow, buildPredicate, escapeLike, listKeywords, keywordCounts, dashboardSummary,
-  relevanceDetail, setOverride, getSettings, saveSettings, deriveSyncState
+  relevanceDetail, setOverride, getSettings, saveSettings, deriveSyncState, dateStr, VISIBLE_SQL, LOST_SQL
 } from '../functions/_lib/keyword-intelligence.js';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
@@ -35,8 +35,7 @@ const listRules = (ids, total, extra = []) => [
   [/^SELECT COUNT\(\*\) AS n FROM project_keyword_rollups r/, { n: total }],
   [/^SELECT r\.keyword_id AS keyword_id FROM/, ids.map((id) => ({ keyword_id: id }))],
   [/^SELECT r\.keyword_id AS keyword_id, r\.clicks/, ids.map((id) => detailRow(id))],
-  [/FROM project_keyword_rollups\s+WHERE user_id = \? AND project_id = \? AND window_days = \? AND \(impressions/, { n: total, vis: total }],
-  [/FROM project_sync_source_runs/, null],
+  [/AS vis FROM project_keyword_rollups r JOIN/, { n: total, vis: total }],
   ...extra
 ];
 
@@ -77,7 +76,7 @@ test('buildPredicate: stale exclusion, default visibility, scope, escaping', () 
   assert.deepEqual(p.params.slice(0, 5), [7, 'p1', 28, 7, 'p1']);
   assert.equal(p.params.at(-1), '%50!%!_off!!%');
   assert.equal(escapeLike('a_b%c!'), 'a!_b!%c!!');
-  assert.match(buildPredicate({ kind: 'lost', windowDays: 28, userId: 1, projectId: 'p' }).where, /\(r\.is_lost = 1 OR r\.is_declining = 1\)/);
+  assert.match(buildPredicate({ kind: 'lost', windowDays: 28, userId: 1, projectId: 'p' }).where, /\(r\.is_lost = 1 AND r\.impressions = 0\) OR \(r\.is_declining = 1 AND r\.impressions > 0\)/);
   assert.doesNotMatch(buildPredicate({ kind: 'all', relevance: 'all', windowDays: 28, userId: 1, projectId: 'p' }).where, /visible/);
   assert.throws(() => buildPredicate({ kind: 'nope' }), (e) => e.status === 400);
 });
@@ -138,7 +137,7 @@ test('sort whitelist, direction and tiebreak', async () => {
   assert.match(db.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /ORDER BY r\.rank_score DESC, k\.id ASC LIMIT 10 OFFSET 0$/);
   const db2 = fakeDb(listRules([1], 1));
   await listKeywords(7, 'p1', 'new', { now: NOW, sort: 'position', dir: 'desc' }, 'user', db2);
-  assert.match(db2.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /ORDER BY r\.position DESC, k\.id ASC/);
+  assert.match(db2.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /ORDER BY r\.impressions = 0 ASC, r\.position DESC, k\.id ASC/);
   for (const sort of ['rank_score; DROP TABLE x', 'first_observed_at', 'top_page']) {
     await assert.rejects(listKeywords(7, 'p1', 'new', { now: NOW, sort }, 'user', fakeDb(listRules([], 0))), (e) => e.status === 400);
   }
@@ -181,12 +180,12 @@ test('q is passed as a bound, escaped LIKE param', async () => {
 
 test('counts: one conditional-aggregate query, no LIMIT, same predicate pieces, independent of limit', async () => {
   const db = fakeDb([
-    [/^SELECT SUM\(r\.is_new\)/, { n_new: 12, n_low: 30, n_lost: 4, n_decl: 6, n_total: 80, n_high: 20, n_branded: 5, n_nonbranded: 75 }],
-    [/SUM\(position \* impressions\) AS pw/, { clicks: 100, impressions: 5000, pw: 40000, v_clicks: 80, v_impressions: 3000, v_pw: 21000 }],
-    [/FROM project_keyword_rollups\s+WHERE user_id/, { n: 80, vis: 80 }]
+    [/^SELECT SUM\(r\.is_new\)/, { n_new: 12, n_low: 30, n_lost: 4, n_decl: 6, n_lost_total: 10, n_total: 80, n_high: 20, n_branded: 5, n_nonbranded: 75 }],
+    [/SUM\(r\.position \* r\.impressions\) AS pw/, { clicks: 100, impressions: 5000, pw: 40000, v_clicks: 80, v_impressions: 3000, v_pw: 21000 }],
+    [/AS vis FROM project_keyword_rollups r JOIN/, { n: 80, vis: 80 }]
   ]);
   const res = await keywordCounts(7, 'p1', { now: NOW, limit: '5', offset: '9999' }, 'user', db);
-  assert.deepEqual(res.counts, { new: 12, lowHanging: 30, lost: 4, declining: 6, totalRelevant: 80, highlyRelevant: 20, branded: 5, nonBranded: 75 });
+  assert.deepEqual(res.counts, { new: 12, lowHanging: 30, lost: 4, declining: 6, lostTotal: 10, totalRelevant: 80, highlyRelevant: 20, branded: 5, nonBranded: 75 });
   const agg = db.calls.find((c) => /^SELECT SUM\(r\.is_new\)/.test(c.sql));
   assert.doesNotMatch(agg.sql, /LIMIT/);
   const pred = buildPredicate({ kind: 'all', windowDays: 28, userId: 7, projectId: 'p1' });
@@ -204,8 +203,8 @@ test('dashboardSummary: top uses the dashboard predicate, <= default limit, rows
   const db = fakeDb([
     [/^SELECT r\.keyword_id AS keyword_id FROM/, [{ keyword_id: 2 }, { keyword_id: 1 }]],
     [/^SELECT r\.keyword_id AS keyword_id, r\.clicks/, [detailRow(1, { is_new: 0, is_low_hanging: 1 }), detailRow(2, { is_new: 0, is_lost: 1, impressions: 0, prev_impressions: 200 })]],
-    [/^SELECT SUM\(r\.is_new\)/, { n_new: 0, n_low: 1, n_lost: 1, n_decl: 0, n_total: 2, n_high: 2, n_branded: 0, n_nonbranded: 2 }],
-    [/FROM project_keyword_rollups\s+WHERE user_id/, { n: 2, vis: 2 }]
+    [/^SELECT SUM\(r\.is_new\)/, { n_new: 0, n_low: 1, n_lost: 1, n_decl: 0, n_lost_total: 1, n_total: 2, n_high: 2, n_branded: 0, n_nonbranded: 2 }],
+    [/AS vis FROM project_keyword_rollups r JOIN/, { n: 2, vis: 2 }]
   ]);
   const res = await dashboardSummary(7, 'p1', { now: NOW }, db);
   assert.deepEqual(res.top.map((r) => r.keywordId), [2, 1]);
@@ -214,7 +213,7 @@ test('dashboardSummary: top uses the dashboard predicate, <= default limit, rows
   assert.equal(res.top[0].lostStatus, 'lost');
   assert.ok(!('relevanceReason' in res.top[0]));
   const q = db.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql));
-  assert.match(q.sql, /r\.is_new = 1 OR r\.is_low_hanging = 1 OR r\.is_lost = 1 OR r\.is_declining = 1/);
+  assert.ok(q.sql.includes(`(r.is_new = 1 OR r.is_low_hanging = 1 OR ${LOST_SQL})`));
   assert.match(q.sql, /LIMIT 10$/);
   assert.equal(res.counts.lowHanging, 1);
   assert.equal(res.syncState, 'ready');
@@ -222,7 +221,7 @@ test('dashboardSummary: top uses the dashboard predicate, <= default limit, rows
 
 test('lost list exposes lostStatus lost|declining', async () => {
   const db = fakeDb(listRules([1, 2], 2).map(([re, r]) => (String(re).includes('r\\.clicks')
-    ? [re, [detailRow(1, { is_new: 0, is_lost: 1 }), detailRow(2, { is_new: 0, is_declining: 1 })]] : [re, r])));
+    ? [re, [detailRow(1, { is_new: 0, is_lost: 1, impressions: 0, prev_impressions: 300 }), detailRow(2, { is_new: 0, is_declining: 1, impressions: 40, prev_impressions: 300 })]] : [re, r])));
   const res = await listKeywords(7, 'p1', 'lost', { now: NOW }, 'user', db);
   assert.deepEqual(res.rows.map((r) => r.lostStatus), ['lost', 'declining']);
 });
@@ -240,13 +239,14 @@ test('ownership: a project the user does not own is a 404 everywhere and no data
 });
 
 test('syncState derivation table', async () => {
+  let resumeAt = '2026-11-11 09:00:00';
   const mk = ({ conn = { id: 1 }, lastRun = null, running = null, resume = null, hist = null, pendingCounts = { total: 10, pending: 0 } }) => fakeDb([
     [/FROM gsc_connections/, conn],
     [/ORDER BY sr\.id DESC LIMIT 1$/, lastRun],
     [/FROM project_sync_runs WHERE/, running],
-    [/FROM project_sync_settings/, resume ? { resume_scope: resume } : null],
+    [/FROM project_sync_settings/, resume ? { resume_scope: resume, updated_at: resumeAt } : null],
     [/FROM gsc_history/, hist],
-    [/FROM project_keywords WHERE/, pendingCounts]
+    [/AS pending/, pendingCounts]
   ]);
   const st = async (stats, over) => (await deriveSyncState(mk(over), 7, 'p1', stats, NOW)).syncState;
   assert.equal(await st({ rollupRows: 0, visibleRows: 0 }, { conn: null }), 'no_gsc');
@@ -259,15 +259,20 @@ test('syncState derivation table', async () => {
   const withRun = await deriveSyncState(mk({ running: { id: 1 } }), 7, 'p1', { rollupRows: 5, visibleRows: 3 }, NOW);
   assert.deepEqual(withRun, { syncState: 'ready', syncing: true });
   assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { running: { id: 9 } }), 'syncing'); // never "no relevant" while syncing
+  // any unclassified keyword in the window keeps the empty state transient; none -> no_relevant
   assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { pendingCounts: { total: 10, pending: 6 } }), 'pending_classification');
-  assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { pendingCounts: { total: 10, pending: 5 } }), 'no_relevant');
-  assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { pendingCounts: { total: 10, pending: 1 } }), 'no_relevant');
+  assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { pendingCounts: { total: 10, pending: 1 } }), 'pending_classification');
+  assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { pendingCounts: { total: 10, pending: 0 } }), 'no_relevant');
+  // stale resume_scope (> 24 h old) must not keep the project syncing
+  resumeAt = '2026-11-09 09:00:00';
+  assert.equal(await st({ rollupRows: 0, visibleRows: 0 }, { resume: 'keywords' }), 'no_data');
+  assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { resume: 'gsc' }), 'no_relevant');
 });
 
 test('syncing run lookup is bound (stale cutoff) and lastSyncedAt is the latest completed gsc run as ISO', async () => {
   const db = fakeDb([
     ...listRules([1], 1).filter(([re]) => !String(re).includes('project_sync_source_runs')),
-    [/sr\.status = 'completed'/, { finished_at: '2026-11-11 08:00:00', summary: '{}' }]
+    [/sr\.status = 'completed'/, [{ finished_at: '2026-11-11 09:00:00', summary: '{"skipped":"not_connected"}' }, { finished_at: '2026-11-11 08:00:00', summary: '{}' }]]
   ]);
   const res = await listKeywords(7, 'p1', 'new', { now: NOW }, 'user', db);
   assert.equal(res.lastSyncedAt, '2026-11-11T08:00:00.000Z');
@@ -371,4 +376,208 @@ test('source scan: service SQL never compares user_projects strings across table
     assert.match(m, /FROM user_projects WHERE user_id = \? AND project_id = \? LIMIT 1/);
   }
   assert.ok(!/JOIN user_projects/i.test(src));
+});
+
+// ---------- review fixes (I1-I4, M1-M8) ----------
+
+/**
+ * Custom-range fake. rows: [{ q, c: {clicks, imp}, p: {clicks, imp}, first, last, cat, score, override, branded }]
+ * `last` is what the (window-end bounded) observed query returns.
+ */
+function customFake(rows, { minDate = '2026-06-01', maxDate = '2026-11-08', runStatus = 'completed', extra = [] } = {}) {
+  return fakeDb([
+    [/^SELECT query COLLATE utf8mb4_bin AS q, SUM\(impressions\) AS imp/, rows.map((r) => ({ q: r.q, imp: r.c.imp + r.p.imp }))],
+    [/SUM\(CASE WHEN snapshot_date BETWEEN \? AND \? THEN clicks/, rows.map((r) => ({
+      q: r.q, c_clicks: r.c.clicks, c_imp: r.c.imp, c_pw: r.c.imp * (r.pos ?? 6), p_clicks: r.p.clicks, p_imp: r.p.imp, p_pw: r.p.imp * 6
+    }))],
+    [/GROUP BY query COLLATE utf8mb4_bin, page_url/, []],
+    [/AS first_date/, rows.map((r) => ({ q: r.q, first_date: r.first, last_date: r.last }))],
+    [/FROM project_keywords WHERE user_id = \? AND project_id = \? AND keyword_hash IN/, (sql, params) => params.slice(2).map((h, i) => ({
+      id: i + 1, keyword_hash: h, keyword: rows[i].q, relevance_score: rows[i].score ?? 90, relevance_category: rows[i].cat === undefined ? 'highly_relevant' : rows[i].cat,
+      relevance_reason: 'why', override_state: rows[i].override ?? null, is_branded: rows[i].branded ? 1 : 0, first_observed: rows[i].first
+    }))],
+    [/ORDER BY snapshot_date ASC LIMIT 1/, { d: minDate }],
+    [/ORDER BY snapshot_date DESC LIMIT 1/, { d: maxDate }],
+    [/SELECT sr\.status AS status, sr\.summary AS summary/, { status: runStatus, summary: '{}' }],
+    [/AS vis FROM project_keyword_rollups r JOIN/, { n: rows.length, vis: rows.length }],
+    [/SUM\(clicks\) AS clicks, SUM\(impressions\) AS impressions, SUM\(position \* impressions\) AS pw\s*FROM gsc_history/, { clicks: 10, impressions: 1000, pw: 6000 }],
+    ...extra
+  ]);
+}
+const HIST = { range: 'custom', from: '2026-10-01', to: '2026-10-10' };
+const kwRow = (q, o = {}) => ({ q, c: { clicks: 0, imp: 0 }, p: { clicks: 0, imp: 0 }, first: '2026-06-02', last: '2026-10-05', ...o });
+
+test('I1: DATETIME values go through fromSqlUtc (a LOCAL-built Date maps to the same UTC wall clock)', async () => {
+  const local = (y, mo, d, h, mi, s) => new Date(y, mo, d, h, mi, s); // what mysql2 builds in the process zone
+  const db = fakeDb([
+    ...listRules([1], 1),
+    [/sr\.status = 'completed'/, [{ finished_at: local(2026, 10, 11, 8, 0, 0), summary: '{}' }]]
+  ]);
+  const res = await listKeywords(7, 'p1', 'new', { now: NOW }, 'user', db);
+  assert.equal(res.lastSyncedAt, '2026-11-11T08:00:00.000Z');
+  const det = fakeDb([
+    [/FROM project_keywords WHERE id = \?/, { id: 5, keyword: 'k', relevance_score: 55, relevance_category: 'relevant', relevance_reason: 'why', relevance_method: 'ai', relevance_version: 2,
+      classified_at: local(2026, 10, 1, 3, 4, 5), override_state: 'relevant', override_by: 1, override_at: local(2026, 10, 2, 23, 30, 0), is_branded: 0 }],
+    [/FROM project_keyword_relevance_log/, [{ created_at: local(2026, 9, 31, 0, 0, 1), method: 'manual' }]]
+  ]);
+  const d = await relevanceDetail(7, 'p1', 5, 'admin', det);
+  assert.equal(d.classifiedAt, '2026-11-01T03:04:05.000Z');
+  assert.equal(d.override.at, '2026-11-02T23:30:00.000Z');
+  assert.equal(d.log[0].at, '2026-10-31T00:00:01.000Z');
+  assert.equal(d.override.by, 1);
+});
+
+test('I1: DATE columns stay YYYY-MM-DD for strings and for mysql2 Date objects', async () => {
+  assert.equal(dateStr('2026-10-20'), '2026-10-20');
+  assert.equal(dateStr('2026-10-20T00:00:00.000Z'), '2026-10-20');
+  assert.equal(dateStr(new Date(2026, 9, 20)), '2026-10-20'); // local midnight
+  assert.equal(dateStr(null), null);
+  assert.equal(dateStr(new Date('nope')), null);
+  const db = fakeDb(listRules([1], 1).map(([re, r]) => (String(re).includes('r\\.clicks')
+    ? [re, [detailRow(1, { last_seen_date: new Date(2026, 10, 1), first_observed: new Date(2026, 9, 20) })]] : [re, r])));
+  const res = await listKeywords(7, 'p1', 'new', { now: NOW }, 'user', db);
+  assert.equal(res.rows[0].lastSeenDate, '2026-11-01');
+  assert.equal(res.rows[0].firstObserved, '2026-10-20');
+});
+
+test('I2: custom range lastSeen is bounded by the window end - a keyword that returned later is still lost in the old range', async () => {
+  const db = customFake([kwRow('blue shoes', { p: { clicks: 20, imp: 500 }, last: '2026-09-30' })]); // back in Nov, but not by Oct 10
+  const res = await listKeywords(7, 'p1', 'lost', { now: NOW, ...HIST }, 'user', db);
+  assert.equal(res.total, 1);
+  assert.equal(res.rows[0].lostStatus, 'lost');
+  assert.equal(res.rows[0].lastSeenDate, '2026-09-30');
+  const obs = db.calls.find((c) => /AS first_date/.test(c.sql));
+  assert.match(obs.sql, /MAX\(CASE WHEN snapshot_date <= \? THEN snapshot_date END\)/);
+  assert.equal(obs.params[0], '2026-10-10');
+  // historical range: the run-coverage check is not consulted (history is final)
+  assert.ok(!db.calls.some((c) => /SELECT sr\.status AS status/.test(c.sql)));
+});
+
+test('I2: a recent custom range requires a completed gsc run before new/lost flags are produced', async () => {
+  const recent = { range: 'custom', from: '2026-11-01', to: '2026-11-08' };
+  const newKw = kwRow('fresh kw', { c: { clicks: 5, imp: 300 }, first: '2026-11-02', last: '2026-11-08' });
+  const failed = customFake([newKw], { runStatus: 'failed' });
+  assert.equal((await listKeywords(7, 'p1', 'new', { now: NOW, ...recent }, 'user', failed)).total, 0);
+  assert.ok(failed.calls.some((c) => /SELECT sr\.status AS status/.test(c.sql)));
+  const ok = customFake([newKw], { runStatus: 'completed' });
+  assert.equal((await listKeywords(7, 'p1', 'new', { now: NOW, ...recent }, 'user', ok)).total, 1);
+});
+
+test('I3: every visible-only query carries the fail-closed visibility predicate', async () => {
+  const db = fakeDb([
+    ...listRules([1], 1),
+    [/^SELECT SUM\(r\.is_new\)/, { n_new: 1, n_low: 0, n_lost: 0, n_decl: 0, n_lost_total: 0, n_total: 1, n_high: 1, n_branded: 0, n_nonbranded: 1 }],
+    [/AS pw/, { clicks: 1, impressions: 10, pw: 50, v_clicks: 1, v_impressions: 10, v_pw: 50 }]
+  ]);
+  await listKeywords(7, 'p1', 'new', { now: NOW }, 'user', db);
+  await keywordCounts(7, 'p1', { now: NOW }, 'user', db);
+  await dashboardSummary(7, 'p1', { now: NOW }, db);
+  const isRollupQuery = (c) => /FROM project_keyword_rollups r JOIN/.test(c.sql);
+  const rollupQueries = db.calls.filter(isRollupQuery);
+  assert.ok(rollupQueries.length >= 8);
+  for (const c of rollupQueries) {
+    if (/^SELECT r\.keyword_id AS keyword_id, r\.clicks/.test(c.sql)) continue; // keyed detail read (ids already filtered)
+    assert.ok(c.sql.includes(VISIBLE_SQL), `missing visibility predicate: ${c.sql.slice(0, 80)}`);
+  }
+  assert.ok(VISIBLE_SQL.includes("k.override_state = 'relevant'") && VISIBLE_SQL.includes("IN ('highly_relevant', 'relevant')"));
+  // admin "all" view is the only way to drop it
+  const adminDb = fakeDb(listRules([1], 1));
+  await listKeywords(7, 'p1', 'all', { now: NOW, relevance: 'all' }, 'admin', adminDb);
+  assert.ok(!adminDb.calls.find((c) => /^SELECT COUNT\(\*\) AS n FROM/.test(c.sql)).sql.includes(VISIBLE_SQL));
+});
+
+test('I3/M2: custom range visibility is override-first; non-admins only see effective relevance', async () => {
+  const rows = [
+    kwRow('ov relevant', { c: { clicks: 1, imp: 100 }, cat: 'irrelevant', score: 20, override: 'relevant' }),
+    kwRow('ov irrelevant', { c: { clicks: 1, imp: 100 }, cat: 'relevant', score: 90, override: 'irrelevant' }),
+    kwRow('hidden cat', { c: { clicks: 1, imp: 100 }, cat: 'irrelevant', score: 10 }),
+    kwRow('partial', { c: { clicks: 1, imp: 100 }, cat: 'partially_relevant', score: 50 }),
+    kwRow('plain', { c: { clicks: 1, imp: 100 }, cat: 'highly_relevant', score: 95 })
+  ];
+  const res = await listKeywords(7, 'p1', 'all', { now: NOW, ...HIST, sort: 'keyword' }, 'user', customFake(rows));
+  assert.deepEqual(res.rows.map((r) => r.keyword), ['ov relevant', 'plain']);
+  const ov = res.rows[0];
+  assert.equal(ov.relevanceCategory, 'relevant');
+  assert.equal(ov.relevanceScore, 20);
+  assert.ok(!('relevanceReason' in ov) && !('overrideState' in ov));
+  assert.equal(res.rows[1].relevanceCategory, 'highly_relevant');
+  const counts = await keywordCounts(7, 'p1', { now: NOW, ...HIST }, 'user', customFake(rows));
+  assert.equal(counts.counts.totalRelevant, 2);
+  assert.equal(counts.relevantTotals.impressions, 200);
+  const admin = await listKeywords(7, 'p1', 'all', { now: NOW, ...HIST, relevance: 'all' }, 'admin', customFake(rows));
+  assert.equal(admin.total, 5);
+});
+
+test('I4: counts equal the list totals for the same data and window (new, low-hanging, lost = lost + declining)', async () => {
+  const rows = [
+    kwRow('new one', { c: { clicks: 30, imp: 300 }, first: '2026-10-03', last: '2026-10-09', pos: 2 }),
+    kwRow('low one', { c: { clicks: 0, imp: 200 }, p: { clicks: 0, imp: 200 }, first: '2026-07-01', last: '2026-10-09', pos: 6 }),
+    kwRow('gone', { p: { clicks: 9, imp: 300 }, last: '2026-09-28' }),
+    kwRow('fading', { c: { clicks: 1, imp: 40 }, p: { clicks: 9, imp: 300 }, last: '2026-10-09', pos: 2 })
+  ];
+  const opts = { now: NOW, ...HIST };
+  const mk = () => customFake(rows);
+  const counts = await keywordCounts(7, 'p1', opts, 'user', mk());
+  const total = async (kind) => (await listKeywords(7, 'p1', kind, opts, 'user', mk())).total;
+  assert.equal(counts.counts.new, 1);
+  assert.equal(await total('new'), counts.counts.new);
+  assert.equal(counts.counts.lowHanging, 1);
+  assert.equal(await total('low-hanging'), counts.counts.lowHanging);
+  assert.equal(counts.counts.lost, 1);
+  assert.equal(counts.counts.declining, 1);
+  assert.equal(counts.counts.lostTotal, 2);
+  assert.equal(await total('lost'), counts.counts.lostTotal);
+  const lost = await listKeywords(7, 'p1', 'lost', opts, 'user', mk());
+  assert.deepEqual(lost.rows.map((r) => r.lostStatus).sort(), ['declining', 'lost']);
+  // standard path: the count expression is the very same LOST_SQL the list predicate uses
+  const sdb = fakeDb([
+    [/^SELECT SUM\(r\.is_new\)/, { n_new: 0 }],
+    [/AS pw/, {}],
+    [/AS vis FROM/, { n: 1, vis: 1 }]
+  ]);
+  await keywordCounts(7, 'p1', { now: NOW }, 'user', sdb);
+  const agg = sdb.calls.find((c) => /^SELECT SUM\(r\.is_new\)/.test(c.sql));
+  assert.ok(agg.sql.includes(`SUM(CASE WHEN ${LOST_SQL} THEN 1 ELSE 0 END) AS n_lost_total`));
+  assert.ok(buildPredicate({ kind: 'lost', windowDays: 28, userId: 7, projectId: 'p1' }).where.includes(LOST_SQL));
+});
+
+test('I4: dashboardSummary loads context and the custom aggregation once, top and counts derive from it', async () => {
+  const rows = [
+    kwRow('new one', { c: { clicks: 30, imp: 300 }, first: '2026-10-03', last: '2026-10-09', pos: 2 }),
+    kwRow('gone', { p: { clicks: 9, imp: 300 }, last: '2026-09-28' })
+  ];
+  const db = customFake(rows);
+  const res = await dashboardSummary(7, 'p1', { now: NOW, ...HIST }, db);
+  const single = customFake(rows);
+  await keywordCounts(7, 'p1', { now: NOW, ...HIST }, 'user', single);
+  const ownership = (d) => d.calls.filter((c) => /FROM user_projects/.test(c.sql)).length;
+  assert.equal(ownership(db), ownership(single)); // one context load, same as a single call
+  assert.equal(db.calls.filter((c) => /AS imp FROM gsc_history/.test(c.sql)).length, 1);
+  assert.equal(db.calls.filter((c) => /AS first_date/.test(c.sql)).length, 1);
+  assert.deepEqual(res.top.map((r) => r.keyword).sort(), ['gone', 'new one']);
+  assert.equal(res.counts.new, 1);
+  assert.equal(res.counts.lostTotal, 1);
+  assert.deepEqual(res.top.find((r) => r.keyword === 'gone').kinds, ['lost']);
+  assert.equal(res.window.kind, 'custom');
+});
+
+test('M6: position sort puts rows without impressions last, in SQL and for custom ranges', async () => {
+  const db = fakeDb(listRules([1], 1));
+  await listKeywords(7, 'p1', 'lost', { now: NOW, sort: 'position', dir: 'asc' }, 'user', db);
+  assert.match(db.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /ORDER BY r\.impressions = 0 ASC, r\.position ASC, k\.id ASC/);
+  const rows = [kwRow('zero', { p: { clicks: 1, imp: 100 }, last: '2026-09-28' }), kwRow('six', { c: { clicks: 1, imp: 100 }, pos: 6 }), kwRow('two', { c: { clicks: 1, imp: 100 }, pos: 2 })];
+  for (const dir of ['asc', 'desc']) {
+    const res = await listKeywords(7, 'p1', 'all', { now: NOW, ...HIST, sort: 'position', dir }, 'user', customFake(rows));
+    assert.equal(res.rows.at(-1).keyword, 'zero');
+  }
+});
+
+test('M7: both window shapes expose windowDays, days and capped', async () => {
+  const std = resolveWindow({ range: '3m' }, NOW);
+  assert.deepEqual([std.windowDays, std.days, std.capped], [90, 90, false]);
+  const cus = resolveWindow(HIST, NOW);
+  assert.deepEqual([cus.windowDays, cus.days, cus.capped], [null, 10, false]);
+  const res = await keywordCounts(7, 'p1', { now: NOW, ...HIST }, 'user', customFake([kwRow('a', { c: { clicks: 1, imp: 10 } })]));
+  assert.equal(res.window.capped, false);
+  assert.equal(res.window.days, 10);
 });

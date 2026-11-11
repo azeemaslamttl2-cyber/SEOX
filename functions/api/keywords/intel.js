@@ -66,9 +66,11 @@ export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
     const result = await svc.setOverride(userId, projectId, body.keywordId, body.state, { role, actorId: Number(userId) });
     return jsonResponse({ keyword: result }, 200, headers);
   } catch (error) {
-    const status = error?.status && error.status < 500 ? error.status : 500;
+    // Propagate the status of expected failures (4xx and a 503 from the auth lookup); the message of any 5xx stays generic.
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
     if (status >= 500) console.error('[keyword-intel] request failed:', clean(error?.message));
-    return fail(status, status >= 500 ? 'Internal server error' : String(error.message || 'Request failed'));
+    if (status >= 500) return fail(status, status === 503 ? 'Service temporarily unavailable' : 'Internal server error');
+    return fail(status, String(error.message || 'Request failed'));
   }
 }
 
