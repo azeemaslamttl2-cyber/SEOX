@@ -113,14 +113,17 @@ async function processJob(job, { env, db, deps, results }) {
         results.retried += 1;
       }
     } else {
+      // Enqueue follow-ups FIRST (idempotent keys): a crash after this point is reclaimed by the stale-job
+      // release and re-runs the handler, whose identical next jobs are no-ops. Never leave a stage
+      // 'pending' with no job.
+      if (runRow && (result.outcome === 'done' || result.outcome === 'continue')) {
+        for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, spec);
+      }
       await completeJob({ db }, job.id, 'done', null);
       if (runRow) {
         const status = result.outcome === 'done' ? 'done' : result.outcome === 'continue' ? 'pending' : result.outcome;
         await setStageStatus({ db }, runRow.id, stage, job.topic_id, status, { error: ['done', 'pending'].includes(status) ? null : message, resultRef: serializeResultRef(result.resultRef) });
         if (message) await logRun({ db }, runRow.id, ['done', 'pending'].includes(status) ? 'info' : 'warn', stage, message);
-        if (result.outcome === 'done' || result.outcome === 'continue') {
-          for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, spec);
-        }
       }
       results.completed += 1;
     }

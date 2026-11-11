@@ -78,7 +78,7 @@ test('crawl failure is retried, then recorded as failed once attempts run out', 
   assert.equal(crawl.status, 'dead');
   const data = await getRun({ db }, scope);
   assert.equal(data.stages.find((s) => s.stage === 'crawl').status, 'failed');
-  assert.equal(db.t.jobs.some((j) => j.job_type === 'studio.profile'), false);
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.profile').length, 1, 'profile still runs after crawl failure');
 });
 
 test('an invalid project URL fails the init stage permanently without retries', async () => {
@@ -93,4 +93,35 @@ test('an invalid project URL fails the init stage permanently without retries', 
 test('registers init and crawl handlers', () => {
   assert.equal(typeof HANDLERS['studio.init'], 'function');
   assert.equal(typeof HANDLERS['studio.crawl'], 'function');
+});
+
+test('permanent crawl failure still enqueues profile once', async () => {
+  const db = createFakeStudioDb();
+  const { deps } = makeDeps([{ status: 'failed', error: 'Project URL is missing, invalid or not a public address' }]);
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  await runDueJobs({ db, deps, limit: 1 });
+  await runDueJobs({ db, deps, limit: 1 });
+  assert.equal(db.t.jobs.find((j) => j.job_type === 'studio.crawl').status, 'dead');
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.profile').length, 1);
+});
+
+test('continue enqueues next before completing; a crash between is idempotent on rerun', async () => {
+  const db = createFakeStudioDb();
+  const { deps, calls } = makeDeps([completed(true), completed(true), completed(false)]);
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  await runDueJobs({ db, deps, limit: 1 }); // init
+  let armed = true;
+  const realUpdate = db.update.bind(db);
+  db.update = async (sql, p) => {
+    if (armed && /^\s*UPDATE studio_jobs SET status = \?, last_error/.test(sql) && p[0] === 'done') { armed = false; throw new Error('crash'); }
+    return realUpdate(sql, p);
+  };
+  await runDueJobs({ db, deps, limit: 1 }); // slice 1: next enqueued, then completeJob crashes
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.crawl').length, 2);
+  for (const j of db.t.jobs) if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00';
+  for (let i = 0; i < 5; i += 1) await runDueJobs({ db, deps, limit: 1 });
+  const keys = db.t.jobs.filter((j) => j.job_type === 'studio.crawl').map((j) => j.idempotency_key);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.profile').length, 1);
+  assert.ok(calls.crawl >= 3);
 });

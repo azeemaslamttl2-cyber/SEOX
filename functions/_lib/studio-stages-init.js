@@ -5,7 +5,7 @@
  * one job; while the crawler reports hasMore the stage 'continues' with a new idempotency key.
  */
 import { registerHandler } from './studio-jobs.js';
-import { jobKey } from './studio-workflow.js';
+import { jobKey, enqueueStageJob } from './studio-workflow.js';
 import { getStudioSettings } from './studio-settings.js';
 import { parsePublicHttpUrl } from './url-security.js';
 import { crawlProject } from './sync-crawl.js';
@@ -70,7 +70,32 @@ async function initHandler(job, ctx) {
   };
 }
 
+/**
+ * A crawl that cannot finish must not stall the run: the profile stage falls back to fetching the
+ * homepage. The crawl stage itself is still recorded as failed (the engine dead-letters the job).
+ */
 async function crawlHandler(job, ctx) {
+  try {
+    const result = await crawlSlice(job, ctx);
+    if (result.outcome !== 'retry' || Number(job.attempts) < Number(job.max_attempts || 3)) return result;
+    await enqueueProfileFallback(job, ctx);
+    return result;
+  } catch (error) {
+    if (error?.retryable === false || Number(job.attempts) >= Number(job.max_attempts || 3)) {
+      try { await enqueueProfileFallback(job, ctx); } catch (e) { console.error('[studio-crawl] fallback enqueue failed:', e?.message); }
+    }
+    throw error;
+  }
+}
+
+async function enqueueProfileFallback(job, ctx) {
+  const run = await ctx.db.queryOne('SELECT * FROM studio_runs WHERE id = ? LIMIT 1', [job.run_id]);
+  if (!run) return;
+  await enqueueStageJob({ db: ctx.db }, run, profileJob(job.run_id));
+  await ctx.log('warn', 'Crawl failed; continuing with the homepage only.');
+}
+
+async function crawlSlice(job, ctx) {
   const slice = Math.max(1, Number(job.payload?.slice) || 1);
   const project = await loadProject(job, ctx);
   const fullUrl = resolveProjectUrl(project);
