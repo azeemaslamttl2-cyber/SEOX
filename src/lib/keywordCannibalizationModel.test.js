@@ -128,3 +128,26 @@ test('fetchCannibalization builds the view URL with bearer auth and normalised r
   assert.equal(calls[0].url, '/api/keywords/intel?view=cannibalization&projectId=p1&range=28d&limit=25&offset=25&q=shoes&status=likely');
   assert.equal(calls[0].init.headers.get('Authorization'), 'Bearer tok');
 });
+
+test('csvSafe neutralises formula injection in text cells only', async () => {
+  const { csvSafe } = await import('./keywordCannibalizationModel.js');
+  for (const bad of ['=SUM(A1)', '+1', '-1+2', '@cmd', '\tx', '\rx']) assert.equal(csvSafe(bad), `'${bad}`);
+  assert.equal(csvSafe('normal'), 'normal');
+  assert.equal(csvSafe(-5), -5); // numbers untouched
+  assert.equal(csvSafe(''), '');
+  const rows = csvRows([{ keyword: '=HYPERLINK("x")', status: 'likely', pageCount: 2, pages: [{ url: '+evil' }], totalImpressions: 10, totalClicks: 1, position: 4.2, reason: '-r' }]);
+  assert.equal(rows[1][0], `'=HYPERLINK("x")`);
+  assert.equal(rows[1][3], "'+evil");
+  assert.equal(rows[1][7], "'-r");
+  assert.equal(rows[1][4], 10);
+});
+
+test('statusChips and clampPage', async () => {
+  const { statusChips, clampPage } = await import('./keywordCannibalizationModel.js');
+  assert.deepEqual(statusChips({ all: 6, likely: 1, possible: 2, normal: 3 }).map((c) => [c.value, c.label, c.count]),
+    [['all', 'All', 6], ['likely', 'Likely', 1], ['possible', 'Possible', 2], ['normal', 'Normal', 3]]);
+  assert.equal(statusChips(undefined)[0].count, 0);
+  assert.equal(clampPage(9, 60, true), 3);
+  assert.equal(clampPage(2, 0, true), 1);
+  assert.equal(clampPage(5, 60, false), 1);
+});

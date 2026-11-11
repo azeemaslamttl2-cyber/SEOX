@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   Calendar,
@@ -23,7 +23,7 @@ import {
 } from "../../lib/keywordIntelUi.js";
 import {
   MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, SORT_OPTIONS, STATUS_OPTIONS, TOP_LIMIT, buildCannibalizationParams, canViewAll, clampQuery,
-  csvRows, displayUrl, formatPct, hasActiveFilters, pageInfo, previousSummary, relevanceFilterOptions, resolveRangeChange,
+  clampPage, csvRows, displayUrl, statusChips, formatPct, hasActiveFilters, pageInfo, previousSummary, relevanceFilterOptions, resolveRangeChange,
   shareWidth, statusLabel, statusTone,
 } from "../../lib/keywordCannibalizationModel.js";
 import { downloadCsv } from "../../lib/keywordTools.js";
@@ -114,6 +114,13 @@ export default function KeywordCannibalization() {
   const total = Number(data?.total) || 0;
   const paging = pageInfo({ total, page, viewAll });
   const filtersActive = hasActiveFilters({ q, status, relevance, isAdmin: admin });
+  // The list can shrink (new range/filter): never stay on a page past the last one.
+  useEffect(() => {
+    if (data && viewAll) {
+      const next = clampPage(page, total, true);
+      if (next !== page) setPage(next);
+    }
+  }, [data, viewAll, page, total]);
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   const onRangeSelect = (selected) => {
@@ -152,7 +159,7 @@ export default function KeywordCannibalization() {
   }
 
   const syncInfo = data ? describeSyncState(data.syncState, { syncing: data.syncing, lastSyncedAt: data.lastSyncedAt }) : null;
-  const window = data?.window;
+  const win = data?.window;
 
   let empty = null;
   if (data && !rows.length && !loading) {
@@ -199,10 +206,10 @@ export default function KeywordCannibalization() {
               <DateInput label="End" value={draft.to} onChange={(v) => onDraftChange({ ...draft, to: v })} />
             </>
           ) : null}
-          {window?.start ? (
+          {win?.start ? (
             <span className="text-xs text-white/40" data-testid="window-dates">
-              {window.start} - {window.end}
-              {window.prevStart ? <span className="text-white/25"> vs {window.prevStart} - {window.prevEnd}</span> : null}
+              {win.start} - {win.end}
+              {win.prevStart ? <span className="text-white/25"> vs {win.prevStart} - {win.prevEnd}</span> : null}
             </span>
           ) : null}
           {data ? <span className="ml-auto text-xs text-white/35">Last synced: {data.lastSyncedAt ? formatLastSynced(data.lastSyncedAt) : "never"}</span> : null}
@@ -249,14 +256,14 @@ export default function KeywordCannibalization() {
       {data && data.syncing && syncInfo && rows.length ? (
         <div className="app-alert" role="status"><Loader2 className="h-4 w-4 animate-spin" /><span>{syncInfo.title} {syncInfo.body}</span></div>
       ) : null}
-      {window?.capped ? (
+      {win?.capped ? (
         <p className="text-xs text-white/35">Showing the top cases by impressions; narrow the date range or search to see more.</p>
       ) : null}
 
       <div className="keyword-cannibalization-results kw-results" aria-busy={loading}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
           <h3 className="text-sm font-bold text-white/70">
-            {viewAll ? "Keyword Cannibalization" : `Top ${TOP_LIMIT} Keyword Cannibalization`}{" "}
+            {viewAll ? "Multi-URL queries" : `Top ${TOP_LIMIT} multi-URL queries`}{" "}
             <span className="text-white/30">({data ? total : "..."})</span>
           </h3>
           {data && (viewAll || canViewAll(total)) ? (
@@ -271,6 +278,22 @@ export default function KeywordCannibalization() {
           ) : null}
         </div>
 
+        {data ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-5 py-2" aria-label="Status counts">
+            {statusChips(data.statusCounts).map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => changeFilter(setStatus)(c.value)}
+                aria-pressed={status === c.value}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${status === c.value ? "border-white/30 text-white/80" : "border-white/10 text-white/45"}`}
+              >
+                {c.label} ({c.count.toLocaleString("en-US")})
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         <div className="sr-only" role="status" aria-live="polite">{loading ? "Loading cannibalization" : data ? `${total} cases` : ""}</div>
 
         {!customReady ? (
@@ -284,10 +307,12 @@ export default function KeywordCannibalization() {
         ) : !data ? (
           <Skeleton />
         ) : empty ? (
-          <Message title={empty.title} body={empty.body} />
+          <Message title={empty.title} body={empty.body}>
+            {data.syncState === "no_gsc" && !filtersActive ? <Link to="/gsc" className="ui-button ui-button-primary mt-4 inline-flex">Connect Search Console</Link> : null}
+          </Message>
         ) : (
           <div className={loading ? "opacity-60 transition" : "transition"}>
-            <div className={`keyword-cannibalization-table-header ${GRID} border-b border-white/[0.06] bg-white/[0.01] px-5 py-2.5`} role="row">
+            <div className={`keyword-cannibalization-table-header ${GRID} border-b border-white/[0.06] bg-white/[0.01] px-5 py-2.5`}>
               <span />
               <span className="gke-th">Keyword</span>
               <span className="gke-th">Status</span>
@@ -303,7 +328,7 @@ export default function KeywordCannibalization() {
               return (
                 <Fragment key={key}>
                   <div className={`keyword-cannibalization-row ${GRID} items-center border-b border-white/[0.03] px-5 py-3 transition hover:bg-white/[0.02]`}>
-                    <button type="button" className="text-white/40 hover:text-white/80" onClick={() => toggleRow(key)} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} competing URLs for ${row.keyword}`}>
+                    <button type="button" className="text-white/40 hover:text-white/80" onClick={() => toggleRow(key)} aria-expanded={open} aria-controls={`kc-detail-${key}`} aria-label={`${open ? "Hide" : "Show"} competing URLs for ${row.keyword}`}>
                       {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     </button>
                     <span className="kc-keyword block truncate" title={row.keyword}>{row.keyword}</span>
@@ -314,7 +339,7 @@ export default function KeywordCannibalization() {
                     <span className="kc-num">{formatMetric("position", row.position)}</span>
                     <RelevanceBadge category={row.relevanceCategory} score={row.relevanceScore} overrideState={admin ? row.overrideState ?? null : null} />
                   </div>
-                  {open ? <Detail row={row} /> : null}
+                  {open ? <Detail row={row} id={`kc-detail-${key}`} /> : null}
                 </Fragment>
               );
             })}
@@ -335,11 +360,11 @@ export default function KeywordCannibalization() {
   );
 }
 
-function Detail({ row }) {
+function Detail({ row, id }) {
   const prev = previousSummary(row);
   const tone = statusTone(row.status);
   return (
-    <div className="keyword-cannibalization-detail border-b border-white/[0.03] bg-white/[0.015] px-5 py-4" data-testid="cannibalization-detail">
+    <div className="keyword-cannibalization-detail border-b border-white/[0.03] bg-white/[0.015] px-5 py-4" id={id} data-testid="cannibalization-detail">
       <p className="text-xs text-white/60"><span className="font-bold text-white/70">{statusLabel(row.status)}:</span> {row.reason}</p>
       <div className="mt-3 space-y-2">
         <div className="grid grid-cols-[2fr_1.4fr_0.8fr_0.7fr_0.7fr_0.7fr] gap-2 text-[10px] font-bold uppercase tracking-wide text-white/25">
@@ -371,6 +396,7 @@ function Detail({ row }) {
           Position change:{" "}
           <span className={prev.position.direction === "worse" ? "text-rose-300" : prev.position.direction === "better" ? "text-emerald-300" : ""}>{prev.position.text}</span>
         </span>
+        {row.previous?.leaderReplaced ? <span className="text-white/45">The previous leading URL no longer competes (URL replaced)</span> : null}
         {prev.leaderChanged ? <span className="text-amber-300">The leading URL changed since the previous period{prev.leaderUrl ? ` (was ${displayUrl(prev.leaderUrl)})` : ""}</span> : null}
       </div>
     </div>
@@ -414,12 +440,13 @@ function DateInput({ label, onChange, value }) {
   );
 }
 
-function Message({ title, body }) {
+function Message({ title, body, children }) {
   return (
     <div className="py-16 text-center">
       <AlertCircle className="mx-auto h-8 w-8 text-white/[0.08]" aria-hidden="true" />
       <p className="mt-3 text-sm font-semibold text-white/50">{title}</p>
       {body ? <p className="mt-1 text-xs text-white/30">{body}</p> : null}
+      {children}
     </div>
   );
 }

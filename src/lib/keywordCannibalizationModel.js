@@ -128,13 +128,28 @@ export function previousSummary(row) {
   };
 }
 
+// Text cells that a spreadsheet could evaluate as a formula get a leading single quote (numbers are left alone).
+export function csvSafe(value) {
+  if (typeof value !== 'string') return value;
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+// Status filter chips with counts from the server's full (unpaged) list.
+export function statusChips(counts) {
+  const c = counts || {};
+  return STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.value === 'all' ? 'All' : o.label, count: Number(c[o.value]) || 0 }));
+}
+
+// Page to show once data arrives: never past the last page.
+export const clampPage = (page, total, viewAll) => pageInfo({ total, page, viewAll }).page;
+
 export function csvRows(rows) {
   return [
     ['Keyword', 'Status', 'Pages', 'Page URLs', 'Impressions', 'Clicks', 'Position', 'Reason'],
     ...(rows || []).map((r) => [
       r.keyword, statusLabel(r.status), r.pageCount, (r.pages || []).map((p) => p.url).join(' | '),
       r.totalImpressions, r.totalClicks, r.position ?? '', r.reason || '',
-    ]),
+    ].map(csvSafe)),
   ];
 }
 

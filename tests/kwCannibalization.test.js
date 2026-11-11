@@ -1,12 +1,14 @@
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  classifyCannibalization, listCannibalization, normalizeCannibalizationOptions,
-  CANDIDATE_CAP, IN_CHUNK, MIN_PAGE_IMPRESSIONS, DOMINANT_SHARE, POSSIBLE_SHARE, LIKELY_SHARE, LIKELY_POSITION_GAP
+  classifyCannibalization, listCannibalization, normalizeUrl, __clearCannibalizationCache, CANNIBALIZATION_MIN_IMPRESSIONS, normalizeCannibalizationOptions,
+  CANDIDATE_CAP, CACHE_MAX_ENTRIES, IN_CHUNK, MIN_PAGE_IMPRESSIONS, DOMINANT_SHARE, POSSIBLE_SHARE, LIKELY_SHARE, LIKELY_POSITION_GAP
 } from '../functions/_lib/kw-cannibalization.js';
 import { keywordHash } from '../functions/_lib/kw-relevance.js';
+
+beforeEach(() => __clearCannibalizationCache());
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
@@ -31,7 +33,7 @@ const kwRow = (q, over = {}) => ({ id: 10, keyword_hash: keywordHash(q), keyword
 const pageRow = (q, page, c, p = {}) => ({ q, page, c_clicks: c.clicks ?? 0, c_imp: c.imp, c_pw: (c.pos ?? 5) * c.imp, p_clicks: p.clicks ?? 0, p_imp: p.imp ?? 0, p_pw: (p.pos ?? 5) * (p.imp ?? 0) });
 
 const rules = ({ cands = [], kws = [], pages = [], visible = 1 } = {}) => [
-  [/GROUP BY query COLLATE utf8mb4_bin HAVING/, cands],
+  [/\) t GROUP BY q HAVING/, cands],
   [/FROM project_keywords WHERE user_id/, kws],
   [/AS vis FROM project_keyword_rollups r JOIN/, { n: visible, vis: visible }],
   [/FROM gsc_history WHERE project_id = \? AND user_id = \? AND snapshot_date BETWEEN \? AND \? AND page_url IS NOT NULL/, pages]
@@ -109,8 +111,9 @@ test('classify: tiny incidental pages dilute shares of the total', () => {
 // ---------- options ----------
 
 test('normalizeCannibalizationOptions: whitelist, clamp, admin gating', () => {
-  const o = normalizeCannibalizationOptions({}, { isAdmin: false, defaultMinImpressions: 50 });
-  assert.deepEqual([o.limit, o.offset, o.status, o.sort, o.relevance, o.minImpressions], [10, 0, 'all', 'severity', 'default', 50]);
+  const o = normalizeCannibalizationOptions({}, { isAdmin: false });
+  assert.deepEqual([o.limit, o.offset, o.status, o.sort, o.relevance, o.minImpressions], [10, 0, 'all', 'severity', 'default', CANNIBALIZATION_MIN_IMPRESSIONS]);
+  assert.equal(CANNIBALIZATION_MIN_IMPRESSIONS, 20);
   assert.equal(normalizeCannibalizationOptions({ limit: '9999' }).limit, 100);
   assert.equal(normalizeCannibalizationOptions({ limit: '0' }).limit, 1);
   assert.throws(() => normalizeCannibalizationOptions({ limit: 'x' }), (e) => e.status === 400);
@@ -134,12 +137,13 @@ test('listCannibalization: candidate SQL and per-page SQL shape and params', asy
   }));
   const res = await listCannibalization(7, 'p1', { range: '28d', q: 'run_%' }, { isAdmin: false, db, now: NOW });
   const c = db.calls.find((x) => /HAVING/.test(x.sql));
-  assert.match(c.sql, /GROUP BY query COLLATE utf8mb4_bin HAVING COUNT\(DISTINCT page_url\) >= 2 AND SUM\(impressions\) >= \? ORDER BY imp DESC LIMIT 300$/);
+  assert.match(c.sql, /GROUP BY query COLLATE utf8mb4_bin, page_url HAVING SUM\(impressions\) >= \?\) t GROUP BY q HAVING COUNT\(\*\) >= 2 AND SUM\(imp\) >= \? ORDER BY imp DESC LIMIT 300$/);
+  assert.match(c.sql, /page_url IS NOT NULL AND query LIKE \? ESCAPE '!' GROUP BY/);
   assert.match(c.sql, /project_id = \? AND user_id = \? AND snapshot_date BETWEEN \? AND \?/);
   assert.match(c.sql, /query LIKE \? ESCAPE '!'/);
-  assert.deepEqual(c.params, ['p1', '7', '2026-10-12', '2026-11-08', '%run!_!%%', 50]);
+  assert.deepEqual(c.params, ['p1', '7', '2026-10-12', '2026-11-08', '%run!_!%%', 5, 20]);
   assert.ok(!/ORDER BY.*JSON/i.test(c.sql));
-  const p = db.calls.find((x) => /page_url IS NOT NULL/.test(x.sql));
+  const p = db.calls.find((x) => /AS c_clicks/.test(x.sql));
   assert.match(p.sql, /SUM\(position \* impressions\)|SUM\(CASE WHEN snapshot_date BETWEEN \? AND \? THEN position \* impressions ELSE 0 END\)/);
   assert.match(p.sql, /GROUP BY query COLLATE utf8mb4_bin, page_url$/);
   assert.deepEqual(p.params.slice(0, 6), ['2026-10-12', '2026-11-08', '2026-10-12', '2026-11-08', '2026-10-12', '2026-11-08']);
@@ -241,7 +245,7 @@ test('listCannibalization: default shows visible keywords only; unclassified and
   }));
   const { rows } = await listCannibalization(7, 'p1', {}, { isAdmin: false, db, now: NOW });
   assert.deepEqual(rows.map((r) => r.keyword).sort(), ['overridden ok', 'vis']);
-  const pageCall = db.calls.find((c) => /page_url IS NOT NULL/.test(c.sql));
+  const pageCall = db.calls.find((c) => /AS c_clicks/.test(c.sql));
   assert.deepEqual(pageCall.params.slice(16).sort(), ['overridden ok', 'vis']);
   for (const r of rows) {
     assert.ok(!('relevanceReason' in r));
@@ -298,7 +302,7 @@ test('listCannibalization: window - custom range, cap flag, minImpressions overr
   assert.equal(res.window.capped, true);
   assert.equal(res.window.kind, 'custom');
   const c = db.calls.find((x) => /HAVING/.test(x.sql));
-  assert.deepEqual(c.params, ['p1', '7', '2026-10-01', '2026-10-10', 5]);
+  assert.deepEqual(c.params, ['p1', '7', '2026-10-01', '2026-10-10', 5, 5]);
   const rollup = db.calls.find((x) => /AS vis FROM project_keyword_rollups/.test(x.sql));
   assert.equal(rollup.params[2], 365);
   await assert.rejects(listCannibalization(7, 'p1', { range: 'custom', from: '2026-10-01', to: '2026-11-10' }, { db: fakeDb(rules()), now: NOW }), (e) => e.status === 400);
@@ -309,7 +313,7 @@ test('listCannibalization: IN lists are chunked to <= 100 params per statement',
   const db = fakeDb(rules({ cands: qs.map((q) => cand(q, 500)), kws: qs.map((q, i) => kwRow(q, { id: i + 1 })), pages: [] }));
   await listCannibalization(7, 'p1', {}, { db, now: NOW });
   const kwCalls = db.calls.filter((x) => /FROM project_keywords WHERE/.test(x.sql));
-  const pageCalls = db.calls.filter((x) => /page_url IS NOT NULL/.test(x.sql));
+  const pageCalls = db.calls.filter((x) => /AS c_clicks/.test(x.sql));
   assert.equal(kwCalls.length, 3);
   assert.equal(pageCalls.length, 3);
   for (const c of kwCalls) assert.ok(c.params.length - 2 <= IN_CHUNK);
@@ -322,7 +326,7 @@ test('listCannibalization: no candidates -> empty rows; sync state comes from th
   assert.deepEqual(res.rows, []);
   assert.equal(res.total, 0);
   assert.ok(['no_gsc', 'syncing', 'no_data', 'pending_classification', 'no_relevant'].includes(res.syncState));
-  assert.ok(!db.calls.some((c) => /page_url IS NOT NULL/.test(c.sql)));
+  assert.ok(!db.calls.some((c) => /AS c_clicks/.test(c.sql)));
 });
 
 test('source scan: kw-cannibalization never joins user_projects/users on string columns and never orders JSON', () => {
@@ -332,4 +336,178 @@ test('source scan: kw-cannibalization never joins user_projects/users on string 
   const sqls = src.match(/`[^`]*(SELECT|FROM)[^`]*`/g) || [];
   assert.ok(sqls.length >= 3);
   for (const s of sqls) if (/GROUP BY query\b/.test(s)) assert.match(s, /GROUP BY query COLLATE utf8mb4_bin/);
+});
+
+// ---------- I1: per-page minimum inside the candidate SQL ----------
+
+test('candidate SQL: inner HAVING carries MIN_PAGE_IMPRESSIONS and params are ordered scope, (like), page min, total min', async () => {
+  const db = fakeDb(rules());
+  await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  const c = db.calls.find((x) => /\) t GROUP BY q HAVING/.test(x.sql));
+  assert.deepEqual(c.params, ['p1', '7', '2026-10-12', '2026-11-08', MIN_PAGE_IMPRESSIONS, 20]);
+  assert.equal(c.sql.match(/\?/g).length, c.params.length);
+  assert.match(c.sql, /^SELECT q, SUM\(imp\) AS imp, COUNT\(\*\) AS pages FROM \(SELECT query COLLATE utf8mb4_bin AS q, page_url, SUM\(impressions\) AS imp FROM gsc_history/);
+  const db2 = fakeDb(rules());
+  await listCannibalization(7, 'p1', { q: 'abc', minImpressions: 100 }, { db: db2, now: NOW });
+  const c2 = db2.calls.find((x) => /\) t GROUP BY q HAVING/.test(x.sql));
+  assert.deepEqual(c2.params.slice(4), ['%abc%', MIN_PAGE_IMPRESSIONS, 100]);
+});
+
+test('noise pages (1-4 impressions) of head queries no longer crowd out mid-volume cases', async () => {
+  // Emulates the SQL semantics of CANDIDATE_SQL over a small dataset (inner per-page HAVING, outer HAVING, cap).
+  const data = [];
+  for (let h = 0; h < 400; h++) { // 400 head queries: one big page + many noise pages
+    data.push({ q: `head ${h}`, page: A, imp: 5000 - h });
+    for (let n = 0; n < 40; n++) data.push({ q: `head ${h}`, page: `https://x.com/n${n}`, imp: 2 });
+  }
+  data.push({ q: 'mid case', page: A, imp: 40 }, { q: 'mid case', page: B, imp: 30 });
+  const emulate = (_sql, params) => {
+    const [pageMin, totalMin] = params.slice(-2);
+    const by = new Map();
+    for (const r of data) if (r.imp >= pageMin) { const g = by.get(r.q) || { q: r.q, imp: 0, pages: 0 }; g.imp += r.imp; g.pages += 1; by.set(r.q, g); }
+    return [...by.values()].filter((g) => g.pages >= 2 && g.imp >= totalMin).sort((a, b) => b.imp - a.imp).slice(0, CANDIDATE_CAP);
+  };
+  const db = fakeDb([
+    [/\) t GROUP BY q HAVING/, emulate],
+    [/FROM project_keywords WHERE user_id/, [kwRow('mid case')]],
+    [/AS vis FROM project_keyword_rollups r JOIN/, { n: 1, vis: 1 }],
+    [/AS c_clicks/, [pageRow('mid case', A, { imp: 40, pos: 3 }), pageRow('mid case', B, { imp: 30, pos: 4 })]]
+  ]);
+  const res = await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.deepEqual(res.rows.map((r) => r.keyword), ['mid case']);
+  assert.equal(res.window.capped, false);
+});
+
+// ---------- I2: URL normalisation and flip rules ----------
+
+test('normalizeUrl: scheme, www, case, fragment, tracking params, trailing slash, param order', () => {
+  const base = 'https://example.com/shoes';
+  assert.equal(normalizeUrl('http://example.com/shoes'), base);
+  assert.equal(normalizeUrl('https://www.Example.COM/shoes'), base);
+  assert.equal(normalizeUrl('https://example.com/shoes/'), base);
+  assert.equal(normalizeUrl('https://example.com/shoes#reviews'), base);
+  assert.equal(normalizeUrl('https://example.com/shoes?utm_source=a&utm_medium=b&gclid=1&fbclid=2&msclkid=3&mc_cid=4&mc_eid=5'), base);
+  assert.equal(normalizeUrl('https://example.com/shoes?b=2&a=1&utm_campaign=x'), 'https://example.com/shoes?a=1&b=2');
+  assert.equal(normalizeUrl('https://example.com/'), 'https://example.com/');
+  assert.equal(normalizeUrl('https://example.com'), 'https://example.com/');
+  assert.equal(normalizeUrl('https://example.com/Shoes'), 'https://example.com/Shoes'); // path stays case-sensitive
+  assert.equal(normalizeUrl('https://example.com/shoes?ref=home'), 'https://example.com/shoes?ref=home'); // only listed params
+  assert.equal(normalizeUrl('not a url#frag'), 'not a url');
+});
+
+test('classify: flip needs the previous leader to still be a live eligible page; vanished leader is a replacement', () => {
+  const cur = [pg(A, 55, 3), pg(B, 45, 12)];
+  const swap = classifyCannibalization(cur, [pg(B, 90), pg(A, 10)]);
+  assert.equal(swap.status, 'likely');
+  assert.equal(swap.flipped, true);
+  assert.equal(swap.replaced, false);
+  const moved = classifyCannibalization(cur, [pg(C, 90), pg(A, 10)]); // old URL gone
+  assert.equal(moved.status, 'possible');
+  assert.equal(moved.flipped, false);
+  assert.equal(moved.replaced, true);
+  assert.match(moved.reason, /URL replaced/);
+  // previous window too small to trust (needs >= max(10, 2 * page minimum) impressions)
+  assert.equal(classifyCannibalization(cur, [pg(B, 9)]).flipped, false);
+  assert.equal(classifyCannibalization(cur, [pg(B, 9)]).replaced, false);
+  assert.equal(classifyCannibalization(cur, [pg(B, 10)]).flipped, true);
+  // previous leader still present now but no longer eligible: neither a flip nor "replaced" noise on a competing pair
+  assert.equal(classifyCannibalization([pg(A, 60, 3), pg(B, 40, 12), pg(C, 3, 4)], [pg(C, 50), pg(A, 5)]).flipped, false);
+});
+
+test('listCannibalization: URL variants of one page are merged across both windows; display is the busiest raw URL', async () => {
+  const db = fakeDb(rules({
+    cands: [cand('k', 500)], kws: [kwRow('k')],
+    pages: [
+      pageRow('k', 'http://example.com/shoes', { imp: 100, pos: 4 }, { imp: 100, pos: 4 }),
+      pageRow('k', 'https://www.example.com/shoes/', { imp: 150, pos: 4 }, { imp: 150, pos: 4 }),
+      pageRow('k', 'https://example.com/shoes?utm_source=x', { imp: 50, pos: 4 }, { imp: 50, pos: 4 }),
+      pageRow('k', 'https://example.com/boots', { imp: 200, pos: 5 }, { imp: 200, pos: 5 })
+    ]
+  }));
+  const { rows } = await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.equal(rows[0].pageCount, 2);
+  assert.equal(rows[0].pages.length, 2);
+  const shoes = rows[0].pages.find((p) => /shoes/.test(p.url));
+  assert.equal(shoes.impressions, 300);
+  assert.equal(shoes.url, 'https://www.example.com/shoes/'); // highest-impression raw variant
+  assert.equal(rows[0].previous.leaderChanged, false); // same leader once normalised
+});
+
+test('listCannibalization: slug-change migration is not likely on flip grounds', async () => {
+  const OLD = 'https://x.com/old-slug';
+  const db = fakeDb(rules({
+    cands: [cand('k', 500)], kws: [kwRow('k')],
+    pages: [
+      pageRow('k', A, { imp: 300, pos: 3 }, { imp: 40, pos: 3 }),
+      pageRow('k', B, { imp: 250, pos: 15 }, { imp: 60, pos: 15 }),
+      pageRow('k', OLD, { imp: 0 }, { imp: 400, pos: 3 })
+    ]
+  }));
+  const { rows } = await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.equal(rows[0].status, 'possible');
+  assert.equal(rows[0].previous.leaderReplaced, true);
+  assert.equal(rows[0].previous.leaderChanged, false);
+  assert.match(rows[0].reason, /URL replaced/);
+});
+
+// ---------- I3: cache ----------
+
+const cacheDb = () => fakeDb(rules({
+  cands: [cand('a', 900), cand('b', 800), cand('c', 700)],
+  kws: [kwRow('a', { id: 1 }), kwRow('b', { id: 2 }), kwRow('c', { id: 3 })],
+  pages: [
+    pageRow('a', A, { imp: 100, pos: 3 }), pageRow('a', B, { imp: 90, pos: 4 }), // likely
+    pageRow('b', A, { imp: 100, pos: 3 }), pageRow('b', B, { imp: 30, pos: 30 }), // possible (23%)
+    pageRow('c', A, { imp: 500, pos: 3 }), pageRow('c', B, { imp: 20, pos: 4 }) // normal
+  ]
+}));
+const heavy = (db) => db.calls.filter((c) => /FROM gsc_history|FROM project_keywords/.test(c.sql)).length;
+
+test('cache: status, sort, offset and limit are served from the cached list without new SQL', async () => {
+  const db = cacheDb();
+  const first = await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.deepEqual(first.statusCounts, { all: 3, likely: 1, possible: 1, normal: 1 });
+  const n = heavy(db);
+  assert.ok(n >= 3);
+  const likely = await listCannibalization(7, 'p1', { status: 'likely' }, { db, now: NOW });
+  assert.deepEqual(likely.rows.map((r) => r.keyword), ['a']);
+  assert.equal(likely.total, 1);
+  assert.deepEqual(likely.statusCounts, first.statusCounts);
+  const paged = await listCannibalization(7, 'p1', { offset: 2, limit: 1, sort: 'keyword' }, { db, now: NOW });
+  assert.deepEqual(paged.rows.map((r) => r.keyword), ['c']);
+  assert.equal(heavy(db), n, 'no further gsc_history / project_keywords reads');
+});
+
+test('cache: never served across users, projects, ranges, search, relevance or admin-ness', async () => {
+  const db = cacheDb();
+  await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  let n = heavy(db);
+  const expectMore = async (opts, ctx, uid = 7, pid = 'p1') => {
+    await listCannibalization(uid, pid, opts, { db, now: NOW, ...ctx });
+    assert.ok(heavy(db) > n, `expected fresh reads for ${JSON.stringify(opts)} ${JSON.stringify(ctx)} user ${uid} ${pid}`);
+    n = heavy(db);
+  };
+  await expectMore({}, {}, 8);
+  await expectMore({}, {}, 7, 'p2');
+  await expectMore({ range: '7d' }, {});
+  await expectMore({ q: 'a' }, {});
+  await expectMore({ minImpressions: 1 }, {});
+  await expectMore({ relevance: 'all' }, { isAdmin: true });
+  await expectMore({}, { isAdmin: true }); // admin view of the default filter is a separate entry
+});
+
+test('cache: ownership is still checked on a hit; clear works; entries are bounded', async () => {
+  const db = cacheDb();
+  await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  const stranger = fakeDb(rules(), { owned: false });
+  await assert.rejects(listCannibalization(7, 'p1', {}, { db: stranger, now: NOW }), (e) => e.status === 404);
+  const n = heavy(db);
+  __clearCannibalizationCache();
+  await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.ok(heavy(db) > n);
+  // oldest entries are evicted beyond CACHE_MAX_ENTRIES: the first key must be re-read after 50 other keys
+  for (let i = 0; i < CACHE_MAX_ENTRIES; i++) await listCannibalization(7, 'p1', { minImpressions: 100 + i }, { db, now: NOW });
+  const before = heavy(db);
+  await listCannibalization(7, 'p1', {}, { db, now: NOW });
+  assert.ok(heavy(db) > before, 'evicted entry is recomputed');
 });
