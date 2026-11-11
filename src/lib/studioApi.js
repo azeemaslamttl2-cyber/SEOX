@@ -71,3 +71,12 @@ export const rediscoverStudioTopics = (projectId) =>
 
 export const fetchCompetitors = (projectId, topicId, { signal } = {}) =>
   studioRequest('GET', 'competitors', { query: { projectId, topicId }, signal });
+
+export const fetchSemantic = (projectId, topicId, { signal } = {}) =>
+  studioRequest('GET', 'semantic', { query: { projectId, topicId }, signal });
+
+export const retrySemantic = (projectId, topicId, tools, { signal } = {}) =>
+  studioRequest('POST', 'semantic', {
+    body: { projectId, topicId, action: 'retry', ...(Array.isArray(tools) && tools.length ? { tools } : {}) },
+    signal
+  });
