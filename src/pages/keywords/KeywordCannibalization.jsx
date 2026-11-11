@@ -1,192 +1,174 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   Calendar,
   ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
-  Globe,
   Info,
   Loader2,
-  LogIn,
-  LogOut,
   RefreshCw,
   Search,
   X,
 } from "lucide-react";
-import { useGscKeywordData } from "../../hooks/useGscKeywordData.js";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { useSyncedKeywordProjectSite } from "../../hooks/useSyncedKeywordProjectSite.js";
-import { useSavedKeywordAnalysis } from "../../hooks/useSavedKeywordAnalysis.js";
-import KeywordPagination from "../../components/keywords/KeywordPagination.jsx";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import RelevanceBadge from "../../components/keywords/RelevanceBadge.jsx";
+import { fetchCannibalization } from "../../lib/keywordCannibalizationApi.js";
 import {
-  buildCannibalizationRows,
-  downloadCsv,
-  formatDateShort,
-  formatNumber,
-  formatPctChange,
-  getSiteDomain,
-} from "../../lib/keywordTools.js";
-import { saveProjectData } from "../../lib/projectsApi.js";
+  RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, readRangeFromSearch, writeRangeToSearch,
+} from "../../lib/keywordIntelUi.js";
+import {
+  MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, SORT_OPTIONS, STATUS_OPTIONS, TOP_LIMIT, buildCannibalizationParams, canViewAll, clampQuery,
+  csvRows, displayUrl, formatPct, hasActiveFilters, pageInfo, previousSummary, relevanceFilterOptions, resolveRangeChange,
+  shareWidth, statusLabel, statusTone,
+} from "../../lib/keywordCannibalizationModel.js";
+import { downloadCsv } from "../../lib/keywordTools.js";
+
+const TONE_STYLE = {
+  error: "bg-red-500/10 text-red-300 border-red-500/20",
+  warning: "bg-amber-500/10 text-amber-300 border-amber-500/20",
+  muted: "bg-slate-500/10 text-slate-300 border-slate-500/20",
+};
+const BAR_STYLE = { error: "bg-red-400/70", warning: "bg-amber-400/70", muted: "bg-slate-400/50" };
+const GRID = "grid grid-cols-[1.6rem_2.2fr_0.9fr_0.6fr_0.9fr_0.7fr_0.7fr_0.9fr] gap-2";
+const today = () => new Date().toISOString().slice(0, 10);
 
 export default function KeywordCannibalization() {
-  const { user } = useAuth();
-  const savedAnalysis = useSavedKeywordAnalysis("cannibalization");
-  const gsc = useGscKeywordData("keyword-cannibalization", {
-    autoFetch: !savedAnalysis.isLoading && !savedAnalysis.hasSavedData,
-  });
-  const { project, syncProjectForSite } = useSyncedKeywordProjectSite(gsc);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [sortField, setSortField] = useState("impressions");
-  const [sortDirection, setSortDirection] = useState("desc");
-  const [showInfo, setShowInfo] = useState(true);
-  const [saveStatus, setSaveStatus] = useState("");
+  const { isAdmin } = useAuth();
+  const admin = isAdmin === true;
+  const { project } = useSelectedProjectDomain();
+  const projectId = project?.id || project?.project_id || "";
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlRange = readRangeFromSearch(searchParams);
+  const urlFrom = searchParams.get("from") || "";
+  const urlTo = searchParams.get("to") || "";
+  // Custom mode is local: the URL only changes once both dates are valid, so half-typed dates never revert to 28d.
+  const [customMode, setCustomMode] = useState(urlRange === "custom");
+  const [draft, setDraft] = useState({ from: urlFrom, to: urlTo });
+  const [rangeHint, setRangeHint] = useState("");
+  const selectedRange = customMode ? "custom" : urlRange;
+  const range = urlRange;
+  const customReady = range !== "custom" || (Boolean(urlFrom) && Boolean(urlTo));
+
+  const [qInput, setQInput] = useState("");
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("severity");
+  const [relevance, setRelevance] = useState("default");
+  const [viewAll, setViewAll] = useState(false);
   const [page, setPage] = useState(1);
-  const savedRows = Array.isArray(savedAnalysis.saved) ? savedAnalysis.saved : [];
-  const sourceCurrentRows = gsc.currentRows.length ? gsc.currentRows : savedAnalysis.saved?.currentRows || [];
-  const sourcePreviousRows = gsc.previousRows.length ? gsc.previousRows : savedAnalysis.saved?.previousRows || [];
-  const selectedSite = gsc.selectedSite || savedAnalysis.saved?.selectedSite || "";
+  const [tick, setTick] = useState(0);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [showInfo, setShowInfo] = useState(true);
+  const [state, setState] = useState({ key: "", status: "idle", data: null, error: "" });
 
-  const rows = useMemo(
-    () => savedRows.length && !sourceCurrentRows.length
-      ? savedRows
-      : buildCannibalizationRows(sourceCurrentRows, sourcePreviousRows, selectedSite),
-    [savedRows, selectedSite, sourceCurrentRows, sourcePreviousRows]
+  useEffect(() => {
+    setQInput(""); setQ(""); setStatus("all"); setSort("severity"); setRelevance("default");
+    setViewAll(false); setPage(1); setExpanded(new Set());
+  }, [projectId]);
+
+  useEffect(() => {
+    const clean = clampQuery(qInput);
+    if (clean === q) return undefined;
+    const timer = setTimeout(() => { setQ(clean); setPage(1); }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [qInput, q]);
+
+  const params = useMemo(
+    () => buildCannibalizationParams({ projectId, range, from: urlFrom, to: urlTo, q, status, sort, relevance, isAdmin: admin, viewAll, page }),
+    [projectId, range, urlFrom, urlTo, q, status, sort, relevance, admin, viewAll, page],
   );
-  const filteredRows = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    const direction = sortDirection === "asc" ? 1 : -1;
-    return rows
-      .filter((row) => !query || row.keyword.toLowerCase().includes(query) || row.pages.some((page) => page.display.toLowerCase().includes(query)))
-      .sort((a, b) => {
-        if (sortField === "keyword") return a.keyword.localeCompare(b.keyword) * direction;
-        return (Number(a[sortField] || 0) - Number(b[sortField] || 0)) * direction;
-      });
-  }, [rows, searchTerm, sortDirection, sortField]);
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / 20));
-  const visibleRows = filteredRows.slice((page - 1) * 20, page * 20);
+  const requestKey = `${JSON.stringify(params)}|${tick}`;
+  const requestSeq = useRef(0);
 
   useEffect(() => {
-    setPage(1);
-  }, [project?.id, searchTerm, sortField, sortDirection]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  async function persistCannibalization(current, previous, selectedSite) {
-    const userId = user?.uid || user?.id || "";
-    const projectId = project?.id || project?.project_id || "";
-    if (!userId) throw new Error("You must be signed in to save Cannibalization results.");
-    if (!projectId) throw new Error("Select a project before applying Cannibalization results.");
-
-    const result = buildCannibalizationRows(current || [], previous || [], selectedSite || "");
-    const response = await saveProjectData(userId, {
-      projectId,
-      key: "cannibalization",
-      value: result,
-    });
-    if (!response?.success) throw new Error("Cannibalization results could not be saved.");
-    setSaveStatus("Cannibalization results saved.");
-  }
-
-  async function applyCannibalization() {
-    setSaveStatus("");
-    await gsc.fetchAllData({
-      onSuccess: ({ current, previous, selectedSite }) =>
-        persistCannibalization(current, previous, selectedSite),
-    });
-  }
-
-  function handleSort(field) {
-    if (sortField === field) {
-      setSortDirection((value) => (value === "asc" ? "desc" : "asc"));
-    } else {
-      setSortField(field);
-      setSortDirection(field === "keyword" || field === "position" ? "asc" : "desc");
+    if (!projectId || !customReady) {
+      setState({ key: "", status: "idle", data: null, error: "" });
+      return undefined;
     }
-  }
+    const controller = new AbortController();
+    const seq = ++requestSeq.current;
+    setState((prev) => ({ key: requestKey, status: "loading", data: prev.data && prev.data.projectId === projectId ? prev.data : null, error: "" }));
+    fetchCannibalization(projectId, { ...params, signal: controller.signal })
+      .then((data) => {
+        if (seq !== requestSeq.current || controller.signal.aborted) return;
+        setState({ key: requestKey, status: "ready", data: { ...data, projectId }, error: "" });
+      })
+      .catch((error) => {
+        if (seq !== requestSeq.current || controller.signal.aborted || error?.name === "AbortError") return;
+        setState({ key: requestKey, status: "error", data: null, error: error.message || "Could not load keyword cannibalization." });
+      });
+    return () => controller.abort();
+    // requestKey encodes the params and tick
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey, projectId, customReady]);
 
-  function exportCsv() {
-    if (!filteredRows.length) return;
-    downloadCsv(`keyword-cannibalization-${getSiteDomain(gsc.selectedSite) || "gsc"}.csv`, [
-      ["Keyword", "Pages", "Page URLs", "Impressions", "Impression Change", "Position", "Position Change", "Clicks", "Click Change"],
-      ...filteredRows.map((row) => [
-        row.keyword,
-        row.pageCount,
-        row.pages.map((page) => page.url).join(" | "),
-        row.impressions,
-        formatPctChange(row.impressionsPct),
-        row.position.toFixed(1),
-        row.positionChange.toFixed(1),
-        row.clicks,
-        formatPctChange(row.clicksPct),
-      ]),
-    ]);
-  }
+  const data = state.data && state.data.projectId === projectId ? state.data : null;
+  const loading = state.status === "loading";
+  const rows = data?.rows || [];
+  const total = Number(data?.total) || 0;
+  const paging = pageInfo({ total, page, viewAll });
+  const filtersActive = hasActiveFilters({ q, status, relevance, isAdmin: admin });
+  const refetch = useCallback(() => setTick((t) => t + 1), []);
 
-  if (savedAnalysis.isLoading || gsc.isCheckingConnection) {
+  const onRangeSelect = (selected) => {
+    const change = resolveRangeChange({ selected, draft, today: today(), urlFrom, urlTo });
+    setCustomMode(change.customMode);
+    setDraft(change.draft);
+    setRangeHint(change.hint);
+    if (change.write) {
+      setSearchParams(writeRangeToSearch(searchParams, change.write.range, change.write.from, change.write.to), { replace: true });
+      setPage(1);
+    }
+  };
+  const onDraftChange = (next) => {
+    setDraft(next);
+    const change = resolveRangeChange({ selected: "custom", draft: next, today: today(), urlFrom, urlTo });
+    setRangeHint(change.hint);
+    if (change.write) {
+      setSearchParams(writeRangeToSearch(searchParams, "custom", change.write.from, change.write.to), { replace: true });
+      setPage(1);
+    }
+  };
+  const changeFilter = (setter) => (value) => { setter(value); setPage(1); };
+  const toggleRow = (key) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
+  if (!projectId) {
     return (
       <div className="keyword-cannibalization-page kw-page space-y-5">
         <Hero />
-        <div className="kw-connect-card kw-loading-card">
-          <Loader2 className="h-7 w-7 animate-spin" />
-          <p className="kw-connect-text">Checking Search Console connection...</p>
-        </div>
+        <div className="py-16 text-center text-sm text-white/40">Select a website in the nav to see keyword cannibalization.</div>
       </div>
     );
   }
 
-  if (!gsc.isSignedIn && !savedAnalysis.hasSavedData) {
-    return (
-      <div className="keyword-cannibalization-page kw-page space-y-5">
-        <Hero />
-        <div className="kw-connect-card">
-          <span className="kw-connect-icon">
-            <Globe className="h-6 w-6" />
-          </span>
-          <h2 className="kw-connect-title">Connect Google Search Console</h2>
-          <p className="kw-connect-text">
-            PGC needs query and page data to detect when multiple URLs compete for the same keyword.
-          </p>
-          <button
-            onClick={gsc.handleSignIn}
-            className="ui-button ui-button-primary kw-connect-button"
-          >
-            <LogIn className="h-4 w-4" />
-            Connect Search Console
-          </button>
-          <p className="kw-connect-meta">
-            Google OAuth callback URL: <span className="kw-connect-uri">{gsc.redirectUri}</span>
-          </p>
-          {gsc.error && <p className="kw-connect-error">{gsc.error}</p>}
-        </div>
-      </div>
-    );
+  const syncInfo = data ? describeSyncState(data.syncState, { syncing: data.syncing, lastSyncedAt: data.lastSyncedAt }) : null;
+  const window = data?.window;
+
+  let empty = null;
+  if (data && !rows.length && !loading) {
+    if (filtersActive) empty = describeFilterEmpty();
+    else if (data.syncState && data.syncState !== "ready") empty = syncInfo;
+    else empty = { title: "No keyword cannibalization found for this period", body: "No relevant keyword has several pages competing for it. Try a longer date range." };
   }
 
   return (
     <div className="keyword-cannibalization-page kw-page space-y-5">
       <div className="kw-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
-        <Header />
-        <div className="flex flex-shrink-0 items-center gap-2">
-          <button
-            onClick={exportCsv}
-            disabled={!filteredRows.length}
-            className="ui-button gke-secondary"
-          >
+          <Header />
+          <button onClick={() => downloadCsv("keyword-cannibalization.csv", csvRows(rows))} disabled={!rows.length} className="ui-button gke-secondary">
             <Download className="h-3.5 w-3.5" /> Export
           </button>
-          <button
-            onClick={gsc.handleSignOut}
-            className="ui-button gke-disconnect"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Disconnect
-          </button>
-        </div>
         </div>
       </div>
 
@@ -195,170 +177,218 @@ export default function KeywordCannibalization() {
           <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
           <p className="flex-1">
             <span className="kc-info-lead">About Keyword Cannibalization.</span>{" "}
-            Keyword cannibalization happens when two or more pages rank for the same query, splitting impressions and confusing search intent.
+            Several pages ranking for the same query is not always a problem. A case is flagged as Likely or Possible only when
+            two pages share the impressions and compete closely; one clearly leading page is Normal.
           </p>
-          <button onClick={() => setShowInfo(false)} className="gke-alert-close" aria-label="Dismiss">
-            <X className="h-3.5 w-3.5" />
-          </button>
+          <button onClick={() => setShowInfo(false)} className="gke-alert-close" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
         </div>
       )}
 
       <div className="keyword-cannibalization-filters gke-filters">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-[260px] flex-1 items-center gap-2 gke-field">
-            <Globe className="h-4 w-4 text-blue-400" />
-            <select
-              value={gsc.selectedSite}
-              onChange={(event) => syncProjectForSite(event.target.value)}
-              className="w-full bg-transparent text-sm text-white/60 focus:outline-none"
-            >
-              {gsc.sites.map((site) => (
-                <option key={site.siteUrl} value={site.siteUrl}>
-                  {site.siteUrl}
-                </option>
-              ))}
+          <label className="gke-field">
+            <Calendar className="h-3.5 w-3.5 text-white/30" aria-hidden="true" />
+            <span className="sr-only">Date range</span>
+            <select value={selectedRange} onChange={(e) => onRangeSelect(e.target.value)} className="gke-site-select" aria-label="Date range">
+              {RANGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
-          </div>
-          <DatePill start={gsc.currentStart} end={gsc.currentEnd} />
-          <span className="text-xs text-white/20">vs</span>
-          <DatePill start={gsc.previousStart} end={gsc.previousEnd} muted />
-          <div className="admin-tabs gke-presets">
-            {gsc.datePresets.map((preset) => (
-              <button
-                key={preset.id}
-                onClick={() => gsc.setDatePreset(preset.id)}
-                className={`admin-tab ${gsc.datePreset === preset.id ? "active" : ""}`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <DateInput
-            label="Start"
-            value={gsc.customStartDate}
-            onChange={(value) => {
-              gsc.setDatePreset("custom");
-              gsc.setCustomStartDate(value);
-            }}
-          />
-          <DateInput
-            label="End"
-            value={gsc.customEndDate}
-            onChange={(value) => {
-              gsc.setDatePreset("custom");
-              gsc.setCustomEndDate(value);
-            }}
-          />
-          <button
-            onClick={applyCannibalization}
-            disabled={!gsc.selectedSite || gsc.isLoading}
-            className="ui-button ui-button-primary gke-apply"
-          >
-            {gsc.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            Apply
-          </button>
+          </label>
+          {selectedRange === "custom" ? (
+            <>
+              <DateInput label="Start" value={draft.from} onChange={(v) => onDraftChange({ ...draft, from: v })} />
+              <DateInput label="End" value={draft.to} onChange={(v) => onDraftChange({ ...draft, to: v })} />
+            </>
+          ) : null}
+          {window?.start ? (
+            <span className="text-xs text-white/40" data-testid="window-dates">
+              {window.start} - {window.end}
+              {window.prevStart ? <span className="text-white/25"> vs {window.prevStart} - {window.prevEnd}</span> : null}
+            </span>
+          ) : null}
+          {data ? <span className="ml-auto text-xs text-white/35">Last synced: {data.lastSyncedAt ? formatLastSynced(data.lastSyncedAt) : "never"}</span> : null}
         </div>
-        {saveStatus && <p className="mt-3 text-xs font-semibold text-emerald-300">{saveStatus}</p>}
+        {rangeHint ? <p className="mt-2 text-xs text-amber-300" role="status">{rangeHint}</p> : null}
       </div>
 
-      {gsc.error && (
-        <div className="app-alert app-alert-error">
-          <AlertCircle className="h-4 w-4" />
-          <span className="flex-1">{gsc.error}</span>
-          <button onClick={() => gsc.setError("")} className="gke-alert-close" aria-label="Dismiss">
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      <div className="keyword-cannibalization-results kw-results">
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
-          <h3 className="text-sm font-bold text-white/70">
-            Keyword Cannibalization <span className="text-white/30">({filteredRows.length})</span>
-          </h3>
+      <div className="gke-filters">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="kw-search">
-            <Search className="h-3.5 w-3.5 text-white/25" />
+            <Search className="h-3.5 w-3.5 text-white/25" aria-hidden="true" />
             <input
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              className="kw-search-input w-40"
-              placeholder="Filter keywords..."
+              value={qInput}
+              maxLength={MAX_QUERY_LENGTH}
+              onChange={(e) => setQInput(e.target.value)}
+              className="kw-search-input w-44"
+              placeholder="Search keywords..."
+              aria-label="Search keywords"
             />
           </div>
+          <label className="gke-field">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-white/25">Status</span>
+            <select value={status} onChange={(e) => changeFilter(setStatus)(e.target.value)} className="gke-site-select" aria-label="Status filter">
+              {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          <label className="gke-field">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-white/25">Sort</span>
+            <select value={sort} onChange={(e) => changeFilter(setSort)(e.target.value)} className="gke-site-select" aria-label="Sort by">
+              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+          {admin ? (
+            <label className="gke-field">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-white/25">Relevance</span>
+              <select value={relevance} onChange={(e) => changeFilter(setRelevance)(e.target.value)} className="gke-site-select" aria-label="Relevance filter">
+                {relevanceFilterOptions(true).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+          ) : null}
         </div>
+      </div>
 
-        <div className="keyword-cannibalization-table-header grid grid-cols-[2fr_0.5fr_0.9fr_0.8fr_0.7fr_0.7fr_0.7fr_0.8fr] gap-2 border-b border-white/[0.06] bg-white/[0.01] px-5 py-2.5">
-          <TH label="Keyword" onClick={() => handleSort("keyword")} />
-          <TH label="Pages" onClick={() => handleSort("pageCount")} />
-          <TH label="Impressions" onClick={() => handleSort("impressions")} />
-          <TH label="% Change" />
-          <TH label="Pos." onClick={() => handleSort("position")} />
-          <TH label="Change" />
-          <TH label="Clicks" onClick={() => handleSort("clicks")} />
-          <TH label="% Change" />
-        </div>
+      {data && data.syncing && syncInfo && rows.length ? (
+        <div className="app-alert" role="status"><Loader2 className="h-4 w-4 animate-spin" /><span>{syncInfo.title} {syncInfo.body}</span></div>
+      ) : null}
+      {window?.capped ? (
+        <p className="text-xs text-white/35">Showing the top cases by impressions; narrow the date range or search to see more.</p>
+      ) : null}
 
-        {gsc.isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
-          </div>
-        ) : filteredRows.length ? (
-          visibleRows.map((row, index) => (
-            <div
-              key={row.keyword}
-              className={`keyword-cannibalization-row grid grid-cols-[2fr_0.5fr_0.9fr_0.8fr_0.7fr_0.7fr_0.7fr_0.8fr] gap-2 px-5 py-3 transition hover:bg-white/[0.02] ${
-                index < filteredRows.length - 1 ? "border-b border-white/[0.03]" : ""
-              }`}
+      <div className="keyword-cannibalization-results kw-results" aria-busy={loading}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+          <h3 className="text-sm font-bold text-white/70">
+            {viewAll ? "Keyword Cannibalization" : `Top ${TOP_LIMIT} Keyword Cannibalization`}{" "}
+            <span className="text-white/30">({data ? total : "..."})</span>
+          </h3>
+          {data && (viewAll || canViewAll(total)) ? (
+            <button
+              type="button"
+              className={`ui-button ${viewAll ? "gke-secondary" : "ui-button-primary"}`}
+              onClick={() => { setViewAll((v) => !v); setPage(1); }}
+              aria-pressed={viewAll}
             >
-              <div className="min-w-0">
-                <span className="kc-keyword block truncate" title={row.keyword}>{row.keyword}</span>
-                <div className="mt-1 space-y-0.5">
-                  {row.pages.slice(0, 4).map((page) => (
-                    <a
-                      key={page.url}
-                      href={page.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="kc-page-link flex min-w-0 items-center gap-1 truncate"
-                      title={page.url}
-                    >
-                      <span className="truncate">{page.display}</span>
-                      <ExternalLink className="h-2.5 w-2.5 flex-shrink-0" />
-                    </a>
-                  ))}
-                </div>
-              </div>
-              <span className="kc-pages">{row.pageCount}</span>
-              <span className="kc-num">{formatNumber(row.impressions)}</span>
-              <Pct value={row.impressionsPct} />
-              <span className="kc-num">{row.position.toFixed(1)}</span>
-              <span className={`kc-delta ${row.positionChange > 0 ? "is-up" : row.positionChange < 0 ? "is-down" : ""}`}>
-                {row.positionChange > 0 ? "+" : ""}{row.positionChange.toFixed(1)}
-              </span>
-              <span className="kc-num">{formatNumber(row.clicks)}</span>
-              <Pct value={row.clicksPct} />
-            </div>
-          ))
+              {viewAll ? `Show top ${TOP_LIMIT}` : `View all (${total.toLocaleString("en-US")})`}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="sr-only" role="status" aria-live="polite">{loading ? "Loading cannibalization" : data ? `${total} cases` : ""}</div>
+
+        {!customReady ? (
+          <Message title="Choose a start and end date" body="Pick both dates to load a custom range." />
+        ) : state.status === "error" ? (
+          <div className="py-16 text-center" role="alert">
+            <AlertCircle className="mx-auto h-8 w-8 text-rose-400/60" aria-hidden="true" />
+            <p className="mt-3 text-sm text-white/50">{state.error}</p>
+            <button className="ui-button gke-secondary mt-4" onClick={refetch}><RefreshCw className="h-3.5 w-3.5" /> Retry</button>
+          </div>
+        ) : !data ? (
+          <Skeleton />
+        ) : empty ? (
+          <Message title={empty.title} body={empty.body} />
         ) : (
-          <div className="py-16 text-center">
-            <AlertCircle className="mx-auto h-8 w-8 text-white/[0.06]" />
-            <p className="mt-3 text-sm text-white/25">
-              {sourceCurrentRows.length ? "No keyword cannibalization found." : "Connect a property and apply a date range to analyze cannibalization."}
-            </p>
+          <div className={loading ? "opacity-60 transition" : "transition"}>
+            <div className={`keyword-cannibalization-table-header ${GRID} border-b border-white/[0.06] bg-white/[0.01] px-5 py-2.5`} role="row">
+              <span />
+              <span className="gke-th">Keyword</span>
+              <span className="gke-th">Status</span>
+              <span className="gke-th">Pages</span>
+              <span className="gke-th">Impressions</span>
+              <span className="gke-th">Clicks</span>
+              <span className="gke-th">Pos.</span>
+              <span className="gke-th">Relevance</span>
+            </div>
+            {rows.map((row) => {
+              const key = row.keywordId ?? row.keyword;
+              const open = expanded.has(key);
+              return (
+                <Fragment key={key}>
+                  <div className={`keyword-cannibalization-row ${GRID} items-center border-b border-white/[0.03] px-5 py-3 transition hover:bg-white/[0.02]`}>
+                    <button type="button" className="text-white/40 hover:text-white/80" onClick={() => toggleRow(key)} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} competing URLs for ${row.keyword}`}>
+                      {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    </button>
+                    <span className="kc-keyword block truncate" title={row.keyword}>{row.keyword}</span>
+                    <StatusBadge status={row.status} />
+                    <span className="kc-pages">{row.pageCount}</span>
+                    <span className="kc-num">{formatMetric("impressions", row.totalImpressions)}</span>
+                    <span className="kc-num">{formatMetric("clicks", row.totalClicks)}</span>
+                    <span className="kc-num">{formatMetric("position", row.position)}</span>
+                    <RelevanceBadge category={row.relevanceCategory} score={row.relevanceScore} overrideState={admin ? row.overrideState ?? null : null} />
+                  </div>
+                  {open ? <Detail row={row} /> : null}
+                </Fragment>
+              );
+            })}
+            {viewAll ? (
+              <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3 text-xs text-white/45">
+                <span>{paging.first}-{paging.last} of {total.toLocaleString("en-US")}</span>
+                <nav className="flex items-center gap-2" aria-label="Pagination">
+                  <button className="ui-button gke-secondary" disabled={!paging.hasPrev || loading} onClick={() => setPage(paging.page - 1)}>Previous</button>
+                  <span>Page {paging.page} of {paging.totalPages}</span>
+                  <button className="ui-button gke-secondary" disabled={!paging.hasNext || loading} onClick={() => setPage(paging.page + 1)}>Next</button>
+                </nav>
+              </div>
+            ) : null}
           </div>
         )}
-        <KeywordPagination page={page} setPage={setPage} totalPages={totalPages} total={filteredRows.length} />
       </div>
     </div>
+  );
+}
+
+function Detail({ row }) {
+  const prev = previousSummary(row);
+  const tone = statusTone(row.status);
+  return (
+    <div className="keyword-cannibalization-detail border-b border-white/[0.03] bg-white/[0.015] px-5 py-4" data-testid="cannibalization-detail">
+      <p className="text-xs text-white/60"><span className="font-bold text-white/70">{statusLabel(row.status)}:</span> {row.reason}</p>
+      <div className="mt-3 space-y-2">
+        <div className="grid grid-cols-[2fr_1.4fr_0.8fr_0.7fr_0.7fr_0.7fr] gap-2 text-[10px] font-bold uppercase tracking-wide text-white/25">
+          <span>Competing URL</span><span>Impression share</span><span>Impressions</span><span>Clicks</span><span>CTR</span><span>Pos.</span>
+        </div>
+        {row.pages.map((p) => (
+          <div key={p.url} className="grid grid-cols-[2fr_1.4fr_0.8fr_0.7fr_0.7fr_0.7fr] items-center gap-2 text-xs text-white/60">
+            <a href={p.url} target="_blank" rel="noopener noreferrer" title={p.url} className="kc-page-link flex min-w-0 items-center gap-1 truncate">
+              <span className="truncate">{displayUrl(p.url)}</span>
+              <ExternalLink className="h-2.5 w-2.5 flex-shrink-0" aria-hidden="true" />
+            </a>
+            <span className="flex items-center gap-2">
+              <span className="h-1.5 flex-1 overflow-hidden rounded bg-white/[0.06]" role="img" aria-label={`${p.impressionShare}% of impressions`}>
+                <span className={`block h-full ${BAR_STYLE[tone]}`} style={{ width: shareWidth(p.impressionShare) }} />
+              </span>
+              <span className="w-12 text-right font-mono">{formatMetric("ctr", p.impressionShare)}</span>
+            </span>
+            <span className="font-mono">{formatMetric("impressions", p.impressions)}</span>
+            <span className="font-mono">{formatMetric("clicks", p.clicks)}</span>
+            <span className="font-mono">{formatMetric("ctr", p.ctr)}</span>
+            <span className="font-mono">{formatMetric("position", p.position)}</span>
+          </div>
+        ))}
+        {row.pageCount > row.pages.length ? <p className="text-[11px] text-white/30">+{row.pageCount - row.pages.length} more URLs with fewer impressions</p> : null}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-white/45">
+        <span>Previous period: {formatMetric("impressions", row.previous?.totalImpressions)} impressions ({formatPct(prev.impressionsPct)}), {formatMetric("clicks", row.previous?.totalClicks)} clicks ({formatPct(prev.clicksPct)})</span>
+        <span>
+          Position change:{" "}
+          <span className={prev.position.direction === "worse" ? "text-rose-300" : prev.position.direction === "better" ? "text-emerald-300" : ""}>{prev.position.text}</span>
+        </span>
+        {prev.leaderChanged ? <span className="text-amber-300">The leading URL changed since the previous period{prev.leaderUrl ? ` (was ${displayUrl(prev.leaderUrl)})` : ""}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }) {
+  return (
+    <span className={`inline-flex w-fit items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${TONE_STYLE[statusTone(status)]}`}>
+      {statusLabel(status)}
+    </span>
   );
 }
 
 function Header() {
   return (
     <div className="kw-title-row">
-      <span className="gke-icon">
-        <Copy className="h-5 w-5" />
-      </span>
+      <span className="gke-icon"><Copy className="h-5 w-5" /></span>
       <div>
         <h1 className="kw-title font-display">Keyword Cannibalization</h1>
         <p className="kw-description">Find queries where multiple URLs compete for the same ranking opportunity.</p>
@@ -367,25 +397,10 @@ function Header() {
   );
 }
 
-/* Banner shell for the states that carry no header actions, so the
-   disconnected and loading screens keep the same banner as the loaded one. */
 function Hero() {
   return (
     <div className="kw-hero">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Header />
-      </div>
-    </div>
-  );
-}
-
-function DatePill({ end, muted, start }) {
-  return (
-    <div className="flex items-center gap-2 gke-field">
-      <Calendar className="h-3.5 w-3.5 text-white/30" />
-      <span className={`text-xs ${muted ? "text-white/35" : "text-white/50"}`}>
-        {formatDateShort(start)} - {formatDateShort(end)}
-      </span>
+      <div className="flex flex-wrap items-center justify-between gap-4"><Header /></div>
     </div>
   );
 }
@@ -394,30 +409,25 @@ function DateInput({ label, onChange, value }) {
   return (
     <label className="gke-field gke-datefield">
       <span className="text-[10px] font-bold uppercase tracking-wide text-white/25">{label}</span>
-      <input
-        type="date"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="gke-date-input"
-      />
+      <input type="date" value={value} onChange={(e) => onChange(e.target.value)} className="gke-date-input" aria-label={`${label} date`} />
     </label>
   );
 }
 
-function TH({ label, onClick }) {
+function Message({ title, body }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={!onClick}
-      className="gke-th"
-    >
-      {label}
-      {onClick && <ChevronDown className="ml-1 inline h-3 w-3 opacity-40" />}
-    </button>
+    <div className="py-16 text-center">
+      <AlertCircle className="mx-auto h-8 w-8 text-white/[0.08]" aria-hidden="true" />
+      <p className="mt-3 text-sm font-semibold text-white/50">{title}</p>
+      {body ? <p className="mt-1 text-xs text-white/30">{body}</p> : null}
+    </div>
   );
 }
 
-function Pct({ value }) {
-  const cls = value > 0 ? "text-emerald-400" : value < 0 ? "text-rose-400" : "text-white/30";
-  return <span className={`text-[10px] font-bold ${cls}`}>{formatPctChange(value)}</span>;
+function Skeleton() {
+  return (
+    <div className="space-y-2 px-5 py-4" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-8 animate-pulse rounded bg-white/[0.04]" />)}
+    </div>
+  );
 }

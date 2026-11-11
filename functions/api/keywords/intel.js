@@ -1,5 +1,6 @@
 // GET /api/keywords/intel?view=dashboard|new|low-hanging|lost|all|counts|detail|settings&projectId=
 //     &range=7d|28d|3m|6m|12m|custom | from=&to=&limit&offset&sort&dir&relevance&brand&q&keywordId
+//     view=cannibalization also takes status=all|likely|possible|normal&minImpressions (sort: severity|impressions|clicks|pages|keyword)
 // PUT /api/keywords/intel { projectId, keywordId, state: 'relevant'|'irrelevant'|null }  (admin) override
 // PUT /api/keywords/intel { projectId, settings: {...} }                                  (admin) settings
 // Session auth; only the caller's own projects; hidden keywords / reasons / overrides are admin only.
@@ -7,15 +8,16 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { verifyAccessToken as realVerify } from '../../_lib/mysql-storage.js';
 import * as realService from '../../_lib/keyword-intelligence.js';
+import { listCannibalization as realCannibalization, STATUSES as CANNIBALIZATION_STATUSES } from '../../_lib/kw-cannibalization.js';
 
 const LIST_VIEWS = ['new', 'low-hanging', 'lost', 'all'];
-const VIEWS = ['dashboard', ...LIST_VIEWS, 'counts', 'detail', 'settings'];
+const VIEWS = ['dashboard', ...LIST_VIEWS, 'counts', 'detail', 'settings', 'cannibalization'];
 const clean = (msg) => String(msg || '').replace(/Bearer\s+\S+/gi, '[redacted]').slice(0, 300);
 
 export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
   const headers = { ...corsHeaders('GET, PUT, OPTIONS'), 'Cache-Control': 'no-store' };
   if (request.method === 'OPTIONS') return emptyResponse(204, headers);
-  const svc = { ...realService, ...(deps.service || {}) };
+  const svc = { listCannibalization: realCannibalization, ...realService, ...(deps.service || {}) };
   const verify = deps.verifyAccessToken || realVerify;
   const fail = (status, error) => jsonResponse({ error }, status, headers);
 
@@ -38,6 +40,12 @@ export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
       if (view === 'detail') {
         if (!isAdmin) return fail(403, 'You do not have admin access.');
         return jsonResponse({ detail: await svc.relevanceDetail(userId, projectId, q.get('keywordId'), role) }, 200, headers);
+      }
+      if (view === 'cannibalization') {
+        const status = q.get('status') || undefined;
+        if (status && !CANNIBALIZATION_STATUSES.includes(status)) return fail(400, `status must be one of: ${CANNIBALIZATION_STATUSES.join(', ')}`);
+        const copts = { ...range, limit: q.get('limit') ?? undefined, offset: q.get('offset') ?? undefined, sort: q.get('sort') ?? undefined, relevance: q.get('relevance') ?? undefined, q: q.get('q') ?? undefined, status, minImpressions: q.get('minImpressions') ?? undefined };
+        return jsonResponse(await svc.listCannibalization(userId, projectId, copts, { isAdmin }), 200, headers);
       }
       if (view === 'dashboard') return jsonResponse(await svc.dashboardSummary(userId, projectId, range), 200, headers);
       const opts = {

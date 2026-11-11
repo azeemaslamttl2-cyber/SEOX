@@ -155,3 +155,36 @@ test('auth-lookup 503 is propagated with a generic message; unexpected errors st
     assert.equal(JSON.parse(text).error, 'Service temporarily unavailable');
   } finally { console.error = orig; }
 });
+
+test('cannibalization view: routing, options pass-through, isAdmin flag', async () => {
+  const h = harness(USER, { listCannibalization: async (...args) => { h.calls.push({ name: 'listCannibalization', args }); return { rows: [], total: 0 }; } });
+  const res = await h.call('GET', '?view=cannibalization&projectId=p1&range=3m&limit=25&offset=25&q=shoes&status=likely&sort=impressions&minImpressions=10');
+  assert.equal(res.status, 200);
+  const c = h.calls.at(-1);
+  assert.equal(c.name, 'listCannibalization');
+  assert.deepEqual(c.args.slice(0, 2), ['7', 'p1']);
+  assert.equal(c.args[2].range, '3m');
+  assert.equal(c.args[2].limit, '25');
+  assert.equal(c.args[2].offset, '25');
+  assert.equal(c.args[2].q, 'shoes');
+  assert.equal(c.args[2].status, 'likely');
+  assert.equal(c.args[2].sort, 'impressions');
+  assert.equal(c.args[2].minImpressions, '10');
+  assert.deepEqual(c.args[3], { isAdmin: false });
+  const a = harness(ADMIN, { listCannibalization: async (...args) => { a.calls.push({ name: 'listCannibalization', args }); return { rows: [] }; } });
+  await a.call('GET', '?view=cannibalization&projectId=p1&relevance=all');
+  assert.deepEqual(a.calls.at(-1).args[3], { isAdmin: true });
+  assert.equal(a.calls.at(-1).args[2].relevance, 'all');
+});
+
+test('cannibalization view: status whitelist is a 400, missing projectId is a 400, service errors surface', async () => {
+  const h = harness(USER, { listCannibalization: async () => { const e = new Error('You do not have access to hidden keywords.'); e.status = 403; throw e; } });
+  const bad = await h.call('GET', '?view=cannibalization&projectId=p1&status=critical');
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /status must be one of/);
+  assert.equal((await h.call('GET', '?view=cannibalization')).status, 400);
+  assert.equal((await h.call('GET', '?view=cannibalization&projectId=p1&relevance=all')).status, 403);
+  for (const s of ['all', 'likely', 'possible', 'normal']) {
+    assert.notEqual((await h.call('GET', `?view=cannibalization&projectId=p1&status=${s}`)).status, 400);
+  }
+});

@@ -216,7 +216,7 @@ export function normalizeOptions(kind, opts = {}, { isAdmin = false, defaultLimi
 
 // ---------- context (ownership + settings + window) ----------
 
-async function loadContext(userId, projectId, opts, db) {
+export async function loadContext(userId, projectId, opts, db) {
   if (!projectId || typeof projectId !== 'string' || projectId.length > 255) throw bad('projectId is required');
   if (!Number.isSafeInteger(uid(userId))) throw httpError(401, 'Unauthorized');
   await ready(db);
@@ -322,7 +322,7 @@ export function dateStr(v) {
   return m ? m[0] : null;
 }
 
-async function readLastSynced(db, userId, projectId) {
+export async function readLastSynced(db, userId, projectId) {
   // Latest completed gsc run that actually pulled data (skipped runs, e.g. not_connected, do not count).
   const rows = await db.query(
     `SELECT sr.finished_at AS finished_at, sr.summary AS summary
@@ -391,7 +391,7 @@ export async function deriveSyncState(db, userId, projectId, stats, now = new Da
   return { syncState: 'no_relevant', syncing: false };
 }
 
-async function rollupStats(db, userId, projectId, windowDays) {
+export async function rollupStats(db, userId, projectId, windowDays) {
   const row = await db.queryOne(
     `SELECT COUNT(*) AS n, SUM(CASE WHEN ${VISIBLE_SQL} THEN 1 ELSE 0 END) AS vis
        FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id

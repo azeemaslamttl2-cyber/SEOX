@@ -22,7 +22,7 @@ export function keywordIntelUrl(query) {
   return `${url.pathname}${url.search}`;
 }
 
-async function intelApi(method, { body, query, signal } = {}) {
+export async function intelApi(method, { body, query, signal } = {}) {
   const token = deps.getSessionToken();
   const headers = new Headers(body ? { 'Content-Type': 'application/json' } : undefined);
   if (token) headers.set('Authorization', `Bearer ${token}`);
