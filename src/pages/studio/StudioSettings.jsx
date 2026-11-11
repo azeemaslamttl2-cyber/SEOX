@@ -8,6 +8,7 @@ const STAGES = ["crawl", "profile", "topics", "serp", "competitors", "semantic",
 
 const TOGGLES = [
   ["autoStart", "Start the Studio workflow automatically when a project is added"],
+  ["autoApproveTopics", "Approve proposed topics automatically (otherwise wait for manual approval)"],
   ["requirePromptApproval", "Require prompt approval before generating articles"],
   ["requireArticleApproval", "Require article approval before publishing"],
   ["autoPublish", "Auto-publish approved articles (otherwise saved as draft)"],

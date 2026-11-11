@@ -1,15 +1,62 @@
 // In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
 // modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
 export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
-  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [] };
-  let seq = { jobs: 0, runs: 0, stages: 0, logs: 0 };
+  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], prompts: [], articles: [], publications: [] };
+  let seq = { jobs: 0, runs: 0, stages: 0, logs: 0, topics: 0 };
   const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
   const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
   const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
   const sameStage = (s, [runId, stage, key]) => String(s.run_id) === String(runId) && s.stage === stage && s.topic_key === Number(key);
 
+
+  // ---------- studio_topics (+ read-only derived-status tables), generic over the SQL shapes topics code uses ----------
+  const TOPIC_COLS = ['id', 'user_id', 'project_id', 'parent_id', 'kind', 'name', 'slug', 'description', 'primary_keyword', 'secondary_keywords', 'related_queries', 'intent', 'audience', 'business_relevance', 'opportunity', 'coverage', 'content_type', 'priority', 'recommended_action', 'approval', 'dedupe_key', 'planned_date', 'created_at', 'updated_at'];
+  const matchWhere = (row, whereSql, params) => {
+    let i = 0;
+    return whereSql.split(' AND ').every((cond) => {
+      const m = cond.trim().match(/^(\w+)( = \?| IN \(([?, ]+)\))$/);
+      if (!m) throw new Error(`fake db: bad where ${cond}`);
+      if (m[3] === undefined) return String(row[m[1]]) === String(params[i++]);
+      const n = m[3].split(',').length;
+      const vals = params.slice(i, i + n).map(String); i += n;
+      return vals.includes(String(row[m[1]]));
+    });
+  };
+  function topicsRun(kind, sql, p) {
+    let m;
+    if (kind === 'insert' && (m = sql.match(/^INSERT INTO studio_topics \(([^)]+)\) VALUES/))) {
+      const cols = m[1].split(',').map((c) => c.trim());
+      const row = Object.fromEntries(TOPIC_COLS.map((c) => [c, null]));
+      cols.forEach((c, i) => { row[c] = p[i]; });
+      if (t.topics.some((x) => String(x.user_id) === String(row.user_id) && x.project_id === row.project_id && x.dedupe_key === row.dedupe_key)) throw dup();
+      row.id = ++seq.topics;
+      t.topics.push(row);
+      return { insertId: row.id, affectedRows: 1 };
+    }
+    if (kind === 'update' && (m = sql.match(/^UPDATE studio_topics SET (.+?) WHERE (.+)$/))) {
+      const sets = m[1].split(',').map((x) => x.trim().replace(/ = \?$/, ''));
+      const where = p.slice(sets.length);
+      const rows = t.topics.filter((r) => matchWhere(r, m[2], where));
+      rows.forEach((r) => sets.forEach((c, i) => { r[c] = p[i]; }));
+      return { affectedRows: rows.length };
+    }
+    if ((kind === 'query' || kind === 'queryOne') && (m = sql.match(/^SELECT \* FROM studio_topics WHERE (.+?)( LIMIT 1)?$/))) {
+      const rows = t.topics.filter((r) => matchWhere(r, m[1], p)).map((r) => ({ ...r }));
+      return kind === 'queryOne' ? rows[0] || null : rows;
+    }
+    const derived = { studio_topic_research: 'research', studio_semantic_results: 'semantic', studio_prompts: 'prompts', studio_articles: 'articles', studio_publications: 'publications' };
+    if (kind === 'query' && (m = sql.match(/^SELECT .+ FROM (studio_\w+) WHERE (topic_id|article_id) IN \(([?, ]+)\)/))) {
+      const n = m[3].split(',').length;
+      const ids = p.slice(0, n).map(String);
+      return t[derived[m[1]]].filter((r) => ids.includes(String(r[m[2]]))).map((r) => ({ ...r }));
+    }
+    return undefined;
+  }
+
   async function run(kind, rawSql, p = []) {
     const sql = norm(rawSql);
+    const topicsResult = topicsRun(kind, sql, p);
+    if (topicsResult !== undefined) return topicsResult;
     const has = (re) => re.test(sql);
     // ---------- INSERT ----------
     if (kind === 'insert') {

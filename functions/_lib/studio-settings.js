@@ -19,6 +19,7 @@ export const STUDIO_DEFAULTS = Object.freeze({
   requireArticleApproval: true,
   autoPublish: false,
   autoStart: true,
+  autoApproveTopics: true,
   targetScore: 95,
   maxIterations: 3,
   minImprovement: 1,
@@ -31,7 +32,7 @@ export const STUDIO_DEFAULTS = Object.freeze({
   model: 'deepseek-chat'
 });
 
-const BOOL_FIELDS = ['requirePromptApproval', 'requireArticleApproval', 'autoPublish', 'autoStart'];
+const BOOL_FIELDS = ['requirePromptApproval', 'requireArticleApproval', 'autoPublish', 'autoStart', 'autoApproveTopics'];
 // key -> [min, max]; out-of-range numbers are clamped, non-numbers rejected.
 const INT_FIELDS = {
   targetScore: [50, 100],

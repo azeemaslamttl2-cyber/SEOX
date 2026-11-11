@@ -25,6 +25,7 @@ import { onRequest as studioRunsOnRequest } from "./functions/api/studio/runs.js
 import { onRequest as studioOverviewOnRequest } from "./functions/api/studio/overview.js";
 import { onRequest as studioSettingsOnRequest } from "./functions/api/studio/settings.js";
 import { onRequest as studioProfileOnRequest } from "./functions/api/studio/profile.js";
+import { onRequest as studioTopicsOnRequest } from "./functions/api/studio/topics.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -553,6 +554,7 @@ const STUDIO_ROUTES = {
   "/api/studio/overview": studioOverviewOnRequest,
   "/api/studio/settings": studioSettingsOnRequest,
   "/api/studio/profile": studioProfileOnRequest,
+  "/api/studio/topics": studioTopicsOnRequest,
 };
 
 function registerStudioMiddleware(server) {

@@ -3,3 +3,4 @@
 import './studio-stages-init.js';
 import './studio-profile.js';
 import './studio-keywords.js';
+import './studio-topics.js';
