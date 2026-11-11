@@ -1,0 +1,160 @@
+/**
+ * Studio job runner: handler registry, retry / dead-letter policy and the tick loop (pattern of
+ * gbp-jobs.js). Later phases add stages with `registerHandler(type, fn)`.
+ *
+ * A handler is `async (job, ctx) => { outcome: 'done'|'retry'|'blocked'|'awaiting', next?: [jobSpec], message }`.
+ * Throwing is a failure: `error.retryable === false` dead-letters at once (stage failed, other topics
+ * unaffected); anything else (including AI timeouts) is retried with backoff until max_attempts.
+ */
+import { randomUUID } from 'node:crypto';
+import { defaultDb, ready } from './studio-store.js';
+import {
+  claimJobs, completeJob, retryJob, deadLetterJob, releaseJob, releaseStaleJobs, deadLetterExpiredJobs, parsePayload
+} from './studio-job-store.js';
+import {
+  enqueueStageJob, setStageStatus, refreshRunStatus, logRun, stageOfJobType
+} from './studio-workflow.js';
+
+export const RETRY_BACKOFF_SECONDS = [60, 300, 1800];
+export const TICK_DEADLINE_MS = 100000;
+export const HANDLERS = {};
+
+export function registerHandler(type, fn) {
+  if (!type || typeof fn !== 'function') throw new Error('registerHandler(type, fn) requires a job type and a function');
+  HANDLERS[type] = fn;
+}
+
+const clean = (msg) => String(msg || 'Job failed.').replace(/Bearer\s+\S+/gi, '[redacted]').replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]').slice(0, 1000);
+const backoff = (attempts) => RETRY_BACKOFF_SECONDS[Math.min(Math.max(attempts - 1, 0), RETRY_BACKOFF_SECONDS.length - 1)];
+const OUTCOMES = new Set(['done', 'retry', 'blocked', 'awaiting']);
+
+async function failStage(db, job, message) {
+  if (!job.run_id) return;
+  const stage = parsePayload(job.payload).stage || stageOfJobType(job.job_type);
+  await setStageStatus({ db }, job.run_id, stage, job.topic_id, 'failed', { error: message });
+  await logRun({ db }, job.run_id, 'error', stage, message);
+  await refreshRunStatus({ db }, job.run_id);
+}
+
+async function processJob(job, { env, db, deps, results }) {
+  const payload = parsePayload(job.payload);
+  const stage = payload.stage || stageOfJobType(job.job_type);
+  const runRow = job.run_id ? await db.queryOne('SELECT * FROM studio_runs WHERE id = ? LIMIT 1', [job.run_id]) : null;
+
+  if (runRow?.status === 'cancelled') {
+    await completeJob({ db }, job.id, 'cancelled', 'Run cancelled.');
+    results.cancelled += 1;
+    return;
+  }
+  if (runRow?.status === 'paused') { // paused between claim and start: hand it back without spending an attempt
+    await releaseJob({ db }, job.id);
+    results.deferred += 1;
+    return;
+  }
+
+  const handler = HANDLERS[job.job_type];
+  if (!handler) {
+    const message = `No handler registered for job type "${job.job_type}".`;
+    await deadLetterJob({ db }, job.id, message);
+    await failStage(db, job, message);
+    results.dead += 1;
+    results.details.push({ jobId: job.id, type: job.job_type, error: message });
+    return;
+  }
+
+  if (runRow) {
+    await db.update("UPDATE studio_runs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ? AND status IN ('queued','awaiting')", [new Date().toISOString().slice(0, 19).replace('T', ' '), runRow.id]);
+    await setStageStatus({ db }, runRow.id, stage, job.topic_id, 'running', { countAttempt: true });
+  }
+
+  const ctx = {
+    env, db, deps, runId: job.run_id, userId: job.user_id, projectId: job.project_id, topicId: job.topic_id, stage,
+    log: (level, message) => (job.run_id ? logRun({ db }, job.run_id, level, stage, message) : null)
+  };
+
+  try {
+    const result = await handler({ ...job, payload }, ctx);
+    if (!result || !OUTCOMES.has(result.outcome)) {
+      const err = new Error(`Handler for "${job.job_type}" returned an invalid outcome.`);
+      err.retryable = false;
+      throw err;
+    }
+    const message = result.message ? clean(result.message) : null;
+
+    // A cancel that arrived while the handler ran: stop here, enqueue nothing further.
+    const after = runRow ? await db.queryOne('SELECT status FROM studio_runs WHERE id = ? LIMIT 1', [runRow.id]) : null;
+    if (after?.status === 'cancelled') {
+      await completeJob({ db }, job.id, 'done', 'Run cancelled during execution.');
+      await setStageStatus({ db }, runRow.id, stage, job.topic_id, 'cancelled');
+      results.cancelled += 1;
+      return;
+    }
+
+    if (result.outcome === 'retry') {
+      if (Number(job.attempts) >= Number(job.max_attempts || 3)) {
+        const msg = message || 'Retries exhausted.';
+        await deadLetterJob({ db }, job.id, msg);
+        await failStage(db, job, msg);
+        results.dead += 1;
+      } else {
+        await retryJob({ db }, job.id, backoff(Number(job.attempts)), message);
+        if (runRow) await setStageStatus({ db }, runRow.id, stage, job.topic_id, 'pending', { error: message });
+        results.retried += 1;
+      }
+    } else {
+      await completeJob({ db }, job.id, 'done', null);
+      if (runRow) {
+        const status = result.outcome === 'done' ? 'done' : result.outcome;
+        await setStageStatus({ db }, runRow.id, stage, job.topic_id, status, { error: status === 'done' ? null : message });
+        if (message) await logRun({ db }, runRow.id, status === 'done' ? 'info' : 'warn', stage, message);
+        if (result.outcome === 'done') {
+          for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, spec);
+        }
+      }
+      results.completed += 1;
+    }
+    results.details.push({ jobId: job.id, type: job.job_type, outcome: result.outcome });
+  } catch (error) {
+    const message = clean(error?.message);
+    const permanent = error?.retryable === false;
+    if (permanent || Number(job.attempts) >= Number(job.max_attempts || 3)) {
+      await deadLetterJob({ db }, job.id, message);
+      await failStage(db, job, message);
+      results.dead += 1;
+    } else {
+      await retryJob({ db }, job.id, backoff(Number(job.attempts)), message);
+      if (runRow) {
+        await setStageStatus({ db }, runRow.id, stage, job.topic_id, 'pending', { error: message });
+        await logRun({ db }, runRow.id, 'warn', stage, `Attempt ${job.attempts} failed, will retry: ${message}`);
+      }
+      results.retried += 1;
+    }
+    results.failed += 1;
+    results.details.push({ jobId: job.id, type: job.job_type, error: message });
+  }
+  if (job.run_id) await refreshRunStatus({ db }, job.run_id);
+}
+
+export async function runDueJobs({ env = {}, db = defaultDb, lockToken = randomUUID(), limit = 3, deadlineMs = TICK_DEADLINE_MS, deps = {} } = {}) {
+  await ready(db);
+  const started = Date.now();
+  const results = { released: 0, claimed: 0, completed: 0, failed: 0, retried: 0, dead: 0, cancelled: 0, deferred: 0, details: [] };
+
+  results.released = await releaseStaleJobs({ db }, 15);
+  for (const job of await deadLetterExpiredJobs({ db }, 15)) {
+    await failStage(db, job, 'Worker stopped mid-job and the attempt budget is used up.');
+    results.dead += 1;
+  }
+
+  const jobs = await claimJobs({ db }, lockToken, limit);
+  results.claimed = jobs.length;
+  for (const job of jobs) {
+    if (Date.now() - started >= deadlineMs) {
+      await releaseJob({ db }, job.id);
+      results.deferred += 1;
+      continue;
+    }
+    await processJob(job, { env, db, deps, results });
+  }
+  return results;
+}

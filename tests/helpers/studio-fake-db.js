@@ -1,0 +1,157 @@
+// In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
+// modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
+export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
+  const t = { jobs: [], runs: [], stages: [], logs: [] };
+  let seq = { jobs: 0, runs: 0, stages: 0, logs: 0 };
+  const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
+  const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
+  const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const sameStage = (s, [runId, stage, key]) => String(s.run_id) === String(runId) && s.stage === stage && s.topic_key === Number(key);
+
+  async function run(kind, rawSql, p = []) {
+    const sql = norm(rawSql);
+    const has = (re) => re.test(sql);
+    // ---------- INSERT ----------
+    if (kind === 'insert') {
+      if (has(/^INSERT INTO studio_jobs/)) {
+        const [user_id, project_id, run_id, topic_id, article_id, job_type, payload, max_attempts, run_after, idempotency_key, created_at, updated_at] = p;
+        if (t.jobs.some((j) => j.idempotency_key === idempotency_key)) throw dup();
+        const row = { id: ++seq.jobs, user_id, project_id, run_id, topic_id, article_id, job_type, payload, status: 'pending', attempts: 0, max_attempts, run_after, lock_token: null, locked_at: null, last_error: null, idempotency_key, created_at, updated_at };
+        t.jobs.push(row);
+        return { insertId: row.id, affectedRows: 1 };
+      }
+      if (has(/^INSERT INTO studio_runs/)) {
+        const [user_id, project_id, trigger_source, active_key, created_at] = p;
+        if (active_key && t.runs.some((r) => r.active_key === active_key)) throw dup();
+        const row = { id: ++seq.runs, user_id, project_id, status: 'queued', trigger_source, active_key, started_at: null, finished_at: null, last_error: null, created_at };
+        t.runs.push(row);
+        return { insertId: row.id, affectedRows: 1 };
+      }
+      if (has(/^INSERT INTO studio_run_stages/)) {
+        const [run_id, stage, topic_id, topic_key] = p;
+        if (!t.stages.some((s) => sameStage(s, [run_id, stage, topic_key]))) {
+          t.stages.push({ id: ++seq.stages, run_id, stage, topic_id, topic_key, status: 'pending', attempts: 0, result_ref: null, error: null, started_at: null, finished_at: null });
+        }
+        return { affectedRows: 1 };
+      }
+      if (has(/^INSERT INTO studio_run_logs/)) {
+        const [run_id, level, stage, message, created_at] = p;
+        t.logs.push({ id: ++seq.logs, run_id, level, stage, message, created_at });
+        return { insertId: seq.logs };
+      }
+    }
+    // ---------- UPDATE ----------
+    if (kind === 'update') {
+      if (has(/^UPDATE studio_jobs SET status = 'running', locked_at/)) {
+        const [ts, token, , now, limit] = p;
+        const blocked = new Set(t.runs.filter((r) => ['paused', 'cancelled'].includes(r.status)).map((r) => r.id));
+        const due = t.jobs.filter((j) => j.status === 'pending' && j.run_after <= now && (j.run_id == null || !blocked.has(j.run_id)))
+          .sort((a, b) => (a.run_after < b.run_after ? -1 : a.run_after > b.run_after ? 1 : a.id - b.id)).slice(0, limit);
+        for (const j of due) { j.status = 'running'; j.locked_at = ts; j.lock_token = token; j.attempts += 1; }
+        return { affectedRows: due.length };
+      }
+      if (has(/^UPDATE studio_jobs SET status = \?, last_error/)) {
+        const j = t.jobs.find((x) => x.id === p[3]); Object.assign(j, { status: p[0], last_error: p[1], lock_token: null, locked_at: null }); return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_jobs SET status = 'pending', run_after = \?/)) {
+        const j = t.jobs.find((x) => x.id === p[3]); Object.assign(j, { status: 'pending', run_after: p[0], last_error: p[1], lock_token: null, locked_at: null }); return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_jobs SET status = 'dead'/)) {
+        const j = t.jobs.find((x) => x.id === p[2]); Object.assign(j, { status: 'dead', last_error: p[0], lock_token: null, locked_at: null }); return { affectedRows: 1 };
+      }
+      if (has(/GREATEST\(attempts - 1, 0\)/)) {
+        const j = t.jobs.find((x) => x.id === p[1] && x.status === 'running');
+        if (j) Object.assign(j, { status: 'pending', attempts: Math.max(j.attempts - 1, 0), lock_token: null, locked_at: null });
+        return { affectedRows: j ? 1 : 0 };
+      }
+      if (has(/locked_at < \? AND attempts < max_attempts/)) {
+        const rows = t.jobs.filter((j) => j.status === 'running' && j.locked_at < p[1] && j.attempts < j.max_attempts);
+        rows.forEach((j) => Object.assign(j, { status: 'pending', lock_token: null, locked_at: null }));
+        return { affectedRows: rows.length };
+      }
+      if (has(/^UPDATE studio_jobs SET status = 'cancelled'/)) {
+        const rows = t.jobs.filter((j) => j.run_id === p[1] && j.status === 'pending'); rows.forEach((j) => { j.status = 'cancelled'; });
+        return { affectedRows: rows.length };
+      }
+      if (has(/^UPDATE studio_jobs SET status = 'pending', attempts = 0/)) {
+        const rows = t.jobs.filter((j) => j.idempotency_key === p[2] && ['dead', 'failed', 'cancelled', 'done'].includes(j.status));
+        rows.forEach((j) => Object.assign(j, { status: 'pending', attempts: 0, run_after: p[0], last_error: null, lock_token: null, locked_at: null }));
+        return { affectedRows: rows.length };
+      }
+      if (has(/^UPDATE studio_runs SET status = \?, active_key = \?/)) {
+        const [status, active_key, finished_at, lastErr, started, id] = p;
+        const r = t.runs.find((x) => x.id === id);
+        if (r && !['paused', 'cancelled'].includes(r.status)) {
+          Object.assign(r, { status, active_key, finished_at, last_error: lastErr || r.last_error, started_at: r.started_at || started });
+          return { affectedRows: 1 };
+        }
+        return { affectedRows: 0 };
+      }
+      if (has(/^UPDATE studio_runs SET status = 'running', started_at/)) {
+        const r = t.runs.find((x) => x.id === p[1]);
+        if (r && ['queued', 'awaiting'].includes(r.status)) { r.status = 'running'; r.started_at = r.started_at || p[0]; }
+        return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_runs SET status = 'paused'/)) {
+        const r = t.runs.find((x) => x.id === p[0]);
+        if (r && ['queued', 'running', 'awaiting'].includes(r.status)) r.status = 'paused';
+        return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_runs SET status = 'running' WHERE id = \? AND status = 'paused'/)) {
+        const r = t.runs.find((x) => x.id === p[0]); if (r?.status === 'paused') r.status = 'running'; return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_runs SET status = 'cancelled'/)) {
+        const r = t.runs.find((x) => x.id === p[1]); Object.assign(r, { status: 'cancelled', active_key: null, finished_at: p[0] }); return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_runs SET status = 'queued', active_key = \?/)) {
+        if (t.runs.some((r) => r.active_key === p[0] && r.id !== p[1])) throw dup();
+        Object.assign(t.runs.find((x) => x.id === p[1]), { status: 'queued', active_key: p[0], finished_at: null }); return { affectedRows: 1 };
+      }
+      if (has(/^UPDATE studio_run_stages SET status = \?, error = \?, result_ref/)) {
+        const [status, error, resultRef, inc, started, finished, runId, stage, key] = p;
+        const s = t.stages.find((x) => sameStage(x, [runId, stage, key]));
+        if (s) Object.assign(s, { status, error, result_ref: resultRef || s.result_ref, attempts: s.attempts + inc, started_at: s.started_at || started, finished_at: finished });
+        return { affectedRows: s ? 1 : 0 };
+      }
+      if (has(/^UPDATE studio_run_stages SET status = 'cancelled'/)) {
+        const rows = t.stages.filter((s) => s.run_id === p[1] && s.status === 'pending'); rows.forEach((s) => { s.status = 'cancelled'; });
+        return { affectedRows: rows.length };
+      }
+      if (has(/^UPDATE studio_run_stages SET status = 'pending', error = NULL/)) {
+        const s = t.stages.find((x) => sameStage(x, p)); if (s) Object.assign(s, { status: 'pending', error: null, finished_at: null }); return { affectedRows: 1 };
+      }
+    }
+    // ---------- SELECT ----------
+    if (kind === 'query' || kind === 'queryOne') {
+      let rows = null;
+      if (has(/FROM user_projects/)) rows = owned.has(`${p[0]}:${p[1]}`) ? [{ project_id: p[1] }] : [];
+      else if (has(/^SELECT id FROM studio_jobs WHERE idempotency_key/)) rows = t.jobs.filter((j) => j.idempotency_key === p[0]).map((j) => ({ id: j.id }));
+      else if (has(/^SELECT \* FROM studio_jobs WHERE lock_token/)) rows = t.jobs.filter((j) => j.lock_token === p[0] && j.status === 'running').map((j) => ({ ...j }));
+      else if (has(/^SELECT \* FROM studio_jobs WHERE status = 'running' AND locked_at/)) rows = t.jobs.filter((j) => j.status === 'running' && j.locked_at < p[0] && j.attempts >= j.max_attempts).map((j) => ({ ...j }));
+      else if (has(/^SELECT \* FROM studio_jobs WHERE id/)) rows = t.jobs.filter((j) => j.id === p[0]).map((j) => ({ ...j }));
+      else if (has(/^SELECT \* FROM studio_runs WHERE id = \? AND user_id/)) rows = t.runs.filter((r) => r.id === Number(p[0]) && String(r.user_id) === String(p[1]) && r.project_id === p[2]);
+      else if (has(/^SELECT \* FROM studio_runs WHERE id = \? LIMIT 1/)) rows = t.runs.filter((r) => r.id === Number(p[0]));
+      else if (has(/^SELECT status FROM studio_runs WHERE id/)) rows = t.runs.filter((r) => r.id === p[0]).map((r) => ({ status: r.status }));
+      else if (has(/^SELECT \* FROM studio_runs WHERE active_key/)) rows = t.runs.filter((r) => r.active_key === p[0]);
+      else if (has(/^SELECT \* FROM studio_runs WHERE user_id = \? AND project_id = \? ORDER BY id DESC/)) rows = t.runs.filter((r) => String(r.user_id) === String(p[0]) && r.project_id === p[1]).sort((a, b) => b.id - a.id);
+      else if (has(/^SELECT status, COUNT\(\*\) AS total FROM studio_run_stages/)) {
+        const m = new Map(); t.stages.filter((s) => s.run_id === p[0]).forEach((s) => m.set(s.status, (m.get(s.status) || 0) + 1));
+        rows = [...m].map(([status, total]) => ({ status, total }));
+      } else if (has(/^SELECT stage, error FROM studio_run_stages/)) rows = t.stages.filter((s) => s.run_id === p[0] && s.status === 'failed');
+      else if (has(/^SELECT stage, topic_id FROM studio_run_stages/)) rows = t.stages.filter((s) => s.run_id === p[0] && s.status === 'pending');
+      else if (has(/^SELECT \* FROM studio_run_stages WHERE run_id = \? AND stage/)) rows = t.stages.filter((s) => sameStage(s, p));
+      else if (has(/^SELECT stage, topic_id, status, attempts/)) rows = t.stages.filter((s) => s.run_id === p[0]);
+      else if (has(/^SELECT level, stage, message, created_at FROM studio_run_logs/)) rows = t.logs.filter((l) => l.run_id === p[0]).sort((a, b) => b.id - a.id).slice(0, 100);
+      if (rows) return kind === 'queryOne' ? rows[0] || null : rows;
+    }
+    throw new Error(`fake db: unhandled ${kind}: ${sql}`);
+  }
+
+  return {
+    t,
+    query: (sql, p) => run('query', sql, p),
+    queryOne: (sql, p) => run('queryOne', sql, p),
+    insert: (sql, p) => run('insert', sql, p),
+    update: (sql, p) => run('update', sql, p)
+  };
+}

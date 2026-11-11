@@ -20,6 +20,8 @@ import { onRequest as gbpQandaOnRequest } from "./functions/api/gbp/qanda.js";
 import { onRequest as gbpRecommendationsOnRequest } from "./functions/api/gbp/recommendations.js";
 import { onRequest as gbpHistoryOnRequest } from "./functions/api/gbp/history.js";
 import { onRequest as keywordIntelOnRequest } from "./functions/api/keywords/intel.js";
+import { onRequest as studioJobsOnRequest } from "./functions/api/studio/jobs.js";
+import { onRequest as studioRunsOnRequest } from "./functions/api/studio/runs.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -535,6 +537,43 @@ function gbpApiPlugin() {
     },
     configurePreviewServer(server) {
       registerGbpMiddleware(server);
+    },
+  };
+}
+
+// AI Content Studio. Later Studio endpoints are added here. Connect's use(path) matches a PREFIX, so
+// any longer path sharing a prefix with a shorter one MUST be listed first. Registered for both the
+// dev and the preview server (production serves /api/* from `vite preview`).
+const STUDIO_ROUTES = {
+  "/api/studio/jobs": studioJobsOnRequest,
+  "/api/studio/runs": studioRunsOnRequest,
+};
+
+function registerStudioMiddleware(server) {
+  for (const [mountPath, handler] of Object.entries(STUDIO_ROUTES)) {
+    server.middlewares.use(mountPath, async (req, res) => {
+      try {
+        const request = await createWebRequest(req, mountPath);
+        const response = await handler({ request, env: loadDevApiEnv() });
+        await sendWebResponse(res, response);
+      } catch (error) {
+        sendJson(res, error?.status || 500, {
+          error: "Studio request failed",
+          message: error?.message || "Unknown error",
+        });
+      }
+    });
+  }
+}
+
+function studioApiPlugin() {
+  return {
+    name: "seox-studio-api",
+    configureServer(server) {
+      registerStudioMiddleware(server);
+    },
+    configurePreviewServer(server) {
+      registerStudioMiddleware(server);
     },
   };
 }
@@ -2456,7 +2495,7 @@ function sendJson(res, status, payload) {
 }
 
 export default defineConfig({
-  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin()],
+  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin()],
   server: {
     port: 3000,
     host: true,
