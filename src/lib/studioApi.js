@@ -80,3 +80,24 @@ export const retrySemantic = (projectId, topicId, tools, { signal } = {}) =>
     body: { projectId, topicId, action: 'retry', ...(Array.isArray(tools) && tools.length ? { tools } : {}) },
     signal
   });
+
+export const fetchStudioPrompts = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'prompts', { query: { projectId }, signal });
+
+export const fetchStudioPrompt = (projectId, id, { signal } = {}) =>
+  studioRequest('GET', 'prompts', { query: { projectId, id }, signal });
+
+export const saveStudioPromptVersion = (projectId, id, promptText) =>
+  studioRequest('PUT', 'prompts', { query: { projectId }, body: { id, promptText } });
+
+export const approveStudioPrompt = (projectId, id) =>
+  studioRequest('POST', 'prompts', { query: { projectId }, body: { action: 'approve', id } });
+
+export const regenerateStudioPrompt = (projectId, topicId) =>
+  studioRequest('POST', 'prompts', { query: { projectId }, body: { action: 'regenerate', topicId } });
+
+export const compareStudioPrompts = (projectId, a, b) =>
+  studioRequest('POST', 'prompts', { query: { projectId }, body: { action: 'compare', a, b } });
+
+export const generateStudioArticle = (projectId, id) =>
+  studioRequest('POST', 'prompts', { query: { projectId }, body: { action: 'generate-article', id } });
