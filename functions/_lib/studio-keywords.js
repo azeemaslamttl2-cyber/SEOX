@@ -154,6 +154,8 @@ async function ensureSyncSources(job, ctx) {
   if (!saved?.ok) throw new Error(`Could not enable Search Console sync: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
 }
 
+const GSC_RECHECK_STOPPED = 'GSC re-check stopped; click Start/Refresh to resume.';
+
 async function gscHandler(job, ctx) {
   const deps = ctx.deps || {};
   const db = ctx.db;
@@ -172,12 +174,15 @@ async function gscHandler(job, ctx) {
   const degradedKeywords = { jobType: 'studio.keywords', stage: 'keywords' };
 
   if (!status?.connected) {
+    // PARKED: after GSC_NOT_CONNECTED_MAX_DAYS the automatic re-check chain stops (no endless polling). Pressing
+    // Start / Refresh on the Overview re-enqueues studio.gsc with a fresh key (see resumeAwaitingGsc in
+    // studio-workflow.js), so connecting Search Console later is still picked up.
     const tooLong = now.getTime() - since.getTime() > GSC_NOT_CONNECTED_MAX_DAYS * 86400000;
     if (run) {
       if (!degradedSent) await enqueueStageJob({ db }, run, degradedKeywords);
       if (!tooLong) await enqueueStageJob({ db }, run, recheck());
     }
-    return { outcome: 'awaiting', message: NOT_CONNECTED_MESSAGE, resultRef: { connected: false } };
+    return { outcome: 'awaiting', message: tooLong ? `${NOT_CONNECTED_MESSAGE} ${GSC_RECHECK_STOPPED}` : NOT_CONNECTED_MESSAGE, resultRef: { connected: false } };
   }
 
   await ensureSyncSources(job, ctx);
@@ -223,13 +228,28 @@ async function keywordsHandler(job, ctx) {
   if (!keepExisting) await saveContext(db, userId, projectId, context, now);
   const used = keepExisting ? existing.context : context;
   const c = used.counts || {};
+  // Context upgraded profile_only -> gsc after the workflow already ran on the degraded context: identify
+  // new topics against the real data. The key carries the context version (sync run id), so it runs once per
+  // version; the topics upsert preserves approvals and the competitor / research jobs of unchanged approved
+  // topics keep their idempotency keys, so nothing is re-researched.
+  let next = topicsNext();
+  const run = job.run_id ? await runRow(db, job) : null;
+  if (run && existing && existing.source !== 'gsc' && context.source === 'gsc' && typeof HANDLERS['studio.topics'] === 'function') {
+    const gen = `k${status.syncRunId ?? 'x'}`;
+    await enqueueStageJob({ db }, run, {
+      jobType: 'studio.topics', stage: 'topics', payload: { gen },
+      idempotencyKey: `${jobKey(run.id, 'topics', 0)}:${gen}:s0`
+    });
+    await db.update("UPDATE studio_run_stages SET status = 'pending', error = NULL, finished_at = NULL WHERE run_id = ? AND stage = ? AND topic_key = ?", [run.id, 'topics', 0]);
+    next = [];
+  }
   return {
     outcome: 'done',
     message: used.source === 'gsc'
       ? `Keyword context built from Search Console: ${used.keywords.length} relevant keywords.`
       : 'Keyword context built from the business profile only (no Search Console data yet).',
     resultRef: { source: used.source, keywords: used.keywords.length, new: c.new ?? 0, lowHanging: c.lowHanging ?? 0, lost: c.lost ?? 0 },
-    next: topicsNext()
+    next
   };
 }
 

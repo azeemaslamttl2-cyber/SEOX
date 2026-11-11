@@ -117,9 +117,9 @@ async function processJob(job, { env, db, deps, results }) {
       // release and re-runs the handler, whose identical next jobs are no-ops. Never leave a stage
       // 'pending' with no job.
       if (runRow && (result.outcome === 'done' || result.outcome === 'continue')) {
-        for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, spec);
+        for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, { revive: true, ...spec });
       }
-      await completeJob({ db }, job.id, 'done', null);
+      await completeJob({ db }, job.id, 'done', result.skipped ? `skipped:${result.skipped}` : null);
       if (runRow) {
         const status = result.outcome === 'done' ? 'done' : result.outcome === 'continue' ? 'pending' : result.outcome;
         await setStageStatus({ db }, runRow.id, stage, job.topic_id, status, { error: ['done', 'pending'].includes(status) ? null : message, resultRef: serializeResultRef(result.resultRef) });

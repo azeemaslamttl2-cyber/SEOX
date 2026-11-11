@@ -9,7 +9,7 @@
 import { defaultDb, ready, toSqlUtc, fromSqlUtc } from './studio-store.js';
 import { StudioError } from './studio-access.js';
 import {
-  enqueueJob, isDuplicateKey, cancelPendingJobs, requeueJobByKey
+  enqueueJob, isDuplicateKey, cancelPendingJobs, reviveJobs, reviveJobIds, listSkippedJobs
 } from './studio-job-store.js';
 
 const ACTIVE_STATUSES = ['queued', 'running', 'paused', 'awaiting'];
@@ -128,6 +128,36 @@ async function requireRun(db, { userId, projectId, runId }, { active = true } = 
   return run;
 }
 
+/**
+ * Pressing Start on a run whose Search Console wait gave up (stage 'gsc' awaiting) re-checks now:
+ * a fresh studio.gsc job (new key suffix) so connecting GSC later is picked up.
+ */
+async function resumeAwaitingGsc(db, run) {
+  const gsc = await db.queryOne('SELECT * FROM studio_run_stages WHERE run_id = ? AND stage = ? AND topic_key = ? LIMIT 1', [run.id, 'gsc', 0]);
+  if (!gsc || gsc.status !== 'awaiting') return false;
+  const ts = Date.now();
+  await enqueueStageJob({ db }, run, {
+    jobType: 'studio.gsc', stage: 'gsc', idempotencyKey: `${jobKey(run.id, 'gsc', 0)}:p${ts}`,
+    payload: { n: 0, since: new Date(ts).toISOString(), degradedSent: true }
+  });
+  await setStageStatus({ db }, run.id, 'gsc', null, 'pending');
+  await logRun({ db }, run.id, 'info', 'gsc', 'Search Console re-check requested.');
+  return true;
+}
+
+/**
+ * A topic approved again after being rejected before its job ran leaves done+skipped job rows; re-open
+ * them (and their stage rows / the run) so the topic is processed. Returns the number revived.
+ */
+export async function reviveSkippedJobs({ db = defaultDb } = {}, run, topicId) {
+  const skipped = await listSkippedJobs({ db }, run.id, topicId);
+  if (!skipped.length) return 0;
+  const n = await reviveJobIds({ db }, skipped.map((j) => j.id));
+  for (const j of skipped) await setStageStatus({ db }, run.id, stageOfJobType(j.job_type), topicId, 'pending');
+  await refreshRunStatus({ db }, run.id);
+  return n;
+}
+
 /** Create the run (unique active guard) and enqueue studio.init. A second start returns the same run. */
 export async function startRun({ db = defaultDb } = {}, { userId, projectId, trigger = 'manual' } = {}) {
   await ready(db);
@@ -147,6 +177,7 @@ export async function startRun({ db = defaultDb } = {}, { userId, projectId, tri
     if (!existing) throw new StudioError('A run is already starting for this project. Try again.', 409);
     // Self-heal a crash between the run insert and the job insert (same key, so never a duplicate).
     await enqueueStageJob({ db }, existing, { jobType: 'studio.init', stage: 'init' });
+    await resumeAwaitingGsc(db, existing);
     return { run: existing, created: false };
   }
   const run = await getRunRow(db, runId);
@@ -211,9 +242,9 @@ export async function retryStage({ db = defaultDb } = {}, { userId, projectId, r
     }
   }
   await db.update("UPDATE studio_run_stages SET status = 'pending', error = NULL, finished_at = NULL WHERE run_id = ? AND stage = ? AND topic_key = ?", [run.id, stage, topicId || 0]);
-  const key = jobKey(run.id, stage, topicId);
-  if (!(await requeueJobByKey({ db }, key))) {
-    await enqueueStageJob({ db }, run, { jobType: `studio.${stage}`, stage, topicId });
+  // Re-open the whole job chain of the stage (continuation slices included), not just the first key.
+  if (!(await reviveJobs({ db }, { runId: run.id, stage, topicId }))) {
+    await enqueueStageJob({ db }, run, { jobType: `studio.${stage}`, stage, topicId, revive: true });
   }
   await logRun({ db }, run.id, 'info', stage, `Stage retry requested${topicId ? ` (topic ${topicId})` : ''}.`);
   return getRun({ db }, { userId, projectId, runId: run.id });

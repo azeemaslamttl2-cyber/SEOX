@@ -201,6 +201,14 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
         const rows = t.jobs.filter((j) => j.run_id === p[1] && j.status === 'pending'); rows.forEach((j) => { j.status = 'cancelled'; });
         return { affectedRows: rows.length };
       }
+      if (has(/^UPDATE studio_jobs SET attempts = 0, status = 'pending'/)) {
+        const [ts, , ...rest] = p;
+        const byKey = has(/WHERE idempotency_key = \?/);
+        const states = byKey ? ['dead', 'failed'] : ['dead', 'failed', 'cancelled', 'done'];
+        const rows = t.jobs.filter((j) => (byKey ? j.idempotency_key === rest[0] : rest.includes(j.id)) && states.includes(j.status));
+        rows.forEach((j) => Object.assign(j, { status: 'pending', attempts: 0, run_after: ts, last_error: null, lock_token: null, locked_at: null }));
+        return { affectedRows: rows.length };
+      }
       if (has(/^UPDATE studio_jobs SET status = 'pending', attempts = 0/)) {
         const rows = t.jobs.filter((j) => j.idempotency_key === p[2] && ['dead', 'failed', 'cancelled', 'done'].includes(j.status));
         rows.forEach((j) => Object.assign(j, { status: 'pending', attempts: 0, run_after: p[0], last_error: null, lock_token: null, locked_at: null }));
@@ -257,6 +265,8 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
       else if (has(/FROM studio_keyword_context/)) rows = t.kwctx.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1]).map((x) => ({ ...x }));
       else if (has(/FROM studio_business_profiles/)) rows = t.profiles.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1]).map((x) => ({ ...x }));
       else if (has(/FROM user_projects/)) rows = owned.has(`${p[0]}:${p[1]}`) ? [{ project_id: p[1] }] : [];
+      else if (has(/^SELECT id, status FROM studio_jobs WHERE run_id = \? AND \(idempotency_key/)) rows = t.jobs.filter((j) => String(j.run_id) === String(p[0]) && (j.idempotency_key === p[1] || j.idempotency_key.startsWith(p[2].replace(/%$/, '')))).sort((x, y) => y.id - x.id).map((j) => ({ id: j.id, status: j.status }));
+      else if (has(/^SELECT id, job_type FROM studio_jobs WHERE run_id = \? AND topic_id = \? AND status = 'done'/)) rows = t.jobs.filter((j) => String(j.run_id) === String(p[0]) && Number(j.topic_id) === Number(p[1]) && j.status === 'done' && j.last_error === 'skipped:rejected').map((j) => ({ id: j.id, job_type: j.job_type }));
       else if (has(/^SELECT id FROM studio_jobs WHERE idempotency_key/)) rows = t.jobs.filter((j) => j.idempotency_key === p[0]).map((j) => ({ id: j.id }));
       else if (has(/^SELECT \* FROM studio_jobs WHERE lock_token/)) rows = t.jobs.filter((j) => j.lock_token === p[0] && j.status === 'running').map((j) => ({ ...j }));
       else if (has(/^SELECT \* FROM studio_jobs WHERE status = 'running' AND locked_at/)) rows = t.jobs.filter((j) => j.status === 'running' && j.locked_at < p[0] && j.attempts >= j.max_attempts).map((j) => ({ ...j }));

@@ -24,7 +24,7 @@
 import { defaultDb, ready, toSqlUtc } from './studio-store.js';
 import { callStudioAi, StudioAiError, validate } from './studio-ai.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
-import { jobKey, enqueueStageJob } from './studio-workflow.js';
+import { jobKey, enqueueStageJob, reviveSkippedJobs } from './studio-workflow.js';
 import { getStudioSettings } from './studio-settings.js';
 import { getProfile } from './studio-profile.js';
 import { getKeywordContext } from './studio-keywords.js';
@@ -519,6 +519,8 @@ export async function setTopicsApproval({ db = defaultDb, userId, projectId, ids
     if (theRun && theRun.status !== 'cancelled') {
       // include already-approved topics too: the key is idempotent, so this heals a lost enqueue without duplicating
       for (const r of owned) {
+        // rejected before the job ran => a done 'skipped:rejected' row would block the same key: re-open it
+        await reviveSkippedJobs({ db }, theRun, Number(r.id));
         await enqueueStageJob({ db }, theRun, { jobType: 'studio.competitors', stage: 'competitors', topicId: Number(r.id) });
         enqueued += 1;
       }

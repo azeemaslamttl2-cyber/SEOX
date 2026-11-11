@@ -154,3 +154,47 @@ test('ownership: foreign project jobs die without writing, context reads are sco
   assert.equal(db.t.jobs.find((j) => j.idempotency_key === 'x').status, 'dead');
   assert.equal(db.t.kwctx.filter((r) => String(r.user_id) === '9').length, 0);
 });
+
+test('context upgrade profile_only -> gsc enqueues one topics refresh keyed by the sync run; run is reopened', async () => {
+  const { db, deps, state } = await setup({ connected: false, synced: false });
+  const saved = HANDLERS['studio.topics'];
+  HANDLERS['studio.topics'] = async () => ({ outcome: 'done' });
+  try {
+    await tick(db, deps, 3); // gsc (awaiting) + degraded keywords + topics (stub)
+    state.status = { connected: true, synced: true, syncRunId: 42 };
+    dueAll(db);
+    await tick(db, deps, 2); // gsc re-check -> keywords :r42
+    dueAll(db);
+    await tick(db, deps, 1);
+    const refresh = db.t.jobs.filter((j) => /:topics:0:k42:s0$/.test(j.idempotency_key));
+    assert.equal(refresh.length, 1);
+    assert.equal(JSON.parse(refresh[0].payload).gen, 'k42');
+    assert.equal(stage(db, 'topics').status, 'done'); // refresh ran (stub) and settled
+    // a second late keywords run for the same context version must not enqueue another refresh
+    await enqueueStageJob({ db }, db.t.runs[0], { jobType: 'studio.keywords', stage: 'keywords', idempotencyKey: 'again' });
+    await tick(db, deps, 1);
+    assert.equal(db.t.jobs.filter((j) => /:topics:0:k42:s0$/.test(j.idempotency_key)).length, 1);
+  } finally { if (saved) HANDLERS['studio.topics'] = saved; else delete HANDLERS['studio.topics']; }
+});
+
+test('after the 7-day cap the gsc wait stops with a resume hint; Start re-enqueues studio.gsc', async () => {
+  const { db, deps, state } = await setup({ connected: false, synced: false });
+  deps.now = () => new Date(Date.now() + 8 * 86400000);
+  db.t.jobs.find((j) => j.job_type === 'studio.gsc').payload = JSON.stringify({ n: 3, since: new Date().toISOString(), degradedSent: true, stage: 'gsc' });
+  await tick(db, deps, 1);
+  assert.equal(stage(db, 'gsc').status, 'awaiting');
+  assert.match(stage(db, 'gsc').error, /click Start\/Refresh to resume/);
+  assert.equal(db.t.jobs.filter((j) => j.idempotency_key.endsWith(':c4')).length, 0);
+  const { startRun } = await import('../functions/_lib/studio-workflow.js');
+  const before = db.t.jobs.length;
+  const res = await startRun({ db }, { userId: 1, projectId: 'p1' });
+  assert.equal(res.created, false);
+  const added = db.t.jobs.slice(before).filter((j) => j.job_type === 'studio.gsc');
+  assert.equal(added.length, 1);
+  assert.equal(stage(db, 'gsc').status, 'pending');
+  state.status = { connected: true, synced: true, syncRunId: 5 };
+  deps.now = () => new Date();
+  await tick(db, deps, 2);
+  assert.equal(stage(db, 'gsc').status, 'done');
+  assert.equal((await getKeywordContext(1, 'p1', { db })).source, 'gsc');
+});

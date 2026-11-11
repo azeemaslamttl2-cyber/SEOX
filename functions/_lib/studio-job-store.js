@@ -20,7 +20,7 @@ export function parsePayload(value) {
 /** Idempotent insert: the same idempotencyKey never creates a second row. */
 export async function enqueueJob({ db = defaultDb } = {}, spec = {}) {
   await ready(db);
-  const { userId, projectId, runId = null, topicId = null, articleId = null, jobType, payload = null, idempotencyKey, runAfter = null, maxAttempts = 3 } = spec;
+  const { userId, projectId, runId = null, topicId = null, articleId = null, jobType, payload = null, idempotencyKey, runAfter = null, maxAttempts = 3, revive = false } = spec;
   if (!userId || !projectId || !jobType || !idempotencyKey) throw new Error('enqueueJob requires userId, projectId, jobType and idempotencyKey');
   const ts = nowSql();
   try {
@@ -35,7 +35,17 @@ export async function enqueueJob({ db = defaultDb } = {}, spec = {}) {
   } catch (error) {
     if (!isDuplicateKey(error)) throw error;
     const existing = await db.queryOne('SELECT id FROM studio_jobs WHERE idempotency_key = ? LIMIT 1', [idempotencyKey]);
-    return { id: existing?.id ?? null, created: false };
+    // revive: a dead / failed row with this key is re-opened (never a pending or running one).
+    let revived = false;
+    if (revive && existing) {
+      const res = await db.update(
+        `UPDATE studio_jobs SET attempts = 0, status = 'pending', run_after = ?, last_error = NULL, lock_token = NULL, locked_at = NULL, updated_at = ?
+         WHERE idempotency_key = ? AND status IN ('dead','failed')`,
+        [ts, ts, idempotencyKey]
+      );
+      revived = Number(res?.affectedRows || 0) > 0;
+    }
+    return { id: existing?.id ?? null, created: false, revived };
   }
 }
 
@@ -139,4 +149,45 @@ export async function requeueJobByKey({ db = defaultDb } = {}, idempotencyKey) {
 
 export async function getJob({ db = defaultDb } = {}, jobId) {
   return db.queryOne('SELECT * FROM studio_jobs WHERE id = ? LIMIT 1', [jobId]);
+}
+
+const REVIVABLE = "('dead','failed','cancelled','done')";
+
+/** Reset these job ids to pending (attempts 0, run now). Running / pending rows are never touched. */
+export async function reviveJobIds({ db = defaultDb } = {}, ids = []) {
+  const list = [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!list.length) return 0;
+  const ts = nowSql();
+  const result = await db.update(
+    `UPDATE studio_jobs SET attempts = 0, status = 'pending', run_after = ?, last_error = NULL, lock_token = NULL, locked_at = NULL, updated_at = ?
+     WHERE id IN (${list.map(() => '?').join(', ')}) AND status IN ${REVIVABLE}`,
+    [ts, ts, ...list]
+  );
+  return Number(result?.affectedRows || 0);
+}
+
+/**
+ * Re-open the job chain of one stage (+topic) of a run for a manual retry. The chain's keys are
+ * `<stageKey>` and `<stageKey>:<suffix>`; every dead / failed / cancelled job is reset, plus the most
+ * recent job when it ended 'done' with an awaiting / blocked outcome (the only way a stage fails to
+ * progress while its job is done). Returns the number of revived jobs.
+ */
+export async function reviveJobs({ db = defaultDb } = {}, { runId, stage, topicId = null } = {}) {
+  await ready(db);
+  const base = `studio:${runId}:${stage}:${topicId || 0}`;
+  const rows = (await db.query(
+    'SELECT id, status FROM studio_jobs WHERE run_id = ? AND (idempotency_key = ? OR idempotency_key LIKE ?) ORDER BY id DESC',
+    [runId, base, `${base}:%`]
+  )) || [];
+  const ids = rows.filter((r) => ['dead', 'failed', 'cancelled'].includes(r.status)).map((r) => r.id);
+  if (rows.length && rows[0].status === 'done') ids.push(rows[0].id);
+  return reviveJobIds({ db }, ids);
+}
+
+/** Done-but-skipped jobs of a topic (last_error 'skipped:rejected'): the topic was rejected before they ran. */
+export async function listSkippedJobs({ db = defaultDb } = {}, runId, topicId) {
+  return (await db.query(
+    "SELECT id, job_type FROM studio_jobs WHERE run_id = ? AND topic_id = ? AND status = 'done' AND last_error = 'skipped:rejected'",
+    [runId, topicId]
+  )) || [];
 }

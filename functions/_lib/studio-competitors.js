@@ -223,7 +223,7 @@ export async function runCompetitors(job, ctx) {
   if (!project) throw permanent('Project not found.');
   const topic = await loadTopic(db, userId, projectId, topicId);
   if (!topic) throw permanent('Topic not found.');
-  if (topic.approval === 'rejected') return { outcome: 'done', message: 'Topic was rejected; skipping competitor research.' };
+  if (topic.approval === 'rejected') return { outcome: 'done', skipped: 'rejected', message: 'Topic was rejected; skipping competitor research.' };
 
   const settings = (await (deps.getStudioSettings || getStudioSettings)(userId, projectId, { db })) || {};
   if (settings.stages?.serp === false || settings.stages?.competitors === false) {
