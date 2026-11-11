@@ -1,0 +1,58 @@
+import { clearSession, getSessionToken } from './authSession.js';
+
+// Dependencies are overridable so the module can be tested without a browser.
+const deps = {
+  fetch: (...args) => fetch(...args),
+  getSessionToken,
+  clearSession,
+  origin: null
+};
+
+export function __setDeps(overrides) {
+  Object.assign(deps, overrides);
+}
+
+export function studioUrl(path, query) {
+  const origin = deps.origin || window.location.origin;
+  const url = new URL(`/api/studio/${path}`, origin);
+  Object.entries(query || {}).forEach(([key, value]) => {
+    if (value != null && value !== '') url.searchParams.set(key, String(value));
+  });
+  return `${url.pathname}${url.search}`;
+}
+
+export async function studioRequest(method, path, { body, query, signal } = {}) {
+  const token = deps.getSessionToken();
+  const headers = new Headers(body ? { 'Content-Type': 'application/json' } : undefined);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await deps.fetch(studioUrl(path, query), {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    ...(signal ? { signal } : {})
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (response.status === 401) deps.clearSession();
+  if (!response.ok) {
+    const error = new Error(payload.error || `Studio API returned HTTP ${response.status}`);
+    error.status = response.status;
+    if (Array.isArray(payload.errors)) error.errors = payload.errors;
+    throw error;
+  }
+  return payload;
+}
+
+export const fetchStudioOverview = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'overview', { query: { projectId }, signal });
+
+export const fetchStudioRun = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'runs', { query: { projectId }, signal });
+
+export const runStudioAction = (projectId, action, extra = {}) =>
+  studioRequest('POST', 'runs', { query: { projectId }, body: { action, ...extra } });
+
+export const fetchStudioSettings = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'settings', { query: { projectId }, signal });
+
+export const saveStudioSettings = (projectId, settings) =>
+  studioRequest('PUT', 'settings', { query: { projectId }, body: { settings } });

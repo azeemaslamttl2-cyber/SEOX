@@ -149,6 +149,12 @@ const LostKeywords = lazy(() => import("./pages/keywords/LostKeywords.jsx"));
 const BrandedKeywords = lazy(() => import("./pages/keywords/BrandedKeywords.jsx"));
 const KeywordCannibalization = lazy(() => import("./pages/keywords/KeywordCannibalization.jsx"));
 
+/* ---- AI Content Studio ---- */
+const StudioLayout = lazy(() => import("./layouts/StudioLayout.jsx"));
+const StudioOverview = lazy(() => import("./pages/studio/StudioOverview.jsx"));
+const StudioSettings = lazy(() => import("./pages/studio/StudioSettings.jsx"));
+const StudioComingSoon = lazy(() => import("./components/studio/StudioComingSoon.jsx"));
+
 /* ---- Content Writing ---- */
 const ContentLayout = lazy(() => import("./layouts/ContentLayout.jsx"));
 const OutlineCreator = lazy(() => import("./pages/content/OutlineCreator.jsx"));
@@ -557,6 +563,26 @@ export default function App() {
               <Route path="/keywords/cannibalization" element={<KeywordCannibalization />} />
               <Route path="/keywords" element={<Navigate to="/keywords/research" replace />} />
               <Route path="/keywords/*" element={<Navigate to="/keywords/research" replace />} />
+            </Route>
+
+            {/* AI Content Studio section */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <StudioLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/studio" element={<Navigate to="/studio/overview" replace />} />
+              <Route path="/studio/overview" element={<StudioOverview />} />
+              <Route path="/studio/topics" element={<StudioComingSoon title="Topics" phase="Phase 2" />} />
+              <Route path="/studio/articles" element={<StudioComingSoon title="Articles" phase="Phase 6" />} />
+              <Route path="/studio/articles/:id" element={<StudioComingSoon title="Article" phase="Phase 6" />} />
+              <Route path="/studio/prompts" element={<StudioComingSoon title="Prompts" phase="Phase 5" />} />
+              <Route path="/studio/calendar" element={<StudioComingSoon title="Calendar" phase="Phase 7" />} />
+              <Route path="/studio/published" element={<StudioComingSoon title="Published" phase="Phase 8" />} />
+              <Route path="/studio/settings" element={<StudioSettings />} />
+              <Route path="/studio/*" element={<Navigate to="/studio/overview" replace />} />
             </Route>
 
             {/* Content Writing section */}

@@ -23,6 +23,7 @@ import { onRequest as keywordIntelOnRequest } from "./functions/api/keywords/int
 import { onRequest as studioJobsOnRequest } from "./functions/api/studio/jobs.js";
 import { onRequest as studioRunsOnRequest } from "./functions/api/studio/runs.js";
 import { onRequest as studioOverviewOnRequest } from "./functions/api/studio/overview.js";
+import { onRequest as studioSettingsOnRequest } from "./functions/api/studio/settings.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -549,6 +550,7 @@ const STUDIO_ROUTES = {
   "/api/studio/jobs": studioJobsOnRequest,
   "/api/studio/runs": studioRunsOnRequest,
   "/api/studio/overview": studioOverviewOnRequest,
+  "/api/studio/settings": studioSettingsOnRequest,
 };
 
 function registerStudioMiddleware(server) {

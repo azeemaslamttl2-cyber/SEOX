@@ -99,6 +99,13 @@ const nav = [
     ],
   },
   {
+    section: "AI Content Studio",
+    items: [
+      { label: "Studio Overview", to: "/studio/overview", icon: Sparkles },
+      { label: "Studio Settings", to: "/studio/settings", icon: SlidersHorizontal },
+    ],
+  },
+  {
     section: "SEO Tools",
     items: [
       { label: "Tools Hub", to: "/seo-tools", icon: Wrench },
