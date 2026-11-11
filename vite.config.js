@@ -31,6 +31,8 @@ import { onRequest as studioSemanticOnRequest } from "./functions/api/studio/sem
 import { onRequest as studioPromptsOnRequest } from "./functions/api/studio/prompts.js";
 import { onRequest as studioArticlesOnRequest } from "./functions/api/studio/articles.js";
 import { onRequest as studioEditorOnRequest } from "./functions/api/studio/editor.js";
+import { onRequest as studioCmsOnRequest } from "./functions/api/studio/cms.js";
+import { onRequest as studioPublishOnRequest } from "./functions/api/studio/publish.js";
 import { onRequest as studioCalendarOnRequest } from "./functions/api/studio/calendar.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
@@ -566,6 +568,8 @@ const STUDIO_ROUTES = {
   "/api/studio/prompts": studioPromptsOnRequest,
   "/api/studio/articles": studioArticlesOnRequest,
   "/api/studio/editor": studioEditorOnRequest,
+  "/api/studio/cms": studioCmsOnRequest,
+  "/api/studio/publish": studioPublishOnRequest,
   "/api/studio/calendar": studioCalendarOnRequest,
 };
 

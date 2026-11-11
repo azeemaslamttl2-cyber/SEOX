@@ -22,6 +22,7 @@ import { checkLinks, MAX_INTERNAL_LINKS } from './studio-links.js';
 import { listPages as realListPages } from './sync-crawl-store.js';
 import { findArticle, updateArticle, loadVersions, scoreVersion, nowOf } from './studio-articles.js';
 import { stripHtml } from '../api/content/semantic-writer/editor.js';
+import { maybeEnqueueAutoPublish } from './studio-publish.js';
 
 export const VALIDATION_VERSION = 'validate-1';
 export const SHINGLE_SIZE = 5;
@@ -237,6 +238,8 @@ export async function runValidate(job, ctx) {
   const fields = { validation: JSON.stringify(validation), last_error: failing.length ? `Validation failed: ${failing.map((c) => c.label).join(', ')}`.slice(0, 1000) : null };
   if (['generating', 'optimizing', 'needs_review', 'ready_to_publish'].includes(article.status)) fields.status = nextStatus;
   await updateArticle(db, article, fields, now);
+  // Auto-publish hook: a no-op unless the owner enabled AND authorized autoPublish (default off); never fails validation.
+  try { await maybeEnqueueAutoPublish({ db, userId, projectId, article: { ...article, status: fields.status || article.status, validation: fields.validation }, settings, failing: failing.length, nextStatus }); } catch { /* publishing is optional; the validation result stands */ }
   return {
     outcome: 'done', message: failing.length ? `Validation failed: ${failing.map((c) => c.id).join(', ')}. Article needs review.` : `Validation passed (${summary.warn} warning${summary.warn === 1 ? '' : 's'}); article is ${nextStatus === 'needs_review' ? 'awaiting approval' : 'ready to publish'}.`,
     resultRef: { articleId: article.id, status: validation.status, fail: failing.length, warn: summary.warn }

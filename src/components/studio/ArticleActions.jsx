@@ -26,7 +26,7 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
     let outcome;
     try {
       if (key === "edit") outcome = editorOutcome(await openArticleInEditor(pid, article.id), null);
-      else if (key === "publish") outcome = publishOutcome(await publishArticle(pid, article.id), null);
+      else if (key === "publish") outcome = publishOutcome(await publishArticle(pid, article.id, 'publish'), null);
       else { const action = key === "saveDraft" ? "save-draft" : key; outcome = actionOutcome(action, await runStudioArticleAction(pid, article.id, action), null); }
     } catch (e) {
       if (key === "edit") outcome = editorOutcome(null, e);

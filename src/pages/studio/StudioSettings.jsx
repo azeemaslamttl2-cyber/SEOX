@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioSettings, saveStudioSettings } from "../../lib/studioApi.js";
 import { stageLabel, weightsTotal, WEIGHT_KEYS } from "../../lib/studioOverviewModel.js";
+import CmsConnection from "../../components/studio/CmsConnection.jsx";
 
 const STAGES = ["crawl", "profile", "topics", "serp", "competitors", "semantic", "prompts", "articles", "optimize"];
 
@@ -121,6 +122,8 @@ export default function StudioSettings() {
           </label>
         ))}
       </section>
+
+      <CmsConnection projectId={projectId} />
 
       <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
         <h2 className="mb-3 text-sm font-semibold text-white">Limits and targets</h2>

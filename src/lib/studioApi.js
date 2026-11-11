@@ -119,8 +119,22 @@ export const openArticleInEditor = (projectId, articleId) =>
 export const pullFromEditor = (projectId, articleId) =>
   studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'pull' } });
 
-export const publishArticle = (projectId, articleId) =>
-  studioRequest('POST', 'publish', { body: { projectId, articleId } });
+// mode 'draft' (default) saves a WordPress draft; 'publish' is the owner's explicit publish action.
+export const publishArticle = (projectId, articleId, mode = 'draft') =>
+  studioRequest('POST', 'publish', { body: { projectId, articleId, mode } });
+
+// WordPress connection (Task 8.1). Credentials are write-only: no call ever returns them.
+export const fetchCmsConnection = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'cms', { query: { projectId }, signal });
+
+export const saveCmsConnection = (projectId, { siteUrl, username, applicationPassword }) =>
+  studioRequest('PUT', 'cms', { query: { projectId }, body: { siteUrl, username, applicationPassword } });
+
+export const testCmsConnection = (projectId) =>
+  studioRequest('POST', 'cms', { query: { projectId }, body: { action: 'test' } });
+
+export const disconnectCms = (projectId) =>
+  studioRequest('DELETE', 'cms', { query: { projectId } });
 
 // Content Calendar (Task 7.2)
 export const fetchCalendar = (projectId, from, to, { signal } = {}) =>

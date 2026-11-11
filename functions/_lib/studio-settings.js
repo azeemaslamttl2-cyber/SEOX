@@ -18,6 +18,9 @@ export const STUDIO_DEFAULTS = Object.freeze({
   requirePromptApproval: false,
   requireArticleApproval: true,
   autoPublish: false,
+  // ISO time the owner switched autoPublish on. Server-managed: a patch can never set it (see saveStudioSettings).
+  // Background auto-publish needs BOTH autoPublish and this flag.
+  autoPublishAuthorizedAt: null,
   autoStart: true,
   autoApproveTopics: true,
   targetScore: 95,
@@ -127,6 +130,8 @@ function mergeStored(raw) {
     scoreWeights: { ...base.scoreWeights, ...(value.scoreWeights || {}) }
   };
   if (!weightsOk(merged.scoreWeights)) merged.scoreWeights = { ...SCORE_WEIGHTS };
+  const at = isPlain(stored) ? stored.autoPublishAuthorizedAt : null;
+  merged.autoPublishAuthorizedAt = merged.autoPublish && typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null;
   return merged;
 }
 
@@ -156,6 +161,11 @@ export async function saveStudioSettings(userId, projectId, patch, { db = defaul
     stages: { ...existing.stages, ...(v.value.stages || {}) },
     scoreWeights: { ...existing.scoreWeights, ...(v.value.scoreWeights || {}) }
   };
+  // Authorization is granted only by the transition autoPublish false -> true in THIS (owner-authenticated) call,
+  // revoked whenever it is off, and otherwise carried over. It is never taken from the request body.
+  if (!merged.autoPublish) merged.autoPublishAuthorizedAt = null;
+  else if (!existing.autoPublish) merged.autoPublishAuthorizedAt = new Date().toISOString();
+  else merged.autoPublishAuthorizedAt = existing.autoPublishAuthorizedAt || null;
   if (!weightsOk(merged.scoreWeights)) {
     return { ok: false, errors: [`scoreWeights must sum to 100 (got ${weightsSum(merged.scoreWeights)})`] };
   }
