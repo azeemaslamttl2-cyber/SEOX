@@ -2,39 +2,50 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Loader2 } from "lucide-react";
 import RelevanceBadge from "../keywords/RelevanceBadge.jsx";
+import { RANGE_OPTIONS, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
 import {
-  RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel,
-} from "../../lib/keywordIntelUi.js";
-import { DISPLAY_LIMIT, bucketSummary, cardsFromCounts } from "../../lib/keywordBucketModel.js";
+  DISPLAY_LIMIT, bucketSummary, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
+} from "../../lib/keywordBucketModel.js";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const TAB_LABELS = { new: "New Keywords", "low-hanging": "Low Hanging Keywords", lost: "Lost Keywords" };
 const INPUT = "rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-white/80";
 
 function RangeSelect({ range, from, to, onChange }) {
+  const [customMode, setCustomMode] = useState(range === "custom");
   const [draft, setDraft] = useState({ from, to });
-  useEffect(() => setDraft({ from, to }), [from, to]);
-  const commit = (next) => {
+  const [hint, setHint] = useState("");
+  useEffect(() => {
+    if (range === "custom") {
+      setCustomMode(true);
+      setDraft({ from, to });
+      setHint("");
+    }
+  }, [range, from, to]);
+  const today = new Date().toISOString().slice(0, 10);
+  const apply = (selection, nextDraft) => {
+    const result = rangeSelection(selection, nextDraft, today);
+    setCustomMode(result.customMode);
+    setHint(result.customMode ? result.hint || "" : "");
+    if (result.write) onChange(result.write);
+  };
+  const setDate = (key, value) => {
+    const next = { ...draft, [key]: value };
     setDraft(next);
-    if (ISO_DAY.test(next.from) && ISO_DAY.test(next.to)) onChange({ range: "custom", ...next });
+    apply("custom", next);
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor="kb-range">Date range</label>
-      <select
-        id="kb-range"
-        value={range}
-        onChange={(event) => onChange({ range: event.target.value, from: draft.from, to: draft.to })}
-        className={INPUT}
-      >
+      <select id="kb-range" value={customMode ? "custom" : range} onChange={(event) => apply(event.target.value, draft)} className={INPUT}>
         {RANGE_OPTIONS.map((option) => (
           <option key={option.value} value={option.value} className="bg-[#171a2b]">{option.label}</option>
         ))}
       </select>
-      {range === "custom" && (
+      {customMode && (
         <>
-          <input type="date" aria-label="From date" value={draft.from} max={draft.to || undefined} onChange={(e) => commit({ ...draft, from: e.target.value })} className={INPUT} />
-          <input type="date" aria-label="To date" value={draft.to} min={draft.from || undefined} onChange={(e) => commit({ ...draft, to: e.target.value })} className={INPUT} />
+          <input type="date" aria-label="From date" value={draft.from} max={draft.to || undefined} onChange={(e) => setDate("from", e.target.value)} className={INPUT} />
+          <input type="date" aria-label="To date" value={draft.to} min={draft.from || undefined} onChange={(e) => setDate("to", e.target.value)} className={INPUT} />
+          {hint && <span className="text-[11px] text-amber-300" role="status">{hint}</span>}
         </>
       )}
     </div>
@@ -83,36 +94,70 @@ function KeywordRows({ tab, rows }) {
       <table className="w-full text-left text-sm">
         <thead className="bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
           <tr>
-            <th className="px-6 py-2 font-semibold">Keyword</th>
-            {isLost && <th className="px-3 py-2 font-semibold">Status</th>}
-            <th className="px-3 py-2 text-right font-semibold">Clicks</th>
-            <th className="px-3 py-2 text-right font-semibold">Impressions</th>
-            <th className="px-3 py-2 text-right font-semibold">CTR</th>
-            <th className="px-3 py-2 text-right font-semibold">Avg position</th>
-            <th className="px-3 py-2 font-semibold">Relevance</th>
-            {tab === "new" && <th className="hidden px-3 py-2 font-semibold lg:table-cell">First Observed</th>}
-            <th className="hidden px-6 py-2 font-semibold md:table-cell">Landing page</th>
+            <th scope="col" className="px-6 py-2 font-semibold">Keyword</th>
+            {isLost && <th scope="col" className="px-3 py-2 font-semibold">Status</th>}
+            <th scope="col" className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. clicks" : "Clicks"}</th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. impressions" : "Impressions"}</th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. CTR" : "CTR"}</th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. position" : "Avg position"}</th>
+            <th scope="col" className="px-3 py-2 font-semibold">Relevance</th>
+            {tab === "new" && <th scope="col" className="hidden px-3 py-2 font-semibold lg:table-cell">First Observed</th>}
+            {isLost && <th scope="col" className="hidden px-3 py-2 font-semibold lg:table-cell">Last observed</th>}
+            <th scope="col" className="hidden px-6 py-2 font-semibold md:table-cell">Landing page</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.keywordId ?? row.keyword} className="border-t border-white/5">
-              <td className="px-6 py-2 text-white/80">{row.keyword}</td>
-              {isLost && <td className="px-3 py-2 text-white/60">{lostStatusLabel(row.lostStatus)}</td>}
-              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("clicks", row.clicks)}</td>
-              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("impressions", row.impressions)}</td>
-              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("ctr", row.ctr)}</td>
-              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("position", row.position)}</td>
-              <td className="px-3 py-2"><RelevanceBadge category={row.relevanceCategory} score={row.relevanceScore} /></td>
-              {tab === "new" && <td className="hidden px-3 py-2 text-white/50 lg:table-cell">{row.firstObserved || "—"}</td>}
-              <td className="hidden max-w-[220px] px-6 py-2 text-white/50 md:table-cell">
-                {row.topPage ? <span className="block truncate" title={row.topPage}>{row.topPage}</span> : "—"}
-              </td>
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const d = rowDisplay(tab, row);
+            return (
+              <tr key={row.keywordId ?? row.keyword} className="border-t border-white/5">
+                <td className="px-6 py-2 text-white/80">{row.keyword}</td>
+                {isLost && (
+                  <td className="px-3 py-2 text-white/60">
+                    {lostStatusLabel(d.status)}
+                    {d.currentImpressions != null && <span className="block text-[10px] text-white/35">now {formatMetric("impressions", d.currentImpressions)} impr.</span>}
+                  </td>
+                )}
+                <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("clicks", d.clicks)}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("impressions", d.impressions)}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("ctr", d.ctr)}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("position", d.position)}</td>
+                <td className="px-3 py-2"><RelevanceBadge category={row.relevanceCategory} overrideState={row.overrideState} score={row.relevanceScore} /></td>
+                {tab === "new" && <td className="hidden px-3 py-2 text-white/50 lg:table-cell">{d.firstObserved || "-"}</td>}
+                {isLost && <td className="hidden px-3 py-2 text-white/50 lg:table-cell">{d.lastObserved || "-"}</td>}
+                <td className="hidden max-w-[220px] px-6 py-2 text-white/50 md:table-cell">
+                  {d.landingPage ? <span className="block truncate" title={d.landingPage}>{d.landingPage}</span> : "-"}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Three module cards, shown above the tabs on every tab. Counts come from the dashboard counts, never from displayed rows. */
+export function KeywordModuleLinks({ gsc, tab, hasProject }) {
+  const data = gsc.dashboard.status === "ready" ? gsc.dashboard.data : null;
+  if (!shouldShowModuleLinks(data?.syncState, hasProject)) return null;
+  const cards = cardsFromCounts(data?.counts, { range: gsc.range, from: gsc.from, to: gsc.to });
+  return (
+    <nav aria-label="Keyword modules" className="grid gap-3 border-b border-white/10 px-6 py-4 sm:grid-cols-3">
+      {cards.map((c) => (
+        <Link
+          key={c.kind}
+          to={c.href}
+          aria-label={c.ariaLabel}
+          className={`rounded-xl border px-4 py-3 transition-all hover:border-brand-500/40 hover:bg-white/[0.06] ${
+            c.kind === tab ? "border-brand-500/40 bg-brand-500/10" : "border-white/10 bg-white/[0.03]"
+          }`}
+        >
+          <div className="text-sm font-semibold text-white/85">{c.title}</div>
+          <div className="mt-0.5 text-[11px] font-semibold text-brand-300">{c.cta}</div>
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -159,30 +204,13 @@ export default function KeywordBucketGscView({ gsc, tab }) {
     );
   }
 
-  const cards = cardsFromCounts(data.counts, { range, from, to });
-  const card = cards.find((c) => c.kind === tab);
+  const card = cardsFromCounts(data.counts, { range, from, to }).find((c) => c.kind === tab);
   const summary = bucketSummary(data);
   const rows = (list?.rows || []).slice(0, DISPLAY_LIMIT);
 
   return (
     <>
       {header}
-      <div className="grid gap-3 px-6 pt-4 sm:grid-cols-3">
-        {cards.map((c) => (
-          <Link
-            key={c.kind}
-            to={c.href}
-            aria-label={c.ariaLabel}
-            className={`rounded-xl border px-4 py-3 transition-all hover:border-brand-500/40 hover:bg-white/[0.06] ${
-              c.kind === tab ? "border-brand-500/40 bg-brand-500/10" : "border-white/10 bg-white/[0.03]"
-            }`}
-          >
-            <div className="text-sm font-semibold text-white/85">{c.title}</div>
-            <div className="mt-0.5 text-[11px] font-semibold text-brand-300">{c.cta}</div>
-          </Link>
-        ))}
-      </div>
-
       <div className="mx-6 mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3" aria-label="Keyword summary">
         <Stat label="Total relevant" value={summary.totalRelevant} />
         <Stat label="Highly relevant" value={summary.highlyRelevant} />
@@ -203,7 +231,7 @@ export default function KeywordBucketGscView({ gsc, tab }) {
         ) : !list || list.status === "loading" ? (
           <Skeleton />
         ) : rows.length === 0 ? (
-          <Panel title={describeFilterEmpty().title} body={`There are no ${TAB_LABELS[tab] || "keywords"} to show for this period.`} />
+          <Panel title={emptyTabTitle(tab)} body="Try a longer date range." />
         ) : (
           <KeywordRows tab={tab} rows={rows} />
         )}

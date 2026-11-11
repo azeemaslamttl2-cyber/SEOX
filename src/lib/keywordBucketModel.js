@@ -5,19 +5,23 @@ export const GSC_TAB_KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
 
 export const isGscTab = (id) => GSC_TAB_KINDS.includes(id);
 
-// Rows for one tab, capped at the display limit. Never padded.
-export function tabFromKinds(rows, kind, limit = DISPLAY_LIMIT) {
-  if (!Array.isArray(rows)) return [];
-  return rows.filter((row) => Array.isArray(row?.kinds) && row.kinds.includes(kind)).slice(0, limit);
-}
+export const NO_VALUE = '—';
+const NO_LINK_STATES = ['no_gsc', 'no_data'];
 
-export const tabRowsFromDashboard = (dashboard, kind) => tabFromKinds(dashboard?.top, kind);
+// Module links are visible on every tab whenever a project is selected, except when there is nothing to link to.
+export const shouldShowModuleLinks = (syncState, hasProject) => Boolean(hasProject) && !NO_LINK_STATES.includes(syncState);
 
 const CARDS = [
   { kind: 'new', label: 'New Keywords', cta: 'View New Keywords', countKey: 'new' },
   { kind: 'low-hanging', label: 'Low Hanging Keywords', cta: 'View Opportunities', countKey: 'lowHanging' },
   { kind: 'lost', label: 'Lost Keywords', cta: 'View Lost Keywords', countKey: 'lostTotal' },
 ];
+
+const countOrDash = (value) => {
+  if (value == null || value === '') return NO_VALUE;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : NO_VALUE;
+};
 
 const num = (value) => {
   const n = Number(value);
@@ -27,8 +31,8 @@ const num = (value) => {
 // Counts come from the server (same predicate as the module lists), never from the displayed rows.
 export function cardsFromCounts(counts, { range, from, to } = {}) {
   return CARDS.map((card) => {
-    const count = num(counts?.[card.countKey]);
-    const title = `${card.label} (${count.toLocaleString('en-US')})`;
+    const count = countOrDash(counts?.[card.countKey]);
+    const title = `${card.label} (${count === NO_VALUE ? NO_VALUE : count.toLocaleString('en-US')})`;
     return {
       kind: card.kind,
       count,
@@ -75,3 +79,46 @@ export function cacheKey(projectId, { range, from, to } = {}, kind) {
   const r = normalizeRange(range);
   return [projectId, r, r === 'custom' ? from || '' : '', r === 'custom' ? to || '' : '', kind].join('|');
 }
+
+// Custom range: both dates valid ISO days, from <= to, to <= today - 3 days (Search Console lag).
+export function customRangeStatus({ from, to } = {}, todayIso) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(from || '') || !iso.test(to || '')) return { valid: false, hint: 'Pick both a start and an end date.' };
+  if (from > to) return { valid: false, hint: 'The start date must not be after the end date.' };
+  const [y, m, d] = String(todayIso).split('-').map(Number);
+  const latest = new Date(Date.UTC(y, m - 1, d) - 3 * 86400000).toISOString().slice(0, 10);
+  if (to > latest) return { valid: false, hint: `The end date must be on or before ${latest} (Search Console data lags 3 days).` };
+  return { valid: true, hint: '' };
+}
+
+// What a range-selector interaction should do. Custom with incomplete/invalid dates keeps the inputs visible and writes nothing.
+export function rangeSelection(selection, draft, todayIso) {
+  if (selection !== 'custom') return { customMode: false, write: { range: selection } };
+  const status = customRangeStatus(draft, todayIso);
+  return { customMode: true, write: status.valid ? { range: 'custom', from: draft.from, to: draft.to } : null, hint: status.hint };
+}
+
+const ROW_COLUMNS = {
+  new: ['keyword', 'clicks', 'impressions', 'ctr', 'position', 'relevance', 'firstObserved', 'landingPage'],
+  'low-hanging': ['keyword', 'clicks', 'impressions', 'ctr', 'position', 'relevance', 'landingPage'],
+  lost: ['keyword', 'status', 'clicks', 'impressions', 'ctr', 'position', 'relevance', 'lastObserved', 'landingPage'],
+};
+export const columnsForTab = (tab) => ROW_COLUMNS[tab] || ROW_COLUMNS['low-hanging'];
+
+// Per-tab display values. Lost shows the previous period (current is zero by definition); declining also shows current impressions.
+export function rowDisplay(tab, row = {}) {
+  if (tab === 'lost') {
+    return {
+      clicks: row.prevClicks, impressions: row.prevImpressions, ctr: row.prevCtr, position: row.prevPosition,
+      status: row.lostStatus, currentImpressions: row.lostStatus === 'declining' ? row.impressions : null,
+      landingPage: row.prevTopPage || row.topPage || '', lastObserved: row.lastSeenDate || '',
+    };
+  }
+  return {
+    clicks: row.clicks, impressions: row.impressions, ctr: row.ctr, position: row.position,
+    landingPage: row.topPage || '', firstObserved: row.firstObserved || '',
+  };
+}
+
+export const emptyTabTitle = (tab) =>
+  ({ new: 'No new keywords in this period', 'low-hanging': 'No low hanging keywords in this period', lost: 'No lost keywords in this period' })[tab] || 'No keywords in this period';

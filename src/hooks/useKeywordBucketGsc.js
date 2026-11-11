@@ -37,7 +37,7 @@ export default function useKeywordBucketGsc(projectId, tab) {
 
   const current = dash.key === dashKey ? dash : { key: dashKey, status: "loading", data: null, error: "" };
   const dashboardSettled = current.status === "ready" && current.data?.syncState === "ready";
-  const listKey = projectId && rangeReady && isGscTab(tab) && dashboardSettled ? cacheKey(projectId, { range, from, to }, tab) : "";
+  const listKey = projectId && rangeReady && isGscTab(tab) && dashboardSettled ? `${cacheKey(projectId, { range, from, to }, tab)}|${current.data?.lastSyncedAt || ""}` : "";
 
   useEffect(() => {
     if (!listKey || listsRef.current[listKey]?.status === "ready") return undefined;

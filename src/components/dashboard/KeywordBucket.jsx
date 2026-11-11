@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
-import KeywordBucketGscView from "./KeywordBucketGscView.jsx";
+import KeywordBucketGscView, { KeywordModuleLinks } from "./KeywordBucketGscView.jsx";
 import useKeywordBucketGsc from "../../hooks/useKeywordBucketGsc.js";
 import { isGscTab } from "../../lib/keywordBucketModel.js";
 
@@ -141,7 +141,7 @@ export default function KeywordBucket({ project }) {
   const isAi = tab === "ai";
   const isSaved = tab === "saved";
   const isGsc = isGscTab(tab);
-  const gscCounts = gsc.dashboard.status === "ready" && gsc.dashboard.data?.syncState === "ready" ? gsc.dashboard.data.counts : null;
+  const gscCounts = gsc.dashboard.status === "ready" ? gsc.dashboard.data?.counts || null : null;
   const GSC_COUNT_KEYS = { new: "new", "low-hanging": "lowHanging", lost: "lostTotal" };
   const countFor = (id) =>
     id === "ai" ? keywords.length : id === "saved" ? savedList.length : gscCounts ? Number(gscCounts[GSC_COUNT_KEYS[id]]) || 0 : "--";
@@ -171,6 +171,8 @@ export default function KeywordBucket({ project }) {
           </button>
         )}
       </div>
+
+      <KeywordModuleLinks gsc={gsc} tab={tab} hasProject={Boolean(projectId)} />
 
       <div role="tablist" aria-label="Keyword bucket" className="kb-tabs">
         {TABS.map((item) => (

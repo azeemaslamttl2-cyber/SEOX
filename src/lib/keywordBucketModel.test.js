@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DISPLAY_LIMIT, GSC_TAB_KINDS, isGscTab, tabFromKinds, cardsFromCounts, bucketSummary,
-  rangeFromSearch, searchWithRange, cacheKey, tabRowsFromDashboard
+  GSC_TAB_KINDS, isGscTab, cardsFromCounts, bucketSummary, shouldShowModuleLinks, customRangeStatus, rangeSelection,
+  columnsForTab, rowDisplay, emptyTabTitle, rangeFromSearch, searchWithRange, cacheKey
 } from './keywordBucketModel.js';
 
 const counts = { new: 41, lowHanging: 1, lost: 2, declining: 3, lostTotal: 5, totalRelevant: 120, highlyRelevant: 30, branded: 10, nonBranded: 110 };
@@ -18,31 +18,19 @@ test('cardsFromCounts uses counts (lostTotal for lost), not list lengths, and hi
   assert.match(cards[0].ariaLabel, /41/);
 });
 
-test('cardsFromCounts shows zeros when counts missing and keeps all three cards', () => {
+test('cardsFromCounts shows a dash when counts are absent, numbers (incl. 0) when present', () => {
   const cards = cardsFromCounts(null, {});
   assert.equal(cards.length, 3);
-  assert.deepEqual(cards.map((c) => c.count), [0, 0, 0]);
+  assert.deepEqual(cards.map((c) => c.count), ['—', '—', '—']);
+  assert.equal(cards[0].title, 'New Keywords (—)');
+  assert.deepEqual(cardsFromCounts({ new: 0, lowHanging: 0, lostTotal: 0 }, {}).map((c) => c.count), [0, 0, 0]);
+  assert.equal(cardsFromCounts({ new: 4 }, {})[1].count, '—');
   assert.equal(cards[0].href, '/keywords/new?range=28d');
 });
 
 test('cardsFromCounts custom range carries from/to', () => {
   const cards = cardsFromCounts(counts, { range: 'custom', from: '2026-01-01', to: '2026-01-31' });
   assert.equal(cards[1].href, '/keywords/low-hanging?range=custom&from=2026-01-01&to=2026-01-31');
-});
-
-test('tabFromKinds filters by kind and caps at 10', () => {
-  const rows = Array.from({ length: 15 }, (_, i) => ({ keyword: `k${i}`, kinds: i % 2 ? ['new'] : ['lost'] }));
-  assert.equal(tabFromKinds(rows, 'new').length, 7);
-  assert.ok(tabFromKinds(rows, 'new').every((r) => r.kinds.includes('new')));
-  const many = Array.from({ length: 30 }, (_, i) => ({ keyword: `n${i}`, kinds: ['new'] }));
-  assert.equal(tabFromKinds(many, 'new').length, DISPLAY_LIMIT);
-  assert.deepEqual(tabFromKinds(undefined, 'new'), []);
-  assert.deepEqual(tabFromKinds([{ keyword: 'x' }], 'new'), []);
-});
-
-test('tabRowsFromDashboard is the same filter on dashboard.top', () => {
-  assert.equal(tabRowsFromDashboard({ top: [{ kinds: ['lost'] }, { kinds: ['new', 'lost'] }] }, 'lost').length, 2);
-  assert.deepEqual(tabRowsFromDashboard(null, 'lost'), []);
 });
 
 test('isGscTab and GSC_TAB_KINDS', () => {
@@ -98,4 +86,48 @@ test('cacheKey separates project, range and kind', () => {
   assert.notEqual(a, cacheKey('1', { range: '3m' }, 'new'));
   assert.notEqual(a, cacheKey('1', { range: '28d' }, 'lost'));
   assert.equal(cacheKey('1', { range: '7d', from: 'x', to: 'y' }, 'new'), cacheKey('1', { range: '7d' }, 'new'));
+});
+
+test('shouldShowModuleLinks', () => {
+  assert.equal(shouldShowModuleLinks('ready', true), true);
+  for (const st of ['syncing', 'pending_classification', 'no_relevant', undefined, null]) assert.equal(shouldShowModuleLinks(st, true), true);
+  assert.equal(shouldShowModuleLinks('no_gsc', true), false);
+  assert.equal(shouldShowModuleLinks('no_data', true), false);
+  assert.equal(shouldShowModuleLinks('ready', false), false);
+});
+
+test('customRangeStatus validates order, ISO days and the 3 day lag', () => {
+  const today = '2026-11-11';
+  assert.equal(customRangeStatus({ from: '', to: '' }, today).valid, false);
+  assert.equal(customRangeStatus({ from: '2026-01-01', to: '' }, today).valid, false);
+  assert.equal(customRangeStatus({ from: '2026-02-01', to: '2026-01-01' }, today).valid, false);
+  assert.equal(customRangeStatus({ from: '2026-01-01', to: '2026-11-09' }, today).valid, false);
+  assert.equal(customRangeStatus({ from: '2026-01-01', to: '2026-11-08' }, today).valid, true);
+});
+
+test('rangeSelection: custom with empty dates keeps inputs visible and writes nothing', () => {
+  const r = rangeSelection('custom', { from: '', to: '' }, '2026-11-11');
+  assert.equal(r.customMode, true);
+  assert.equal(r.write, null);
+  assert.ok(r.hint);
+  assert.deepEqual(rangeSelection('custom', { from: '2026-01-01', to: '2026-01-31' }, '2026-11-11').write, { range: 'custom', from: '2026-01-01', to: '2026-01-31' });
+  assert.deepEqual(rangeSelection('3m', { from: 'x', to: 'y' }, '2026-11-11'), { customMode: false, write: { range: '3m' } });
+});
+
+test('columnsForTab and rowDisplay per tab', () => {
+  assert.ok(columnsForTab('new').includes('firstObserved'));
+  assert.ok(!columnsForTab('low-hanging').includes('firstObserved'));
+  assert.ok(columnsForTab('lost').includes('status'));
+  const lost = rowDisplay('lost', { clicks: 0, impressions: 5, prevClicks: 9, prevImpressions: 90, prevCtr: 10, prevPosition: 3, lostStatus: 'declining', prevTopPage: '/a', topPage: '/b', lastSeenDate: '2026-10-01' });
+  assert.deepEqual([lost.clicks, lost.impressions, lost.ctr, lost.position, lost.currentImpressions, lost.landingPage, lost.lastObserved], [9, 90, 10, 3, 5, '/a', '2026-10-01']);
+  assert.equal(rowDisplay('lost', { lostStatus: 'lost', impressions: 0, topPage: '/b' }).landingPage, '/b');
+  assert.equal(rowDisplay('lost', { lostStatus: 'lost', impressions: 0 }).currentImpressions, null);
+  const n = rowDisplay('new', { clicks: 3, impressions: 4, topPage: '/n', firstObserved: '2026-10-20', prevClicks: 99 });
+  assert.deepEqual([n.clicks, n.impressions, n.landingPage, n.firstObserved], [3, 4, '/n', '2026-10-20']);
+});
+
+test('emptyTabTitle is tab specific', () => {
+  assert.equal(emptyTabTitle('new'), 'No new keywords in this period');
+  assert.equal(emptyTabTitle('low-hanging'), 'No low hanging keywords in this period');
+  assert.equal(emptyTabTitle('lost'), 'No lost keywords in this period');
 });
