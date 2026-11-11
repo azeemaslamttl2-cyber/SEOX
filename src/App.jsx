@@ -152,6 +152,7 @@ const KeywordCannibalization = lazy(() => import("./pages/keywords/KeywordCannib
 /* ---- AI Content Studio ---- */
 const StudioLayout = lazy(() => import("./layouts/StudioLayout.jsx"));
 const StudioOverview = lazy(() => import("./pages/studio/StudioOverview.jsx"));
+const TopicStrategy = lazy(() => import("./pages/studio/TopicStrategy.jsx"));
 const StudioSettings = lazy(() => import("./pages/studio/StudioSettings.jsx"));
 const StudioComingSoon = lazy(() => import("./components/studio/StudioComingSoon.jsx"));
 
@@ -575,7 +576,7 @@ export default function App() {
             >
               <Route path="/studio" element={<Navigate to="/studio/overview" replace />} />
               <Route path="/studio/overview" element={<StudioOverview />} />
-              <Route path="/studio/topics" element={<StudioComingSoon title="Topics" phase="Phase 2" />} />
+              <Route path="/studio/topics" element={<TopicStrategy />} />
               <Route path="/studio/articles" element={<StudioComingSoon title="Articles" phase="Phase 6" />} />
               <Route path="/studio/articles/:id" element={<StudioComingSoon title="Article" phase="Phase 6" />} />
               <Route path="/studio/prompts" element={<StudioComingSoon title="Prompts" phase="Phase 5" />} />

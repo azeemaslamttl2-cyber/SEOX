@@ -56,3 +56,15 @@ export const fetchStudioSettings = (projectId, { signal } = {}) =>
 
 export const saveStudioSettings = (projectId, settings) =>
   studioRequest('PUT', 'settings', { query: { projectId }, body: { settings } });
+
+export const fetchStudioTopicTree = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'topics', { query: { projectId, tree: 1 }, signal });
+
+export const updateStudioTopic = (projectId, id, patch) =>
+  studioRequest('PUT', 'topics', { query: { projectId }, body: { id, ...patch } });
+
+export const bulkStudioTopicApproval = (projectId, ids, approval) =>
+  studioRequest('POST', 'topics', { query: { projectId }, body: { action: 'bulk', ids, approval } });
+
+export const rediscoverStudioTopics = (projectId) =>
+  studioRequest('POST', 'topics', { query: { projectId }, body: { action: 'rediscover' } });
