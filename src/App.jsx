@@ -153,6 +153,7 @@ const KeywordCannibalization = lazy(() => import("./pages/keywords/KeywordCannib
 const StudioLayout = lazy(() => import("./layouts/StudioLayout.jsx"));
 const StudioOverview = lazy(() => import("./pages/studio/StudioOverview.jsx"));
 const TopicStrategy = lazy(() => import("./pages/studio/TopicStrategy.jsx"));
+const ContentCalendar = lazy(() => import("./pages/studio/ContentCalendar.jsx"));
 const ArticlePrompts = lazy(() => import("./pages/studio/ArticlePrompts.jsx"));
 const AllArticles = lazy(() => import("./pages/studio/AllArticles.jsx"));
 const ArticleDetail = lazy(() => import("./pages/studio/ArticleDetail.jsx"));
@@ -583,7 +584,7 @@ export default function App() {
               <Route path="/studio/articles" element={<AllArticles />} />
               <Route path="/studio/articles/:id" element={<ArticleDetail />} />
               <Route path="/studio/prompts" element={<ArticlePrompts />} />
-              <Route path="/studio/calendar" element={<StudioComingSoon title="Calendar" phase="Phase 7" />} />
+              <Route path="/studio/calendar" element={<ContentCalendar />} />
               <Route path="/studio/published" element={<StudioComingSoon title="Published" phase="Phase 8" />} />
               <Route path="/studio/settings" element={<StudioSettings />} />
               <Route path="/studio/*" element={<Navigate to="/studio/overview" replace />} />

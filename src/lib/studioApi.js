@@ -121,3 +121,13 @@ export const pullFromEditor = (projectId, articleId) =>
 
 export const publishArticle = (projectId, articleId) =>
   studioRequest('POST', 'publish', { body: { projectId, articleId } });
+
+// Content Calendar (Task 7.2)
+export const fetchCalendar = (projectId, from, to, { signal } = {}) =>
+  studioRequest('GET', 'calendar', { query: { projectId, from, to }, signal });
+
+export const rescheduleTopic = (projectId, topicId, plannedDate, extra = {}) =>
+  studioRequest('PUT', 'calendar', { body: { projectId, topicId, plannedDate, ...extra } });
+
+export const autoSchedule = (projectId, { startDate, perWeek }) =>
+  studioRequest('POST', 'calendar', { body: { action: 'auto-schedule', projectId, startDate, perWeek } });
