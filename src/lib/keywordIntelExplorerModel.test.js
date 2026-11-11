@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TOP_LIMIT, VIEW_ALL_PAGE_SIZE, pageInfo, buildListParams, sortOptionsFor, normalizeSort, normalizeRelevance,
   relevanceFilterOptions, columnsFor, opportunityLabel, clampQuery, canViewAll, hasActiveFilters, declineNote, normalizeBrand,
+  customRangeDefaults, validateCustomRange, resolveRangeChange, badgeProps,
 } from './keywordIntelExplorerModel.js';
 
 const base = { kind: 'new', projectId: 7, range: '28d' };
@@ -103,4 +104,46 @@ test('query clamp and decline note', () => {
   assert.equal(declineNote({ lostStatus: 'lost', impressions: 5 }), '');
   assert.equal(declineNote({ lostStatus: 'declining', impressions: 1500 }), '1,500 impressions now');
   assert.equal(normalizeBrand('branded'), 'branded');
+});
+
+test('view-all pager is capped at offset 10000', () => {
+  const p = pageInfo({ total: 50000, page: 999, viewAll: true });
+  assert.equal(p.totalPages, 400);
+  assert.equal(p.capped, true);
+  assert.equal(p.hasNext, false);
+  assert.ok(p.offset <= 10000);
+  assert.equal(pageInfo({ total: 60, viewAll: true }).capped, false);
+});
+
+test('custom range: choosing Custom keeps inputs visible and seeds defaults', () => {
+  assert.deepEqual(customRangeDefaults('2026-11-11'), { from: '2026-10-12', to: '2026-11-08' });
+  const r = resolveRangeChange({ selected: 'custom', draft: {}, today: '2026-11-11' });
+  assert.equal(r.customMode, true);
+  assert.deepEqual(r.write, { range: 'custom', from: '2026-10-12', to: '2026-11-08' });
+});
+
+test('custom range: valid pair writes, cleared date does not revert', () => {
+  const ok = resolveRangeChange({ selected: 'custom', draft: { from: '2026-01-01', to: '2026-02-01' }, today: '2026-11-11' });
+  assert.deepEqual(ok.write, { range: 'custom', from: '2026-01-01', to: '2026-02-01' });
+  const cleared = resolveRangeChange({ selected: 'custom', draft: { from: '2026-01-01', to: '' }, today: '2026-11-11' });
+  assert.equal(cleared.customMode, true);
+  assert.equal(cleared.write, null);
+  assert.ok(cleared.hint);
+  assert.equal(validateCustomRange('2026-02-01', '2026-01-01', '2026-11-11').ok, false);
+  assert.equal(validateCustomRange('2026-01-01', '2026-11-10', '2026-11-11').ok, false);
+  assert.equal(validateCustomRange('2026-01-01', '2026-11-08', '2026-11-11').ok, true);
+  assert.equal(validateCustomRange('2025-01-01', '2026-11-08', '2026-11-11').ok, false);
+});
+
+test('custom range: switching to a standard range writes it and leaves custom mode', () => {
+  const r = resolveRangeChange({ selected: '7d', draft: { from: 'x', to: 'y' }, today: '2026-11-11' });
+  assert.equal(r.customMode, false);
+  assert.deepEqual(r.write, { range: '7d' });
+});
+
+test('badgeProps passes override only for admins', () => {
+  const row = { relevanceCategory: 'irrelevant', relevanceScore: 12, overrideState: 'relevant' };
+  assert.equal(badgeProps(row, true).overrideState, 'relevant');
+  assert.equal(badgeProps(row, false).overrideState, null);
+  assert.equal(badgeProps(row, true).category, 'irrelevant');
 });

@@ -8,8 +8,8 @@ const TONE_STYLE = {
   muted: "bg-slate-500/10 text-slate-300 border-slate-500/20",
 };
 
-// An admin override wins over the classified category (see effectiveCategory). Non-admin rows already carry
-// the effective category from the API, so they need no overrideState.
+// An admin override wins over the classified category (see effectiveCategory). Admin rows carry the RAW
+// category plus overrideState; non-admin rows already carry the effective category and need no overrideState.
 export { effectiveCategory };
 
 export default function RelevanceBadge({ category, overrideState = null, score, className = "" }) {

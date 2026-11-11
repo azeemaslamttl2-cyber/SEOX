@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { fetchRelevanceDetail, setRelevanceOverride } from "../../lib/keywordIntelApi.js";
 import { formatLastSynced, relevanceLabel } from "../../lib/keywordIntelUi.js";
+import { badgeProps } from "../../lib/keywordIntelExplorerModel.js";
 import RelevanceBadge from "./RelevanceBadge.jsx";
 
 const ACTIONS = {
@@ -34,7 +35,12 @@ export default function KeywordRelevanceAdmin({ projectId, row, onClose, onChang
     return () => controller.abort();
   }, [load]);
 
-  useEffect(() => { closeRef.current?.focus(); }, []);
+  // Move focus into the drawer on open; restore it to the opener on close.
+  useEffect(() => {
+    const opener = document.activeElement;
+    closeRef.current?.focus();
+    return () => { if (opener && typeof opener.focus === "function") opener.focus(); };
+  }, []);
   useEffect(() => {
     const onKey = (event) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -85,7 +91,7 @@ export default function KeywordRelevanceAdmin({ projectId, row, onClose, onChang
           <div className="space-y-4">
             <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-xs">
               <dt className="text-white/35">Category</dt>
-              <dd><RelevanceBadge category={detail.category} score={detail.score} /></dd>
+              <dd><RelevanceBadge {...badgeProps({ relevanceCategory: detail.category, relevanceScore: detail.score, overrideState: detail.override?.state }, true)} /></dd>
               <dt className="text-white/35">Score</dt>
               <dd>{detail.score == null ? "-" : `${Math.round(detail.score)}/100`}</dd>
               <dt className="text-white/35">Reason</dt>

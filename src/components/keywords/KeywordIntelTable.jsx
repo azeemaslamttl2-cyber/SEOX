@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
-import { columnsFor, declineNote, opportunityLabel } from "../../lib/keywordIntelExplorerModel.js";
+import { badgeProps, columnsFor, declineNote, opportunityLabel } from "../../lib/keywordIntelExplorerModel.js";
 import { formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
 import RelevanceBadge from "./RelevanceBadge.jsx";
 
@@ -45,7 +45,7 @@ function Cell({ col, row, isAdmin, onOpenAdmin }) {
     case "relevance":
       return (
         <span className="inline-flex items-center gap-2">
-          <RelevanceBadge category={row.relevanceCategory} score={row.relevanceScore} />
+          <RelevanceBadge {...badgeProps(row, isAdmin)} />
           {row.relevanceScore != null ? <span className="font-mono text-[11px] text-white/40">{Math.round(row.relevanceScore)}</span> : null}
         </span>
       );

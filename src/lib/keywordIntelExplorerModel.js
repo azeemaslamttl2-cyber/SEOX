@@ -3,6 +3,9 @@
 export const TOP_LIMIT = 10;
 export const VIEW_ALL_PAGE_SIZE = 25;
 export const MAX_QUERY_LENGTH = 80;
+export const MAX_OFFSET = 10000;
+export const CUSTOM_LAG_DAYS = 3;
+export const CUSTOM_DEFAULT_SPAN_DAYS = 28;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export const KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
@@ -75,13 +78,16 @@ export function pageSizeFor(viewAll) {
 export function pageInfo({ total, page = 1, viewAll }) {
   const size = pageSizeFor(viewAll);
   const t = Math.max(0, Number(total) || 0);
-  const totalPages = viewAll ? Math.max(1, Math.ceil(t / size)) : 1;
+  const rawPages = Math.max(1, Math.ceil(t / size));
+  // The server rejects offsets above MAX_OFFSET, so view-all stops at that many results.
+  const capped = viewAll && rawPages > Math.floor(MAX_OFFSET / size);
+  const totalPages = viewAll ? Math.min(rawPages, Math.floor(MAX_OFFSET / size)) : 1;
   const current = Math.min(Math.max(1, Math.floor(Number(page)) || 1), totalPages);
   const offset = viewAll ? (current - 1) * size : 0;
   const first = t === 0 ? 0 : offset + 1;
   const last = viewAll ? Math.min(offset + size, t) : Math.min(size, t);
   return {
-    size, totalPages, page: current, offset, first, last,
+    size, totalPages, page: current, offset, first, last, capped,
     hasPrev: viewAll && current > 1,
     hasNext: viewAll && current < totalPages,
   };
@@ -172,4 +178,56 @@ export function declineNote(row) {
   if (row?.lostStatus !== 'declining') return '';
   const imp = Math.round(Number(row.impressions) || 0).toLocaleString('en-US');
   return `${imp} impressions now`;
+}
+
+// ---------- custom date range ----------
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DAY = 86400000;
+const dayMs = (iso) => Date.parse(`${iso}T00:00:00Z`);
+const isoOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const validDay = (v) => ISO.test(String(v || "")) && !Number.isNaN(dayMs(v)) && isoOf(dayMs(v)) === v;
+
+// today: YYYY-MM-DD (UTC). Default custom range = the 28 days ending today-3 (Search Console lag).
+export function customRangeDefaults(today) {
+  const to = isoOf(dayMs(today) - CUSTOM_LAG_DAYS * DAY);
+  const from = isoOf(dayMs(to) - (CUSTOM_DEFAULT_SPAN_DAYS - 1) * DAY);
+  return { from, to };
+}
+
+export function validateCustomRange(from, to, today) {
+  if (!validDay(from) || !validDay(to)) return { ok: false, hint: "Pick both a start and an end date." };
+  if (from > to) return { ok: false, hint: "The start date must be on or before the end date." };
+  const latest = isoOf(dayMs(today) - CUSTOM_LAG_DAYS * DAY);
+  if (to > latest) return { ok: false, hint: `The end date must be on or before ${latest} (Search Console data lags ${CUSTOM_LAG_DAYS} days).` };
+  if ((dayMs(to) - dayMs(from)) / DAY + 1 > 400) return { ok: false, hint: "A custom range may span at most 400 days." };
+  return { ok: true, hint: "" };
+}
+
+/**
+ * Decides what the range controls do. selected: dropdown value; draft: { from, to } shown in the inputs.
+ * `write` is the range to put in the URL, or null to leave the URL (and data on screen) untouched, so
+ * invalid custom input never silently reverts to 28d.
+ */
+export function resolveRangeChange({ selected, draft = {}, today, urlFrom = "", urlTo = "" }) {
+  if (selected !== "custom") return { customMode: false, draft: { from: "", to: "" }, write: { range: selected }, hint: "" };
+  const hasDraft = draft.from || draft.to;
+  const seeded = hasDraft ? draft : (validDay(urlFrom) && validDay(urlTo) ? { from: urlFrom, to: urlTo } : customRangeDefaults(today));
+  const check = validateCustomRange(seeded.from, seeded.to, today);
+  return {
+    customMode: true,
+    draft: { from: seeded.from || "", to: seeded.to || "" },
+    write: check.ok ? { range: "custom", from: seeded.from, to: seeded.to } : null,
+    hint: check.hint,
+  };
+}
+
+// Props for RelevanceBadge. Admin rows carry the RAW category plus overrideState; non-admin rows already
+// carry the effective category and never an override.
+export function badgeProps(row, isAdmin) {
+  return {
+    category: row?.relevanceCategory ?? null,
+    score: row?.relevanceScore ?? null,
+    overrideState: isAdmin ? (row?.overrideState ?? null) : null,
+  };
 }
