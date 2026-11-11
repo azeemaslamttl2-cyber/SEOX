@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-d
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
+import { pullFromEditor } from '../../lib/studioApi.js';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, X, Trash2, ExternalLink, List, Target, Hash, Brain, Type, Zap, Star, SkipForward,
@@ -110,6 +111,8 @@ const ContentWriter = () => {
     const userId = user?.uid || user?.id;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
+    // Captured on first render: loadArticle() later rewrites the URL without these params.
+    const studioLinkRef = useRef({ articleId: searchParams.get('studioArticle'), projectId: searchParams.get('project') });
     const databaseSaveTimerRef = useRef(null);
     const articleStateSaveTimerRef = useRef(null);
     const articlesLoadedRef = useRef(false);
@@ -414,6 +417,9 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         articleStateSaveTimerRef.current = setTimeout(async () => {
             try {
                 await updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: stateData });
+                // Opened from AI Content Studio: hand the saved edit back (fire-and-forget, errors swallowed).
+                const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
+                if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
             } catch (e) { console.error('Error saving article state to local database:', e); }
         }, DATABASE_SAVE_DELAY);
     }, [userId]);
@@ -5624,6 +5630,16 @@ BEGIN WRITING THE ARTICLE NOW:`;
                     All Articles
                 </button>
             </div>
+
+            {studioLinkRef.current.articleId && (
+                <RouterLink
+                    to={`/studio/articles/${encodeURIComponent(studioLinkRef.current.articleId)}`}
+                    className="inline-flex items-center gap-2 text-xs font-bold px-1"
+                >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back to AI Content Studio
+                </RouterLink>
+            )}
 
             {/* Header - Hidden on Step 13 (Content Editor) */}
             {currentStep !== 13 && (

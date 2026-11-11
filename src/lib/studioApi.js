@@ -121,3 +121,7 @@ export const pullFromEditor = (projectId, articleId) =>
 
 export const publishArticle = (projectId, articleId) =>
   studioRequest('POST', 'publish', { body: { projectId, articleId } });
+
+// Stores edits made in the Semantic Writer editor as a new Studio version (no-op when nothing changed).
+export const pullFromEditor = (projectId, articleId) =>
+  studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'pull' } });
