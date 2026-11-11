@@ -13,7 +13,7 @@ async function collect() {
 test('ensureStudioTables creates every studio table, additive and idempotent', async () => {
   const calls = await collect();
   assert.equal(calls.length, STUDIO_TABLES.length);
-  assert.equal(STUDIO_TABLES.length, 16);
+  assert.equal(STUDIO_TABLES.length, 17);
   for (const sql of calls) {
     assert.match(sql, /CREATE TABLE IF NOT EXISTS studio_\w+/);
     assert.match(sql, /\) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci/);
@@ -22,7 +22,7 @@ test('ensureStudioTables creates every studio table, additive and idempotent', a
   const all = calls.join('\n');
   for (const t of STUDIO_TABLES) assert.match(all, new RegExp(`CREATE TABLE IF NOT EXISTS ${t}\\b`));
   assert.doesNotMatch(all, /ENGIN[^E]|ENGINE(?!=InnoDB)|ENGNE|INNODB/);
-  assert.doesNotMatch(all, /studio_page_snapshots/);
+  assert.match(all, /studio_page_snapshots[\s\S]*UNIQUE KEY uq_studio_page_snapshots \(user_id, project_id, url_hash\)/);
   assert.equal((await collect()).join(), calls.join()); // second run: same statements, nothing stateful
 });
 

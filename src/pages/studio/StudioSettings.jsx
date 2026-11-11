@@ -7,6 +7,7 @@ import { stageLabel, weightsTotal, WEIGHT_KEYS } from "../../lib/studioOverviewM
 const STAGES = ["crawl", "profile", "topics", "serp", "competitors", "semantic", "prompts", "articles", "optimize"];
 
 const TOGGLES = [
+  ["autoStart", "Start the Studio workflow automatically when a project is added"],
   ["requirePromptApproval", "Require prompt approval before generating articles"],
   ["requireArticleApproval", "Require article approval before publishing"],
   ["autoPublish", "Auto-publish approved articles (otherwise saved as draft)"],

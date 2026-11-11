@@ -123,3 +123,10 @@ test('saveStudioSettings: foreign project and invalid patch write nothing', asyn
   assert.equal(db.calls.some((c) => c.kind === 'insert'), false);
   assert.equal((await saveStudioSettings(1, 'p', { targetScore: 'a' }, { db: fakeDb() })).ok, false);
 });
+
+test('autoStart defaults to true, validates as boolean and can be turned off', async () => {
+  const { STUDIO_DEFAULTS, validateStudioSettings } = await import('../functions/_lib/studio-settings.js');
+  assert.equal(STUDIO_DEFAULTS.autoStart, true);
+  assert.deepEqual(validateStudioSettings({ autoStart: false }), { ok: true, value: { autoStart: false } });
+  assert.equal(validateStudioSettings({ autoStart: 'no' }).ok, false);
+});

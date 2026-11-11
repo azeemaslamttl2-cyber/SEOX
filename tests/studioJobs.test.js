@@ -163,3 +163,19 @@ test('claimJobs retries once on deadlock / lock wait timeout, then surfaces', as
   const bad = { ...createFakeStudioDb(), update: async () => { throw Object.assign(new Error('d'), { code: 'ER_LOCK_DEADLOCK' }); } };
   await assert.rejects(() => claimJobs({ db: bad }, 'tok', 1), /d/);
 });
+
+test('handler resultRef object is stored as JSON on the stage; oversize becomes a truncated marker', async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  registerHandler('studio.init', async () => ({ outcome: 'done', resultRef: { profile: true, pages: 12 } }));
+  await startRun({ db }, scope);
+  await runDueJobs({ db });
+  assert.deepEqual(JSON.parse(db.t.stages[0].result_ref), { profile: true, pages: 12 });
+
+  const db2 = createFakeStudioDb();
+  registerHandler('studio.init', async () => ({ outcome: 'done', resultRef: { big: 'x'.repeat(400) } }));
+  await startRun({ db: db2 }, scope);
+  await runDueJobs({ db: db2 });
+  assert.deepEqual(JSON.parse(db2.t.stages[0].result_ref), { truncated: true });
+  cleanup();
+});

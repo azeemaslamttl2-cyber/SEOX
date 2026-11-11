@@ -5,6 +5,7 @@
  * A handler is `async (job, ctx) => { outcome: 'done'|'retry'|'blocked'|'awaiting', next?: [jobSpec], message }`.
  * 'continue' = this slice finished but the stage is not complete: the job is done, the stage goes back to
  * pending and `next` (e.g. the same stage with a new idempotency key) is enqueued.
+ * A handler may return `resultRef` (small object, stored as JSON in studio_run_stages.result_ref).
  * Throwing is a failure: `error.retryable === false` dead-letters at once (stage failed, other topics
  * unaffected); anything else (including AI timeouts) is retried with backoff until max_attempts.
  */
@@ -28,6 +29,14 @@ export function registerHandler(type, fn) {
 
 const clean = (msg) => String(msg || 'Job failed.').replace(/Bearer\s+\S+/gi, '[redacted]').replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]').slice(0, 1000);
 const backoff = (attempts) => RETRY_BACKOFF_SECONDS[Math.min(Math.max(attempts - 1, 0), RETRY_BACKOFF_SECONDS.length - 1)];
+// result_ref is VARCHAR(255): store the handler's resultRef object as compact JSON, never a truncated (invalid) string.
+export function serializeResultRef(ref) {
+  if (ref == null) return null;
+  let text;
+  try { text = typeof ref === 'string' ? ref : JSON.stringify(ref); } catch { return null; }
+  if (!text) return null;
+  return text.length <= 255 ? text : JSON.stringify({ truncated: true });
+}
 const OUTCOMES = new Set(['done', 'retry', 'blocked', 'awaiting', 'continue']);
 
 async function failStage(db, job, message) {
@@ -107,7 +116,7 @@ async function processJob(job, { env, db, deps, results }) {
       await completeJob({ db }, job.id, 'done', null);
       if (runRow) {
         const status = result.outcome === 'done' ? 'done' : result.outcome === 'continue' ? 'pending' : result.outcome;
-        await setStageStatus({ db }, runRow.id, stage, job.topic_id, status, { error: ['done', 'pending'].includes(status) ? null : message });
+        await setStageStatus({ db }, runRow.id, stage, job.topic_id, status, { error: ['done', 'pending'].includes(status) ? null : message, resultRef: serializeResultRef(result.resultRef) });
         if (message) await logRun({ db }, runRow.id, ['done', 'pending'].includes(status) ? 'info' : 'warn', stage, message);
         if (result.outcome === 'done' || result.outcome === 'continue') {
           for (const spec of result.next || []) await enqueueStageJob({ db }, runRow, spec);

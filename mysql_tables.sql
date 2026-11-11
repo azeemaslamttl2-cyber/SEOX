@@ -1089,3 +1089,19 @@ CREATE TABLE IF NOT EXISTS `studio_cms_connections` (
   PRIMARY KEY (id),
   UNIQUE KEY uq_studio_cms_connections_project (user_id, project_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_page_snapshots
+CREATE TABLE IF NOT EXISTS `studio_page_snapshots` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  url_hash CHAR(40) COLLATE utf8mb4_general_ci NOT NULL,
+  url VARCHAR(1000) COLLATE utf8mb4_general_ci NOT NULL,
+  title VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  h1 VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  headings JSON NULL,
+  text MEDIUMTEXT NULL,
+  fetched_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_page_snapshots (user_id, project_id, url_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

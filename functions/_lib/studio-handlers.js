@@ -1,3 +1,4 @@
 // Imported for side effects: every stage module registers its handlers with the job runner.
 // Later tasks add one import line per stage module.
 import './studio-stages-init.js';
+import './studio-profile.js';

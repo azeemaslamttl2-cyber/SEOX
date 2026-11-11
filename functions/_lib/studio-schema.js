@@ -16,7 +16,7 @@ export const STUDIO_TABLES = Object.freeze([
   'studio_settings', 'studio_runs', 'studio_run_stages', 'studio_run_logs', 'studio_jobs',
   'studio_business_profiles', 'studio_topics', 'studio_competitor_pages', 'studio_topic_research',
   'studio_semantic_results', 'studio_prompts', 'studio_articles', 'studio_article_versions',
-  'studio_publications', 'studio_article_performance', 'studio_cms_connections'
+  'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots'
 ]);
 
 // String columns carry an explicit utf8mb4_general_ci (table default is the same; explicit so a
@@ -277,7 +277,20 @@ const STUDIO_TABLE_STATEMENTS = [
       last_error TEXT NULL,
       updated_at DATETIME NOT NULL,
       PRIMARY KEY (id),
-      UNIQUE KEY uq_studio_cms_connections_project (user_id, project_id)`)
+      UNIQUE KEY uq_studio_cms_connections_project (user_id, project_id)`),
+  table('studio_page_snapshots', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      url_hash CHAR(40) NOT NULL,
+      url VARCHAR(1000) NOT NULL,
+      title VARCHAR(500) NULL,
+      h1 VARCHAR(500) NULL,
+      headings JSON NULL,
+      text MEDIUMTEXT NULL,
+      fetched_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_page_snapshots (user_id, project_id, url_hash)`)
 ].map((sql) => sql.replace(/\b((?:VAR)?CHAR\(\d+\)) (NOT NULL|NULL)/g, '$1 COLLATE utf8mb4_general_ci $2'));
 
 export const STUDIO_STATEMENTS = Object.freeze(STUDIO_TABLE_STATEMENTS);
