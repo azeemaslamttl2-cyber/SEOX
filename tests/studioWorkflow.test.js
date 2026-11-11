@@ -68,3 +68,42 @@ test('getRun is scoped by user and project', async () => {
   await startRun({ db }, scope);
   assert.equal(await getRun({ db }, { userId: 2, projectId: 'p1' }), null);
 });
+
+test('failed stage with blocked downstream reads failed, not awaiting', async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  registerHandler('studio.init', async () => ({ outcome: 'done', next: [{ jobType: 'studio.a' }, { jobType: 'studio.b' }] }));
+  registerHandler('studio.a', async () => { throw Object.assign(new Error('x'), { retryable: false }); });
+  registerHandler('studio.b', async () => ({ outcome: 'blocked', message: 'needs a' }));
+  await startRun({ db }, scope);
+  await runDueJobs({ db, limit: 5 });
+  await runDueJobs({ db, limit: 5 });
+  assert.equal(db.t.runs[0].status, 'failed');
+  assert.equal(db.t.runs[0].active_key, null);
+  cleanup();
+});
+
+test('an awaiting-integration stage keeps the run awaiting even with a failed stage', async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  registerHandler('studio.init', async () => ({ outcome: 'done', next: [{ jobType: 'studio.a' }, { jobType: 'studio.b' }] }));
+  registerHandler('studio.a', async () => { throw Object.assign(new Error('x'), { retryable: false }); });
+  registerHandler('studio.b', async () => ({ outcome: 'awaiting', message: 'no SERP' }));
+  await startRun({ db }, scope);
+  await runDueJobs({ db, limit: 5 });
+  await runDueJobs({ db, limit: 5 });
+  assert.equal(db.t.runs[0].status, 'awaiting');
+  cleanup();
+});
+
+test('startRun self-heals a missing init job on the duplicate path', async () => {
+  const db = createFakeStudioDb();
+  const a = await startRun({ db }, scope);
+  db.t.jobs.length = 0; db.t.stages.length = 0; // crash between run insert and job insert
+  const b = await startRun({ db }, scope);
+  assert.equal(b.created, false);
+  assert.equal(b.run.id, a.run.id);
+  assert.equal(db.t.jobs.length, 1);
+  await startRun({ db }, scope);
+  assert.equal(db.t.jobs.length, 1);
+});

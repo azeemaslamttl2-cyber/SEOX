@@ -46,13 +46,19 @@ export async function enqueueJob({ db = defaultDb } = {}, spec = {}) {
 export async function claimJobs({ db = defaultDb } = {}, lockToken, limit = 3) {
   await ready(db);
   const ts = nowSql();
-  await db.update(
+  const claim = () => db.update(
     `UPDATE studio_jobs SET status = 'running', locked_at = ?, lock_token = ?, attempts = attempts + 1, updated_at = ?
      WHERE status = 'pending' AND run_after <= ?
        AND (run_id IS NULL OR run_id NOT IN (SELECT id FROM studio_runs WHERE status IN ('paused','cancelled')))
      ORDER BY run_after ASC, id ASC LIMIT ?`,
     [ts, lockToken, ts, ts, Number(limit)]
   );
+  try {
+    await claim();
+  } catch (error) {
+    if (!['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(error?.code)) throw error;
+    await claim(); // concurrent claimers can deadlock on the row locks; one retry is enough
+  }
   return db.query("SELECT * FROM studio_jobs WHERE lock_token = ? AND status = 'running' ORDER BY id ASC", [lockToken]);
 }
 

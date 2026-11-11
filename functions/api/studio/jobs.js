@@ -1,17 +1,14 @@
 // POST /api/studio/jobs — drain due Studio jobs. Called by the scheduler (cron).
 // Machine auth: shared secret STUDIO_SCHEDULER_TOKEN (X-Studio-Scheduler-Token or Bearer); 503 when unset.
 
+import { createHash, timingSafeEqual as cryptoTimingSafeEqual } from 'node:crypto';
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { configureMysqlConnection } from '../../_lib/mysql.js';
 import { runDueJobs as realRunDueJobs, TICK_DEADLINE_MS } from '../../_lib/studio-jobs.js';
 
 function timingSafeEqual(a, b) {
-  const left = String(a || '');
-  const right = String(b || '');
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return mismatch === 0;
+  const digest = (v) => createHash('sha256').update(String(v || '')).digest();
+  return cryptoTimingSafeEqual(digest(a), digest(b));
 }
 
 export async function handleStudioJobsRequest({ request, env }, deps = {}) {

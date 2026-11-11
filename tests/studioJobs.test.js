@@ -151,3 +151,15 @@ test('cancel while a job runs: it finishes its call, enqueues nothing more', asy
   assert.equal(db.t.runs[0].status, 'cancelled');
   cleanup();
 });
+
+test('claimJobs retries once on deadlock / lock wait timeout, then surfaces', async () => {
+  for (const code of ['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']) {
+    const base = createFakeStudioDb();
+    await enqueueJob({ db: base }, spec());
+    let fails = 1;
+    const db = { ...base, update: async (sql, p) => { if (/status = 'running', locked_at/.test(sql) && fails-- > 0) throw Object.assign(new Error(code), { code }); return base.update(sql, p); } };
+    assert.equal((await claimJobs({ db }, 'tok', 1)).length, 1);
+  }
+  const bad = { ...createFakeStudioDb(), update: async () => { throw Object.assign(new Error('d'), { code: 'ER_LOCK_DEADLOCK' }); } };
+  await assert.rejects(() => claimJobs({ db: bad }, 'tok', 1), /d/);
+});

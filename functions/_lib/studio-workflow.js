@@ -100,12 +100,14 @@ export async function refreshRunStatus({ db = defaultDb } = {}, runId) {
   let status;
   let lastError = null;
   if (has('pending') || has('running')) status = 'running';
-  else if (has('awaiting') || has('blocked')) status = 'awaiting';
+  else if (has('awaiting')) status = 'awaiting'; // genuine integration wait
   else if (has('failed')) {
+    // Failed wins over blocked: blocked stages here are downstream of the failure.
     status = 'failed';
     const failed = await db.queryOne("SELECT stage, error FROM studio_run_stages WHERE run_id = ? AND status = 'failed' LIMIT 1", [runId]);
     lastError = failed ? `${failed.stage}: ${failed.error || 'failed'}` : 'A stage failed.';
-  } else status = 'completed';
+  } else if (has('blocked')) status = 'awaiting';
+  else status = 'completed';
   if (status !== run.status) await writeRunStatus(db, run, status, { lastError });
   return getRunRow(db, runId);
 }
@@ -143,6 +145,8 @@ export async function startRun({ db = defaultDb } = {}, { userId, projectId, tri
     if (!isDuplicateKey(error)) throw error;
     const existing = await findActiveRun(db, userId, projectId);
     if (!existing) throw new StudioError('A run is already starting for this project. Try again.', 409);
+    // Self-heal a crash between the run insert and the job insert (same key, so never a duplicate).
+    await enqueueStageJob({ db }, existing, { jobType: 'studio.init', stage: 'init' });
     return { run: existing, created: false };
   }
   const run = await getRunRow(db, runId);
