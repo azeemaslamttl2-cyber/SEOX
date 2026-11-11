@@ -28,9 +28,9 @@ const SORTS_BY_KIND = {
 };
 
 export const BRAND_OPTIONS = Object.freeze([
-  { value: 'all', label: 'All keywords' },
   { value: 'branded', label: 'Branded' },
   { value: 'non-branded', label: 'Non-branded' },
+  { value: 'all', label: 'All keywords' },
 ]);
 
 export const RELEVANCE_FILTER_OPTIONS = Object.freeze([

@@ -82,3 +82,10 @@ test('changed detection compares against server settings', () => {
   assert.equal(isFormChanged(f2, server), true);
   assert.deepEqual(changedKeys(f2, server).sort(), ['brandVariations', 'declinePct']);
 });
+
+test('save payload has real numbers for every numeric field and a string array for brands', () => {
+  const payload = formToSettings({ ...settingsToForm(server), defaultLimit: ' 25 ', declinePct: '40' });
+  for (const key of Object.keys(NUMBER_FIELDS)) assert.equal(typeof payload[key], 'number', key);
+  assert.equal(payload.defaultLimit, 25);
+  assert.ok(payload.brandVariations.every((b) => typeof b === 'string'));
+});

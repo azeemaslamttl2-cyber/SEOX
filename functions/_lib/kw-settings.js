@@ -84,6 +84,9 @@ export function validateKwSettings(patch) {
   return errors.length ? { ok: false, errors } : { ok: true, value: out };
 }
 
+// Order- and case-insensitive identity of a brand list (reorder or case-only edits are not changes).
+const brandKey = (list) => JSON.stringify([...new Set((list || []).map((s) => String(s).trim().toLowerCase()))].sort());
+
 function parseJsonArray(v) {
   if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');
   if (v == null || v === '') return [];
@@ -144,8 +147,10 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
   }
 
   const changed = Object.keys(merged).filter((k) => (
-    k === 'brandVariations' || k === 'description'
-      ? JSON.stringify(merged[k] ?? null) !== JSON.stringify(existing[k] ?? null)
+    k === 'brandVariations'
+      ? brandKey(merged[k]) !== brandKey(existing[k])
+      : k === 'description'
+        ? (merged[k] ?? null) !== (existing[k] ?? null)
       : merged[k] !== existing[k]
   ));
 
@@ -171,8 +176,11 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
         [userId, projectId]
       );
     } catch (error) {
-      // Older schema without the kw_progress column: nothing to clear.
-      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      // The upsert is already committed: a failed clear (missing column on an older schema, lock, ...)
+      // must never fail the save. The change then applies on the next fresh pass.
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') {
+        console.error('[kw-settings] could not reset kw_progress:', String(error?.code || error?.message || 'error').slice(0, 120));
+      }
     }
   }
   return { ok: true, settings: merged, changed };

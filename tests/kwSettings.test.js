@@ -177,17 +177,35 @@ test('saveKwSettings does not clear kw_progress for description-only or no-op sa
   assert.equal(db2.calls.filter((c) => c.kind === 'update').length, 0);
 });
 
-test('saveKwSettings tolerates a missing kw_progress column but rethrows other errors', async () => {
+test('saveKwSettings never fails the save when the kw_progress clear fails (logs instead)', async () => {
   const missing = ownedDb({ update: async () => { const e = new Error('Unknown column'); e.code = 'ER_BAD_FIELD_ERROR'; throw e; } });
   const r = await saveKwSettings(1, 'p1', { declinePct: 40 }, missing);
   assert.equal(r.ok, true);
   assert.deepEqual(r.changed, ['declinePct']);
   const broken = ownedDb({ update: async () => { const e = new Error('boom'); e.code = 'ER_LOCK'; throw e; } });
-  await assert.rejects(() => saveKwSettings(1, 'p1', { declinePct: 40 }, broken), /boom/);
+  const logged = [];
+  const orig = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  let r2;
+  try { r2 = await saveKwSettings(1, 'p1', { declinePct: 40 }, broken); } finally { console.error = orig; }
+  assert.equal(r2.ok, true);
+  assert.deepEqual(r2.changed, ['declinePct']);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /kw_progress/);
 });
 
 test('saveKwSettings compares against stored values', async () => {
   const db = ownedDb({ queryOne: (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : { brand_variations: '["Acme"]', decline_pct: 40 }) });
   const r = await saveKwSettings(1, 'p1', { brandVariations: ['Acme'], declinePct: 40 }, db);
   assert.deepEqual(r.changed, []);
+});
+
+test('brand variations: reorder or case-only change is not a change; add/remove is', async () => {
+  const stored = { brand_variations: '["Acme","Beta"]' };
+  const mk = () => ownedDb({ queryOne: (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : stored) });
+  const db = mk();
+  assert.deepEqual((await saveKwSettings(1, 'p1', { brandVariations: ['beta', 'ACME'] }, db)).changed, []);
+  assert.equal(db.calls.filter((c) => c.kind === 'update').length, 0);
+  assert.deepEqual((await saveKwSettings(1, 'p1', { brandVariations: ['Acme'] }, mk())).changed, ['brandVariations']);
+  assert.deepEqual((await saveKwSettings(1, 'p1', { brandVariations: ['Acme', 'Beta', 'Gamma'] }, mk())).changed, ['brandVariations']);
 });

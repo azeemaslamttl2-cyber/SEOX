@@ -62,13 +62,14 @@ function Panel({ projectId, onForbidden }) {
   const changed = useMemo(() => (form && saved ? changedKeys(form, saved) : []), [form, saved]);
   const canSave = Boolean(form) && validation.ok && changed.length > 0 && !saving;
 
-  const setField = (key, value) => { setForm((f) => ({ ...f, [key]: value })); setMessage(null); };
+  const setField = (key, value) => { setForm((f) => ({ ...f, [key]: value })); setMessage(null); setApply({ status: "idle", text: "" }); };
   const commitBrand = () => {
     if (!brandInput.trim()) return;
     if (brandInput.trim().length > MAX_BRAND_LEN) { setMessage({ type: "error", text: `A brand variation can be at most ${MAX_BRAND_LEN} characters.` }); return; }
     setForm((f) => ({ ...f, brandVariations: addBrand(f.brandVariations, brandInput) }));
     setBrandInput("");
     setMessage(null);
+    setApply({ status: "idle", text: "" });
   };
 
   const onSave = async () => {
@@ -93,7 +94,7 @@ function Panel({ projectId, onForbidden }) {
     setApply({ status: "running", text: "" });
     try {
       await runProjectSync(projectId, { scope: "keywords" });
-      setApply({ status: "queued", text: "Queued. The keywords run has started; refresh this page in a few minutes to see updated results." });
+      setApply({ status: "queued", text: "Queued — the keywords run will start shortly. Refresh this page in a few minutes to see updated results." });
       setNeedsApply(false);
     } catch (error) {
       const text = error?.status === 409 ? "A sync is already running for this project. Try again once it finishes."
@@ -195,7 +196,10 @@ function Panel({ projectId, onForbidden }) {
               {needsApply || apply.status !== "idle" ? (
                 <div className="rounded border border-white/[0.06] p-3 text-xs text-white/50" role="status">
                   {apply.status === "queued" || apply.status === "error" ? (
-                    <p className={apply.status === "error" ? "text-rose-300" : "text-emerald-300"}>{apply.text}</p>
+                    <>
+                      <p className={apply.status === "error" ? "text-rose-300" : "text-emerald-300"}>{apply.text}</p>
+                      {apply.status === "error" ? <button type="button" className="ui-button gke-secondary mt-2" onClick={onApply}>Retry</button> : null}
+                    </>
                   ) : (
                     <>
                       <p>Brand and threshold changes re-evaluate your keywords on the next scheduled sync. To see them sooner, apply them now.</p>
