@@ -30,6 +30,7 @@ export const SOURCES = [gscSource, keywordsSource, crawlSource, pagespeedSource]
 export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed'];
 
 const MINUTE = 60000;
+const AUXILIARY_SOURCES = ['keywords'];
 // 4.5 min (not 5): a slice released at tick start + 4:30 is always due by the next */5 cron tick.
 const RESUME_DELAY_MS = 4.5 * MINUTE;
 const GRACE_MS = 5000;
@@ -172,8 +173,10 @@ export async function runProjectSync(env, args, deps = {}) {
     let applicable = applicableSources(settings, scope, trigger, sources);
     if (resumeSlice) {
       applicable = applicable.filter((s) => savedScope.includes(s.key));
-      // Pending PageSpeed goes first so the crawl cannot starve it slice after slice.
-      applicable = [...applicable.filter((s) => s.key === 'pagespeed'), ...applicable.filter((s) => s.key !== 'pagespeed')];
+      // Pending PageSpeed goes first so the crawl cannot starve it slice after slice; keywords go last
+      // (lowest priority) so they can never starve the crawl.
+      const rest = (s) => s.key !== 'pagespeed' && s.key !== 'keywords';
+      applicable = [...applicable.filter((s) => s.key === 'pagespeed'), ...applicable.filter(rest), ...applicable.filter((s) => s.key === 'keywords')];
     }
     keepFailures = resumeSlice;
     if (!applicable.length) {
@@ -206,6 +209,12 @@ export async function runProjectSync(env, args, deps = {}) {
           if (source.key === 'crawl' && applicable.slice(idx + 1).some((s) => s.key === 'pagespeed')) {
             remaining -= SOURCE_MIN_BUDGET_MS.pagespeed + GRACE_MS + 5000;
           }
+          // Keywords yield to the crawl and PageSpeed that still follow in a full run.
+          if (source.key === 'keywords') {
+            const later = applicable.slice(idx + 1);
+            if (later.some((s) => s.key === 'crawl')) remaining -= SOURCE_MIN_BUDGET_MS.crawl;
+            if (later.some((s) => s.key === 'pagespeed')) remaining -= SOURCE_MIN_BUDGET_MS.pagespeed + GRACE_MS + 5000;
+          }
           if (remaining < (SOURCE_MIN_BUDGET_MS[source.key] ?? 0)) {
             // Not enough time to do useful work: skip (not a failure) and resume later.
             const skip = { key: source.key, run: async () => ({ status: 'completed', summary: { skipped: 'deadline' } }) };
@@ -225,7 +234,8 @@ export async function runProjectSync(env, args, deps = {}) {
         const pending = results.filter((r) =>
           r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline').map((r) => r.source);
         // Failed sources retry on the chain (under backoff) instead of hiding behind later resume slices.
-        const failedKeys = (resumeSlice || pending.length) ? results.filter((r) => r.status === 'failed').map((r) => r.source) : [];
+        // Auxiliary sources (keywords) retry alone on the chain even when nothing else is pending.
+        const failedKeys = results.filter((r) => r.status === 'failed' && (resumeSlice || pending.length || AUXILIARY_SOURCES.includes(r.source))).map((r) => r.source);
         const wanted = new Set([...pending, ...failedKeys]);
         const resumeKeys = results.map((r) => r.source).filter((k) => wanted.has(k));
         if (resumeKeys.length) {

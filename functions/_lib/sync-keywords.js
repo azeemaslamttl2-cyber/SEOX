@@ -11,7 +11,7 @@
  *  - rollup: the remaining standard windows (visible is computed from the fresh classification).
  * Never throws; AI failure or a missing AI key is not a failure (keywords stay needs_review).
  */
-import { defaultDb, toSqlUtc } from './sync-store.js';
+import { defaultDb, toSqlUtc, fromSqlUtc } from './sync-store.js';
 import { getKwSettings } from './kw-settings.js';
 import { ensureContext } from './kw-context.js';
 import { classifyProjectKeywords } from './kw-relevance-ai.js';
@@ -85,6 +85,23 @@ async function hasGscData(db, userId, projectId) {
   return Boolean(row);
 }
 
+/** finished_at (Date) of the latest completed gsc source run, or null when unknown/unavailable. */
+export async function latestGscFinishedAt(userId, projectId, db = defaultDb) {
+  try {
+    const row = await db.queryOne(
+      `SELECT sr.finished_at AS finished_at
+         FROM project_sync_source_runs sr
+         JOIN project_sync_runs r ON r.id = sr.run_id
+        WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc' AND sr.status = 'completed'
+        ORDER BY sr.id DESC LIMIT 1`,
+      [Number(userId), projectId]
+    );
+    return row?.finished_at ? fromSqlUtc(row.finished_at) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- the source ----------
 
 export async function runKeywords({ env = {}, project, now, options = {} } = {}) {
@@ -114,6 +131,11 @@ export async function runKeywords({ env = {}, project, now, options = {} } = {})
     if (!settings) throw new Error('Project not found');
 
     progress = await load(userId, projectId, nowDate.getTime(), db);
+    if (progress && (progress.phase === 'context' || progress.phase === 'register')) {
+      // New GSC data landed since this pass began and nothing was registered from it yet: restart.
+      const gscAt = await (options.latestGscFinishedAt || latestGscFinishedAt)(userId, projectId, db);
+      if (gscAt && gscAt.getTime() > progress.startedAt) progress = null;
+    }
     if (!progress) {
       progress = { phase: 'context', windowIdx: 0, cursor: null, relevanceCursor: null, contextChanged: false, startedAt: nowDate.getTime(), totals: emptyTotals() };
       try {
@@ -123,20 +145,28 @@ export async function runKeywords({ env = {}, project, now, options = {} } = {})
       }
     }
 
+    const persist = async (fn) => {
+      try { await fn(); return true; } catch (error) {
+        console.error('[sync-keywords] progress persistence failed:', sanitizeMessage(error?.message));
+        return false;
+      }
+    };
     const finish = async (hasMore) => {
       const t = progress.totals;
+      let progressSaveFailed = false;
       const summary = {
         hasMore, phase: progress.phase, windowDays: progress.phase === 'rollup' ? ROLLUP_WINDOWS[progress.windowIdx] ?? null : (progress.phase === 'register' ? REGISTER_WINDOW : null),
         keywords: t.keywords, classified: t.classified, byAi: t.byAi, needsReview: t.needsReview,
         aiStopped: extra.aiStopped, windows: hasMore ? undefined : STANDARD_WINDOWS.length, contextThin: extra.contextThin
       };
       if (hasMore) {
-        await save(userId, projectId, progress, nowDate, db);
-        delete summary.windows;
+        if (await persist(() => save(userId, projectId, progress, nowDate, db))) delete summary.windows;
+        else { progressSaveFailed = true; summary.hasMore = false; delete summary.phase; delete summary.windowDays; }
       } else {
-        await clear(userId, projectId, db);
+        if (!(await persist(() => clear(userId, projectId, db)))) progressSaveFailed = true;
         delete summary.phase; delete summary.windowDays;
       }
+      if (progressSaveFailed) summary.progressSaveFailed = true;
       return { status: 'completed', recordsProcessed: slice.processed, recordsChanged: slice.changed, summary };
     };
 

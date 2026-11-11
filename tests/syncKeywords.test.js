@@ -200,9 +200,75 @@ test('resumes from saved progress without re-creating indexes', async () => {
 });
 
 test('summary never contains secrets', async () => {
-  const r = await run(fakeDb(), mkDeps());
+  const FAKE_KEY = 'sk-fake-deepseek-0123456789';
+  const deps = mkDeps({ classify: async ({ env }) => ({ classified: 1, byRules: 1, byAi: 0, needsReview: 0, aiStopped: 'error', hasMore: false, nextCursor: null, leaked: env.DEEPSEEK_API_KEY }) });
+  const r = await runKeywords({ env: { DEEPSEEK_API_KEY: FAKE_KEY }, project, now: NOW, options: { db: fakeDb(), deps, budgetMs: 60000 } });
   const s = JSON.stringify(r);
-  assert.ok(!/key|token|secret|bearer/i.test(s.replace(/keywords/g, '')));
+  for (const bad of [FAKE_KEY, 'Bearer', 'apiKey', 'api_key']) assert.ok(!s.includes(bad), bad);
+  const f = await runKeywords({ env: { DEEPSEEK_API_KEY: FAKE_KEY }, project, now: NOW, options: { db: fakeDb(), budgetMs: 1000, deps: mkDeps({ rollup: async () => { throw new Error(`bad Bearer abc ${FAKE_KEY}`); } }) } });
+  assert.ok(!JSON.stringify(f).includes('Bearer abc'));
+});
+
+test('contract: real classifyProjectKeywords and buildRollups accept the arguments the source passes', async () => {
+  const db = {
+    queryOne: async (sql) => (/FROM gsc_history/.test(sql) && !/snapshot_date/.test(sql) ? { n: 1 } : null),
+    query: async () => [],
+    insert: async () => ({ affectedRows: 1 }),
+    update: async () => ({ affectedRows: 0 })
+  };
+  const real = {
+    getKwSettings: async () => ({ brandVariations: [], aiBatchesPerRun: 3, visibleMinScore: 60, partialMinScore: 40 }),
+    ensureContext: async () => ({ context: { name: 'Acme', domain: 'acme.com', terms: [], phrases: [], brandTerms: [], thin: false }, changed: false }),
+    ensureGscHistoryIndexes: async () => ({})
+  };
+  const r = await runKeywords({ project, now: NOW, options: {
+    db, budgetMs: 60000, deps: real,
+    classifyDeps: { getKwSettings: real.getKwSettings, ensureContext: real.ensureContext, resolveApiKey: async () => '' }
+  } });
+  assert.equal(r.status, 'completed', r.error);
+  assert.equal(r.summary.hasMore, false);
+  assert.equal(r.summary.windows, STANDARD_WINDOWS.length);
+  const rollupSrc = readFileSync(new URL('../functions/_lib/kw-rollup.js', import.meta.url), 'utf8');
+  assert.ok(rollupSrc.split(/\s+/).join(" ").includes('export async function buildRollups({ userId, projectId, windowDays, settings, context, brandTerms, now, budgetMs, cursor = null, clock'));
+  const classSrc = readFileSync(new URL('../functions/_lib/kw-relevance-ai.js', import.meta.url), 'utf8');
+  assert.ok(classSrc.split(/\s+/).join(" ").includes('export async function classifyProjectKeywords({ userId, projectId, env = {}, now = new Date(), budgetMs = 60000, cursor = 0, contextChanged = false, db = defaultDb, deps = {}'));
+});
+
+test('stale pass restart: progress in context/register older than the latest completed gsc run is discarded', async () => {
+  const saved = { phase: 'register', windowIdx: 0, cursor: { windowEnd: 'x', query: 'q' }, relevanceCursor: null, contextChanged: false, startedAt: NOW.getTime() - 60000, totals: { keywords: 99, classified: 0, byAi: 0, needsReview: 0 } };
+  const log = [];
+  let cursorSeen;
+  const deps = mkDeps({ log, rollup: async ({ windowDays, cursor }) => { if (windowDays === 365) cursorSeen = cursor; return { keywords: 1, rollups: 1, hasMore: false, nextCursor: null }; } });
+  await run(fakeDb({ progress: JSON.stringify(saved) }), deps, { latestGscFinishedAt: async () => new Date(NOW.getTime() - 1000) });
+  assert.equal(cursorSeen, null);
+  assert.ok(log.includes('indexes')); // treated as a new pass
+  // older gsc run: keep resuming; classify-phase progress is never discarded
+  const log2 = [];
+  let cursor2;
+  await run(fakeDb({ progress: JSON.stringify(saved) }), mkDeps({ log: log2, rollup: async ({ windowDays, cursor }) => { if (windowDays === 365) cursor2 = cursor; return { keywords: 1, rollups: 1, hasMore: false, nextCursor: null }; } }),
+    { latestGscFinishedAt: async () => new Date(NOW.getTime() - 120000) });
+  assert.deepEqual(cursor2, saved.cursor);
+  const log3 = [];
+  await run(fakeDb({ progress: JSON.stringify({ ...saved, phase: 'classify', cursor: null }) }), mkDeps({ log: log3 }), { latestGscFinishedAt: async () => new Date(NOW.getTime() - 1000) });
+  assert.ok(!log3.includes('indexes'));
+});
+
+test('progress persistence failures never fail the source', async () => {
+  const orig = console.error; const logs = []; console.error = (...a) => logs.push(a.join(' '));
+  try {
+    const db = fakeDb();
+    const r = await run(db, mkDeps(), { clearProgress: async () => { throw new Error('clear boom Bearer zzz'); } });
+    assert.equal(r.status, 'completed');
+    assert.equal(r.summary.hasMore, false);
+    assert.equal(r.summary.progressSaveFailed, true);
+    assert.ok(!logs.join(' ').includes('zzz'));
+    let clockMs = 0;
+    const slow = mkDeps({ rollup: async () => { clockMs += 50000; return { keywords: 1, rollups: 1, hasMore: false, nextCursor: null }; } });
+    const r2 = await run(fakeDb(), slow, { budgetMs: 40000, clock: () => clockMs, saveProgress: async () => { throw new Error('save boom'); } });
+    assert.equal(r2.status, 'completed');
+    assert.equal(r2.summary.hasMore, false);
+    assert.equal(r2.summary.progressSaveFailed, true);
+  } finally { console.error = orig; }
 });
 
 test('ensureKwProgressColumn adds only when missing, tolerates 1060, rethrows others', async () => {

@@ -27,7 +27,7 @@ const TABS = [
   { id: "settings", label: "Settings" },
 ];
 const PAGE_STATES = ["", "new", "updated", "unchanged", "removed", "blocked", "error"];
-const SOURCE_LABELS = { gsc: "Search Console", crawl: "Website crawl", pagespeed: "PageSpeed" };
+const SOURCE_LABELS = { gsc: "Search Console", keywords: "Keywords", crawl: "Website crawl", pagespeed: "PageSpeed" };
 const STATE_TONE = { new: "info", updated: "info", unchanged: "muted", removed: "warning", blocked: "warning", error: "error" };
 
 const panelClass = "rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5";
@@ -358,6 +358,7 @@ const RUN_BUTTONS = [
   { label: "Run incremental sync", scope: "all", mode: "incremental" },
   { label: "Crawl only", scope: "crawl" },
   { label: "Search Console only", scope: "gsc" },
+  { label: "Keywords only", scope: "keywords" },
   { label: "PageSpeed only", scope: "pagespeed" },
 ];
 

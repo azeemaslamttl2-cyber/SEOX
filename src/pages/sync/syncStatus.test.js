@@ -164,3 +164,13 @@ test('unconfigured PageSpeed gets a plain-language label', () => {
   assert.equal(describeSourceSummary(src).tone, 'warning');
   assert.equal(describeSourceCell([{ source: 'pagespeed', ...src }], ['pagespeed'], true).label, 'Not configured');
 });
+
+test('describeSourceSummary explains keyword aiStopped / contextThin / needsReview in plain language', () => {
+  const d = describeSourceSummary({ status: 'completed', summary: { aiStopped: 'error', contextThin: true, needsReview: 12 } });
+  assert.equal(d.tone, 'warning');
+  assert.match(d.note, /AI scoring stopped/);
+  assert.match(d.note, /thin/);
+  assert.match(d.note, /12 keywords are waiting for review/);
+  assert.equal(describeSourceSummary({ status: 'completed', summary: { needsReview: 0, contextThin: false } }).tone, 'success');
+  assert.equal(describeSourceCell([{ source: 'keywords', status: 'failed' }], ['keywords'], true).tone, 'error');
+});

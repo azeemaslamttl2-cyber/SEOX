@@ -601,3 +601,64 @@ test('resume delay is 4.5 minutes', async () => {
   await runProjectSync({}, args, deps(store, [src('a', ok({ hasMore: true }))]));
   assert.equal(store.log.releases[0].nextRunAt.getTime() - NOW.getTime(), 270000);
 });
+
+// ---- A5 review fixes ----
+const kwSettingsBase = () => ({ ...baseSettings });
+const mkClockSources = (seen, clockRef, burn, kwResult = { status: 'completed', summary: { hasMore: false } }) => [
+  src('gsc', async (ctx) => { seen.push(['gsc', ctx.options.budgetMs]); clockRef.t += burn.gsc; return { status: 'completed' }; }),
+  src('keywords', async (ctx) => { seen.push(['keywords', ctx.options.budgetMs]); clockRef.t += burn.keywords; return kwResult; }),
+  src('crawl', async (ctx) => { seen.push(['crawl', ctx.options.budgetMs]); clockRef.t += burn.crawl || 0; return { status: 'completed' }; }),
+  src('pagespeed', async (ctx) => { seen.push(['pagespeed', ctx.options.budgetMs]); return { status: 'completed' }; })
+];
+
+test('A5 I1: full run with crawl behind keywords keeps the crawl minimum; keywords gets the remainder', async () => {
+  const clockRef = { t: T0 };
+  const seen = [];
+  const sources = mkClockSources(seen, clockRef, { gsc: 20000, keywords: 50000 }).filter((s) => s.key !== 'pagespeed');
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, { store, sources, now: () => new Date(clockRef.t), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(seen, [['gsc', 60000], ['keywords', 50000], ['crawl', 20000]]);
+});
+
+test('A5 I1: with PageSpeed also pending, keywords is deadline-skipped into the resume set; crawl and PageSpeed run', async () => {
+  const clockRef = { t: T0 };
+  const seen = [];
+  const sources = mkClockSources(seen, clockRef, { gsc: 20000, keywords: 50000, crawl: 25000 });
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000 }, { store, sources, now: () => new Date(clockRef.t), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(seen.map((s) => s[0]), ['gsc', 'crawl', 'pagespeed']);
+  assert.ok(seen.find((s) => s[0] === 'crawl')[1] >= 20000);
+  assert.ok(store.log.finishedSources.some((f) => f.summary?.skipped === 'deadline'));
+  assert.deepEqual(store.log.releases[0].resume.scope, ['keywords']);
+});
+
+test('A5 I1: resume slice order is pagespeed, crawl, keywords; keywords last gets the remainder; chain ends', async () => {
+  const clockRef = { t: T0 };
+  const seen = [];
+  const sources = mkClockSources(seen, clockRef, { gsc: 0, keywords: 1000, crawl: 10000 });
+  const normal = new Date(T0 + 3600000).toISOString();
+  const store = fakeStore();
+  await runProjectSync({}, { ...args, deadlineMs: T0 + 100000, settings: { ...kwSettingsBase(), crawlEnabled: true, integrations: ['pagespeed'], resumeScope: ['keywords', 'crawl', 'pagespeed'], normalNextRunAt: normal } },
+    { store, sources, now: () => new Date(clockRef.t), loadProject: async () => ({ user_id: 1, project_id: 'p1' }) });
+  assert.deepEqual(seen.map((s) => s[0]), ['pagespeed', 'crawl', 'keywords']);
+  assert.equal(store.log.releases[0].resume, null); // nothing pending: no infinite chain
+});
+
+test('A5 I2: keywords failure alone resumes ONLY keywords under backoff; gsc/crawl are not re-run', async () => {
+  const store = fakeStore();
+  const calls = [];
+  const sources = [
+    src('gsc', async () => { calls.push('gsc'); return { status: 'completed' }; }),
+    src('keywords', async () => { calls.push('keywords'); return { status: 'failed', error: 'x', summary: {} }; }),
+    src('crawl', async () => { calls.push('crawl'); return { status: 'completed' }; })
+  ];
+  await runProjectSync({}, args, deps(store, sources));
+  const rel = store.log.releases[0];
+  assert.deepEqual(rel.resume.scope, ['keywords']);
+  assert.equal(rel.failed, true);
+  assert.ok(rel.nextRunAt.getTime() === rel.resume.normalNextRunAt.getTime()); // failed release uses the normal slot (SQL LEAST backoff)
+  calls.length = 0;
+  const store2 = fakeStore();
+  await runProjectSync({}, { ...args, settings: { ...baseSettings, resumeScope: ['keywords'], normalNextRunAt: new Date(NOW.getTime() + 3600000).toISOString() } }, deps(store2, sources));
+  assert.deepEqual(calls, ['keywords']);
+});

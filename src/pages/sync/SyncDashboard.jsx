@@ -102,6 +102,21 @@ function SourceCell({ sources, keys, enabled }) {
   );
 }
 
+// Compact keywords line under the Search Console cell; only shown once keywords has a result.
+function KeywordsLine({ sources }) {
+  const cell = describeSourceCell(sources, ["keywords"], true);
+  if (!cell.hasResult) return null;
+  return (
+    <div className="mt-1 flex max-w-[180px] items-center gap-1">
+      <span className="text-[11px] text-white/35">Keywords</span>
+      <Chip tone={cell.tone} title={cell.note || undefined}>
+        {(cell.tone === "warning" || cell.tone === "error") && <AlertTriangle className="h-3 w-3" />}
+        {cell.label}
+      </Chip>
+    </div>
+  );
+}
+
 function otherKeys(row) {
   const keys = (row.last_run_sources || []).map((x) => x.source).filter((k) => k !== "gsc" && k !== "crawl" && k !== "keywords");
   return keys.length ? keys : ["pagespeed"];
@@ -363,7 +378,10 @@ export default function SyncDashboard() {
                           <span className="text-white/35">No URLs yet</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5"><SourceCell sources={row.last_run_sources} keys={["gsc"]} enabled={Boolean(row.gsc_enabled)} /></td>
+                      <td className="px-4 py-3.5">
+                        <SourceCell sources={row.last_run_sources} keys={["gsc"]} enabled={Boolean(row.gsc_enabled)} />
+                        <KeywordsLine sources={row.last_run_sources} />
+                      </td>
                       <td className="px-4 py-3.5">
                         <SourceCell
                           sources={row.last_run_sources}
