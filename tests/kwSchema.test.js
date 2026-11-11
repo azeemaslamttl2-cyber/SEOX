@@ -154,3 +154,52 @@ test('source scan: kw*/keyword-intelligence* sources compare string columns agai
   }
   assert.ok(scanned >= 2);
 });
+
+test('lock_wait_timeout is restored on success, on a busy skip, and on throw', async () => {
+  const restores = (p) => p.calls.filter((c) => /lock_wait_timeout = DEFAULT/.test(c)).length;
+  const ok = idxPool();
+  await ensureGscHistoryIndex(ok);
+  assert.equal(restores(ok), 1);
+  const busy = idxPool({ createErr: err(1205, 'ER_LOCK_WAIT_TIMEOUT') });
+  await ensureGscHistoryIndex(busy);
+  assert.equal(restores(busy), 1);
+  const boom = idxPool({ createErr: err(1, 'boom') });
+  await assert.rejects(ensureGscHistoryIndex(boom), /boom/);
+  assert.equal(restores(boom), 1);
+  // No SET issued on early skips -> nothing to restore.
+  const exists = idxPool({ hasIndex: true });
+  await ensureGscHistoryIndex(exists);
+  assert.equal(restores(exists), 0);
+});
+
+test('failed restore destroys the dedicated connection; otherwise it is released', async () => {
+  const mk = (failRestore) => {
+    const inner = idxPool();
+    const st = { released: 0, destroyed: 0 };
+    const conn = {
+      query: async (sql, p) => {
+        if (failRestore && /DEFAULT/.test(sql)) throw new Error('restore failed');
+        return inner.query(sql, p);
+      },
+      release: () => { st.released++; },
+      destroy: () => { st.destroyed++; }
+    };
+    return { st, pool: { getConnection: async () => conn } };
+  };
+  const bad = mk(true);
+  assert.deepEqual(await ensureGscHistoryIndex(bad.pool), { created: true });
+  assert.deepEqual(bad.st, { released: 0, destroyed: 1 });
+  const good = mk(false);
+  await ensureGscHistoryIndex(good.pool);
+  assert.deepEqual(good.st, { released: 1, destroyed: 0 });
+
+  // No destroy available: still released.
+  const inner = idxPool();
+  let released = 0;
+  const pool = { getConnection: async () => ({
+    query: async (sql, p) => { if (/DEFAULT/.test(sql)) throw new Error('x'); return inner.query(sql, p); },
+    release: () => { released++; }
+  }) };
+  await ensureGscHistoryIndex(pool);
+  assert.equal(released, 1);
+});

@@ -136,16 +136,19 @@ export const GSC_INDEX_MAX_ROWS = 5000000;
 
 /**
  * Guarded, non-blocking CREATE INDEX on gsc_history (MySQL has no IF NOT EXISTS
- * for indexes). NOT called from the request path: run it from the deploy script
- * (pass { force: true }) or the keywords sync source inside try/catch.
+ * for indexes). NOT called from the request path. Intended callers: (a) the deploy
+ * script, with { force: true }; (b) the keywords sync source, inside try/catch
+ * (to be wired in Task A5; not yet written).
  * Resolves to { created, reason? }; reason is exists | no_table | too_large | busy.
  * Throws only for unexpected errors. Uses a dedicated pool connection when the
- * pool offers getConnection (so lock_wait_timeout is session-scoped), else pool.query.
+ * pool offers getConnection, else pool.query. lock_wait_timeout is restored to
+ * DEFAULT afterwards; if the restore fails the connection is destroyed, not pooled.
  */
 export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS, force = false } = {}) {
   if (!pool) return { created: false, reason: 'no_table' };
   const conn = typeof pool.getConnection === 'function' ? await pool.getConnection() : null;
   const q = (sql, params) => (conn || pool).query(sql, params);
+  let timeoutSet = false;
   try {
     const [tbl] = await q(
       `SELECT TABLE_ROWS AS n FROM information_schema.TABLES
@@ -160,6 +163,7 @@ export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS
     if (rows && rows.length) return { created: false, reason: 'exists' };
     if (!force && Number(tbl[0].n) > maxRows) return { created: false, reason: 'too_large' };
     try {
+      timeoutSet = true;
       await q('SET SESSION lock_wait_timeout = 5');
       await q(
         `CREATE INDEX ${GSC_INDEX} ON gsc_history (project_id, snapshot_date, query(100)) ALGORITHM=INPLACE, LOCK=NONE`
@@ -176,6 +180,17 @@ export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS
       throw error;
     }
   } finally {
-    if (conn && typeof conn.release === 'function') conn.release();
+    let restored = true;
+    if (timeoutSet) {
+      try {
+        await q('SET SESSION lock_wait_timeout = DEFAULT');
+      } catch {
+        restored = false;
+      }
+    }
+    if (conn) {
+      if (!restored && typeof conn.destroy === 'function') conn.destroy();
+      else if (typeof conn.release === 'function') conn.release();
+    }
   }
 }
