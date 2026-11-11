@@ -158,6 +158,7 @@ const ArticlePrompts = lazy(() => import("./pages/studio/ArticlePrompts.jsx"));
 const AllArticles = lazy(() => import("./pages/studio/AllArticles.jsx"));
 const ArticleDetail = lazy(() => import("./pages/studio/ArticleDetail.jsx"));
 const StudioSettings = lazy(() => import("./pages/studio/StudioSettings.jsx"));
+const PublishedArticles = lazy(() => import("./pages/studio/PublishedArticles.jsx"));
 const StudioComingSoon = lazy(() => import("./components/studio/StudioComingSoon.jsx"));
 
 /* ---- Content Writing ---- */
@@ -585,7 +586,7 @@ export default function App() {
               <Route path="/studio/articles/:id" element={<ArticleDetail />} />
               <Route path="/studio/prompts" element={<ArticlePrompts />} />
               <Route path="/studio/calendar" element={<ContentCalendar />} />
-              <Route path="/studio/published" element={<StudioComingSoon title="Published" phase="Phase 8" />} />
+              <Route path="/studio/published" element={<PublishedArticles />} />
               <Route path="/studio/settings" element={<StudioSettings />} />
               <Route path="/studio/*" element={<Navigate to="/studio/overview" replace />} />
             </Route>

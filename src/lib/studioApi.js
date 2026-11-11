@@ -145,3 +145,16 @@ export const rescheduleTopic = (projectId, topicId, plannedDate, extra = {}) =>
 
 export const autoSchedule = (projectId, { startDate, perWeek }) =>
   studioRequest('POST', 'calendar', { body: { action: 'auto-schedule', projectId, startDate, perWeek } });
+
+// Published Articles + GSC performance feedback (Tasks 8.2 / 8.3)
+export const fetchPublishedArticles = (projectId, { signal } = {}) =>
+  studioRequest('GET', 'performance', { query: { projectId, list: 'published' }, signal });
+
+export const fetchArticlePerformance = (projectId, articleId, { signal } = {}) =>
+  studioRequest('GET', 'performance', { query: { projectId, articleId }, signal });
+
+export const syncArticlePerformance = (projectId, articleId) =>
+  studioRequest('POST', 'performance', { query: { projectId }, body: { action: 'sync', articleId } });
+
+export const requestArticleRefresh = (projectId, articleId) =>
+  studioRequest('POST', 'articles', { query: { projectId }, body: { id: articleId, action: 'request-refresh' } });
