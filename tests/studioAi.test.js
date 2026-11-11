@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { callStudioAi, validate, StudioAiError } from '../functions/_lib/studio-ai.js';
+
+const KEY = 'sk-secret-key-123';
+const schema = {
+  type: 'object',
+  required: ['title', 'tags'],
+  properties: {
+    title: { type: 'string' },
+    kind: { type: 'string', enum: ['a', 'b'] },
+    tags: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 },
+  },
+};
+
+const reply = (content, usage = { prompt_tokens: 100, completion_tokens: 50 }) => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ choices: [{ message: { content } }], usage }),
+});
+const fail = (status) => ({ ok: false, status, json: async () => ({ error: { message: `err ${status} ${KEY}` } }) });
+
+function setup(responses, { key = KEY, dbFail = false } = {}) {
+  const calls = [];
+  const sleeps = [];
+  const rows = [];
+  const queue = [...responses];
+  const deps = {
+    fetch: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body), headers: init.headers });
+      const next = queue.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    },
+    sleep: async (ms) => { sleeps.push(ms); },
+    resolveKey: async () => key,
+    db: { insert: async (sql, params) => { if (dbFail) throw new Error('db down'); rows.push({ sql, params }); } },
+  };
+  const args = { db: deps.db, env: {}, user: { id: 7 }, projectId: 'p1', feature: 'studio.test', system: 'SYS', data: { a: 1 }, schema, deps };
+  return { calls, sleeps, rows, args };
+}
+
+const good = JSON.stringify({ title: 't', tags: ['x'] });
+
+test('success builds messages and writes ledger', async () => {
+  const { calls, rows, args } = setup([reply(good)]);
+  const out = await callStudioAi(args);
+  assert.deepEqual(out.json, { title: 't', tags: ['x'] });
+  assert.equal(out.usage.in, 100);
+  assert.equal(out.usage.out, 50);
+  const body = calls[0].body;
+  assert.deepEqual(body.response_format, { type: 'json_object' });
+  assert.equal(body.messages[0].role, 'system');
+  assert.ok(body.messages[0].content.startsWith('SYS'));
+  assert.equal(body.messages[1].content, 'DATA:\n{"a":1}');
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].sql, /usage_ledger/);
+  assert.ok(rows[0].params.includes('studio.test'));
+  assert.ok(rows[0].params.includes(150));
+  assert.ok(rows[0].params.includes('deepseek'));
+});
+
+test('429 retries with backoff then succeeds', async () => {
+  const { sleeps, args } = setup([fail(429), fail(503), reply(good)]);
+  const out = await callStudioAi(args);
+  assert.deepEqual(sleeps, [2000, 6000]);
+  assert.equal(out.json.title, 't');
+});
+
+test('exhausted upstream retries throw upstream retryable', async () => {
+  const { args } = setup([fail(500), fail(500), fail(500)]);
+  await assert.rejects(callStudioAi(args), (e) => e instanceof StudioAiError && e.code === 'upstream' && e.retryable === true);
+});
+
+test('invalid JSON is repaired once with errors appended', async () => {
+  const { calls, args } = setup([reply('not json'), reply(good)]);
+  const out = await callStudioAi(args);
+  assert.equal(out.json.title, 't');
+  assert.equal(calls.length, 2);
+  const msgs = calls[1].body.messages;
+  assert.equal(msgs.length, 4);
+  assert.equal(msgs[2].role, 'assistant');
+  assert.match(msgs[3].content, /JSON/i);
+});
+
+test('schema failure twice -> invalid_output', async () => {
+  const bad = JSON.stringify({ title: 5 });
+  const { calls, args } = setup([reply(bad), reply(bad)]);
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'invalid_output' && e.retryable === false);
+  assert.equal(calls.length, 2);
+});
+
+test('no key -> no_key without fetching', async () => {
+  const { calls, args } = setup([], { key: '' });
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'no_key' && e.retryable === false);
+  assert.equal(calls.length, 0);
+});
+
+test('key never appears in error text', async () => {
+  const { args } = setup([fail(401)]);
+  await assert.rejects(callStudioAi(args), (e) => {
+    assert.ok(!String(e.message).includes(KEY));
+    assert.ok(!JSON.stringify({ ...e, message: e.message }).includes(KEY));
+    return e.code === 'upstream' && e.retryable === false;
+  });
+});
+
+test('timeout maps to timeout code', async () => {
+  const err = Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+  const { args } = setup([err]);
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'timeout');
+});
+
+test('ledger failure does not fail the call', async () => {
+  const { args } = setup([reply(good)], { dbFail: true });
+  const out = await callStudioAi(args);
+  assert.equal(out.json.title, 't');
+});
+
+test('validate: types, required, enum, array limits', () => {
+  assert.equal(validate(schema, { title: 't', tags: ['a'] }).ok, true);
+  assert.equal(validate(schema, { tags: ['a'] }).ok, false);
+  assert.equal(validate(schema, { title: 't', tags: [] }).ok, false);
+  assert.equal(validate(schema, { title: 't', tags: ['1', '2', '3', '4'] }).ok, false);
+  assert.equal(validate(schema, { title: 't', tags: ['a'], kind: 'z' }).ok, false);
+  assert.equal(validate(schema, { title: 't', tags: [1] }).ok, false);
+  assert.equal(validate({ type: 'object' }, []).ok, false);
+  assert.equal(validate({ type: 'number' }, 'x').ok, false);
+});
