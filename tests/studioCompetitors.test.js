@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFakeStudioDb } from './helpers/studio-fake-db.js';
+import { HANDLERS, runDueJobs } from '../functions/_lib/studio-jobs.js';
+import { enqueueStageJob } from '../functions/_lib/studio-workflow.js';
+import { maybeStartStudioRun } from '../functions/_lib/studio-kickoff.js';
+import { StudioAiError } from '../functions/_lib/studio-ai.js';
+import { NotConfiguredError, SerpError } from '../functions/_lib/studio-serp.js';
+import { extractPage } from '../functions/_lib/studio-competitors.js';
+import { handleStudioCompetitorsRequest } from '../functions/api/studio/competitors.js';
+import '../functions/_lib/studio-handlers.js';
+
+const serpRow = (rank, host, path = '/guide') => ({ rank, url: `https://${host}${path}`, domain: host, title: `${host} title`, description: 'd' });
+const HOSTS = ['a.com', 'b.com', 'c.com', 'd.com', 'e.com'];
+
+const pageFor = (host) => ({
+  status: 200, finalUrl: `https://${host}/guide`, contentType: 'text/html',
+  parsed: {
+    contentText: `How to choose running shoes. ${'Lots of useful words about shoes. '.repeat(40)}`,
+    headings: [{ tag: 'h1', text: 'Running shoes guide' }, { tag: 'h2', text: 'What is pronation?' }, { tag: 'h2', text: 'Cushioning' }],
+    audit: { titleText: `${host} guide`, metaDescriptionText: 'A guide', wordCount: 321 }
+  }
+});
+
+function makeDeps({ serp, robots = {}, failHosts = [], ai } = {}) {
+  const log = { serpKeywords: [], fetched: [], robotsFetched: [], aiCalls: 0 };
+  return {
+    log,
+    deps: {
+      getStudioSettings: async () => ({ geo: 'United Kingdom', stages: {} }),
+      getProfile: async () => ({ profile: { domain: 'mysite.com', geo_targeting: 'US', known_competitors: ['old.com'] } }),
+      listPages: async () => [{ title: 'Our trail shoe page', h1: 'Trail shoes', url: 'https://mysite.com/trail' }],
+      serpOrganic: async (params) => {
+        log.serpKeywords.push({ keyword: params.keyword, location: params.location, ownDomain: params.ownDomain });
+        return (serp || (async () => HOSTS.map((h, i) => serpRow(i + 1, h))))(params);
+      },
+      fetchPage: async (url) => {
+        const u = new URL(url);
+        if (u.pathname === '/robots.txt') {
+          log.robotsFetched.push(u.hostname);
+          return { status: 200, contentType: 'text/plain', text: robots[u.hostname] || '' };
+        }
+        log.fetched.push(u.hostname);
+        if (failHosts.includes(u.hostname)) throw new Error('Connection failed');
+        return pageFor(u.hostname);
+      },
+      callAi: async ({ data }) => {
+        log.aiCalls += 1;
+        if (ai) return ai(data);
+        return { json: {
+          covered_subtopics: ['pronation', 'cushioning'], common_structure: ['intro', 'buying guide'], faqs: ['What is pronation?'],
+          depth_benchmark: { level: 'in_depth', notes: 'Typically 1,500+ words' }, content_gaps: ['trail-specific advice']
+        } };
+      }
+    }
+  };
+}
+
+async function setup({ topics = [{ name: 'Running shoes', kw: 'running shoes', secondary: ['best running shoes'] }], ...opts } = {}) {
+  const db = createFakeStudioDb();
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  db.t.jobs.forEach((j) => { j.status = 'done'; });
+  const run = db.t.runs[0];
+  const ids = [];
+  for (const t of topics) {
+    const id = db.t.topics.length + 1;
+    db.t.topics.push({
+      id, user_id: 1, project_id: 'p1', parent_id: null, kind: 'main', name: t.name, primary_keyword: t.kw,
+      secondary_keywords: JSON.stringify(t.secondary || []), approval: 'approved', dedupe_key: `k${id}`
+    });
+    ids.push(id);
+    await enqueueStageJob({ db }, run, { jobType: 'studio.competitors', stage: 'competitors', topicId: id });
+  }
+  db.t.profiles.push({ user_id: 1, project_id: 'p1', profile: JSON.stringify({ name: 'x', known_competitors: ['old.com'] }), source_hash: 'h', version: 1, status: 'ready', built_at: '2026-01-01 00:00:00' });
+  return { db, run, ids, ...makeDeps(opts) };
+}
+const drain = async (db, deps, max = 30) => {
+  for (let i = 0; i < max; i += 1) {
+    db.t.jobs.forEach((j) => { if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00'; });
+    const res = await runDueJobs({ db, deps, limit: 1 });
+    if (!res.claimed) return;
+  }
+};
+const stage = (db, id) => db.t.stages.find((s) => s.stage === 'competitors' && Number(s.topic_id) === id);
+const pagesOf = (db, id) => db.t.compPages.filter((p) => p.topic_id === id);
+const researchOf = (db, id) => db.t.research.find((r) => r.topic_id === id);
+
+test('happy path: SERP -> up to 5 distinct domains -> pages stored -> research ready', async () => {
+  const { db, deps, ids, log } = await setup();
+  await drain(db, deps);
+  const [id] = ids;
+  assert.equal(log.serpKeywords[0].keyword, 'running shoes');
+  assert.equal(log.serpKeywords[0].location, 'United Kingdom'); // settings.geo wins over profile geo
+  assert.equal(log.serpKeywords[0].ownDomain, 'mysite.com');
+  assert.equal(log.serpKeywords.length, 1); // enough domains, no secondary keyword lookup
+  const pages = pagesOf(db, id);
+  assert.equal(pages.length, 5);
+  assert.ok(pages.every((p) => p.status === 'fetched' && p.word_count === 321));
+  assert.deepEqual(JSON.parse(pages[0].faqs), ['What is pronation?']);
+  assert.ok(pages[0].content_text.length <= 60000);
+  const r = researchOf(db, id);
+  assert.equal(r.status, 'ready');
+  const summary = JSON.parse(r.summary);
+  assert.deepEqual(summary.covered_subtopics, ['pronation', 'cushioning']);
+  assert.equal(summary.depth_benchmark.words.median, 321);
+  assert.deepEqual(JSON.parse(r.gaps), ['trail-specific advice']);
+  assert.equal(stage(db, id).status, 'done');
+  assert.deepEqual(JSON.parse(db.t.profiles[0].profile).known_competitors, ['old.com', ...HOSTS]);
+});
+
+test('user-edited known_competitors is never overwritten', async () => {
+  const { db, deps } = await setup();
+  db.t.profiles[0].profile = JSON.stringify({ name: 'x', known_competitors: ['mine.com'], user_edited: ['known_competitors'] });
+  await drain(db, deps);
+  assert.deepEqual(JSON.parse(db.t.profiles[0].profile).known_competitors, ['mine.com']);
+});
+
+test('a hallucinated URL in the AI output is ignored; only SERP URLs are stored', async () => {
+  const fake = 'https://hallucinated.example/made-up';
+  const ai = async () => ({ json: {
+    covered_subtopics: [`pronation see ${fake}`], common_structure: ['intro'], faqs: [], depth_benchmark: { level: 'moderate', notes: `per ${fake}` },
+    content_gaps: ['gap one'], competitors: [{ url: fake, domain: 'hallucinated.example' }], urls: [fake]
+  } });
+  const { db, deps, ids } = await setup({ ai });
+  await drain(db, deps);
+  const r = researchOf(db, ids[0]);
+  assert.equal(r.status, 'ready');
+  assert.ok(!/hallucinated/.test(`${r.summary}${r.gaps}${r.serp}`));
+  assert.ok(!pagesOf(db, ids[0]).some((p) => /hallucinated/.test(p.url)));
+  const urls = JSON.parse(r.summary).competitors.map((c) => c.url);
+  assert.ok(urls.length && urls.every((u) => HOSTS.some((h) => u === `https://${h}/guide`)));
+});
+
+test('robots-blocked page is recorded as skipped and replaced by the next candidate', async () => {
+  const serp = async () => ['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com'].map((h, i) => serpRow(i + 1, h));
+  const { db, deps, ids, log } = await setup({ serp, robots: { 'b.com': 'User-agent: *\nDisallow: /' } });
+  await drain(db, deps);
+  const b = pagesOf(db, ids[0]).find((p) => p.domain === 'b.com');
+  assert.equal(b.status, 'skipped');
+  assert.match(b.error, /robots/i);
+  assert.ok(!log.fetched.includes('b.com'));
+  assert.equal(pagesOf(db, ids[0]).filter((p) => p.status === 'fetched').length, 5);
+  assert.equal(log.robotsFetched.filter((h) => h === 'a.com').length, 1); // robots fetched once per domain
+  assert.equal(researchOf(db, ids[0]).status, 'ready');
+});
+
+test('few SERP domains: at most 2 secondary keywords are used', async () => {
+  const serp = async ({ keyword }) => (keyword === 'running shoes' ? [serpRow(1, 'a.com'), serpRow(2, 'b.com')] : [serpRow(1, 'b.com'), serpRow(2, 'c.com'), serpRow(3, 'd.com')]);
+  const { db, deps, ids, log } = await setup({ serp, topics: [{ name: 'Running shoes', kw: 'running shoes', secondary: ['best running shoes', 'shoe guide', 'third one'] }] });
+  await drain(db, deps);
+  assert.deepEqual(log.serpKeywords.map((k) => k.keyword), ['running shoes', 'best running shoes', 'shoe guide']);
+  assert.deepEqual(pagesOf(db, ids[0]).map((p) => p.domain).sort(), ['a.com', 'b.com', 'c.com', 'd.com']);
+});
+
+test('SERP not configured: stage awaiting with the config message, nothing faked', async () => {
+  const serp = async () => { throw new NotConfiguredError(); };
+  const { db, deps, ids } = await setup({ serp });
+  await drain(db, deps);
+  assert.equal(stage(db, ids[0]).status, 'awaiting');
+  assert.match(stage(db, ids[0]).error, /not configured/i);
+  assert.equal(pagesOf(db, ids[0]).length, 0);
+  assert.equal(researchOf(db, ids[0]), undefined);
+  assert.notEqual(db.t.runs[0].status, 'failed');
+});
+
+test('zero SERP results fail that topic only; the other topic completes', async () => {
+  const serp = async ({ keyword }) => (keyword === 'empty topic' ? [] : HOSTS.map((h, i) => serpRow(i + 1, h)));
+  const { db, deps, ids } = await setup({ serp, topics: [{ name: 'Empty', kw: 'empty topic' }, { name: 'Running shoes', kw: 'running shoes' }] });
+  await drain(db, deps);
+  assert.equal(stage(db, ids[0]).status, 'failed');
+  assert.match(stage(db, ids[0]).error, /No usable organic SERP results/);
+  assert.equal(researchOf(db, ids[0]).status, 'failed');
+  assert.equal(stage(db, ids[1]).status, 'done');
+  assert.equal(researchOf(db, ids[1]).status, 'ready');
+});
+
+test('a permanent SERP error fails the topic; a retryable one is retried then recovers', async () => {
+  let calls = 0;
+  const serp = async () => {
+    calls += 1;
+    if (calls === 1) throw new SerpError('rate limited', { retryable: true });
+    return HOSTS.map((h, i) => serpRow(i + 1, h));
+  };
+  const { db, deps, ids } = await setup({ serp });
+  await drain(db, deps);
+  assert.equal(calls, 2);
+  assert.equal(stage(db, ids[0]).status, 'done');
+
+  const bad = await setup({ serp: async () => { throw new SerpError('bad credentials', { retryable: false }); } });
+  await drain(bad.db, bad.deps);
+  assert.equal(stage(bad.db, bad.ids[0]).status, 'failed');
+});
+
+test('fewer than 2 fetched pages: stage failed with the reason, partial pages kept; 2 is enough', async () => {
+  const serp = async () => ['a.com', 'b.com', 'c.com'].map((h, i) => serpRow(i + 1, h));
+  const few = await setup({ serp, failHosts: ['b.com', 'c.com'] });
+  await drain(few.db, few.deps);
+  assert.equal(stage(few.db, few.ids[0]).status, 'failed');
+  assert.match(stage(few.db, few.ids[0]).error, /Only 1 competitor page/);
+  assert.equal(pagesOf(few.db, few.ids[0]).filter((p) => p.status === 'failed').length, 2);
+  assert.equal(few.log.aiCalls, 0);
+
+  const partial = await setup({ serp, failHosts: ['c.com'] });
+  await drain(partial.db, partial.deps);
+  assert.equal(stage(partial.db, partial.ids[0]).status, 'done');
+  assert.equal(researchOf(partial.db, partial.ids[0]).status, 'ready');
+});
+
+test('research AI: no key -> awaiting; invalid output is retried then fails', async () => {
+  const nokey = await setup({ ai: async () => { throw new StudioAiError('no_key', 'no key'); } });
+  await drain(nokey.db, nokey.deps);
+  assert.equal(stage(nokey.db, nokey.ids[0]).status, 'awaiting');
+  assert.equal(pagesOf(nokey.db, nokey.ids[0]).length, 5); // collected pages are kept
+
+  const bad = await setup({ ai: async () => { throw new StudioAiError('invalid_output', 'bad json'); } });
+  await drain(bad.db, bad.deps);
+  assert.equal(stage(bad.db, bad.ids[0]).status, 'failed');
+  assert.equal(researchOf(bad.db, bad.ids[0]).status, 'failed');
+});
+
+test('idempotent re-run upserts pages and research instead of duplicating', async () => {
+  const { db, deps, ids, run } = await setup();
+  await drain(db, deps);
+  const before = JSON.stringify(pagesOf(db, ids[0]).map((p) => p.url_hash).sort());
+  await enqueueStageJob({ db }, run, { jobType: 'studio.competitors', stage: 'competitors', topicId: ids[0], idempotencyKey: 'again:1' });
+  await drain(db, deps);
+  assert.equal(pagesOf(db, ids[0]).length, 5);
+  assert.equal(JSON.stringify(pagesOf(db, ids[0]).map((p) => p.url_hash).sort()), before);
+  assert.equal(db.t.research.length, 1);
+  const n = db.t.jobs.length;
+  await enqueueStageJob({ db }, run, { jobType: 'studio.competitors', stage: 'competitors', topicId: ids[0] });
+  assert.equal(db.t.jobs.length, n); // same approval enqueued twice: no second job
+});
+
+test('studio.semantic is enqueued after research only when a handler is registered', async () => {
+  const a = await setup();
+  await drain(a.db, a.deps);
+  assert.ok(!a.db.t.jobs.some((j) => j.job_type === 'studio.semantic'));
+
+  HANDLERS['studio.semantic'] = async () => ({ outcome: 'done' });
+  try {
+    const b = await setup();
+    await drain(b.db, b.deps);
+    assert.equal(b.db.t.jobs.filter((j) => j.job_type === 'studio.semantic').length, 1);
+  } finally { delete HANDLERS['studio.semantic']; }
+});
+
+test('disabled stage flags skip without calling the provider', async () => {
+  const { db, deps, ids, log } = await setup();
+  deps.getStudioSettings = async () => ({ stages: { serp: false } });
+  await drain(db, deps);
+  assert.equal(log.serpKeywords.length, 0);
+  assert.equal(stage(db, ids[0]).status, 'done');
+});
+
+test('extractPage: FAQ headings, text cap, word count', () => {
+  const p = extractPage({ parsed: { contentText: 'x '.repeat(50000), headings: [{ tag: 'H2', text: 'Why? ' }, { tag: 'h2', text: 'Plain' }], audit: { titleText: 'T' } } });
+  assert.deepEqual(p.faqs, ['Why?']);
+  assert.equal(p.text.length, 60000);
+  assert.equal(p.wordCount, 50000);
+  assert.equal(p.headings[0].tag, 'h2');
+});
+
+const req = (qs) => new Request(`http://x/api/studio/competitors?${qs}`);
+test('API: returns pages without text by default, ownership is 404', async () => {
+  const { db, deps, ids } = await setup();
+  await drain(db, deps);
+  db.t.topics.push({ id: 99, user_id: 2, project_id: 'p2', kind: 'main', name: 'other', approval: 'approved', dedupe_key: 'z' });
+  const asUser = (uid) => ({ db, requireUser: async () => ({ uid }) });
+
+  const ok = await handleStudioCompetitorsRequest({ request: req(`projectId=p1&topicId=${ids[0]}`), env: {} }, asUser(1));
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.pages.length, 5);
+  assert.equal(body.pages[0].rank, 1);
+  assert.ok(!('text' in body.pages[0]));
+  assert.ok(body.pages[0].headings.length);
+  assert.equal(body.research.status, 'ready');
+  assert.deepEqual(body.research.gaps, ['trail-specific advice']);
+
+  const full = await (await handleStudioCompetitorsRequest({ request: req(`projectId=p1&topicId=${ids[0]}&full=1`), env: {} }, asUser(1))).json();
+  assert.ok(full.pages[0].text.length > 100);
+
+  assert.equal((await handleStudioCompetitorsRequest({ request: req(`projectId=p1&topicId=${ids[0]}`), env: {} }, asUser(2))).status, 404);
+  assert.equal((await handleStudioCompetitorsRequest({ request: req('projectId=p1&topicId=99'), env: {} }, asUser(1))).status, 404);
+  assert.equal((await handleStudioCompetitorsRequest({ request: req('projectId=p1&topicId=abc'), env: {} }, asUser(1))).status, 400);
+  const anon = await handleStudioCompetitorsRequest({ request: req(`projectId=p1&topicId=${ids[0]}`), env: {} }, { db, requireUser: async () => { throw Object.assign(new Error('no'), { status: 401 }); } });
+  assert.equal(anon.status, 401);
+});

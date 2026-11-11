@@ -103,6 +103,8 @@ test('hierarchy: supporting topics link to their main parent; auto-approved when
 });
 
 test('autoApproveTopics=false leaves topics proposed; competitors enqueued only when handler exists', async () => {
+  const realCompetitors = HANDLERS['studio.competitors']; // registered by studio-competitors.js; simulate "not yet registered"
+  delete HANDLERS['studio.competitors'];
   const ai = makeAi({ mains: [mainItem('Running Shoes', 'running shoes')] });
   const off = await setup({ ai, settings: { autoApproveTopics: false } });
   await drain(off.db, off.deps);
@@ -121,7 +123,7 @@ test('autoApproveTopics=false leaves topics proposed; competitors enqueued only 
     assert.equal(jobs.length, 1);
     assert.equal(jobs[0].topic_id, b.db.t.topics[0].id);
   } finally {
-    delete HANDLERS['studio.competitors'];
+    if (realCompetitors) HANDLERS['studio.competitors'] = realCompetitors; else delete HANDLERS['studio.competitors'];
   }
 });
 

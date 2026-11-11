@@ -1,7 +1,7 @@
 // In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
 // modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
 export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
-  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], prompts: [], articles: [], publications: [] };
+  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], compPages: [], prompts: [], articles: [], publications: [] };
   let seq = { jobs: 0, runs: 0, stages: 0, logs: 0, topics: 0 };
   const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
   const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
@@ -43,6 +43,27 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
     if ((kind === 'query' || kind === 'queryOne') && (m = sql.match(/^SELECT \* FROM studio_topics WHERE (.+?)( LIMIT 1)?$/))) {
       const rows = t.topics.filter((r) => matchWhere(r, m[1], p)).map((r) => ({ ...r }));
       return kind === 'queryOne' ? rows[0] || null : rows;
+    }
+    // competitor pages + topic research (upserts on the unique keys)
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_competitor_pages')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'domain', 'url', 'url_hash', 'title', 'meta_description', 'headings', 'content_text', 'word_count', 'faqs', 'serp_rank', 'source', 'researched_at', 'status', 'error'];
+      const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
+      const i = t.compPages.findIndex((x) => String(x.topic_id) === String(row.topic_id) && x.url_hash === row.url_hash);
+      if (i >= 0) t.compPages[i] = { ...row, id: t.compPages[i].id }; else t.compPages.push({ ...row, id: t.compPages.length + 1 });
+      return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT * FROM studio_competitor_pages WHERE topic_id = ? AND user_id = ? AND project_id = ?')) {
+      return t.compPages.filter((x) => String(x.topic_id) === String(p[0]) && String(x.user_id) === String(p[1]) && x.project_id === p[2]).map((x) => ({ ...x }));
+    }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_topic_research')) {
+      const row = Object.fromEntries(['topic_id', 'serp', 'summary', 'gaps', 'status', 'error', 'researched_at'].map((c, i) => [c, p[i]]));
+      const i = t.research.findIndex((x) => String(x.topic_id) === String(row.topic_id));
+      if (i >= 0) t.research[i] = row; else t.research.push(row);
+      return { affectedRows: 1 };
+    }
+    if (kind === 'queryOne' && sql.startsWith('SELECT * FROM studio_topic_research WHERE topic_id = ?')) {
+      const r = t.research.find((x) => String(x.topic_id) === String(p[0]));
+      return r ? { ...r } : null;
     }
     const derived = { studio_topic_research: 'research', studio_semantic_results: 'semantic', studio_prompts: 'prompts', studio_articles: 'articles', studio_publications: 'publications' };
     if (kind === 'query' && (m = sql.match(/^SELECT .+ FROM (studio_\w+) WHERE (topic_id|article_id) IN \(([?, ]+)\)/))) {
