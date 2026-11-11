@@ -289,3 +289,33 @@ test('API: returns pages without text by default, ownership is 404', async () =>
   const anon = await handleStudioCompetitorsRequest({ request: req(`projectId=p1&topicId=${ids[0]}`), env: {} }, { db, requireUser: async () => { throw Object.assign(new Error('no'), { status: 401 }); } });
   assert.equal(anon.status, 401);
 });
+
+// ---- manual competitor URL fallback
+import { discoverCompetitors, manualRows } from '../functions/_lib/studio-competitors.js';
+import { validateStudioSettings } from '../functions/_lib/studio-settings.js';
+
+test('manualRows keeps one valid http(s) URL per domain and drops the own domain', () => {
+  const rows = manualRows(['https://a.com/x', 'https://www.a.com/y', 'ftp://b.com/z', 'nonsense', 'https://own.com/p', 'https://c.com/q'], 'own.com', 'kw');
+  assert.deepEqual(rows.map((r) => r.domain), ['a.com', 'c.com']);
+  assert.ok(rows.every((r) => r.source === 'manual' && r.keyword === 'kw'));
+});
+
+test('discoverCompetitors falls back to manual URLs when SERP is unavailable, but not on retryable errors', async () => {
+  const topic = { primary_keyword: 'running shoes', secondary_keywords: [] };
+  const settings = { manualCompetitorUrls: ['https://a.com/guide', 'https://b.com/guide'] };
+  const base = { topic, settings, profile: {}, env: {}, projectDomain: 'own.com' };
+  const out = await discoverCompetitors({ ...base, deps: { serpOrganic: async () => { throw new NotConfiguredError(); } } });
+  assert.equal(out.source, 'manual');
+  assert.equal(out.rows.length, 2);
+  const paused = await discoverCompetitors({ ...base, deps: { serpOrganic: async () => { throw new SerpError('account paused', { retryable: false }); } } });
+  assert.equal(paused.source, 'manual');
+  await assert.rejects(() => discoverCompetitors({ ...base, deps: { serpOrganic: async () => { throw new SerpError('timeout', { retryable: true }); } } }), /timeout/);
+  await assert.rejects(() => discoverCompetitors({ ...base, settings: {}, deps: { serpOrganic: async () => { throw new NotConfiguredError(); } } }), NotConfiguredError);
+});
+
+test('settings validation cleans manualCompetitorUrls', () => {
+  const ok = validateStudioSettings({ manualCompetitorUrls: [' https://a.com/x ', 'bad', 'https://a.com/x', 'javascript:alert(1)'] });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.value.manualCompetitorUrls, ['https://a.com/x']);
+  assert.equal(validateStudioSettings({ manualCompetitorUrls: 'x' }).ok, false);
+});

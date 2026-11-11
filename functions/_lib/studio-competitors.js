@@ -90,6 +90,22 @@ function topicKeywords(topic) {
   return { primary, secondary: secondary.filter((k) => k.toLowerCase() !== primary.toLowerCase()).slice(0, 2) };
 }
 
+/** Owner-supplied competitor URLs as SERP-shaped rows (one per domain, own domain excluded). */
+export function manualRows(urls, ownDomain, keyword) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(urls) ? urls : []) {
+    let u;
+    try { u = new URL(String(raw)); } catch { continue; }
+    if (!/^https?:$/.test(u.protocol)) continue;
+    const domain = normalizeDomain(u.hostname);
+    if (!domain || domain === ownDomain || seen.has(domain)) continue;
+    seen.add(domain);
+    out.push({ rank: out.length + 1, url: u.toString(), domain, title: '', description: '', keyword, source: 'manual' });
+  }
+  return out;
+}
+
 /** SERP for the primary keyword; secondary keywords (max 2) are added only when distinct domains are scarce. */
 export async function discoverCompetitors({ topic, settings, profile, env, deps = {}, max = MAX_COMPETITORS_DEFAULT, projectDomain = '' }) {
   const serp = deps.serpOrganic || serpOrganic;
@@ -110,7 +126,15 @@ export async function discoverCompetitors({ topic, settings, profile, env, deps 
       rows.push({ ...r, keyword });
     }
   };
-  add(await call(primary), primary); // errors here are fatal for the topic
+  const manual = manualRows(settings?.manualCompetitorUrls, own, primary);
+  try {
+    add(await call(primary), primary); // errors here are fatal for the topic unless manual URLs exist
+  } catch (error) {
+    const unavailable = error instanceof NotConfiguredError || error?.code === 'not_configured' || (error instanceof SerpError && !error.retryable);
+    if (!unavailable || !manual.length) throw error;
+    return { rows: manual, keywords: [primary], location, source: 'manual' };
+  }
+  if (!rows.length && manual.length) return { rows: manual, keywords: used, location, source: 'manual' };
   for (const kw of secondary) {
     if (rows.length >= max) break;
     try { add(await call(kw), kw); } catch (error) {
@@ -154,7 +178,7 @@ async function savePage(db, { userId, projectId, topicId, row, status, error = n
     userId, projectId, topicId, row.domain.slice(0, 255), row.url.slice(0, 2000), sha256(normUrlKey(row.url)),
     clean(data?.title || row.title, 500) || null, data?.meta || clean(row.description, 1000) || null,
     JSON.stringify(data?.headings || []), data?.text || null, data?.wordCount || 0, JSON.stringify(data?.faqs || []),
-    Number(row.rank) || null, JSON.stringify({ provider: 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300) }),
+    Number(row.rank) || null, JSON.stringify({ provider: row.source === 'manual' ? 'manual' : 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300) }),
     toSqlUtc(now), status, error ? clean(error, 500) : null
   ]);
 }
@@ -251,7 +275,7 @@ export async function runCompetitors(job, ctx) {
 
   const stats = await fetchCompetitors({ db, userId, projectId, topicId, rows: found.rows, max, deps, now });
   const serpDoc = {
-    keywords: found.keywords, location: found.location || null, fetchedAt: now.toISOString(),
+    keywords: found.keywords, source: found.source || 'serp', location: found.location || null, fetchedAt: now.toISOString(),
     rows: found.rows.slice(0, max + EXTRA_CANDIDATES).map((r) => ({ rank: r.rank, url: r.url, domain: r.domain, title: r.title, keyword: r.keyword }))
   };
   const summary = `${stats.fetched} page(s) fetched, ${stats.skipped} skipped by robots.txt, ${stats.failed} failed (of ${found.rows.length} SERP domains).`;

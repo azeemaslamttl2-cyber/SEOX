@@ -30,6 +30,8 @@ export const STUDIO_DEFAULTS = Object.freeze({
   maxMainTopics: 8,
   maxSupportingPerMain: 6,
   geo: '',
+  // Competitor URLs entered by hand; used when no SERP provider is configured or it fails permanently.
+  manualCompetitorUrls: Object.freeze([]),
   syncFrequencyDays: 7,
   scoreWeights: SCORE_WEIGHTS,
   model: 'deepseek-chat'
@@ -47,13 +49,32 @@ const INT_FIELDS = {
   syncFrequencyDays: [1, 90]
 };
 const MAX_GEO = 120;
+const MAX_MANUAL_URLS = 20;
+
+/** Trim, keep only valid http(s) URLs, dedupe, cap. Returns null when the value is not an array. */
+export function cleanManualCompetitorUrls(value) {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const item of value) {
+    let u;
+    try { u = new URL(String(item ?? '').trim()); } catch { continue; }
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) continue;
+    const href = u.toString().slice(0, 1900);
+    if (seen.has(href)) continue;
+    seen.add(href);
+    out.push(href);
+    if (out.length >= MAX_MANUAL_URLS) break;
+  }
+  return out;
+}
 const MAX_MODEL = 64;
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const isPlain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
 function freshDefaults() {
-  return { ...STUDIO_DEFAULTS, stages: { ...STUDIO_DEFAULTS.stages }, scoreWeights: { ...STUDIO_DEFAULTS.scoreWeights } };
+  return { ...STUDIO_DEFAULTS, manualCompetitorUrls: [], stages: { ...STUDIO_DEFAULTS.stages }, scoreWeights: { ...STUDIO_DEFAULTS.scoreWeights } };
 }
 
 /** Pure validation of a (partial) patch. Unknown keys are dropped. Returns { ok, value } or { ok:false, errors }. */
@@ -76,6 +97,11 @@ export function validateStudioSettings(patch) {
     if (patch.geo == null) out.geo = '';
     else if (typeof patch.geo !== 'string') errors.push('geo must be a string');
     else out.geo = patch.geo.trim().slice(0, MAX_GEO);
+  }
+  if ('manualCompetitorUrls' in patch) {
+    const list = patch.manualCompetitorUrls == null ? [] : cleanManualCompetitorUrls(patch.manualCompetitorUrls);
+    if (!list) errors.push('manualCompetitorUrls must be an array of URLs');
+    else out.manualCompetitorUrls = list;
   }
   if ('model' in patch) {
     if (typeof patch.model !== 'string' || !patch.model.trim()) errors.push('model must be a non-empty string');

@@ -37,6 +37,7 @@ export default function StudioSettings() {
   const { project } = useProjectSelection();
   const projectId = project?.id || project?.project_id || "";
   const [form, setForm] = useState(null);
+  const [manualUrlText, setManualUrlText] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -47,6 +48,7 @@ export default function StudioSettings() {
 
   useEffect(() => {
     setForm(null);
+    setManualUrlText(null);
     setLoadError(null);
     setSaveErrors([]);
     setSaved(false);
@@ -76,6 +78,7 @@ export default function StudioSettings() {
       const r = await saveStudioSettings(projectId, form);
       if (pidRef.current !== projectId) return;
       setForm(r.settings);
+      setManualUrlText(null);
       setSaved(true);
     } catch (err) {
       if (pidRef.current === projectId) setSaveErrors(err.errors?.length ? err.errors : [err.message || "Could not save settings"]);
@@ -140,6 +143,13 @@ export default function StudioSettings() {
           <label className="block text-xs text-white/50">
             Geo target (optional)
             <input type="text" maxLength={120} className={`${input} mt-1`} value={form.geo || ""} onChange={(e) => patch({ geo: e.target.value })} placeholder="e.g. United Kingdom" />
+          </label>
+          <label className="block text-xs text-white/50 sm:col-span-2">
+            Manual competitor URLs (optional, one per line, max 20)
+            <textarea rows={4} className={`${input} mt-1 font-mono`} value={manualUrlText ?? (form.manualCompetitorUrls || []).join("\n")}
+              onChange={(e) => { setManualUrlText(e.target.value); patch({ manualCompetitorUrls: e.target.value.split(/\s*\n\s*/).map((s) => s.trim()).filter(Boolean) }); }}
+              placeholder={"https://competitor-one.com/guide\nhttps://competitor-two.com/blog/post"} />
+            <span className="text-white/30">Used instead of search results when no SERP provider is configured or it is unavailable. Invalid links are dropped on save.</span>
           </label>
           <label className="block text-xs text-white/50">
             AI model
