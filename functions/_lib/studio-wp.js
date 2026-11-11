@@ -79,7 +79,7 @@ export function safeNodeFetch(url, init = {}, { lookupImpl } = {}) {
     try { u = parsePublicHttpUrl(url); } catch (e) { reject(Object.assign(new Error(e.message || 'URL not allowed'), { code: 'SSRF_BLOCKED' })); return; }
     if (isNonPublicIpLiteral(u.hostname)) { reject(Object.assign(new Error('address not allowed'), { code: 'SSRF_BLOCKED' })); return; }
     const mod = u.protocol === 'https:' ? https : http;
-    const req = mod.request(u, { method: init.method || 'GET', headers: init.headers, lookup: makeSafeLookup(lookupImpl), signal: init.signal, agent: false }, (res) => {
+    const req = mod.request(u, { method: init.method || 'GET', headers: init.body ? { ...init.headers, 'Content-Length': Buffer.byteLength(init.body) } : init.headers, lookup: makeSafeLookup(lookupImpl), signal: init.signal, agent: false }, (res) => {
       const chunks = [];
       let total = 0;
       res.on('data', (c) => { total += c.length; if (total <= MAX_RESPONSE_BYTES) chunks.push(c); });
@@ -204,7 +204,7 @@ export async function createPost(conn, post, opts) {
 export async function findPostBySlug(conn, slug, opts) {
   const { json } = await wpRequest(conn, 'GET', `posts?slug=${encodeURIComponent(String(slug))}&status=any&_fields=id,link,status,slug`, null, opts);
   const list = Array.isArray(json) ? json : [];
-  return list.find((p) => p && String(p.slug) === String(slug)) || list[0] || null;
+  return list.find((p) => p && String(p.slug) === String(slug) && ['draft', 'publish', 'pending', 'future'].includes(String(p.status))) || null;
 }
 
 export async function updatePost(conn, postId, post, opts) {

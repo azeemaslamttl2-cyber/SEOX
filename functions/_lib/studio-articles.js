@@ -330,9 +330,12 @@ async function callBatch({ db, env, userId, projectId, deps, system, data, first
 /** Articles of OTHER topics created since this run was created (the topic being processed is excluded). */
 async function countRunArticles(db, { userId, projectId, runId, topicId }) {
   const run = runId ? await db.queryOne('SELECT * FROM studio_runs WHERE id = ? LIMIT 1', [Number(runId)]) : null;
-  const since = run?.created_at ? fromSqlUtc(run.created_at)?.getTime() : null;
-  const rows = (await db.query('SELECT * FROM studio_articles WHERE user_id = ? AND project_id = ?', [userId, projectId])) || [];
-  return rows.filter((a) => Number(a.topic_id) !== Number(topicId) && (since == null || (fromSqlUtc(a.created_at)?.getTime() ?? 0) >= since)).length;
+  const sinceDate = run?.created_at ? fromSqlUtc(run.created_at) : null;
+  const params = [userId, projectId, Number(topicId)];
+  let sql = 'SELECT COUNT(*) AS n FROM studio_articles WHERE user_id = ? AND project_id = ? AND topic_id <> ?';
+  if (sinceDate) { sql += ' AND created_at >= ?'; params.push(toSqlUtc(sinceDate)); }
+  const row = await db.queryOne(sql, params);
+  return Number(row?.n) || 0;
 }
 
 export async function runArticle(job, ctx) {

@@ -1,6 +1,8 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
+import http from 'node:http';
+import https from 'node:https';
 import assert from 'node:assert/strict';
-import { testConnection, createPost, updatePost, listCategories, confirmPost, redactSecrets, WpError } from '../functions/_lib/studio-wp.js';
+import { safeNodeFetch, findPostBySlug, testConnection, createPost, updatePost, listCategories, confirmPost, redactSecrets, WpError } from '../functions/_lib/studio-wp.js';
 
 const PW = 'abcd efgh ijkl mnop';
 const conn = { siteUrl: 'https://blog.example.com', username: 'editor', applicationPassword: PW };
@@ -105,4 +107,28 @@ test('error text reflects at most a short sanitized snippet of the remote respon
     assert.doesNotMatch(e.message, /QWxhZGRpbjpvcGVuIHNlc2FtZQ/);
     return true;
   });
+});
+
+test('safeNodeFetch sets Content-Length from the byte length of the body (no chunked bodies)', async () => {
+  const body = JSON.stringify({ title: 'Café ☃' });
+  const seen = [];
+  const fake = (_u, opts, cb) => {
+    seen.push(opts);
+    return { on() {}, write() {}, end() { setImmediate(() => { const { EventEmitter } = http; void EventEmitter; cb({ statusCode: 200, headers: {}, on(ev, fn) { if (ev === 'end') setImmediate(fn); } }); }); } };
+  };
+  const m1 = mock.method(https, 'request', fake);
+  try {
+    await safeNodeFetch('https://blog.example.com/wp-json/wp/v2/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }] });
+    await safeNodeFetch('https://blog.example.com/wp-json/wp/v2/posts', { method: 'GET', headers: { Accept: 'x' } }, { lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }] });
+  } finally { m1.mock.restore(); }
+  assert.equal(seen[0].headers['Content-Length'], Buffer.byteLength(body));
+  assert.ok(Buffer.byteLength(body) > body.length);
+  assert.equal(seen[1].headers['Content-Length'], undefined);
+});
+
+test('findPostBySlug only returns an exact slug match in an adoptable status', async () => {
+  const f = (list) => ({ fetchImpl: async () => res(200, list) });
+  assert.equal(await findPostBySlug(conn, 'a', f([{ id: 1, slug: 'a-2', status: 'draft' }])), null);
+  assert.equal(await findPostBySlug(conn, 'a', f([{ id: 1, slug: 'a', status: 'trash' }])), null);
+  assert.equal((await findPostBySlug(conn, 'a', f([{ id: 2, slug: 'b', status: 'draft' }, { id: 1, slug: 'a', status: 'future' }]))).id, 1);
 });

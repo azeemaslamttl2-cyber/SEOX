@@ -31,6 +31,10 @@ function createDb() {
       return kind === 'queryOne' ? rows[0] || null : rows;
     }
     if (sql.startsWith('SELECT * FROM studio_articles WHERE id = ? AND user_id')) return A.filter((a) => a.id === p[0] && String(a.user_id) === String(p[1]) && a.project_id === p[2]).map((a) => ({ ...a }))[0] || null;
+    if (sql.startsWith('SELECT COUNT(*) AS n FROM studio_articles WHERE user_id = ? AND project_id = ? AND topic_id <> ?')) {
+      const since = /created_at >= \?/.test(sql) ? p[3] : null;
+      return { n: A.filter((a) => String(a.user_id) === String(p[0]) && a.project_id === p[1] && Number(a.topic_id) !== Number(p[2]) && (since == null || String(a.created_at) >= String(since))).length };
+    }
     if (sql.startsWith('SELECT * FROM studio_articles WHERE user_id = ? AND project_id = ?')) return A.filter((a) => String(a.user_id) === String(p[0]) && a.project_id === p[1]).map((a) => ({ ...a }));
     if (sql.startsWith('INSERT INTO studio_articles')) {
       const row = Object.fromEntries(ART_INSERT.map((c, i) => [c, p[i]]));

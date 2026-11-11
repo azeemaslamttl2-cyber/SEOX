@@ -212,7 +212,8 @@ export async function publishArticle({ db = defaultDb, env = {}, userId, project
     try { found = await wp.findPostBySlug(conn, article.slug, wpOpts); } catch (error) {
       throw new PublishError(`Could not check WordPress for a post from the earlier attempt: ${redactSecrets(error?.message || 'lookup failed', conn).slice(0, 200)}`, 502, 'wp_lookup_failed', { retryable: true });
     }
-    const c = found ? confirmPost({ httpStatus: 200, json: found }) : null;
+    const exact = found && String(found.slug) === String(article.slug) && ['draft', 'publish', 'pending', 'future'].includes(String(found.status));
+    const c = exact ? confirmPost({ httpStatus: 200, json: found }) : null;
     if (c?.confirmed) adopted = { id: c.id, link: c.link };
   }
   const action = existing || adopted ? 'update' : (effectivePublish ? 'publish' : 'save_draft');
