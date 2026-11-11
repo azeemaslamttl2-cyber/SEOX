@@ -28,6 +28,7 @@ import { getSessionToken } from "../../lib/authSession.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { saveProjectData } from "../../lib/projectsApi.js";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { useProjectDataKey } from "../../hooks/useProjectDataKey.js";
 
 /* ── Score Ring ── */
 function ScoreRing({ score, size = 160 }) {
@@ -282,11 +283,12 @@ export default function OnPageAnalyzer() {
     Object.fromEntries(d.sections.map((s) => [s.id, true]))
   );
   const [openDetails, setOpenDetails] = useState({});
+  // From the project list, or fetched on its own when the list omitted it for size.
+  const { data: savedAnalysis } = useProjectDataKey(project, "onPageAnalysis");
 
   useEffect(() => {
     setUrl(projectUrl);
 
-    const savedAnalysis = project?.project_data?.onPageAnalysis;
     if (!savedAnalysis) return;
 
     setResult(savedAnalysis);
@@ -296,7 +298,7 @@ export default function OnPageAnalyzer() {
       Object.fromEntries((savedAnalysis.sections || []).map((section) => [section.id, true]))
     );
     setOpenDetails({});
-  }, [project?.id, project?.project_data?.onPageAnalysis, projectUrl]);
+  }, [project?.id, savedAnalysis, projectUrl]);
 
   async function handleAnalyze() {
     setIsAnalyzing(true);

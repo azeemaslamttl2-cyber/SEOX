@@ -1,4 +1,5 @@
 import { clearSession, getSessionToken } from './authSession.js';
+import { stripListArtifacts } from './projectDataKeys.js';
 
 function projectApiUrl(query) {
   const url = new URL('/api/projects', window.location.origin);
@@ -35,9 +36,17 @@ export async function loadProjects(uid) {
   const payload = await projectApi('GET');
   return { projects: Array.isArray(payload.projects) ? payload.projects : [], selectedProjectId: payload.selectedProjectId || null, deletedProjectIds: Array.isArray(payload.deletedProjectIds) ? payload.deletedProjectIds : [] };
 }
-export function saveProjectWithMeta(uid, project, meta) { return !uid || !project?.id ? null : projectApi('POST', { action: 'saveProjectWithMeta', project, selectedProjectId: meta.selectedProjectId || project.id, deletedProjectIds: meta.deletedProjectIds }); }
+// The list carries a size-shaped project_data (omitted keys, light crawl copies);
+// stripListArtifacts keeps those list-only artefacts out of the save.
+export function saveProjectWithMeta(uid, project, meta) { return !uid || !project?.id ? null : projectApi('POST', { action: 'saveProjectWithMeta', project: stripListArtifacts(project), selectedProjectId: meta.selectedProjectId || project.id, deletedProjectIds: meta.deletedProjectIds }); }
 export function deleteProject(uid, projectId) { return !uid || !projectId ? undefined : projectApi('DELETE', { projectId }); }
 export function saveProjectMeta(uid, meta) { return !uid ? undefined : projectApi('POST', { action: 'saveMeta', ...meta }); }
+/** Full value of one project_data key the list omitted or lightened. */
+export async function loadProjectDataKey(uid, { projectId, key }) {
+  if (!uid || !projectId || !key) return null;
+  const payload = await projectApi('GET', null, { action: 'projectDataKey', projectId, key }, { preserveSession: true });
+  return payload.value ?? null;
+}
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
 export function saveToolResult(uid, body) { return !uid ? undefined : projectApi('POST', { action: 'saveToolResult', ...body }, undefined, { preserveSession: true }); }
 export function saveProjectData(uid, body) {

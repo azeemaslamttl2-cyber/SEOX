@@ -34,6 +34,7 @@ import {
   saveProjectData,
 } from "../lib/projectsApi.js";
 import { useProjects } from "./ProjectsContext.jsx";
+import { LIGHT_FLAG, isKeyOmitted, needsFullLoad } from "../lib/projectDataKeys.js";
 import {
   loadCrawlStorage,
   saveCrawlProjectStates,
@@ -147,6 +148,40 @@ function reviveProjectState(raw) {
         ? { ...stats, finishedAt: new Date() }
         : stats,
   };
+}
+
+/**
+ * The crawl state a project's saved data describes - `auditor` first, then
+ * `crawlState`, `auditState`, then a bare legacy stats object.
+ */
+function rawCrawlStateFrom(projectData) {
+  if (!projectData || typeof projectData !== "object") return null;
+  const auditorData = projectData.auditor;
+  return (
+    (auditorData && typeof auditorData === "object"
+      ? (auditorData.stats ? { status: auditorData.status || "complete", stats: auditorData.stats } : { status: "complete", stats: auditorData })
+      : null) ||
+    projectData.crawlState ||
+    projectData.auditState ||
+    (projectData.auditIssues ? { status: "complete", stats: projectData } : null)
+  );
+}
+
+const CRAWL_SOURCE_KEYS = ["auditor", "crawlState", "auditState"];
+
+/**
+ * Which key rawCrawlStateFrom would read once every key is complete. The list
+ * may omit a large key entirely (project_data_omitted) or send a light copy.
+ */
+function crawlSourceKeyFor(project) {
+  const data = project?.project_data || {};
+  return (
+    CRAWL_SOURCE_KEYS.find((key) => {
+      const value = data[key];
+      if (key === "auditor" ? value && typeof value === "object" : value) return true;
+      return isKeyOmitted(project, key);
+    }) || null
+  );
 }
 
 function readJson(key, fallback) {
@@ -308,6 +343,7 @@ export function CrawlProvider({ children }) {
     applyProjectRemoval: shareProjectRemoval,
     applySelectedProjectId: shareSelectedProjectId,
     setProjectsPayload: shareProjectsPayload,
+    ensureProjectKey,
   } = useProjects();
   const sharedPayloadRef = useRef(null);
   sharedPayloadRef.current = {
@@ -365,6 +401,14 @@ export function CrawlProvider({ children }) {
   const dirtyProjectStatesRef = useRef(new Map());
   const stateFlushTimerRef = useRef(null);
   const stateWriteChainRef = useRef(Promise.resolve());
+  // States read from the server unchanged. Writing them back is pointless (and,
+  // for a light list copy, must not happen), so the flush below skips them.
+  const serverSnapshotStatesRef = useRef(new WeakSet());
+  // States not produced by a crawl in this session; a lazily loaded full crawl
+  // may replace them. A state the user created by crawling is never replaced.
+  const replaceableStatesRef = useRef(new WeakSet());
+  const fullCrawlAttemptedRef = useRef(new Set());
+  const [fullCrawlStatus, setFullCrawlStatus] = useState({});
 
   const persistMetadataFallback = useCallback(() => {
     // Project metadata is persisted through the database-backed /api/projects endpoint.
@@ -474,16 +518,13 @@ export function CrawlProvider({ children }) {
         const serverProjectStates = {};
         (dbData.projects || []).forEach((proj) => {
           if (proj?.id && proj?.project_data) {
-            const auditorData = proj.project_data.auditor;
-            const rawState =
-              (auditorData && typeof auditorData === "object"
-                ? (auditorData.stats ? { status: auditorData.status || "complete", stats: auditorData.stats } : { status: "complete", stats: auditorData })
-                : null) ||
-              proj.project_data.crawlState ||
-              proj.project_data.auditState ||
-              (proj.project_data.auditIssues ? { status: "complete", stats: proj.project_data } : null);
+            // May be a light copy (newest rows only); auditor pages load the
+            // full value through loadFullCrawlState.
+            const rawState = rawCrawlStateFrom(proj.project_data);
             if (rawState) {
               serverProjectStates[proj.id] = reviveProjectState(rawState);
+              serverSnapshotStatesRef.current.add(serverProjectStates[proj.id]);
+              replaceableStatesRef.current.add(serverProjectStates[proj.id]);
             }
           }
         });
@@ -496,6 +537,8 @@ export function CrawlProvider({ children }) {
               ])
             )
           : {};
+        Object.values(idbStates).forEach((state) => replaceableStatesRef.current.add(state));
+        Object.values(initial.projectStates || {}).forEach((state) => state && replaceableStatesRef.current.add(state));
 
         const mergedProjectStates = {
           ...initial.projectStates,
@@ -635,7 +678,15 @@ export function CrawlProvider({ children }) {
     const uid = uidRef.current;
     if (uid && project?.id && projectStates[project.id]) {
       const activeState = projectStates[project.id];
-      if (activeState?.stats?.crawledCount > 0) {
+      // Never echo a state that came from the server unchanged: it used to
+      // re-send the whole crawl on every page load. A light list copy (newest
+      // rows only) is never sent either - the server would keep its stored
+      // rows anyway, and auditor pages swap in the full crawl before crawling.
+      if (
+        activeState?.stats?.crawledCount > 0 &&
+        activeState?.stats?.[LIGHT_FLAG] !== true &&
+        !serverSnapshotStatesRef.current.has(activeState)
+      ) {
         clearTimeout(stateFlushTimerRef.current);
         stateFlushTimerRef.current = setTimeout(() => {
           const auditorPayload = {
@@ -1098,6 +1149,54 @@ export function CrawlProvider({ children }) {
     return nextProjects;
   }, [authUserId, refreshSharedProjects]);
 
+  /**
+   * Replaces a project's light (list-only) crawl state with the full saved
+   * crawl. The project list carries only the newest rows of large crawls;
+   * auditor pages call this (via useFullCrawlState) because their reports read
+   * every row. A state produced by a crawl in this session is never replaced.
+   */
+  const loadFullCrawlState = useCallback(
+    async (projectId) => {
+      const id = String(projectId || "");
+      const proj = (sharedPayloadRef.current?.projects || []).find((item) => String(item?.id) === id);
+      const key = crawlSourceKeyFor(proj);
+      if (!id || !proj || !key || !needsFullLoad(proj, key)) return false;
+
+      const current = latestProjectStatesRef.current?.[id];
+      const currentIsLight = current?.stats?.[LIGHT_FLAG] === true;
+      if (current && !replaceableStatesRef.current.has(current)) return false;
+      // A key omitted outright (no light copy) is fetched once per session.
+      if (!currentIsLight && fullCrawlAttemptedRef.current.has(id)) return false;
+      fullCrawlAttemptedRef.current.add(id);
+
+      setFullCrawlStatus((statuses) => ({ ...statuses, [id]: "loading" }));
+      try {
+        const full = await ensureProjectKey(id, key);
+        const rawState = rawCrawlStateFrom({ ...(proj.project_data || {}), [key]: full });
+        if (rawState) {
+          const revived = reviveProjectState(rawState);
+          serverSnapshotStatesRef.current.add(revived);
+          replaceableStatesRef.current.add(revived);
+          setProjectStates((states) => {
+            const latest = states[id];
+            // Changed meanwhile (a crawl started or resumed): keep the user's state.
+            if (latest && !replaceableStatesRef.current.has(latest)) return states;
+            const next = { ...states, [id]: revived };
+            latestProjectStatesRef.current = next;
+            return next;
+          });
+        }
+        setFullCrawlStatus((statuses) => ({ ...statuses, [id]: "ready" }));
+        return true;
+      } catch (error) {
+        fullCrawlAttemptedRef.current.delete(id);
+        setFullCrawlStatus((statuses) => ({ ...statuses, [id]: "error" }));
+        throw error;
+      }
+    },
+    [ensureProjectKey]
+  );
+
   const selectionValue = useMemo(
     () => ({
       project,
@@ -1109,9 +1208,13 @@ export function CrawlProvider({ children }) {
       deleteProject,
       setProject,
       refreshProjects,
+      loadFullCrawlState,
+      fullCrawlStatus,
     }),
     [
       deleteProject,
+      fullCrawlStatus,
+      loadFullCrawlState,
       project,
       projects,
       refreshProjects,
@@ -1156,6 +1259,24 @@ export function useCrawlProgress() {
   const ctx = useContext(CrawlProgressContext);
   if (!ctx) throw new Error("useCrawlProgress must be used inside CrawlProvider");
   return ctx;
+}
+
+/**
+ * Makes sure the selected project's crawl state is complete. The project list
+ * only carries a light copy of large crawls (newest rows, flagged
+ * `latestUrlsTruncated`); pages that read every row - the auditor - call this
+ * on mount. Returns "idle" | "loading" | "ready" | "error".
+ */
+export function useFullCrawlState() {
+  const { project, storageReady, loadFullCrawlState, fullCrawlStatus } = useProjectSelection();
+  const { stats } = useCrawlProgress();
+  const projectId = project?.id || "";
+  const isLight = stats?.[LIGHT_FLAG] === true;
+  useEffect(() => {
+    if (!projectId || !storageReady) return;
+    loadFullCrawlState(projectId).catch(() => {});
+  }, [isLight, loadFullCrawlState, projectId, storageReady]);
+  return fullCrawlStatus[projectId] || "idle";
 }
 
 /**
