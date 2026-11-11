@@ -8,7 +8,7 @@ export const CUSTOM_LAG_DAYS = 3;
 export const CUSTOM_DEFAULT_SPAN_DAYS = 28;
 export const SEARCH_DEBOUNCE_MS = 300;
 
-export const KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
+export const KINDS = Object.freeze(['new', 'low-hanging', 'lost', 'all']);
 
 // Mirrors SORTS_BY_KIND in functions/_lib/keyword-intelligence.js.
 const SORT_LABELS = {
@@ -24,6 +24,7 @@ const SORTS_BY_KIND = {
   new: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword'],
   'low-hanging': ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
   lost: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
+  all: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword'],
 };
 
 export const BRAND_OPTIONS = Object.freeze([
@@ -119,12 +120,23 @@ export function buildListParams({
   return params;
 }
 
-export function hasActiveFilters({ q, brand, relevance, isAdmin }) {
-  return Boolean(clampQuery(q)) || normalizeBrand(brand) !== 'all' || normalizeRelevance(relevance, isAdmin) !== 'default';
+// defaultBrand: the page's own brand mode (Branded page defaults to 'branded'), which is not a user filter.
+export function hasActiveFilters({ q, brand, relevance, isAdmin, defaultBrand = 'all' }) {
+  return Boolean(clampQuery(q)) || normalizeBrand(brand) !== normalizeBrand(defaultBrand) || normalizeRelevance(relevance, isAdmin) !== 'default';
 }
 
 const COL = (key, label, extra = {}) => ({ key, label, ...extra });
 const COLUMNS = {
+  all: [
+    COL('keyword', 'Keyword', { sort: 'keyword' }),
+    COL('branded', 'Type'),
+    COL('clicks', 'Clicks', { numeric: true, sort: 'clicks' }),
+    COL('impressions', 'Impressions', { numeric: true, sort: 'impressions' }),
+    COL('ctr', 'CTR', { numeric: true, sort: 'ctr' }),
+    COL('position', 'Avg position', { numeric: true, sort: 'position' }),
+    COL('topPage', 'Landing page'),
+    COL('relevance', 'Relevance'),
+  ],
   new: [
     COL('keyword', 'Keyword', { sort: 'keyword' }),
     COL('firstObserved', 'First Observed', { sort: 'first_observed' }),

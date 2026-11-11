@@ -153,3 +153,41 @@ test('saveKwSettings runs the ownership query once', async () => {
   await saveKwSettings(1, 'p1', { defaultLimit: 20 }, db);
   assert.equal(db.calls.filter((c) => /FROM user_projects/.test(c.sql)).length, 1);
 });
+
+const ownedDb = (extra = {}) => fakeDb({ queryOne: (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : null), ...extra });
+
+test('saveKwSettings reports changed keys and clears kw_progress when brand/thresholds change', async () => {
+  const db = ownedDb();
+  const r = await saveKwSettings(1, 'p1', { defaultLimit: 20, brandVariations: ['Acme'], minImpressions: 50 }, db);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.changed.sort(), ['brandVariations', 'defaultLimit']);
+  const up = db.calls.find((c) => c.kind === 'update');
+  assert.match(up.sql, /UPDATE project_keyword_settings SET kw_progress = NULL WHERE user_id = \? AND project_id = \?/);
+  assert.deepEqual(up.params, [1, 'p1']);
+});
+
+test('saveKwSettings does not clear kw_progress for description-only or no-op saves', async () => {
+  const db = ownedDb();
+  const r = await saveKwSettings(1, 'p1', { description: 'hello' }, db);
+  assert.deepEqual(r.changed, ['description']);
+  assert.equal(db.calls.filter((c) => c.kind === 'update').length, 0);
+  const db2 = ownedDb();
+  const r2 = await saveKwSettings(1, 'p1', { minImpressions: 50, brandVariations: [] }, db2);
+  assert.deepEqual(r2.changed, []);
+  assert.equal(db2.calls.filter((c) => c.kind === 'update').length, 0);
+});
+
+test('saveKwSettings tolerates a missing kw_progress column but rethrows other errors', async () => {
+  const missing = ownedDb({ update: async () => { const e = new Error('Unknown column'); e.code = 'ER_BAD_FIELD_ERROR'; throw e; } });
+  const r = await saveKwSettings(1, 'p1', { declinePct: 40 }, missing);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.changed, ['declinePct']);
+  const broken = ownedDb({ update: async () => { const e = new Error('boom'); e.code = 'ER_LOCK'; throw e; } });
+  await assert.rejects(() => saveKwSettings(1, 'p1', { declinePct: 40 }, broken), /boom/);
+});
+
+test('saveKwSettings compares against stored values', async () => {
+  const db = ownedDb({ queryOne: (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : { brand_variations: '["Acme"]', decline_pct: 40 }) });
+  const r = await saveKwSettings(1, 'p1', { brandVariations: ['Acme'], declinePct: 40 }, db);
+  assert.deepEqual(r.changed, []);
+});

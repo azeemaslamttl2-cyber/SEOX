@@ -143,6 +143,12 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
     return { ok: false, errors: ['lowHangingMinPosition must be less than lowHangingMaxPosition'] };
   }
 
+  const changed = Object.keys(merged).filter((k) => (
+    k === 'brandVariations' || k === 'description'
+      ? JSON.stringify(merged[k] ?? null) !== JSON.stringify(existing[k] ?? null)
+      : merged[k] !== existing[k]
+  ));
+
   const cols = Object.values(INT_FIELDS).map((f) => f[0]);
   const intVals = Object.keys(INT_FIELDS).map((k) => merged[k]);
   await db.insert(
@@ -155,5 +161,19 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
        description = VALUES(description), updated_at = VALUES(updated_at)`,
     [userId, projectId, JSON.stringify(merged.brandVariations), ...intVals, merged.description ?? null, toSqlUtc(new Date())]
   );
-  return { ok: true, settings: merged };
+
+  // Brand terms or thresholds changed: drop the resumable keywords pass so the next run starts fresh and
+  // re-evaluates everything with the new settings instead of waiting for the daily pass.
+  if (changed.some((k) => k === 'brandVariations' || INT_FIELDS[k])) {
+    try {
+      await db.update(
+        'UPDATE project_keyword_settings SET kw_progress = NULL WHERE user_id = ? AND project_id = ?',
+        [userId, projectId]
+      );
+    } catch (error) {
+      // Older schema without the kw_progress column: nothing to clear.
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+    }
+  }
+  return { ok: true, settings: merged, changed };
 }

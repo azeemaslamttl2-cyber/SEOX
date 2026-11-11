@@ -147,3 +147,21 @@ test('badgeProps passes override only for admins', () => {
   assert.equal(badgeProps(row, false).overrideState, null);
   assert.equal(badgeProps(row, true).category, 'irrelevant');
 });
+
+test('brandMode: branded default is not an active filter; "all" selection omits the param', () => {
+  assert.equal(buildListParams({ ...base, kind: 'all', brand: 'branded' }).brand, 'branded');
+  assert.equal(buildListParams({ ...base, kind: 'all', brand: 'non-branded' }).brand, 'non-branded');
+  assert.equal('brand' in buildListParams({ ...base, kind: 'all', brand: 'all' }), false);
+  assert.equal(hasActiveFilters({ q: '', brand: 'branded', relevance: 'default', isAdmin: false, defaultBrand: 'branded' }), false);
+  assert.equal(hasActiveFilters({ q: '', brand: 'all', relevance: 'default', isAdmin: false, defaultBrand: 'branded' }), true);
+  assert.equal(hasActiveFilters({ q: '', brand: 'branded', relevance: 'default', isAdmin: false }), true);
+});
+
+test('kind "all" has its own columns incl. Type and server-matching sorts; other kinds unchanged', () => {
+  const keys = columnsFor('all').map((c) => c.key);
+  assert.deepEqual(keys, ['keyword', 'branded', 'clicks', 'impressions', 'ctr', 'position', 'topPage', 'relevance']);
+  assert.ok(sortOptionsFor('all').some((o) => o.value === 'first_observed'));
+  assert.equal(normalizeSort('all', 'bogus'), 'rank');
+  assert.equal(columnsFor('new').some((c) => c.key === 'branded'), false);
+  assert.equal(columnsFor('lost').some((c) => c.key === 'branded'), false);
+});

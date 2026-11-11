@@ -36,6 +36,8 @@ function Cell({ col, row, isAdmin, onOpenAdmin }) {
       return <span className="font-mono text-xs text-white/60">{formatMetric("ctr", row[col.key])}</span>;
     case "position": case "prevPosition":
       return <span className="font-mono text-xs text-white/60">{formatMetric("position", row[col.key])}</span>;
+    case "branded":
+      return <span className={`text-xs ${row.isBranded ? "font-bold text-blue-300" : "text-white/40"}`}>{row.isBranded ? "Branded" : "Non-branded"}</span>;
     case "topPage": return <PageLink url={row.topPage} />;
     case "prevTopPage": return <PageLink url={row.prevTopPage} />;
     case "opportunity": {

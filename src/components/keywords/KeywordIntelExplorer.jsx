@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowUp, ArrowUpRight, Calendar, Loader2, RefreshCw, Search, TrendingDown } from "lucide-react";
+import { AlertCircle, ArrowUp, ArrowUpRight, Calendar, Loader2, RefreshCw, Search, Tag, TrendingDown } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { fetchKeywords } from "../../lib/keywordIntelApi.js";
@@ -9,7 +9,7 @@ import {
 } from "../../lib/keywordIntelUi.js";
 import {
   BRAND_OPTIONS, MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, TOP_LIMIT, buildListParams, canViewAll, clampQuery,
-  hasActiveFilters, isValidKind, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
+  hasActiveFilters, isValidKind, normalizeBrand, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
 } from "../../lib/keywordIntelExplorerModel.js";
 import KeywordIntelTable from "./KeywordIntelTable.jsx";
 import KeywordRelevanceAdmin from "./KeywordRelevanceAdmin.jsx";
@@ -18,12 +18,15 @@ const KIND_CONFIG = {
   new: { title: "New Keywords", subtitle: "Relevant keywords your site started ranking for in the selected period.", Icon: ArrowUpRight, noun: "new keywords" },
   "low-hanging": { title: "Low Hanging Keywords", subtitle: "Relevant keywords close to page one that are worth optimizing.", Icon: ArrowUp, noun: "low-hanging keywords" },
   lost: { title: "Lost Keywords", subtitle: "Relevant keywords your site ranked for previously but lost or is losing.", Icon: TrendingDown, noun: "lost keywords" },
+  all: { title: "Keywords", subtitle: "Relevant keywords your site ranks for.", Icon: Tag, noun: "keywords" },
 };
 
 
-export default function KeywordIntelExplorer({ kind: kindProp }) {
+export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all", title, subtitle }) {
   const kind = isValidKind(kindProp) ? kindProp : "new";
-  const config = KIND_CONFIG[kind];
+  const defaultBrand = normalizeBrand(brandMode);
+  const base = KIND_CONFIG[kind];
+  const config = useMemo(() => ({ ...base, title: title || base.title, subtitle: subtitle || base.subtitle }), [base, title, subtitle]);
   const { isAdmin } = useAuth();
   const [forbidden, setForbidden] = useState(false);
   const admin = isAdmin === true && !forbidden;
@@ -45,7 +48,7 @@ export default function KeywordIntelExplorer({ kind: kindProp }) {
 
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
-  const [brand, setBrand] = useState("all");
+  const [brand, setBrand] = useState(defaultBrand);
   const [sort, setSort] = useState("rank");
   const [dir, setDir] = useState(null);
   const [relevance, setRelevance] = useState("default");
@@ -58,9 +61,9 @@ export default function KeywordIntelExplorer({ kind: kindProp }) {
 
   // Reset view state when the page kind or the selected project changes.
   useEffect(() => {
-    setQInput(""); setQ(""); setBrand("all"); setSort("rank"); setDir(null); setRelevance("default");
+    setQInput(""); setQ(""); setBrand(defaultBrand); setSort("rank"); setDir(null); setRelevance("default");
     setViewAll(false); setPage(1); setAdminRow(null); setForbidden(false);
-  }, [kind, projectId]);
+  }, [kind, projectId, defaultBrand]);
 
   // Debounced search.
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function KeywordIntelExplorer({ kind: kindProp }) {
   const rows = data?.rows || [];
   const total = Number(data?.total) || 0;
   const paging = pageInfo({ total, page, viewAll });
-  const filtersActive = hasActiveFilters({ q, brand, relevance, isAdmin: admin });
+  const filtersActive = hasActiveFilters({ q, brand, relevance, isAdmin: admin, defaultBrand });
 
   // Clamp the page when the data shows it is out of range (e.g. total shrank after a filter/override).
   useEffect(() => {
