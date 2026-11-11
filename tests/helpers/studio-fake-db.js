@@ -74,6 +74,36 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
     if (kind === 'query' && sql.startsWith('SELECT * FROM studio_semantic_results WHERE topic_id = ?')) {
       return t.semantic.filter((x) => String(x.topic_id) === String(p[0])).map((x) => ({ ...x }));
     }
+    // studio_prompts (versioned) + the articles listing the prompts API joins in JS
+    if (kind === 'queryOne' && sql.startsWith('SELECT MAX(version) AS v FROM studio_prompts WHERE')) {
+      const vs = t.prompts.filter((r) => String(r.topic_id) === String(p[0]) && String(r.user_id) === String(p[1]) && r.project_id === p[2]).map((r) => Number(r.version));
+      return { v: vs.length ? Math.max(...vs) : null };
+    }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_prompts')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'version', 'prompt_text', 'structured', 'research_hash', 'status', 'approval_by', 'approved_at', 'created_at'];
+      const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
+      if (t.prompts.some((r) => String(r.topic_id) === String(row.topic_id) && Number(r.version) === Number(row.version))) throw dup();
+      row.id = (seq.prompts = (seq.prompts || 0) + 1);
+      t.prompts.push(row);
+      return { insertId: row.id, affectedRows: 1 };
+    }
+    if (kind === 'update' && sql.startsWith("UPDATE studio_prompts SET status = 'superseded'")) {
+      const rows = t.prompts.filter((r) => String(r.topic_id) === String(p[0]) && String(r.user_id) === String(p[1]) && r.project_id === p[2] && Number(r.version) < Number(p[3]) && ['generated', 'approved'].includes(r.status));
+      rows.forEach((r) => { r.status = 'superseded'; });
+      return { affectedRows: rows.length };
+    }
+    if (kind === 'update' && sql.startsWith("UPDATE studio_prompts SET status = 'approved'")) {
+      const rows = t.prompts.filter((r) => String(r.id) === String(p[2]) && String(r.user_id) === String(p[3]) && r.project_id === p[4] && r.status === 'generated');
+      rows.forEach((r) => { r.status = 'approved'; r.approval_by = p[0]; r.approved_at = p[1]; });
+      return { affectedRows: rows.length };
+    }
+    if ((kind === 'query' || kind === 'queryOne') && (m = sql.match(/^SELECT \* FROM studio_prompts WHERE (.+?)( LIMIT 1)?$/))) {
+      const rows = t.prompts.filter((r) => matchWhere(r, m[1], p)).map((r) => ({ ...r }));
+      return kind === 'queryOne' ? rows[0] || null : rows;
+    }
+    if (kind === 'query' && sql.startsWith('SELECT id, topic_id, prompt_id, status FROM studio_articles WHERE')) {
+      return t.articles.filter((r) => String(r.user_id) === String(p[0]) && r.project_id === p[1]).map((r) => ({ ...r }));
+    }
     const derived = { studio_topic_research: 'research', studio_semantic_results: 'semantic', studio_prompts: 'prompts', studio_articles: 'articles', studio_publications: 'publications' };
     if (kind === 'query' && (m = sql.match(/^SELECT .+ FROM (studio_\w+) WHERE (topic_id|article_id) IN \(([?, ]+)\)/))) {
       const n = m[3].split(',').length;
