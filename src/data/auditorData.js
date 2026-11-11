@@ -1,5 +1,6 @@
 // Mock data shaped after a real site audit (inspired by the reference dashboard).
 import { issueSlug } from "../lib/auditIssues.js";
+import { readProjectDataKey } from "../lib/projectDataKeys.js";
 
 export const project = {
   id: "crawlus",
@@ -1052,7 +1053,11 @@ function scaleHealthScore(block, factor) {
 function liveAuditData(selectedProject, stats) {
   const effectiveStats = (stats && (stats.crawledCount > 0 || (stats.latestUrls && stats.latestUrls.length > 0)))
     ? stats
-    : selectedProject?.project_data?.crawlState?.stats ||
+    // The list carries a light crawl copy (newest rows only); prefer the full
+    // value once it has been lazily loaded, else use the light one.
+    : readProjectDataKey(selectedProject, "crawlState")?.stats ||
+      readProjectDataKey(selectedProject, "auditState")?.stats ||
+      selectedProject?.project_data?.crawlState?.stats ||
       selectedProject?.project_data?.auditState?.stats ||
       selectedProject?.project_data?.stats ||
       null;

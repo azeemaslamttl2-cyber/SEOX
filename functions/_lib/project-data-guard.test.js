@@ -7,10 +7,14 @@ import {
   LIGHT_VALUE_LIMIT,
   LIST_KEY_LIMIT,
   MAX_VALUE_BYTES,
-  SAVE_LATEST_URLS_CAP,
+  LIGHT_ISSUE_URLS,
+  LIGHT_PER_MINUTE,
+  SQL_SHAPING_RETRY_MS,
+  applyProjectDataWrites,
   buildProjectDataPatch,
-  capCrawlValueForStorage,
   isLightValue,
+  normalizeCrawlValueForStorage,
+  wholeKeyWrite,
   jsonByteSize,
   keyPath,
   lightEntry,
@@ -103,12 +107,48 @@ test("light copy also handles an auditor stored as a bare stats object", () => {
   assert.equal(shaped.projectData.auditor.crawledCount, 900);
 });
 
-test("a crawl key whose remainder is too large is omitted outright", () => {
+test("crawl keys are never omitted: large non-row parts are trimmed, counts kept", () => {
+  const big = crawl(400, 5);
+  big.stats.auditIssues = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [`issue-${i}`, {
+      slug: `issue-${i}`, title: "T", count: 250,
+      urls: Array.from({ length: 250 }, (_, j) => ({ url: `https://example.com/issue/${i}/${j}`, detail: "x".repeat(200) })),
+    }])
+  );
+  big.stats.perMinute = Array.from({ length: 900 }, (_, m) => ({ minute: m, total: 1 }));
+  const restBytes = jsonByteSize({ ...big, stats: { ...big.stats, latestUrls: undefined } });
+  assert.ok(restBytes > LIGHT_VALUE_LIMIT, "fixture: non-row part over the light limit");
+  const light = shapeProjectDataForList({ crawlState: big }).projectData.crawlState;
+  assert.ok(light, "never omitted");
+  assert.ok(isLightValue(light));
+  assert.ok(jsonByteSize(light) <= LIGHT_VALUE_LIMIT);
+  assert.equal(light.stats.auditIssues["issue-3"].count, 250, "issue counts preserved");
+  assert.equal(light.stats.auditIssues["issue-3"].urls.length, LIGHT_ISSUE_URLS);
+  assert.equal(light.stats.perMinute.length, LIGHT_PER_MINUTE);
+  assert.equal(light.stats.perMinute.at(-1).minute, 899, "latest minutes kept");
+  assert.equal(light.stats.latestUrls.length, LIGHT_LATEST_URLS);
+  assert.equal(light.stats.crawledCount, 400);
+});
+
+test("a non-row part that cannot be trimmed small enough becomes a bounded skeleton", () => {
   const huge = crawl(150, 1);
-  huge.stats.auditIssues = { big: { urls: ["x".repeat(LIGHT_VALUE_LIMIT + 10)] } };
-  const shaped = shapeProjectDataForList({ crawlState: huge });
-  assert.equal(shaped.projectData.crawlState, undefined);
-  assert.ok(shaped.omitted.crawlState > LIGHT_VALUE_LIMIT);
+  huge.stats.blob = { text: "x".repeat(LIGHT_VALUE_LIMIT * 2) };
+  huge.stats.note = "y".repeat(5000);
+  const light = shapeProjectDataForList({ crawlState: huge }).projectData.crawlState;
+  assert.ok(light, "still not omitted");
+  assert.ok(jsonByteSize(light) <= LIGHT_VALUE_LIMIT);
+  assert.equal(light.stats.blob, undefined);
+  assert.equal(light.stats.note, undefined, "long strings dropped");
+  assert.deepEqual(light.stats.byStatus, { "2xx": 150 });
+  assert.equal(light.stats.crawledCount, 150);
+  assert.equal(light.stats[LIGHT_TOTAL], 150);
+});
+
+test("a crawl object without a row list is still flagged light", () => {
+  const value = { status: "complete", stats: { crawledCount: 3, pad: "z".repeat(LIST_KEY_LIMIT) } };
+  const light = shapeProjectDataForList({ auditState: value }).projectData.auditState;
+  assert.equal(light.stats[LIGHT_FLAG], true);
+  assert.deepEqual(light.stats.latestUrls, []);
 });
 
 test("non-crawl keys are never lightened", () => {
@@ -146,31 +186,36 @@ test("list loader falls back to Node shaping when JSON_TABLE is unavailable", as
       return [{ id: params[0], project_data: stored[params[0]] }];
     },
   };
-  const result = await loadShapedProjectData(db, [1], quiet);
+  let clock = 1_000;
+  const options = { log: null, now: () => clock };
+  const result = await loadShapedProjectData(db, [1], options);
   assert.deepEqual(result.get("1"), shapeProjectDataForList(stored[1]));
-  await loadShapedProjectData(db, [1], quiet);
-  assert.equal(calls.filter((sql) => /JSON_TABLE/.test(sql)).length, 1, "SQL path is not retried after it failed");
+  await loadShapedProjectData(db, [1], options);
+  assert.equal(calls.filter((sql) => /JSON_TABLE/.test(sql)).length, 1, "not retried within the back-off");
+  clock += SQL_SHAPING_RETRY_MS;
+  await loadShapedProjectData(db, [1], options);
+  assert.equal(calls.filter((sql) => /JSON_TABLE/.test(sql)).length, 2, "SQL retried after the back-off");
   resetListShapingFallback();
 });
 
-test("save guard caps crawl rows at 500 and reduces outlinks lists to counts", () => {
-  const value = crawl(800, 4);
+test("save guard keeps every crawl row and only reduces outlinks lists to counts", () => {
+  const value = crawl(1700, 4);
   value.extra = { keep: true };
-  const { value: capped, changed } = capCrawlValueForStorage(value, quiet);
+  const { value: capped, changed } = normalizeCrawlValueForStorage(value, quiet);
   assert.equal(changed, true);
-  assert.equal(capped.stats.latestUrls.length, SAVE_LATEST_URLS_CAP);
-  assert.equal(capped.stats.latestUrls[0].url, "https://example.com/p0", "the newest rows are kept");
+  assert.equal(capped.stats.latestUrls.length, 1700, "no row cap");
+  assert.equal(capped.stats.latestUrls[1699].url, "https://example.com/p1699");
   assert.equal(capped.stats.latestUrls[0].outlinks, 4);
   assert.deepEqual(capped.stats.latestUrls[0].links, value.stats.latestUrls[0].links, "other row fields are untouched");
   assert.deepEqual(capped.extra, { keep: true });
-  assert.equal(capped.stats.crawledCount, 800);
-  assert.equal(value.stats.latestUrls.length, 800, "input not mutated");
+  assert.equal(capped.stats.crawledCount, 1700);
+  assert.equal(value.stats.latestUrls.length, 1700, "input not mutated");
 });
 
 test("save guard leaves small crawls with numeric outlinks alone", () => {
   const value = crawl(10, 0);
   value.stats.latestUrls.forEach((entry, i) => { entry.outlinks = i; });
-  const result = capCrawlValueForStorage(value, quiet);
+  const result = normalizeCrawlValueForStorage(value, quiet);
   assert.equal(result.changed, false);
   assert.equal(result.value, value);
 });
@@ -207,7 +252,7 @@ test("auditor writes keep the old shallow merge and the stored list when none is
   assert.deepEqual(plan.preservePaths, ["$.stats.latestUrls"]);
 });
 
-test("auditor writes that send a new list replace (and cap) it", () => {
+test("auditor writes that send a new list replace it, keeping every row", () => {
   const plan = planCrawlKeyWrite({
     incoming: crawl(600, 2),
     existingRest: { stats: { extra: 1 } },
@@ -216,7 +261,8 @@ test("auditor writes that send a new list replace (and cap) it", () => {
     log: null,
   });
   assert.deepEqual(plan.preservePaths, []);
-  assert.equal(plan.value.stats.latestUrls.length, SAVE_LATEST_URLS_CAP);
+  assert.equal(plan.value.stats.latestUrls.length, 600);
+  assert.equal(plan.value.stats.latestUrls[0].outlinks, 2);
   assert.equal(plan.value.stats.extra, 1);
 });
 
@@ -259,18 +305,23 @@ test("an unchanged echo of a light crawl copy writes nothing", async () => {
   assert.deepEqual(write.removes, []);
 });
 
-test("a changed light copy writes only the changed fields, never the row list", async () => {
+test("a changed light copy writes only changed scalar fields, never rows or trimmed members", async () => {
   const stored = { ...crawl(900, 20), note: "old" };
+  stored.stats.auditIssues = { a: { count: 60, urls: Array.from({ length: 60 }, (_, i) => ({ url: `u${i}` })) } };
+  stored.stats.perMinute = Array.from({ length: 500 }, (_, m) => ({ minute: m, total: 1 }));
   const light = lightenCrawlValue(stored);
+  assert.equal(light.stats.auditIssues.a.urls.length, 20, "fixture: the light copy is trimmed");
   light.status = "crawling";
   light.stats.crawledCount = 901;
+  light.stats.byStatus = { "2xx": 901 };
   delete light.note;
   const write = await prepareKeyWrite(probeDb(stored), { where: "id = ?", whereParams: [1], key: "crawlState", value: light, log: null });
   assert.deepEqual(write.sets.map((set) => [set.path, set.json]).sort(), [
+    ['$."crawlState"."stats"."byStatus"', '{"2xx":901}'],
     ['$."crawlState"."stats"."crawledCount"', "901"],
     ['$."crawlState"."status"', '"crawling"'],
   ]);
-  assert.deepEqual(write.removes, ['$."crawlState"."note"']);
+  assert.deepEqual(write.removes, [], "members missing from a light copy are never removed");
 });
 
 test("keyPath quotes special characters", () => {
@@ -289,4 +340,37 @@ test("values over the packet budget are rejected with 413 before any write", () 
 test("list artefacts are stripped from outgoing project_data", () => {
   const light = lightenCrawlValue(crawl(200));
   assert.deepEqual(stripListArtifactsFromProjectData({ crawlState: light, gsc: { a: 1 } }), { gsc: { a: 1 } });
+});
+
+function recordingDb(affectedRows) {
+  const statements = [];
+  return {
+    statements,
+    async update(sql, params) {
+      statements.push({ sql, params });
+      return { affectedRows: statements.length === 1 ? affectedRows : 1 };
+    },
+  };
+}
+
+test("writes use the in-place form, falling back to one object-or-{} statement only when no object row matched", async () => {
+  const fast = recordingDb(1);
+  await applyProjectDataWrites(fast, { where: "id = ?", whereParams: [7], writes: [wholeKeyWrite("gsc", { a: 1 })] });
+  assert.equal(fast.statements.length, 1);
+  assert.ok(fast.statements[0].sql.includes("SET project_data = JSON_SET(project_data, ?, CAST(? AS JSON))"));
+  assert.ok(fast.statements[0].sql.includes("AND JSON_TYPE(project_data) = 'OBJECT'"));
+
+  const nullRow = recordingDb(0);
+  await applyProjectDataWrites(nullRow, { where: "id = ?", whereParams: [7], writes: [wholeKeyWrite("gsc", { a: 1 })], removeKeys: ["toolResults"] });
+  assert.equal(nullRow.statements.length, 2);
+  const fallback = nullRow.statements[1];
+  assert.ok(fallback.sql.includes(
+    "project_data = JSON_SET(JSON_REMOVE(CASE WHEN JSON_TYPE(project_data) = 'OBJECT' THEN project_data ELSE JSON_OBJECT() END, ?), ?, CAST(? AS JSON))"
+  ));
+  assert.ok(fallback.sql.trim().endsWith("WHERE id = ?"), "fallback is not limited to object rows");
+  assert.deepEqual(fallback.params, ['$."toolResults"', '$."gsc"', '{"a":1}', 7]);
+
+  const nothing = recordingDb(1);
+  assert.deepEqual(await applyProjectDataWrites(nothing, { where: "id = ?", whereParams: [7], writes: [] }), { written: false });
+  assert.equal(nothing.statements.length, 0);
 });

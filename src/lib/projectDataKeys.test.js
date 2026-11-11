@@ -10,7 +10,8 @@ import {
   readProjectDataKey,
   stripListArtifacts,
 } from './projectDataKeys.js';
-import { loadProjectDataKey, saveProjectWithMeta } from './projectsApi.js';
+import { loadProjectDataKey, saveProjectData, saveProjectWithMeta, saveToolResult } from './projectsApi.js';
+import { gscMetricsFor } from './keywordAiResearch.js';
 
 const light = { status: 'complete', stats: { crawledCount: 4974, latestUrls: [{ url: 'u0' }], latestUrlsTruncated: true, latestUrlsTotal: 4974 } };
 const fullCrawl = { status: 'complete', stats: { crawledCount: 4974, latestUrls: Array.from({ length: 4974 }, (_, i) => ({ url: `u${i}` })) } };
@@ -138,6 +139,38 @@ describe('projectsApi with the size-shaped list', () => {
     assert.deepEqual(sent.project_data, { gsc: { status: 'complete' }, schedule: 'weekly' });
   });
 
+  it('a successful save of a key invalidates its lazily loaded copy', async () => {
+    clearAll();
+    const values = { 'new-keywords': { v: 1 }, gsc: { v: 1 } };
+    const project = { ...listProject(), project_data_omitted: { 'new-keywords': 1, gsc: 1 } };
+    project.project_data = { schedule: 'weekly' };
+    const loader = countingLoader(values);
+    await ensureProjectDataKey(project, 'new-keywords', loader);
+    await ensureProjectDataKey(project, 'gsc', loader);
+    values['new-keywords'] = { v: 2 };
+    values.gsc = { v: 2 };
+
+    await saveProjectData('uid-1', { projectId: 'proj_1', key: 'new-keywords', value: { v: 2 } });
+    assert.deepEqual(await ensureProjectDataKey(project, 'new-keywords', loader), { v: 2 }, 'refetched after save');
+    assert.deepEqual(await ensureProjectDataKey(project, 'gsc', loader), { v: 1 }, 'other keys stay cached');
+
+    await saveToolResult('uid-1', { projectId: 'proj_1', toolKey: 'gsc', result: { v: 2 } });
+    assert.deepEqual(await ensureProjectDataKey(project, 'gsc', loader), { v: 2 });
+  });
+
+  it('a failed save leaves the cached copy alone', async () => {
+    clearAll();
+    const values = { gsc: { v: 1 } };
+    const project = { ...listProject(), project_data: {}, project_data_omitted: { gsc: 1 } };
+    const loader = countingLoader(values);
+    await ensureProjectDataKey(project, 'gsc', loader);
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ error: 'boom' }) });
+    await assert.rejects(saveProjectData('uid-1', { projectId: 'proj_1', key: 'gsc', value: { v: 9 } }), /boom/);
+    values.gsc = { v: 3 };
+    assert.deepEqual(await ensureProjectDataKey(project, 'gsc', loader), { v: 1 });
+    assert.equal(loader.calls.length, 1);
+  });
+
   it('loadProjectDataKey asks for one key and returns its value', async () => {
     const value = await loadProjectDataKey('uid-1', { projectId: 'proj_1', key: 'crawlState' });
     assert.equal(value.stats.latestUrls.length, 4974);
@@ -145,5 +178,21 @@ describe('projectsApi with the size-shaped list', () => {
     assert.match(requests[0].url, /action=projectDataKey/);
     assert.match(requests[0].url, /projectId=proj_1/);
     assert.match(requests[0].url, /key=crawlState/);
+  });
+});
+
+describe('gscMetricsFor with the size-shaped list', () => {
+  it('uses rows when available and treats omitted snapshots as no data', () => {
+    const project = listProject();
+    project.project_data['lost-keywords'] = {
+      selectedSite: 'sc-domain:example.com',
+      currentRows: [{ keys: ['kept keyword'], clicks: 3, impressions: 30, ctr: 0.1, position: 4 }],
+    };
+    // 'new-keywords' is only named in project_data_omitted: no request, no data.
+    const fromSnapshots = gscMetricsFor(project.project_data, undefined);
+    assert.deepEqual([...fromSnapshots.keys()], ['kept keyword']);
+    assert.equal(gscMetricsFor({ crawlState: light }, null).size, 0);
+    const fromRows = gscMetricsFor(project.project_data, []);
+    assert.equal(fromRows.size, 0, 'rows (even empty) win over snapshots');
   });
 });

@@ -87,6 +87,16 @@ export function invalidateOmittedKeys(projects) {
 }
 
 /**
+ * After a successful save of these keys, a lazily loaded copy is stale: mark
+ * it so the next reader fetches the saved value instead of the cached one.
+ */
+export function invalidateProjectDataKeys(projectId, keys) {
+  const id = String(projectId || '');
+  if (!id) return;
+  (keys || []).filter(Boolean).forEach((key) => invalidate(id, storeKeyFor(key)));
+}
+
+/**
  * Copy of a project that is safe to send back to the server: the omitted-key
  * map is dropped and light crawl copies are removed from project_data (the
  * server merges per key, so an absent key is left untouched).

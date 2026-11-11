@@ -7,17 +7,22 @@
  *
  * With --apply it first writes a backup of the project's complete
  * project_data to a JSON file (and verifies it), then:
- *   - trims crawlState.stats.latestUrls to the newest 500 rows and reduces
- *     each row's `outlinks` list to its count (the same rule new saves follow);
+ *   - reduces each crawlState.stats.latestUrls row's `outlinks` LIST to its
+ *     count (the same rule API saves follow; nothing reads the URLs - link
+ *     reports use the row's `links`/`resources`, which are kept);
  *   - removes `w3_validation` when it is an exact duplicate of
  *     `w3c-validation` (the current key; the save path already drops the
- *     legacy copy on every W3C save).
+ *     legacy copy on every W3C save);
+ *   - ONLY with --cap-rows N: keeps the newest N crawl rows.
+ *     WARNING: --cap-rows DELETES the older crawl rows. Auditor reports
+ *     (Page Explorer, links, duplicates, ...) then cover only those N pages
+ *     until the next crawl. The backup is the only way back.
  * No other key is touched. The UPDATE only applies if the row has not changed
  * since it was read (updated_at check).
  *
  * Usage:
  *   node scripts/trim-project-data.mjs --project <project_id> [--user <user_id>]
- *        [--env-file .env] [--backup-dir backups] [--apply]
+ *        [--env-file .env] [--backup-dir backups] [--cap-rows N] [--apply]
  *
  * Connection: MYSQL_HOST/PORT/USER/PASSWORD/DATABASE from the environment or
  * the --env-file (default: .env.local if present, else .env).
@@ -27,10 +32,9 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
-  SAVE_LATEST_URLS_CAP,
   canonicalJson,
-  capCrawlValueForStorage,
   jsonByteSize,
+  normalizeCrawlValueForStorage,
 } from "../functions/_lib/project-data-guard.js";
 
 export { canonicalJson };
@@ -46,7 +50,7 @@ export function keySizes(projectData) {
  * nextTotalBytes } where `set` maps keys to their new values and `remove`
  * lists keys to delete. The input is not modified.
  */
-export function planTrim(projectData) {
+export function planTrim(projectData, { capRows = null } = {}) {
   const data = projectData && typeof projectData === "object" && !Array.isArray(projectData) ? projectData : {};
   const sizes = keySizes(data);
   const totalBytes = jsonByteSize(data);
@@ -57,12 +61,15 @@ export function planTrim(projectData) {
   const crawlState = data.crawlState;
   const rows = crawlState?.stats?.latestUrls;
   if (Array.isArray(rows)) {
-    const { value, changed } = capCrawlValueForStorage(crawlState, { log: null });
+    const rowCap = capRows ? Number(capRows) : Infinity;
+    const { value, changed } = normalizeCrawlValueForStorage(crawlState, { log: null, rowCap });
     if (changed) {
       set.crawlState = value;
+      const dropped = rows.length - value.stats.latestUrls.length;
       actions.push(
-        `crawlState.stats.latestUrls: ${rows.length} rows -> ${value.stats.latestUrls.length} (cap ${SAVE_LATEST_URLS_CAP}, outlinks lists -> counts); ` +
-          `${jsonByteSize(crawlState)} -> ${jsonByteSize(value)} bytes`
+        `crawlState.stats.latestUrls: outlinks lists -> counts` +
+          (dropped > 0 ? `; DROPS ${dropped} of ${rows.length} rows (--cap-rows ${rowCap})` : `; all ${rows.length} rows kept`) +
+          `; ${jsonByteSize(crawlState)} -> ${jsonByteSize(value)} bytes`
       );
     }
   }
@@ -90,6 +97,10 @@ function parseArgs(argv) {
     else if (arg === "--user") args.user = argv[++i];
     else if (arg === "--env-file") args.envFile = argv[++i];
     else if (arg === "--backup-dir") args.backupDir = argv[++i];
+    else if (arg === "--cap-rows") {
+      args.capRows = Number(argv[++i]);
+      if (!Number.isInteger(args.capRows) || args.capRows < 1) throw new Error("--cap-rows needs a positive whole number");
+    }
     else if (arg === "--help" || arg === "-h") args.help = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -113,7 +124,7 @@ const mb = (bytes) => `${(bytes / 1048576).toFixed(2)} MB`;
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.project) {
-    console.log("Usage: node scripts/trim-project-data.mjs --project <project_id> [--user <user_id>] [--env-file .env] [--backup-dir backups] [--apply]");
+    console.log("Usage: node scripts/trim-project-data.mjs --project <project_id> [--user <user_id>] [--env-file .env] [--backup-dir backups] [--cap-rows N (DELETES older crawl rows)] [--apply]");
     process.exit(args.help ? 0 : 1);
   }
   const env = loadEnv(args.envFile);
@@ -137,7 +148,7 @@ async function main() {
     }
     const row = rows[0];
     const projectData = typeof row.project_data === "string" ? JSON.parse(row.project_data) : row.project_data || {};
-    const plan = planTrim(projectData);
+    const plan = planTrim(projectData, { capRows: args.capRows });
 
     console.log(`Project ${row.project_id} (id ${row.id}, user ${row.user_id}) - project_data ${mb(plan.totalBytes)}`);
     plan.sizes.forEach(({ key, bytes }) => console.log(`  ${key.padEnd(32)} ${mb(bytes)}`));

@@ -95,7 +95,8 @@ export function gscMetricsFromRows(rows) {
 /**
  * Map of lower-case keyword -> the site's real Search Console figures. With `rows` (server dataset) those are used and
  * the legacy project_data snapshots are ignored (they are no longer written and may be stale); without `rows` the
- * old snapshot path is the fallback.
+ * old snapshot path is the fallback. A snapshot the project list left out for size (named in project_data_omitted, so
+ * absent here) is treated as no data - this fallback never fetches.
  */
 export function gscMetricsFor(projectData, rows) {
   if (Array.isArray(rows)) return gscMetricsFromRows(rows);
@@ -103,6 +104,7 @@ export function gscMetricsFor(projectData, rows) {
   if (!projectData || typeof projectData !== "object") return map;
   for (const key of GSC_SNAPSHOT_KEYS) {
     const snap = projectData[key];
+    // Absent (never saved, or omitted from the size-shaped list): no data.
     if (!snap || !Array.isArray(snap.currentRows)) continue;
     for (const row of buildKeywordRows(snap.currentRows, [], snap.selectedSite || "")) {
       if (row.impressions > 0 && !map.has(row.keyword.toLowerCase())) {

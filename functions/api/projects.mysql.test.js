@@ -51,6 +51,34 @@ const SEED = {
   toolResults: { legacy: true },
 };
 
+// A crawl whose NON-row part alone is > 512 KB (issue evidence, minute
+// series), with rows carrying long strings and object-valued fields, to prove
+// the SQL and Node light copies are identical.
+function bigRestCrawl() {
+  const value = crawl(300, 10);
+  value.stats.latestUrls.forEach((row, i) => {
+    if (i % 3 === 0) row.title = "t".repeat(3000);
+    if (i % 5 === 0) row.h1 = { nested: true };
+    row.metaDescription = `meta ${i}`;
+  });
+  value.stats.auditIssues = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [`issue-${i}`, {
+      slug: `issue-${i}`, title: "Issue", severity: "error", count: 250,
+      urls: Array.from({ length: 250 }, (_, j) => ({ url: `https://example.com/i${i}/${j}`, detail: "d".repeat(200) })),
+    }])
+  );
+  value.stats.perMinute = Array.from({ length: 900 }, (_, m) => ({ minute: m, total: 1, byStatus: { "2xx": 1 } }));
+  return value;
+}
+// Non-row part > 4 MB: only scalar members are fetched, skeleton copy.
+function hugeRestCrawl() {
+  const value = crawl(50, 2);
+  value.stats.blob = { text: "b".repeat(5 * 1024 * 1024) };
+  value.stats.note = "n".repeat(5000);
+  value.owner = "someone";
+  return value;
+}
+
 describe("project_data list shaping and save safety (scratch MySQL)", { skip: !ENABLED && "set PROJECT_DATA_SCRATCH_MYSQL=1" }, () => {
   let connection;
   let api;
@@ -94,8 +122,10 @@ describe("project_data list shaping and save safety (scratch MySQL)", { skip: !E
     await connection.query(
       `INSERT INTO user_projects (user_id, project_id, project_name, domain, full_url, owner_uid, project_data, deleted_project_ids, created_at, updated_at)
        VALUES (1, 'p1', 'One', 'one.example.com', 'https://one.example.com', '1', CAST(? AS JSON), JSON_ARRAY(), NOW(), NOW()),
-              (1, 'p2', 'Two', 'two.example.com', 'https://two.example.com', '1', JSON_OBJECT('gsc', JSON_OBJECT('a', 1)), JSON_ARRAY(), NOW() - INTERVAL 1 DAY, NOW())`,
-      [JSON.stringify(SEED)]
+              (1, 'p2', 'Two', 'two.example.com', 'https://two.example.com', '1', JSON_OBJECT('gsc', JSON_OBJECT('a', 1)), JSON_ARRAY(), NOW() - INTERVAL 1 DAY, NOW()),
+              (1, 'p4', 'Four', 'four.example.com', 'https://four.example.com', '1', CAST(? AS JSON), JSON_ARRAY(), NOW() - INTERVAL 3 DAY, NOW()),
+              (1, 'p5', 'Five', 'five.example.com', 'https://five.example.com', '1', CAST(? AS JSON), JSON_ARRAY(), NOW() - INTERVAL 4 DAY, NOW())`,
+      [JSON.stringify(SEED), JSON.stringify({ crawlState: bigRestCrawl(), schedule: "weekly" }), JSON.stringify({ auditor: hugeRestCrawl() })]
     );
 
     mysqlLib = await import("../_lib/mysql.js");
@@ -138,6 +168,58 @@ describe("project_data list shaping and save safety (scratch MySQL)", { skip: !E
     assert.deepEqual(other.project_data, { gsc: { a: 1 } });
   });
 
+  const storedOf = async (projectId) => {
+    const [rows] = await connection.query(`SELECT project_data FROM user_projects WHERE project_id = ?`, [projectId]);
+    return rows[0].project_data;
+  };
+
+  it("a crawl whose non-row part is > 512 KB is still listed (light, trimmed) and SQL == Node", async () => {
+    const listed = (await api.loadProjects(1)).projects.find((item) => item.id === "p4");
+    const light = listed.project_data.crawlState;
+    assert.ok(light, "never omitted");
+    assert.ok(guard.isLightValue(light));
+    assert.ok(Buffer.byteLength(JSON.stringify(light)) <= guard.LIGHT_VALUE_LIMIT);
+    assert.equal(light.stats.auditIssues["issue-0"].count, 250);
+    assert.equal(light.stats.auditIssues["issue-0"].urls.length, guard.LIGHT_ISSUE_URLS);
+    assert.equal(light.stats.perMinute.length, guard.LIGHT_PER_MINUTE);
+    assert.equal(light.stats.latestUrls[0].title, undefined, "strings over 2048 chars dropped");
+    assert.equal(light.stats.latestUrls[0].h1, undefined, "object-valued fields dropped");
+    assert.equal(light.stats.latestUrls[1].metaDescription, "meta 1");
+    assert.ok(listed.project_data_omitted.crawlState > guard.LIGHT_VALUE_LIMIT);
+
+    const node = guard.shapeProjectDataForList(await storedOf("p4"));
+    assert.deepEqual(light, node.projectData.crawlState, "SQL and Node light copies are identical");
+    assert.deepEqual(listed.project_data, node.projectData);
+
+    const p5 = (await api.loadProjects(1)).projects.find((item) => item.id === "p5");
+    const skeleton = p5.project_data.auditor;
+    assert.ok(skeleton && guard.isLightValue(skeleton), "> 4 MB non-row part: still listed");
+    assert.equal(skeleton.stats.blob, undefined);
+    assert.equal(skeleton.stats.note, undefined);
+    assert.equal(skeleton.owner, "someone");
+    assert.equal(skeleton.stats.crawledCount, 50);
+    assert.deepEqual(skeleton, guard.shapeProjectDataForList(await storedOf("p5")).projectData.auditor, "SQL == Node skeleton");
+  });
+
+  it("hydrating the > 512 KB crawl can never flush a stale browser copy over the server crawl", async () => {
+    const { shouldFlushCrawlState } = await import("../../src/lib/crawlFlushPolicy.js");
+    const before = await storedOf("p4");
+    const listed = (await api.loadProjects(1)).projects.find((item) => item.id === "p4");
+    // The server state is in the list, so hydration has a server state for p4.
+    assert.ok(listed.project_data.crawlState?.stats?.crawledCount > 0);
+    // Whatever wins the hydration merge - the light server copy or a stale
+    // IndexedDB/localStorage copy - is a READ state and is never flushed.
+    const staleBrowserCopy = { status: "complete", stats: { crawledCount: 12, latestUrls: [{ url: "old" }] } };
+    assert.equal(shouldFlushCrawlState(listed.project_data.crawlState, { hydrated: true }), false);
+    assert.equal(shouldFlushCrawlState(staleBrowserCopy, { hydrated: true }), false);
+    // And were a light copy ever sent, the server keeps its rows and evidence.
+    await api.saveProjectData(1, { projectId: "p4", key: "crawlState", value: listed.project_data.crawlState });
+    const after = await storedOf("p4");
+    assert.deepEqual(after.crawlState.stats.latestUrls, before.crawlState.stats.latestUrls);
+    assert.deepEqual(after.crawlState.stats.auditIssues, before.crawlState.stats.auditIssues, "issue evidence not trimmed in storage");
+    assert.deepEqual(after.crawlState.stats.perMinute, before.crawlState.stats.perMinute);
+  });
+
   it("saving the list copy back (select, flush, merge) never shrinks stored data", async () => {
     const before = await stored();
     const project = await listProject();
@@ -173,15 +255,25 @@ describe("project_data list shaping and save safety (scratch MySQL)", { skip: !E
     await assert.rejects(api.loadProjectDataKey(2, "p1", "gsc"), (error) => error.status === 404);
   });
 
-  it("a new crawl save is capped at 500 rows with outlinks counted; other keys untouched", async () => {
+  it("re-saving a 700-row crawl keeps all 700 rows (outlinks counted); other keys untouched", async () => {
     const before = await stored();
-    await api.saveProjectData(1, { projectId: "p1", key: "crawlState", value: crawl(800, 5) });
-    const after = await stored();
-    assert.equal(after.crawlState.stats.latestUrls.length, 500);
+    await api.saveProjectData(1, { projectId: "p1", key: "crawlState", value: crawl(700, 5) });
+    let after = await stored();
+    assert.equal(after.crawlState.stats.latestUrls.length, 700);
+    assert.equal(after.crawlState.stats.latestUrls[699].url, "https://example.com/p699");
     assert.equal(after.crawlState.stats.latestUrls[0].outlinks, 5);
-    assert.equal(after.crawlState.stats.crawledCount, 800);
+    assert.equal(after.crawlState.stats.crawledCount, 700);
     assert.deepEqual(after.auditor, before.auditor);
     assert.deepEqual(after["new-keywords"], before["new-keywords"]);
+
+    // The lazily loaded full crawl re-sent as-is (auditor merge path, 1600 rows), twice.
+    const full = { status: "complete", stats: crawl(1600, 0).stats };
+    full.stats.latestUrls.forEach((row) => { row.outlinks = 7; });
+    await api.saveProjectData(1, { projectId: "p1", key: "auditor", value: full });
+    await api.saveProjectData(1, { projectId: "p1", key: "auditor", value: full });
+    after = await stored();
+    assert.equal(after.auditor.stats.latestUrls.length, 1600);
+    assert.equal(after.auditor.totalUrls, 1500, "auditor shallow merge keeps other fields");
   });
 
   it("a key write on a NULL project_data starts a fresh object", async () => {
@@ -193,6 +285,15 @@ describe("project_data list shaping and save safety (scratch MySQL)", { skip: !E
     await api.saveProjectData(1, { projectId: "p3", key: "gsc", value: { a: 2 } });
     const [rows] = await connection.query(`SELECT project_data FROM user_projects WHERE project_id = 'p3'`);
     assert.deepEqual(rows[0].project_data, { onPageAnalysis: { pagePath: "/" }, gsc: { a: 2 } });
+    // A non-object document is replaced by an object holding the key.
+    await connection.query(`UPDATE user_projects SET project_data = JSON_ARRAY(1) WHERE project_id = 'p3'`);
+    await api.saveProjectData(1, { projectId: "p3", key: "gsc", value: { a: 3 } });
+    const [again] = await connection.query(`SELECT project_data FROM user_projects WHERE project_id = 'p3'`);
+    assert.deepEqual(again[0].project_data, { gsc: { a: 3 } });
+    // An unchanged re-save (0 changed rows) is still correct.
+    await api.saveProjectData(1, { projectId: "p3", key: "gsc", value: { a: 3 } });
+    const [same] = await connection.query(`SELECT project_data FROM user_projects WHERE project_id = 'p3'`);
+    assert.deepEqual(same[0].project_data, { gsc: { a: 3 } });
   });
 
   it("saveToolResult writes one key, drops legacy copies, and ignores light crawl copies", async () => {

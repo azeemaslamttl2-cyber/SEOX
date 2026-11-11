@@ -5,21 +5,24 @@
  * A single crawl can push it past 50 MB (crawlState.stats.latestUrls with
  * per-page link lists), which made GET /api/projects return 80+ MB and stall
  * the whole app. This module keeps the project LIST small and keeps WRITES
- * from regrowing the document or clobbering data the client never received:
+ * from clobbering data the client never received:
  *
  *  - List shaping: every top-level key larger than LIST_KEY_LIMIT is left out
  *    of the list and named in `project_data_omitted` ({key: bytes}) so the
  *    client can lazy-load it (GET /api/projects?action=projectDataKey).
- *    Crawl-shaped keys (crawlState/auditor/auditState) are replaced by a LIGHT
- *    copy instead: same status/stats, newest LIGHT_LATEST_URLS rows reduced to
- *    scalar fields, flagged `latestUrlsTruncated: true`.
+ *    Crawl-shaped keys (crawlState/auditor/auditState) are NEVER left out:
+ *    they are replaced by a LIGHT copy (same status/stats, newest
+ *    LIGHT_LATEST_URLS rows reduced to scalar fields, long non-row parts
+ *    trimmed), flagged `latestUrlsTruncated: true`. The client must always see
+ *    that the server holds a crawl, or a stale browser copy could win.
  *
  *  - Light values are never persisted: a write carrying the flag keeps the
  *    stored latestUrls (SQL-side, nothing is pulled over the wire) and only
  *    updates the other fields.
  *
- *  - New crawl writes are capped at SAVE_LATEST_URLS_CAP rows and per-row
- *    `outlinks` arrays are reduced to their count.
+ *  - Crawl writes keep every row; only per-row `outlinks` ARRAYS are reduced
+ *    to their count (every reader treats `outlinks` as a number - see
+ *    normalizeCrawlValueForStorage). Values over MAX_VALUE_BYTES get a 413.
  *
  *  - Writes use JSON_SET/JSON_REMOVE per key, so a save never has to read or
  *    re-send the other (possibly huge) keys.
@@ -29,8 +32,13 @@ export const LIST_KEY_LIMIT = 128 * 1024;
 export const LIGHT_LATEST_URLS = 100;
 export const LIGHT_VALUE_LIMIT = 512 * 1024;
 export const LIGHT_STRING_LIMIT = 2048;
-export const SAVE_LATEST_URLS_CAP = 500;
+export const LIGHT_ISSUE_URLS = 20;
+export const LIGHT_PER_MINUTE = 120;
+// Above this the non-row part is not fetched for a light copy; only its
+// scalar members (and byStatus) are.
+export const REST_FETCH_LIMIT = 4 * 1024 * 1024;
 export const MAX_VALUE_BYTES = 32 * 1024 * 1024;
+export const SQL_SHAPING_RETRY_MS = 5 * 60 * 1000;
 export const CRAWL_LIKE_KEYS = Object.freeze(["crawlState", "auditor", "auditState"]);
 export const LIGHT_FLAG = "latestUrlsTruncated";
 export const LIGHT_TOTAL = "latestUrlsTotal";
@@ -85,6 +93,16 @@ export const LIGHT_ENTRY_FIELDS = Object.freeze([
   "title", "metaDescription", "h1", "canonicalUrl", "robotsMeta", "xRobotsTag",
 ]);
 
+/** A small scalar: kept in skeleton copies. */
+function isSmallScalar(value) {
+  return (
+    value === null ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    (typeof value === "string" && value.length <= LIGHT_STRING_LIMIT)
+  );
+}
+
 /** A crawl row reduced to LIGHT_ENTRY_FIELDS scalars; `outlinks` arrays become a count. */
 export function lightEntry(entry) {
   if (!isObject(entry)) return entry;
@@ -102,19 +120,65 @@ export function lightEntry(entry) {
   return out;
 }
 
+/** Light trim of a stats-shaped object: issue evidence and the minute series are capped. */
+function trimStatsObject(stats) {
+  if (!isObject(stats)) return stats;
+  const out = { ...stats };
+  if (isObject(out.auditIssues)) {
+    out.auditIssues = Object.fromEntries(
+      Object.entries(out.auditIssues).map(([slug, issue]) => [
+        slug,
+        // `count` is the real total; only the evidence list is shortened.
+        isObject(issue) && Array.isArray(issue.urls) && issue.urls.length > LIGHT_ISSUE_URLS
+          ? { ...issue, urls: issue.urls.slice(0, LIGHT_ISSUE_URLS) }
+          : issue,
+      ])
+    );
+  }
+  if (Array.isArray(out.perMinute) && out.perMinute.length > LIGHT_PER_MINUTE) {
+    out.perMinute = out.perMinute.slice(-LIGHT_PER_MINUTE);
+  }
+  return out;
+}
+
+/** The non-row part with its known growing members capped (both stats locations). */
+export function trimRest(rest) {
+  if (!isObject(rest)) return rest;
+  const out = trimStatsObject(rest);
+  if (isObject(out.stats)) out.stats = trimStatsObject(out.stats);
+  return out;
+}
+
+function scalarMembers(object, keepObjects = []) {
+  const out = {};
+  for (const [name, value] of Object.entries(object)) {
+    if (isSmallScalar(value)) out[name] = value;
+    else if (keepObjects.includes(name) && isObject(value)) {
+      out[name] = Object.fromEntries(Object.entries(value).filter(([, inner]) => isSmallScalar(inner)));
+    }
+  }
+  return out;
+}
+
+/** Bounded fallback: scalar members and byStatus only, at both levels. */
+export function skeletonRest(rest) {
+  if (!isObject(rest)) return rest;
+  const out = scalarMembers(rest, ["byStatus"]);
+  if (isObject(rest.stats)) out.stats = scalarMembers(rest.stats, ["byStatus"]);
+  return out;
+}
+
 /**
  * Builds the light copy from the value without its row lists (`rest`) plus,
- * per list location, the head rows and the total. Shared by the in-Node path
- * and the SQL path so both produce the same object.
+ * per list location, the head rows and the total. A value without any row
+ * list is still flagged (at `stats` if it has one, else at the top) so the
+ * client knows the full value lives on the server.
  */
 export function assembleLightValue(rest, lists) {
   if (!isObject(rest)) return null;
   const light = { ...rest };
   let found = false;
-  LIST_LOCATIONS.forEach((location, index) => {
-    const list = lists[index];
-    if (!list) return;
-    found = true;
+  const place = (location, list) => {
     let holder = light;
     for (const part of location) {
       holder[part] = isObject(holder[part]) ? { ...holder[part] } : {};
@@ -123,8 +187,32 @@ export function assembleLightValue(rest, lists) {
     holder.latestUrls = (Array.isArray(list.head) ? list.head : []).slice(0, LIGHT_LATEST_URLS).map(lightEntry);
     holder[LIGHT_FLAG] = true;
     holder[LIGHT_TOTAL] = Number(list.total) || 0;
+  };
+  LIST_LOCATIONS.forEach((location, index) => {
+    if (!lists[index]) return;
+    found = true;
+    place(location, lists[index]);
   });
-  return found ? light : null;
+  if (!found) place(isObject(rest.stats) ? ["stats"] : [], { head: [], total: 0 });
+  return light;
+}
+
+/**
+ * The one rule both list paths use: trimmed copy if it fits LIGHT_VALUE_LIMIT,
+ * else a scalar skeleton with the row heads, else the skeleton alone.
+ * `restSize` is the size of the non-row part (above REST_FETCH_LIMIT the
+ * skeleton is used directly; the SQL path then fetches only those members).
+ */
+export function finalizeLight(rest, lists, restSize) {
+  if (!isObject(rest)) return null;
+  if (restSize <= REST_FETCH_LIMIT) {
+    const trimmed = assembleLightValue(trimRest(rest), lists);
+    if (jsonByteSize(trimmed) <= LIGHT_VALUE_LIMIT) return trimmed;
+  }
+  const skeleton = skeletonRest(rest);
+  const withRows = assembleLightValue(skeleton, lists);
+  if (jsonByteSize(withRows) <= LIGHT_VALUE_LIMIT) return withRows;
+  return assembleLightValue(skeleton, lists.map((list) => list && { head: [], total: list.total }));
 }
 
 function withoutLists(value) {
@@ -145,27 +233,15 @@ function withoutLists(value) {
   return rest;
 }
 
-/** Light copy of a crawl-shaped value, or null when it has no row list. */
+/** Light copy of a crawl-shaped object (never null for an object). */
 export function lightenCrawlValue(value) {
   if (!isObject(value)) return null;
   const lists = LIST_LOCATIONS.map((location) => {
     const list = holderAt(value, location)?.latestUrls;
     return Array.isArray(list) ? { head: list.slice(0, LIGHT_LATEST_URLS), total: list.length } : null;
   });
-  return assembleLightValue(withoutLists(value), lists);
-}
-
-/**
- * Decides what one key contributes to the list. `size` is the full value's
- * serialized size; `light` is a thunk for crawl-shaped keys.
- */
-function decideKey(key, size, makeLight) {
-  if (size <= LIST_KEY_LIMIT) return { keep: true };
-  if (isCrawlLikeKey(key)) {
-    const light = makeLight();
-    if (light && jsonByteSize(light) <= LIGHT_VALUE_LIMIT) return { keep: false, light };
-  }
-  return { keep: false };
+  const rest = withoutLists(value);
+  return finalizeLight(rest, lists, jsonByteSize(rest));
 }
 
 /**
@@ -179,13 +255,13 @@ export function shapeProjectDataForList(projectData, { sizeOf = jsonByteSize } =
   for (const key of Object.keys(source)) {
     const value = source[key];
     const size = sizeOf(value);
-    const decision = decideKey(key, size, () => lightenCrawlValue(value));
-    if (decision.keep) {
+    if (size <= LIST_KEY_LIMIT) {
       shaped[key] = value;
       continue;
     }
     omitted[key] = size;
-    if (decision.light) shaped[key] = decision.light;
+    // Crawl objects are always present (as a light copy), never just omitted.
+    if (isCrawlLikeKey(key) && isObject(value)) shaped[key] = lightenCrawlValue(value);
   }
   return finishShape(shaped, omitted);
 }
@@ -199,11 +275,13 @@ function finishShape(projectData, omitted) {
  * SQL list loader
  * ------------------------------------------------------------------ */
 
-let sqlShapingUnavailable = false;
+// When the SQL path fails (JSON_TABLE/JSON_STORAGE_SIZE missing, or a
+// transient error) the Node path is used until this time, then SQL is retried.
+let sqlShapingRetryAt = 0;
 
 /** Test hook. */
 export function resetListShapingFallback() {
-  sqlShapingUnavailable = false;
+  sqlShapingRetryAt = 0;
 }
 
 function parseJsonValue(value) {
@@ -221,19 +299,24 @@ function parseJsonValue(value) {
  * Returns Map(String(id) -> { projectData, omitted, omittedTotal }).
  *
  * Preferred path: MySQL measures each key (JSON_TABLE over JSON_KEYS) and the
- * large values never leave the server. If JSON_TABLE is unavailable (MySQL
- * < 8.0.4 / MariaDB < 10.6) it falls back to fetching one row at a time and
- * shaping in Node, so at most one project's JSON is held in memory.
+ * large values never leave the server. If that fails (MySQL < 8.0.4, MariaDB)
+ * it shapes one row at a time in Node for SQL_SHAPING_RETRY_MS, then retries
+ * SQL. Each switch is logged once.
  */
-export async function loadShapedProjectData(db, ids, { log = console } = {}) {
+export async function loadShapedProjectData(db, ids, { log = console, now = Date.now } = {}) {
   const result = new Map();
   if (!ids.length) return result;
-  if (!sqlShapingUnavailable) {
+  if (now() >= sqlShapingRetryAt) {
     try {
-      return await loadShapedViaSql(db, ids);
+      const shaped = await loadShapedViaSql(db, ids);
+      if (sqlShapingRetryAt) log?.warn?.("[projects] SQL list shaping available again");
+      sqlShapingRetryAt = 0;
+      return shaped;
     } catch (error) {
-      sqlShapingUnavailable = true;
-      log?.warn?.(`[projects] SQL list shaping unavailable (${error?.code || error?.message}); shaping in Node`);
+      if (!sqlShapingRetryAt) {
+        log?.warn?.(`[projects] SQL list shaping unavailable (${error?.code || error?.message}); shaping in Node, retrying SQL in ${SQL_SHAPING_RETRY_MS / 60000} min`);
+      }
+      sqlShapingRetryAt = now() + SQL_SHAPING_RETRY_MS;
     }
   }
   for (const id of ids) {
@@ -323,11 +406,19 @@ async function loadShapedViaSql(db, ids) {
       .map(({ key }) => key)
       .filter((key) => isCrawlLikeKey(key) && isLightenable(shapes.get(id)?.[key]));
 
+    // A huge non-row part is not fetched: only its scalar members (and
+    // byStatus) are, which is all the skeleton copy keeps anyway.
+    const memberTypes = await loadMemberTypes(
+      db,
+      id,
+      lightKeys.filter((key) => restSizeOf(shapes.get(id)[key]) > REST_FETCH_LIMIT).map((key) => [key, shapes.get(id)[key]])
+    );
+
     // One row: the kept keys plus, per light key, its value without row lists.
     const params = [];
     const selects = [`${jsonObjectOf(plan.keep.map((key) => extractEntry(key, keyPath(key))), params)} AS project_data`];
     lightKeys.forEach((key, index) => {
-      selects.push(`${restExpression(key, shapes.get(id)[key], params)} AS rest${index}`);
+      selects.push(`${restExpression(key, shapes.get(id)[key], params, memberTypes.get(key))} AS rest${index}`);
     });
     const row = (await db.query(`SELECT ${selects.join(", ")} FROM user_projects WHERE id = ?`, [...params, id]))[0];
     if (!row) continue;
@@ -343,22 +434,59 @@ async function loadShapedViaSql(db, ids) {
       const lists = LIST_LOCATIONS.map((_, loc) =>
         shape.lists[loc].type === "ARRAY" ? { head: heads.get(JSON.stringify([key, loc])) || [], total: shape.lists[loc].length } : null
       );
-      const light = assembleLightValue(parseJsonValue(row[`rest${index}`]), lists);
-      if (light && jsonByteSize(light) <= LIGHT_VALUE_LIMIT) projectData[key] = light;
+      const light = finalizeLight(parseJsonValue(row[`rest${index}`]), lists, restSizeOf(shape));
+      if (light) projectData[key] = light;
     }
     result.set(id, finishShape(projectData, omitted));
   }
   return result;
 }
 
-/** Light copies are built only for objects with a row list and a small remainder. */
+/** Every crawl-shaped object gets a light copy (only non-objects are omitted). */
 function isLightenable(shape) {
-  return Boolean(
-    shape &&
-      shape.type === "OBJECT" &&
-      shape.lists.some((list) => list.type === "ARRAY") &&
-      shape.size - shape.listSize <= LIGHT_VALUE_LIMIT
-  );
+  return Boolean(shape && shape.type === "OBJECT");
+}
+
+function restSizeOf(shape) {
+  return Math.max(0, shape.size - shape.listSize);
+}
+
+const SCALAR_JSON_TYPES = new Set(["NULL", "BOOLEAN", "INTEGER", "UNSIGNED INTEGER", "DOUBLE", "DECIMAL", "STRING"]);
+
+/**
+ * JSON types of the top-level and stats members of the given keys (one
+ * query). Returns Map(key -> { top: {name: type}, stats: {name: type} }).
+ */
+async function loadMemberTypes(db, id, keyShapes) {
+  const types = new Map();
+  if (!keyShapes.length) return types;
+  const params = [];
+  const columns = [];
+  const slots = [];
+  for (const [key, shape] of keyShapes) {
+    const base = keyPath(key);
+    const statsPath = childPath(base, "stats");
+    const entry = { top: {}, stats: {} };
+    types.set(key, entry);
+    shape.topKeys.forEach((name) => {
+      params.push(childPath(base, name));
+      slots.push([entry.top, name]);
+      columns.push(`JSON_TYPE(JSON_EXTRACT(project_data, ?)) AS m${columns.length}`);
+    });
+    if (shape.statsType === "OBJECT") {
+      shape.statsKeys.forEach((name) => {
+        params.push(childPath(statsPath, name));
+        slots.push([entry.stats, name]);
+        columns.push(`JSON_TYPE(JSON_EXTRACT(project_data, ?)) AS m${columns.length}`);
+      });
+    }
+  }
+  if (!columns.length) return types;
+  const row = (await db.query(`SELECT ${columns.join(", ")} FROM user_projects WHERE id = ?`, [...params, id]))[0] || {};
+  slots.forEach(([target, name], index) => {
+    target[name] = row[`m${index}`];
+  });
+  return types;
 }
 
 /** One query: type, keys and sizes of every crawl-shaped key of the given rows. */
@@ -407,18 +535,25 @@ async function loadCrawlShapes(db, ids) {
   return shapes;
 }
 
-/** SQL for the value at `key` minus its row lists, rebuilt from its members. */
-function restExpression(key, shape, params) {
+/**
+ * SQL for the value at `key` minus its row lists, rebuilt from its members.
+ * With `memberTypes` (huge non-row part) only scalar members, byStatus and
+ * the stats object (likewise filtered) are included - what skeletonRest keeps.
+ */
+function restExpression(key, shape, params, memberTypes = null) {
   const base = keyPath(key);
   const statsPath = childPath(base, "stats");
+  const wanted = (types, name) =>
+    !memberTypes || name === "byStatus" || SCALAR_JSON_TYPES.has(types[name]);
   const entries = shape.topKeys
     .filter((name) => name !== "latestUrls")
+    .filter((name) => (name === "stats" && shape.statsType === "OBJECT") || wanted(memberTypes?.top || {}, name))
     .map((name) => {
       if (name !== "stats" || shape.statsType !== "OBJECT") return extractEntry(name, childPath(base, name));
       const statsParams = [];
       const statsExpr = jsonObjectOf(
         shape.statsKeys
-          .filter((statKey) => statKey !== "latestUrls")
+          .filter((statKey) => statKey !== "latestUrls" && wanted(memberTypes?.stats || {}, statKey))
           .map((statKey) => extractEntry(statKey, childPath(statsPath, statKey))),
         statsParams
       );
@@ -495,14 +630,20 @@ async function loadListHeads(db, id, keyShapes) {
  * Write guards
  * ------------------------------------------------------------------ */
 
-let capLogged = false;
+let outlinksLogged = false;
 
 /**
- * Regrowth guard for new crawl writes: at most SAVE_LATEST_URLS_CAP rows (the
- * newest - rows are prepended as they are crawled) and per-row `outlinks`
- * arrays reduced to their count. Other fields are untouched.
+ * Normalizes a crawl value before it is stored. Every row is kept. Per-row
+ * `outlinks` that is not a number becomes its count (an array) or is dropped:
+ * every reader treats it as a count (CrawlLog renders it, InternalLinks /
+ * LinkExplorer / StructureExplorer use it as `inlinks`); link URLs come from
+ * the row's `links`/`resources`, which are untouched. Other fields are
+ * untouched.
+ *
+ * `rowCap` is for the manual maintenance script only (it DROPS older rows);
+ * the API never passes it.
  */
-export function capCrawlValueForStorage(value, { log = console } = {}) {
+export function normalizeCrawlValueForStorage(value, { log = console, rowCap = Infinity } = {}) {
   if (!isObject(value)) return { value, changed: false };
   let changed = false;
   let next = value;
@@ -510,20 +651,20 @@ export function capCrawlValueForStorage(value, { log = console } = {}) {
     const holder = holderAt(next, location);
     if (!holder || !Array.isArray(holder.latestUrls)) return;
     const list = holder.latestUrls;
-    const needsCap = list.length > SAVE_LATEST_URLS_CAP;
+    const needsCap = list.length > rowCap;
     const needsStrip = list.some((row) => isObject(row) && row.outlinks !== undefined && typeof row.outlinks !== "number");
     if (!needsCap && !needsStrip) return;
     changed = true;
-    const capped = list.slice(0, SAVE_LATEST_URLS_CAP).map((row) => {
+    const rows = (needsCap ? list.slice(0, rowCap) : list).map((row) => {
       if (!isObject(row) || row.outlinks === undefined || typeof row.outlinks === "number") return row;
       const { outlinks, ...restRow } = row;
       return Array.isArray(outlinks) ? { ...restRow, outlinks: outlinks.length } : restRow;
     });
-    next = replaceAt(next, location, { ...holder, latestUrls: capped });
+    next = replaceAt(next, location, { ...holder, latestUrls: rows });
   });
-  if (changed && !capLogged) {
-    capLogged = true;
-    log?.warn?.(`[projects] crawl rows capped at ${SAVE_LATEST_URLS_CAP} and outlinks lists reduced to counts before saving`);
+  if (changed && !outlinksLogged && rowCap === Infinity) {
+    outlinksLogged = true;
+    log?.warn?.("[projects] crawl row outlinks lists reduced to counts before saving");
   }
   return { value: next, changed };
 }
@@ -595,7 +736,7 @@ export function planCrawlKeyWrite({ incoming, existingRest = null, storedListPat
   if (flaggedPaths.some((path) => !preservePaths.includes(path))) {
     value = stripLightFlagsOnly(restoreLightLists(value, incoming, flaggedPaths.filter((p) => !preservePaths.includes(p))));
   }
-  value = capCrawlValueForStorage(value, { log }).value;
+  value = normalizeCrawlValueForStorage(value, { log }).value;
   return { value, preservePaths };
 }
 
@@ -652,9 +793,9 @@ export function canonicalJson(value) {
  * path-level writes. `sets` are { path, json }, `removes` are paths.
  * Returns null when there is nothing to write.
  */
-export function buildProjectDataPatch({ sets = [], removes = [] } = {}) {
+export function buildProjectDataPatch({ sets = [], removes = [], base = "project_data" } = {}) {
   if (!sets.length && !removes.length) return null;
-  let expr = "project_data";
+  let expr = base;
   const params = [];
   if (removes.length) {
     expr = `JSON_REMOVE(${expr}, ${removes.map(() => "?").join(", ")})`;
@@ -671,29 +812,29 @@ export function buildProjectDataPatch({ sets = [], removes = [] } = {}) {
  * Applies prepared key writes (see prepareKeyWrite) plus whole-key removals to
  * the rows matching `where`. Only the named paths change.
  */
+// Base document for the fallback statement: NULL or a non-object becomes {}.
+const OBJECT_OR_EMPTY = "CASE WHEN JSON_TYPE(project_data) = 'OBJECT' THEN project_data ELSE JSON_OBJECT() END";
+
 export async function applyProjectDataWrites(db, { where, whereParams, writes = [], removeKeys = [] }) {
   const sets = writes.flatMap((write) => write.sets || []);
   const removes = [...removeKeys.map(keyPath), ...writes.flatMap((write) => write.removes || [])];
   const patch = buildProjectDataPatch({ sets, removes });
   if (!patch) return { written: false };
-  await db.update(
+  // Fast path: the bare column form, which MySQL can update in place.
+  const result = await db.update(
     `UPDATE user_projects SET ${patch.sql}, updated_at = NOW()
       WHERE ${where} AND JSON_TYPE(project_data) = 'OBJECT'`,
     [...patch.params, ...whereParams]
   );
-  // A missing or non-object document (JSON_SET would return NULL or ignore
-  // the paths) starts as a fresh object holding the whole-key writes - what
-  // the old read-merge-write produced from its `{}` fallback.
-  const fresh = writes.filter((write) => write.keyLevel);
-  if (fresh.length) {
-    const params = [];
-    const expr = `JSON_OBJECT(${fresh.map((write) => { params.push(write.key, write.json); return "?, CAST(? AS JSON)"; }).join(", ")})`;
-    await db.update(
-      `UPDATE user_projects SET project_data = ${expr}, updated_at = NOW()
-        WHERE ${where} AND (project_data IS NULL OR JSON_TYPE(project_data) <> 'OBJECT')`,
-      [...params, ...whereParams]
-    );
-  }
+  if (Number(result?.affectedRows) > 0) return { written: true };
+  // No object row matched: the document is NULL/non-object (or the row is
+  // gone). One statement with an object-or-{} base covers that and any
+  // concurrent writer that made it an object meanwhile - never a lost write.
+  const fallback = buildProjectDataPatch({ sets, removes, base: OBJECT_OR_EMPTY });
+  await db.update(`UPDATE user_projects SET ${fallback.sql}, updated_at = NOW() WHERE ${where}`, [
+    ...fallback.params,
+    ...whereParams,
+  ]);
   return { written: true };
 }
 
@@ -739,7 +880,13 @@ export function wholeKeyWrite(key, value) {
  * without the preserved row lists): top-level members, and members of
  * `stats` when both sides have a stats object.
  */
-function diffCrawlFields(key, next, stored) {
+/*
+ * For a LIGHT write (lightOnly) only members a light copy carries faithfully
+ * are written - small scalars and byStatus. Issue evidence, the minute series
+ * and anything a skeleton copy dropped are trimmed or missing in a light copy,
+ * so they are never written or removed from it.
+ */
+function diffCrawlFields(key, next, stored, { lightOnly = false } = {}) {
   const base = keyPath(key);
   const sets = [];
   const removes = [];
@@ -748,6 +895,8 @@ function diffCrawlFields(key, next, stored) {
     for (const name of names) {
       if (skip(name)) continue;
       const fieldPath = childPath(path, name);
+      const faithful = isSmallScalar(nextObject[name]) || name === "byStatus";
+      if (lightOnly && !faithful) continue;
       if (!(name in nextObject) || nextObject[name] === undefined) {
         if (name in storedObject) removes.push(fieldPath);
       } else if (!(name in storedObject) || canonicalJson(nextObject[name]) !== canonicalJson(storedObject[name])) {
@@ -786,7 +935,7 @@ export async function prepareKeyWrite(db, { where, whereParams, key, value, merg
   });
   if (!plan.preservePaths.length || !isObject(probe?.existingRest)) return whole(plan.value);
 
-  const { sets, removes } = diffCrawlFields(key, plan.value, probe.existingRest);
+  const { sets, removes } = diffCrawlFields(key, plan.value, probe.existingRest, { lightOnly: isLightValue(value) });
   return { key, value: plan.value, json: null, keyLevel: false, sets, removes };
 }
 

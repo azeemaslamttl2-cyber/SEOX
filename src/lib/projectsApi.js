@@ -1,5 +1,5 @@
 import { clearSession, getSessionToken } from './authSession.js';
-import { stripListArtifacts } from './projectDataKeys.js';
+import { invalidateProjectDataKeys, stripListArtifacts } from './projectDataKeys.js';
 
 function projectApiUrl(query) {
   const url = new URL('/api/projects', window.location.origin);
@@ -48,11 +48,22 @@ export async function loadProjectDataKey(uid, { projectId, key }) {
   return payload.value ?? null;
 }
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
-export function saveToolResult(uid, body) { return !uid ? undefined : projectApi('POST', { action: 'saveToolResult', ...body }, undefined, { preserveSession: true }); }
+// A successful save makes any lazily loaded copy of the saved key(s) stale.
+export function saveToolResult(uid, body) {
+  return !uid
+    ? undefined
+    : projectApi('POST', { action: 'saveToolResult', ...body }, undefined, { preserveSession: true }).then((payload) => {
+      invalidateProjectDataKeys(body?.projectId, [body?.toolKey]);
+      return payload;
+    });
+}
 export function saveProjectData(uid, body) {
   return !uid
     ? undefined
-    : projectApi('POST', { action: 'saveProjectData', ...body }, undefined, { preserveSession: true });
+    : projectApi('POST', { action: 'saveProjectData', ...body }, undefined, { preserveSession: true }).then((payload) => {
+      invalidateProjectDataKeys(body?.projectId, body?.key ? [body.key] : Object.keys(body?.projectData || {}));
+      return payload;
+    });
 }
 
 export async function saveProjectDataObject(uid, { projectId, projectData }) {
@@ -63,6 +74,7 @@ export async function saveProjectDataObject(uid, { projectId, projectData }) {
     key: 'branded-keywords',
     value: projectData['branded-keywords'] || [],
   }, undefined, { preserveSession: true });
+  invalidateProjectDataKeys(projectId, ['branded-keywords']);
   return payload;
 }
 export async function loadProjectInfo(uid, params) {

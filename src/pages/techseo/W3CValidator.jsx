@@ -78,25 +78,20 @@ export default function W3CValidator() {
     setIsValidating(true);
 
     try {
-      const url = new URL("/api/tech-seo/w3c-validation", window.location.origin);
-      const adminToken = getSessionToken();
+      const url = new URL("/api/tech-seo/w3c/validate", window.location.origin);
+      url.searchParams.set("url", projectUrl);
+      if (project?.id) url.searchParams.set("projectId", project.id);
       const response = await fetch(url.toString(), {
-        method: "POST",
+        method: "GET",
         headers: {
           Accept: "application/json",
-          "Content-Type": "application/json",
+          Authorization: `Bearer ${getSessionToken()}`,
         },
-        body: JSON.stringify({
-          url: projectUrl,
-          project_id: project?.id || "",
-          projectId: project?.id || "",
-          admin_token: adminToken,
-        }),
       });
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok || payload?.success === false) {
-        const backendMessage = payload?.message || payload?.error || `W3C validation failed with HTTP ${response.status}`;
+        const backendMessage = payload?.error || payload?.message || `W3C validation failed with HTTP ${response.status}`;
         if (payload?.database?.updated === false && payload?.message) {
           throw new Error("Validation completed, but the result could not be saved.");
         }

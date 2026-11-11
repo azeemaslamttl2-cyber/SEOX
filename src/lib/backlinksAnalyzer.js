@@ -64,20 +64,29 @@ export function parseBacklinkText(text) {
   const countryIndex = headers.findIndex((header) => header.includes("country"));
   const linksIndex = headers.findIndex((header) => header === "backlinks" || header.includes("links to target") || header.includes("ref domains") || header === "ext. links" || header === "external links");
   const trafficIndex = headers.findIndex((header) => header === "traffic");
+  // A plain list of domains or URLs has no header row: the first line is data.
+  const headerless = domainIndex === -1 && sourceUrlIndex === -1 && urlIndex === -1;
+  const looksLikeHost = (value) => /^[^\s,]+\.[^\s,]+$/.test(value);
   const format = sourceUrlIndex !== -1 ? "url" : "domain";
 
   const results = [];
   const seen = new Set();
-  for (let index = 1; index < lines.length; index += 1) {
+  for (let index = headerless ? 0 : 1; index < lines.length; index += 1) {
     const values = parseCSVLine(lines[index], delimiter);
     const sourceUrl = sourceUrlIndex !== -1 ? values[sourceUrlIndex]?.trim().replace(/['"]/g, "") : "";
-    const rawDomain = domainIndex !== -1 ? values[domainIndex]?.trim().replace(/['"]/g, "") : "";
-    const rawUrl = sourceUrl || (urlIndex !== -1 ? values[urlIndex]?.trim().replace(/['"]/g, "") : "");
+    let rawDomain = domainIndex !== -1 ? values[domainIndex]?.trim().replace(/['"]/g, "") : "";
+    let rawUrl = sourceUrl || (urlIndex !== -1 ? values[urlIndex]?.trim().replace(/['"]/g, "") : "");
+    if (headerless) {
+      const first = String(values[0] || "").trim().replace(/['"]/g, "");
+      if (!looksLikeHost(first)) continue;
+      if (/^https?:\/\//i.test(first) || first.includes("/")) rawUrl = first;
+      else rawDomain = first.replace(/^www\./i, "");
+    }
     const domain = rawDomain || extractDomainFromUrl(rawUrl);
     if (!domain || domain.length < 3 || seen.has(`${domain}-${rawUrl}`)) continue;
     seen.add(`${domain}-${rawUrl}`);
     results.push({
-      id: index,
+      id: headerless ? index + 1 : index,
       domain,
       url: rawUrl || `https://${domain}`,
       sourceUrl: sourceUrl || "",

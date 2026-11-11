@@ -58,13 +58,22 @@ function asArray(value) {
 // them before render so an incomplete cached or database result cannot crash it.
 function normalizeGscAuditData(value, projectUrl = "") {
   const source = asRecord(value);
+  // The "gsc" result is also written by the GSC dashboard, which stores its
+  // daily series as `dailyData` ({ date, clicks, impressions }) and no chartData.
+  const chartData = asArray(source.chartData).length
+    ? asArray(source.chartData)
+    : asArray(source.dailyData).map((row, index) => ({
+        day: row.date || index + 1,
+        clicks: row.clicks || 0,
+        impressions: row.impressions || 0,
+      }));
   return {
     ...EMPTY_GSC_AUDIT_DATA,
     ...source,
     selectedSite: typeof source.selectedSite === "string" ? source.selectedSite : projectUrl,
     dateLabel: typeof source.dateLabel === "string" ? source.dateLabel : EMPTY_GSC_AUDIT_DATA.dateLabel,
     metrics: { ...EMPTY_GSC_AUDIT_DATA.metrics, ...asRecord(source.metrics) },
-    chartData: asArray(source.chartData),
+    chartData,
     topQueries: asArray(source.topQueries),
     topPages: asArray(source.topPages),
     quickWins: asArray(source.quickWins),

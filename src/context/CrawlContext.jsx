@@ -35,6 +35,7 @@ import {
 } from "../lib/projectsApi.js";
 import { useProjects } from "./ProjectsContext.jsx";
 import { LIGHT_FLAG, isKeyOmitted, needsFullLoad } from "../lib/projectDataKeys.js";
+import { shouldFlushCrawlState } from "../lib/crawlFlushPolicy.js";
 import {
   loadCrawlStorage,
   saveCrawlProjectStates,
@@ -401,11 +402,10 @@ export function CrawlProvider({ children }) {
   const dirtyProjectStatesRef = useRef(new Map());
   const stateFlushTimerRef = useRef(null);
   const stateWriteChainRef = useRef(Promise.resolve());
-  // States read from the server unchanged. Writing them back is pointless (and,
-  // for a light list copy, must not happen), so the flush below skips them.
-  const serverSnapshotStatesRef = useRef(new WeakSet());
-  // States not produced by a crawl in this session; a lazily loaded full crawl
-  // may replace them. A state the user created by crawling is never replaced.
+  // States READ rather than produced by a crawl in this session (server list,
+  // lazily loaded full crawl, IndexedDB, localStorage). They are never flushed
+  // back (see shouldFlushCrawlState) and a lazily loaded full crawl may replace
+  // them; a state the user created by crawling is never replaced.
   const replaceableStatesRef = useRef(new WeakSet());
   const fullCrawlAttemptedRef = useRef(new Set());
   const [fullCrawlStatus, setFullCrawlStatus] = useState({});
@@ -523,7 +523,6 @@ export function CrawlProvider({ children }) {
             const rawState = rawCrawlStateFrom(proj.project_data);
             if (rawState) {
               serverProjectStates[proj.id] = reviveProjectState(rawState);
-              serverSnapshotStatesRef.current.add(serverProjectStates[proj.id]);
               replaceableStatesRef.current.add(serverProjectStates[proj.id]);
             }
           }
@@ -678,15 +677,11 @@ export function CrawlProvider({ children }) {
     const uid = uidRef.current;
     if (uid && project?.id && projectStates[project.id]) {
       const activeState = projectStates[project.id];
-      // Never echo a state that came from the server unchanged: it used to
-      // re-send the whole crawl on every page load. A light list copy (newest
-      // rows only) is never sent either - the server would keep its stored
-      // rows anyway, and auditor pages swap in the full crawl before crawling.
-      if (
-        activeState?.stats?.crawledCount > 0 &&
-        activeState?.stats?.[LIGHT_FLAG] !== true &&
-        !serverSnapshotStatesRef.current.has(activeState)
-      ) {
+      // Only a crawl produced in this session is written. A state that was
+      // read (server, IndexedDB, localStorage) used to be echoed ~750 ms after
+      // load - a stale browser copy could overwrite the server crawl - and a
+      // light list copy would replace the full one.
+      if (shouldFlushCrawlState(activeState, { hydrated: replaceableStatesRef.current.has(activeState) })) {
         clearTimeout(stateFlushTimerRef.current);
         stateFlushTimerRef.current = setTimeout(() => {
           const auditorPayload = {
@@ -1175,7 +1170,6 @@ export function CrawlProvider({ children }) {
         const rawState = rawCrawlStateFrom({ ...(proj.project_data || {}), [key]: full });
         if (rawState) {
           const revived = reviveProjectState(rawState);
-          serverSnapshotStatesRef.current.add(revived);
           replaceableStatesRef.current.add(revived);
           setProjectStates((states) => {
             const latest = states[id];

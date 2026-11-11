@@ -267,17 +267,28 @@ export default function GscKeywordExplorer({ kind }) {
         </div>
       </div>
 
+      {!gsc.isSignedIn && !gsc.isCheckingConnection && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/40 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span>
+            Search Console is not connected, so this is the last saved result{gsc.error ? ` (${gsc.error})` : ""}. Connect to refresh it.
+          </span>
+          <button onClick={gsc.handleSignIn} className="ui-button gke-secondary">
+            Connect Search Console
+          </button>
+        </div>
+      )}
+
       <div className="gke-filters">
         <div className="flex flex-wrap items-center gap-3">
           <div className="gke-field">
             <Globe className="h-4 w-4" />
             <select
-              value={gsc.selectedSite}
+              value={selectedSite}
               onChange={(event) => syncProjectForSite(event.target.value)}
-
+              disabled={!gsc.isSignedIn}
               className="gke-site-select"
             >
-              {gsc.sites.map((site) => (
+              {(gsc.sites.length ? gsc.sites : selectedSite ? [{ siteUrl: selectedSite }] : []).map((site) => (
                 <option key={site.siteUrl} value={site.siteUrl}>
                   {site.siteUrl}
                 </option>
