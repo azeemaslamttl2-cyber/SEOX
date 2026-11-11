@@ -22,6 +22,7 @@ import { onRequest as gbpHistoryOnRequest } from "./functions/api/gbp/history.js
 import { onRequest as keywordIntelOnRequest } from "./functions/api/keywords/intel.js";
 import { onRequest as studioJobsOnRequest } from "./functions/api/studio/jobs.js";
 import { onRequest as studioRunsOnRequest } from "./functions/api/studio/runs.js";
+import { onRequest as studioOverviewOnRequest } from "./functions/api/studio/overview.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -547,6 +548,7 @@ function gbpApiPlugin() {
 const STUDIO_ROUTES = {
   "/api/studio/jobs": studioJobsOnRequest,
   "/api/studio/runs": studioRunsOnRequest,
+  "/api/studio/overview": studioOverviewOnRequest,
 };
 
 function registerStudioMiddleware(server) {
