@@ -21,6 +21,7 @@ import {
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import GscKeywordsPanel from "../../components/keywords/GscKeywordsPanel.jsx";
 
 const categoryIcons = {
   questions: MessageCircleQuestion,
@@ -210,6 +211,8 @@ export default function Ubersuggest() {
         </div>
       </div>
 
+      <GscKeywordsPanel projectId={projectId} compact onUseKeyword={(value) => setQuery(value)} />
+
       <div className="ub-controls">
         <div className="ub-field">
           <Search className="h-4 w-4" />
@@ -294,6 +297,9 @@ export default function Ubersuggest() {
         </div>
       ) : (
         <>
+          <p className="text-xs text-white/50">
+            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">Autocomplete expansions — no volume data; Search Console metrics shown separately</span>
+          </p>
           <div className="ubersuggest-category-stats grid grid-cols-3 gap-3">
             {categories.map((cat) => {
               const Icon = cat.icon;

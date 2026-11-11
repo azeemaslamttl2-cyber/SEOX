@@ -19,6 +19,8 @@ import {
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import GscKeywordsPanel, { InGscBadge } from "../../components/keywords/GscKeywordsPanel.jsx";
+import { matchGscKeywords, normalizeKeyword } from "../../lib/gscKeywordMatch.js";
 
 export default function SuggestKeywords() {
   const [keyword, setKeyword] = useState("");
@@ -31,6 +33,7 @@ export default function SuggestKeywords() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [gscRows, setGscRows] = useState([]);
   const { project } = useSelectedProjectDomain();
   const projectId = String(project?.id || project?.project_id || "");
   const projectIdRef = useRef(projectId);
@@ -166,6 +169,12 @@ export default function SuggestKeywords() {
         </div>
       </div>
 
+      <GscKeywordsPanel
+        projectId={projectId}
+        onRowsLoaded={setGscRows}
+        onUseKeyword={(value) => setKeyword(value)}
+      />
+
       <div className="kw-panel">
         <div className="kw-fields kw-fields-2">
           <div>
@@ -246,7 +255,11 @@ export default function SuggestKeywords() {
         </div>
       ) : (
         <>
+          <p className="text-xs text-white/50">
+            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">Suggestions (Google Autocomplete / AI) — not Search Console data</span>
+          </p>
           <KeywordGroup
+            gscMatches={matchGscKeywords(results.suggestions, gscRows)}
             accent="emerald"
             copied={copied}
             isOpen={showSuggestions}
@@ -281,7 +294,7 @@ export default function SuggestKeywords() {
   );
 }
 
-function KeywordGroup({ accent, copied, isOpen, keywords, label, onCopy, onToggle }) {
+function KeywordGroup({ gscMatches, accent, copied, isOpen, keywords, label, onCopy, onToggle }) {
   const accentClass = accent === "emerald" ? "is-success" : "is-warning";
   return (
     <div className={`kw-group ${accentClass}`}>
@@ -303,7 +316,7 @@ function KeywordGroup({ accent, copied, isOpen, keywords, label, onCopy, onToggl
         <div className="kw-group-body">
           {keywords.map((item) => (
             <div key={item} className="kw-group-item">
-              {item}
+              {item}<InGscBadge row={gscMatches?.get(normalizeKeyword(item))} />
             </div>
           ))}
         </div>

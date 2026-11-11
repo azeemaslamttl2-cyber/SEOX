@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import AiKeywordInsights from "../../components/keywords/AiKeywordInsights.jsx";
+import GscKeywordsPanel, { InGscBadge } from "../../components/keywords/GscKeywordsPanel.jsx";
+import { matchGscKeywords, normalizeKeyword } from "../../lib/gscKeywordMatch.js";
 import {
   DATAFORSEO_LOCATIONS,
   downloadCsv,
@@ -37,6 +39,7 @@ export default function KeywordResearch() {
   const [copied, setCopied] = useState(false);
   const [apiCost, setApiCost] = useState(0);
   const [estimated, setEstimated] = useState(false);
+  const [gscRows, setGscRows] = useState([]);
   const searchStartedRef = useRef(false);
   const projectIdRef = useRef("");
   const { project } = useSelectedProjectDomain();
@@ -56,6 +59,7 @@ export default function KeywordResearch() {
     });
   }, [results, sortDirection, sortField]);
 
+  const gscMatches = useMemo(() => matchGscKeywords(results, gscRows), [results, gscRows]);
   const visibleResults = useMemo(
     () => sortedResults.slice(0, visibleCount),
     [sortedResults, visibleCount]
@@ -200,6 +204,13 @@ export default function KeywordResearch() {
         )}
       </div>
 
+      <GscKeywordsPanel
+        projectId={projectId}
+        title="Your Search Console keywords"
+        onRowsLoaded={setGscRows}
+        onUseKeyword={(keyword) => { setMode("seed"); setQuery(keyword); }}
+      />
+
       <div className="kw-panel">
         <div className="admin-tabs kw-modes">
           <button
@@ -291,6 +302,7 @@ export default function KeywordResearch() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-bold text-white/80">
                 Keywords <span className="text-white/30">({sortedResults.length})</span>
+                <span className="ml-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">Estimated (AI) — not from Search Console</span>
               </h3>
               <div className="flex items-center gap-2">
                 <button
@@ -330,7 +342,7 @@ export default function KeywordResearch() {
                       index < visibleResults.length - 1 ? "border-b border-white/[0.03]" : ""
                     }`}
                   >
-                    <span className="kw-keyword">{item.keyword}</span>
+                    <span className="kw-keyword">{item.keyword}<InGscBadge row={gscMatches.get(normalizeKeyword(item.keyword))} /></span>
                     <span className="font-mono text-sm text-white/60">{formatNumber(item.search_volume || 0)}</span>
                     <span className="font-mono text-sm text-emerald-400">${Number(item.cpc || 0).toFixed(2)}</span>
                     <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-bold ${competitionClass(item.competition)}`}>
