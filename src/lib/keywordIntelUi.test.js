@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RANGE_OPTIONS, rangeToParams, normalizeRange, readRangeFromSearch, writeRangeToSearch, describeSyncState, describeFilterEmpty,
-  relevanceTone, relevanceLabel, formatLastSynced, formatMetric, lostStatusLabel, moduleLink
+  relevanceTone, relevanceLabel, formatLastSynced, formatMetric, lostStatusLabel, moduleLink, readCustomDatesFromSearch, effectiveCategory
 } from './keywordIntelUi.js';
 
 test('RANGE_OPTIONS lists all ranges with labels', () => {
@@ -26,7 +26,9 @@ test('rangeToParams', () => {
   assert.deepEqual(rangeToParams('7d', '2026-01-01', '2026-01-02'), { range: '7d' });
   assert.deepEqual(rangeToParams('nope'), { range: '28d' });
   assert.deepEqual(rangeToParams('custom', '2026-01-01', '2026-01-31'), { range: 'custom', from: '2026-01-01', to: '2026-01-31' });
-  assert.deepEqual(rangeToParams('custom', 'garbage', '2026-01-31'), { range: 'custom', to: '2026-01-31' });
+  assert.deepEqual(rangeToParams('custom', 'garbage', '2026-01-31'), { range: '28d' });
+  assert.deepEqual(rangeToParams('custom'), { range: '28d' });
+  assert.deepEqual(rangeToParams('custom', '2026-02-31', '2026-03-01'), { range: '28d' });
 });
 
 test('moduleLink uses the real routes and custom ranges', () => {
@@ -58,7 +60,9 @@ test('never says no relevant keywords while syncing or pending', () => {
   assert.equal(describeSyncState('no_relevant', { syncing: true }).kind, 'syncing');
   assert.match(describeSyncState('syncing', { lastSyncedAt: '2026-05-01T10:00:00Z' }).body, /Last synced/);
   assert.equal(describeSyncState('ready', { syncing: true }).kind, 'ready');
-  assert.equal(describeSyncState('weird').kind, 'ready');
+  for (const bad of [undefined, null, 'weird']) {
+    assert.deepEqual(describeSyncState(bad), { kind: 'unknown', tone: 'muted', title: 'Loading status…', body: '' });
+  }
 });
 
 test('relevanceTone and label mapping', () => {
@@ -100,4 +104,41 @@ test('lostStatusLabel', () => {
   assert.equal(lostStatusLabel('lost'), 'Lost');
   assert.equal(lostStatusLabel('declining'), 'Declining');
   assert.equal(lostStatusLabel(null), '—');
+});
+
+test('normalizeRange with arrays and garbage', () => {
+  assert.equal(normalizeRange(['6m', '7d']), '6m');
+  assert.equal(normalizeRange([]), '28d');
+  assert.equal(normalizeRange(null), '28d');
+  assert.equal(normalizeRange({}), '28d');
+  assert.equal(normalizeRange(42), '28d');
+});
+
+test('custom dates read/write and stale params', () => {
+  assert.deepEqual(readCustomDatesFromSearch('?from=2026-01-01&to=bad'), { from: '2026-01-01', to: null });
+  assert.deepEqual(readCustomDatesFromSearch(''), { from: null, to: null });
+  assert.equal(readRangeFromSearch('?range=custom'), '28d');
+  assert.equal(readRangeFromSearch('?range=custom&from=2026-01-01&to=nope'), '28d');
+  assert.equal(readRangeFromSearch('?range=custom&from=2026-01-01&to=2026-01-31'), 'custom');
+  assert.equal(writeRangeToSearch('?from=2026-01-01&to=2026-01-31&a=1', '7d').toString(), 'a=1&range=7d');
+  assert.equal(writeRangeToSearch('?from=2026-01-01&to=2026-01-31', 'custom', 'bad', '2026-01-31').toString(), 'range=28d');
+});
+
+test('moduleLink with invalid custom dates falls back to the default range', () => {
+  assert.equal(moduleLink('lost', { range: 'custom', from: 'x', to: '2026-01-31' }), '/keywords/lost?range=28d');
+  assert.equal(moduleLink('lost', { range: 'custom' }), '/keywords/lost?range=28d');
+});
+
+test('DEFAULT_TIMEZONE is shared with syncStatus', async () => {
+  const { DEFAULT_TIMEZONE } = await import('./appTimezone.js');
+  const sync = await import('../pages/sync/syncStatus.js');
+  assert.equal(sync.DEFAULT_TIMEZONE, DEFAULT_TIMEZONE);
+});
+
+test('effectiveCategory: override wins over category', () => {
+  assert.equal(effectiveCategory('irrelevant', 'relevant'), 'relevant');
+  assert.equal(effectiveCategory('highly_relevant', 'irrelevant'), 'irrelevant');
+  assert.equal(effectiveCategory('needs_review', null), 'needs_review');
+  assert.equal(effectiveCategory('relevant', undefined), 'relevant');
+  assert.equal(relevanceTone(effectiveCategory('irrelevant', 'relevant')), 'info');
 });

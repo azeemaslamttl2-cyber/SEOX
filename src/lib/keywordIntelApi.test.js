@@ -111,3 +111,19 @@ test('AbortSignal is passed to fetch and abort rejects', async () => {
   await assert.rejects(fetchKeywords('new', { projectId: 'p1', signal: ctrl.signal }), { name: 'AbortError' });
   assert.equal(seen, ctrl.signal);
 });
+
+test('fetchCounts exact URL incl. filters', async () => {
+  const { calls } = setup(200, {});
+  await fetchCounts('p1', { range: '6m', relevance: 'irrelevant', brand: 'branded', q: 'shoes' });
+  assert.equal(calls[0].url, '/api/keywords/intel?view=counts&projectId=p1&range=6m&relevance=irrelevant&brand=branded&q=shoes');
+});
+
+test('range normalised like the UI helpers', async () => {
+  const { calls } = setup(200, {});
+  await fetchCounts('p1', { range: 'bogus', from: '2026-01-01', to: '2026-01-31' });
+  await fetchCounts('p1', { range: 'custom', from: '2026-01-01' });
+  await fetchCounts('p1', {});
+  assert.equal(calls[0].url, '/api/keywords/intel?view=counts&projectId=p1&range=28d');
+  assert.equal(calls[1].url, '/api/keywords/intel?view=counts&projectId=p1&range=28d');
+  assert.equal(calls[2].url, '/api/keywords/intel?view=counts&projectId=p1&range=28d');
+});

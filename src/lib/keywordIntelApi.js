@@ -1,4 +1,5 @@
 import { clearSession, getSessionToken } from './authSession.js';
+import { rangeToParams } from './keywordIntelUi.js';
 
 // Dependencies are overridable so the module can be tested without a browser.
 const deps = {
@@ -41,12 +42,8 @@ async function intelApi(method, { body, query, signal } = {}) {
   return payload;
 }
 
-const rangeQuery = ({ range, from, to } = {}) => ({
-  range,
-  // from/to only mean something for a custom range
-  from: range === 'custom' ? from : undefined,
-  to: range === 'custom' ? to : undefined
-});
+// Same normalisation as the UI helpers: invalid -> default, custom needs valid from and to.
+const rangeQuery = ({ range, from, to } = {}) => rangeToParams(range, from, to);
 
 export const LIST_KINDS = ['new', 'low-hanging', 'lost', 'all'];
 

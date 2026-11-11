@@ -1,4 +1,6 @@
-export const DEFAULT_TIMEZONE = 'Asia/Karachi';
+import { DEFAULT_TIMEZONE } from '../../lib/appTimezone.js';
+
+export { DEFAULT_TIMEZONE };
 const DASH = '—';
 
 const STATUS_INFO = {

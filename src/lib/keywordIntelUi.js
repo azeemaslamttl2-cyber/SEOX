@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE } from '../pages/sync/syncStatus.js';
+import { DEFAULT_TIMEZONE } from './appTimezone.js';
 
 const DASH = '—';
 
@@ -18,28 +18,48 @@ export function normalizeRange(value) {
   return RANGE_VALUES.includes(v) ? v : DEFAULT_RANGE;
 }
 
-// Reads ?range= from a search string or URLSearchParams.
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isIsoDay = (v) => {
+  const s = String(v || '');
+  if (!ISO_DAY.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+// Custom dates from a search string / URLSearchParams: ISO-validated, else null.
+export function readCustomDatesFromSearch(search) {
+  const params = search instanceof URLSearchParams ? search : new URLSearchParams(search || '');
+  const from = params.get('from');
+  const to = params.get('to');
+  return { from: isIsoDay(from) ? from : null, to: isIsoDay(to) ? to : null };
+}
+
+// Reads ?range= from a search string or URLSearchParams. range=custom without valid from AND to falls back to the default.
 export function readRangeFromSearch(search) {
   const params = search instanceof URLSearchParams ? search : new URLSearchParams(search || '');
-  return normalizeRange(params.get('range'));
+  const range = normalizeRange(params.get('range'));
+  if (range === 'custom') {
+    const { from, to } = readCustomDatesFromSearch(params);
+    if (!from || !to) return DEFAULT_RANGE;
+  }
+  return range;
 }
 
-// Returns a new URLSearchParams with range (and from/to for custom) written; the default range is kept explicit.
-export function writeRangeToSearch(search, range, from, to) {
-  const params = new URLSearchParams(search instanceof URLSearchParams ? search.toString() : search || '');
-  Object.entries(rangeToParams(range, from, to)).forEach(([k, v]) => params.set(k, v));
-  if (normalizeRange(range) !== 'custom') { params.delete('from'); params.delete('to'); }
-  return params;
-}
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+// A custom range needs both valid dates; anything else collapses to a preset (invalid -> default) with no from/to.
 export function rangeToParams(range, from, to) {
   const r = normalizeRange(range);
   if (r !== 'custom') return { range: r };
-  const out = { range: 'custom' };
-  if (ISO_DAY.test(String(from || ''))) out.from = from;
-  if (ISO_DAY.test(String(to || ''))) out.to = to;
-  return out;
+  if (isIsoDay(from) && isIsoDay(to)) return { range: 'custom', from, to };
+  return { range: DEFAULT_RANGE };
+}
+
+// Returns a new URLSearchParams with range written (from/to only for a valid custom range; stale ones removed).
+export function writeRangeToSearch(search, range, from, to) {
+  const params = new URLSearchParams(search instanceof URLSearchParams ? search.toString() : search || '');
+  params.delete('from');
+  params.delete('to');
+  Object.entries(rangeToParams(range, from, to)).forEach(([k, v]) => params.set(k, v));
+  return params;
 }
 
 const MODULE_PATHS = { new: '/keywords/new', 'low-hanging': '/keywords/low-hanging', lost: '/keywords/lost' };
@@ -58,6 +78,12 @@ const RELEVANCE = {
   needs_review: { label: 'Needs review', tone: 'muted' }
 };
 const UNKNOWN_RELEVANCE = { label: 'Needs review', tone: 'muted' };
+// An override wins over the classified category ('relevant' -> relevant, 'irrelevant' -> irrelevant).
+export function effectiveCategory(category, overrideState) {
+  if (overrideState === 'relevant') return 'relevant';
+  if (overrideState === 'irrelevant') return 'irrelevant';
+  return category;
+}
 export const relevanceLabel = (category) => (RELEVANCE[category] || UNKNOWN_RELEVANCE).label;
 export const relevanceTone = (category) => (RELEVANCE[category] || UNKNOWN_RELEVANCE).tone;
 
@@ -110,6 +136,7 @@ export function describeSyncState(state, { syncing = false, lastSyncedAt = null,
     return { kind: 'no_relevant', tone: 'muted', title: 'No relevant keywords found for this period',
       body: `Try a longer date range.${last}` };
   }
+  if (state !== 'ready') return { kind: 'unknown', tone: 'muted', title: 'Loading status…', body: '' };
   return { kind: 'ready', tone: syncing ? 'info' : 'success', title: syncing ? 'Syncing in the background' : 'Up to date',
     body: lastSyncedAt ? `Last synced ${formatLastSynced(lastSyncedAt, tz)}.` : '' };
 }
