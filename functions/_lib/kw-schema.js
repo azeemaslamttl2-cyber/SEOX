@@ -171,7 +171,7 @@ async function ensureOneIndex(q, spec, { maxRows, force }, tableInfo, state) {
   try {
     state.timeoutSet = true;
     await q('SET SESSION lock_wait_timeout = 5');
-    await q(`CREATE INDEX ${spec.name} ON gsc_history (${spec.cols}) ALGORITHM=INPLACE, LOCK=NONE`);
+    await q(`CREATE INDEX ${spec.name} ON gsc_history (${spec.cols}) ALGORITHM=INPLACE LOCK=NONE`);
     return { created: true };
   } catch (error) {
     const errno = error?.errno;

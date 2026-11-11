@@ -55,7 +55,7 @@ test('ensureGscHistoryIndex creates online with a short lock wait', async () => 
   assert.deepEqual(await ensureGscHistoryIndex(p), { created: true });
   assert.ok(p.calls.some((c) => /SET SESSION lock_wait_timeout = 5/.test(c)));
   const create = p.calls.find((c) => /CREATE INDEX/.test(c));
-  assert.match(create, /idx_gsc_history_project_date ON gsc_history \(project_id, snapshot_date, query\(100\)\) ALGORITHM=INPLACE, LOCK=NONE/);
+  assert.match(create, /idx_gsc_history_project_date ON gsc_history \(project_id, snapshot_date, query\(100\)\) ALGORITHM=INPLACE LOCK=NONE/);
 });
 
 test('ensureGscHistoryIndex skips: exists / no_table / too_large (force overrides) / busy', async () => {
@@ -210,7 +210,7 @@ test('ensureGscHistoryIndexes ensures both indexes with a per-index result map',
   assert.deepEqual(r, { idx_gsc_history_project_date: { created: true }, idx_gsc_history_project_query: { created: true } });
   const creates = p.calls.filter((c) => /CREATE INDEX/.test(c));
   assert.equal(creates.length, 2);
-  assert.match(creates[1], /idx_gsc_history_project_query ON gsc_history \(project_id, query\(150\), snapshot_date\) ALGORITHM=INPLACE, LOCK=NONE/);
+  assert.match(creates[1], /idx_gsc_history_project_query ON gsc_history \(project_id, query\(150\), snapshot_date\) ALGORITHM=INPLACE LOCK=NONE/);
   assert.equal(p.calls.filter((c) => /lock_wait_timeout = DEFAULT/.test(c)).length, 1);
   const ex = await ensureGscHistoryIndexes(idxPool({ hasIndex: true }));
   assert.equal(ex.idx_gsc_history_project_query.reason, 'exists');
@@ -227,4 +227,23 @@ test('ensureGscHistoryIndexes ensures both indexes with a per-index result map',
   const inner = idxPool();
   await ensureGscHistoryIndexes({ getConnection: async () => ({ query: inner.query, release: () => { released++; } }) });
   assert.equal(released, 1);
+});
+
+test('regression: every generated CREATE INDEX uses space-separated ALGORITHM=INPLACE LOCK=NONE (no comma)', async () => {
+  const p = idxPool();
+  await ensureGscHistoryIndexes(p);
+  const creates = p.calls.filter((c) => /CREATE INDEX/.test(c));
+  assert.equal(creates.length, 2);
+  for (const c of creates) {
+    assert.match(c, /\) ALGORITHM=INPLACE LOCK=NONE$/);
+    assert.doesNotMatch(c, /ALGORITHM=INPLACE\s*,/);
+  }
+  // Source guard: no comma form anywhere in the schema modules.
+  for (const f of ['kw-schema.js', 'sync-schema.js', 'sync-crawl-schema.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join('functions/_lib', f), 'utf8'), /CREATE INDEX[^`]*ALGORITHM=\w+\s*,/);
+  }
+});
+
+test('ER_PARSE_ERROR (1064) is thrown, never reported as busy', async () => {
+  await assert.rejects(ensureGscHistoryIndexes(idxPool({ createErr: err(1064, 'ER_PARSE_ERROR') })), /ER_PARSE_ERROR/);
 });
