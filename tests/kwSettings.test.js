@@ -138,3 +138,18 @@ test('saveKwSettings validates merged result (min<max across patch and stored)',
   assert.equal(r.ok, false);
   assert.equal(db.calls.filter((c) => c.kind === 'insert').length, 0);
 });
+
+test('getKwSettings is scoped by user: another user gets null, never the row', async () => {
+  const rows = { '1|p1': { low_hanging_min_position: 9, default_limit: 40 } };
+  const db = fakeDb({
+    queryOne: (sql, params) => (/FROM project_keyword_settings/.test(sql) ? rows[params.join('|')] || null : null)
+  });
+  assert.equal((await getKwSettings(1, 'p1', db)).defaultLimit, 40);
+  assert.equal(await getKwSettings(2, 'p1', db), null);
+});
+
+test('saveKwSettings runs the ownership query once', async () => {
+  const db = fakeDb({ queryOne: (sql) => (/FROM user_projects/.test(sql) ? { project_id: 'p1' } : null) });
+  await saveKwSettings(1, 'p1', { defaultLimit: 20 }, db);
+  assert.equal(db.calls.filter((c) => /FROM user_projects/.test(c.sql)).length, 1);
+});

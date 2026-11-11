@@ -32,27 +32,50 @@ test('ensureKwTables creates five additive general_ci tables', async () => {
 
 test('ensureKwTables tolerates a missing pool', async () => {
   await assert.doesNotReject(ensureKwTables(null));
-  await assert.doesNotReject(ensureGscHistoryIndex(null));
+  assert.equal((await ensureGscHistoryIndex(null)).created, false);
 });
 
-test('ensureGscHistoryIndex creates the index only when absent', async () => {
+function idxPool({ tableRows = 10, hasTable = true, hasIndex = false, createErr = null } = {}) {
   const calls = [];
-  await ensureGscHistoryIndex({ query: async (sql) => { calls.push(sql); return [[], []]; } });
-  assert.equal(calls.length, 2);
-  assert.match(calls[0], /information_schema\.STATISTICS/);
-  assert.match(calls[1], /CREATE INDEX idx_gsc_history_project_date ON gsc_history \(project_id, snapshot_date, query\(100\)\)/);
+  return {
+    calls,
+    query: async (sql) => {
+      calls.push(sql);
+      if (/information_schema\.TABLES/.test(sql)) return [hasTable ? [{ n: tableRows }] : [], []];
+      if (/information_schema\.STATISTICS/.test(sql)) return [hasIndex ? [{ n: 1 }] : [], []];
+      if (/CREATE INDEX/.test(sql) && createErr) throw createErr;
+      return [[], []];
+    }
+  };
+}
+const err = (errno, code) => Object.assign(new Error(code || 'e'), { errno, code });
 
-  const calls2 = [];
-  await ensureGscHistoryIndex({ query: async (sql) => { calls2.push(sql); return [[{ n: 1 }], []]; } });
-  assert.equal(calls2.length, 1);
+test('ensureGscHistoryIndex creates online with a short lock wait', async () => {
+  const p = idxPool();
+  assert.deepEqual(await ensureGscHistoryIndex(p), { created: true });
+  assert.ok(p.calls.some((c) => /SET SESSION lock_wait_timeout = 5/.test(c)));
+  const create = p.calls.find((c) => /CREATE INDEX/.test(c));
+  assert.match(create, /idx_gsc_history_project_date ON gsc_history \(project_id, snapshot_date, query\(100\)\) ALGORITHM=INPLACE, LOCK=NONE/);
 });
 
-test('ensureGscHistoryIndex ignores a duplicate-key race but rethrows others', async () => {
-  const mk = (err) => ({
-    query: async (sql) => { if (/CREATE INDEX/.test(sql)) throw err; return [[], []]; }
-  });
-  await assert.doesNotReject(ensureGscHistoryIndex(mk(Object.assign(new Error('dup'), { code: 'ER_DUP_KEYNAME', errno: 1061 }))));
-  await assert.rejects(ensureGscHistoryIndex(mk(Object.assign(new Error('boom'), { code: 'ER_X', errno: 1 }))), /boom/);
+test('ensureGscHistoryIndex skips: exists / no_table / too_large (force overrides) / busy', async () => {
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ hasIndex: true })), { created: false, reason: 'exists' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ hasTable: false })), { created: false, reason: 'no_table' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ tableRows: 6e6 })), { created: false, reason: 'too_large' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ tableRows: 100 }), { maxRows: 50 }), { created: false, reason: 'too_large' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ tableRows: 6e6 }), { force: true }), { created: true });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ createErr: err(1205, 'ER_LOCK_WAIT_TIMEOUT') })), { created: false, reason: 'busy' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ createErr: err(1146, 'ER_NO_SUCH_TABLE') })), { created: false, reason: 'no_table' });
+  assert.deepEqual(await ensureGscHistoryIndex(idxPool({ createErr: err(1061, 'ER_DUP_KEYNAME') })), { created: false, reason: 'exists' });
+  await assert.rejects(ensureGscHistoryIndex(idxPool({ createErr: err(1, 'boom') })), /boom/);
+});
+
+test('ensureGscHistoryIndex uses a dedicated connection and releases it', async () => {
+  const inner = idxPool();
+  let released = 0;
+  const pool = { getConnection: async () => ({ query: inner.query, release: () => { released++; } }) };
+  assert.deepEqual(await ensureGscHistoryIndex(pool), { created: true });
+  assert.equal(released, 1);
 });
 
 test('mysql_tables.sql mirrors the new tables', () => {
@@ -63,27 +86,27 @@ test('mysql_tables.sql mirrors the new tables', () => {
   }
 });
 
-test('ready() runs ensureKwTables + gsc_history index and resets memo on rejection', async () => {
+test('ready() creates kw tables only, never touches gsc_history; failures reset the memo', async () => {
   const logs = [];
   const origErr = console.error;
   console.error = (...a) => logs.push(a.join(' '));
   const seen = [];
   try {
     __resetSyncSchemaMemoForTests();
-    __setPoolForTests({ query: async (sql) => { seen.push(sql); return [[{ n: 1 }], []]; } });
+    __setPoolForTests({ query: async (sql) => { seen.push(sql); return [[], []]; } });
     await ready(defaultDb);
     assert.ok(seen.some((s) => /project_keyword_rollups/.test(s)));
-    assert.ok(seen.some((s) => /information_schema\.STATISTICS/.test(s)));
+    assert.ok(!seen.some((s) => /INDEX .*gsc_history|information_schema.STATISTICS/.test(s)));
+    assert.equal(logs.length, 0);
 
     __resetSyncSchemaMemoForTests();
-    __setPoolForTests({ query: async (sql) => { if (/project_keywords\b/.test(sql)) throw new Error('nope'); return [[{ n: 1 }], []]; } });
+    __setPoolForTests({ query: async (sql) => { if (/project_keywords\b/.test(sql)) throw new Error('nope'); return [[], []]; } });
     await ready(defaultDb);
     assert.ok(logs.some((l) => /ensureKwTables failed/.test(l)));
-    // memo reset: a later call retries
     const before = seen.length;
-    __setPoolForTests({ query: async (sql) => { seen.push(sql); return [[{ n: 1 }], []]; } });
+    __setPoolForTests({ query: async (sql) => { seen.push(sql); return [[], []]; } });
     await ready(defaultDb);
-    assert.ok(seen.length > before);
+    assert.ok(seen.length > before); // memo was reset, so it retried
   } finally {
     console.error = origErr;
     __setPoolForTests(null);
@@ -91,19 +114,43 @@ test('ready() runs ensureKwTables + gsc_history index and resets memo on rejecti
   }
 });
 
-test('source scan: kw-*.js never joins user_projects/users on a string column without COLLATE', () => {
-  const dir = path.resolve('functions/_lib');
-  for (const f of fs.readdirSync(dir).filter((x) => /^kw-.*\.js$/.test(x))) {
-    const text = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const m of text.matchAll(/JOIN\s+(user_projects|users)\b[^`'"]*/gi)) {
-      const clause = m[0].split(/\bWHERE\b|\bLEFT\s+JOIN\b|\bORDER\b/i)[0];
-      if (/\.(project_id|domain|project_name|email)\s*=|=\s*\w+\.(project_id|domain|project_name|email)\b/.test(clause)) {
-        assert.match(clause, /COLLATE\s+utf8mb4_general_ci/, `${f}: ${clause.trim()}`);
-      }
-    }
-    // Column-to-column comparisons against user_projects aliases are also forbidden unless collated.
-    for (const m of text.matchAll(/\bup\.(project_id|domain|project_name)\s*=\s*(?!\?)[^\s]+(?:\s+COLLATE\s+\S+)?/gi)) {
-      assert.match(m[0], /COLLATE/, `${f}: ${m[0]}`);
+/**
+ * Collation scanner. Flags a quoted SQL string that mentions user_projects/users
+ * AND has a column-to-column comparison (alias.col = alias.col on a string column,
+ * incl. comma joins and subselects) without COLLATE utf8mb4_general_ci.
+ * Bound-parameter (?) comparisons are allowed.
+ */
+const STR_COLS = '(?:project_id|domain|project_name|email|site_url|name)';
+const COL_COL = new RegExp(`\\b\\w+\\.${STR_COLS}\\s*=\\s*\\w+\\.${STR_COLS}\\b`, 'i');
+function scanCollation(text) {
+  const bad = [];
+  for (const m of text.matchAll(/[`'"]([^`'"]*\b(?:user_projects|users)\b[^`'"]*)[`'"]/gi)) {
+    const sql = m[1];
+    const hit = COL_COL.exec(sql);
+    if (hit && !/COLLATE\s+utf8mb4_general_ci/i.test(sql)) bad.push(hit[0]);
+  }
+  return bad;
+}
+
+test('collation scanner flags known-bad SQL and passes good SQL (self-test)', () => {
+  assert.equal(scanCollation("'SELECT 1 FROM project_keywords k JOIN user_projects p ON p.project_id = k.project_id'").length, 1);
+  assert.equal(scanCollation("'SELECT 1 FROM project_keywords k, user_projects p WHERE k.project_id = p.project_id'").length, 1);
+  assert.equal(scanCollation("'SELECT 1 FROM k WHERE EXISTS (SELECT 1 FROM user_projects p WHERE p.project_id = k.project_id)'").length, 1);
+  assert.equal(scanCollation("'SELECT 1 FROM k JOIN user_projects p ON p.project_id = k.project_id COLLATE utf8mb4_general_ci'").length, 0);
+  assert.equal(scanCollation("'SELECT project_id FROM user_projects WHERE user_id = ? AND project_id = ?'").length, 0);
+});
+
+test('source scan: kw*/keyword-intelligence* sources compare string columns against user_projects/users only with COLLATE', () => {
+  const roots = [path.resolve('functions/_lib'), path.resolve('functions/api/keywords')];
+  let scanned = 0;
+  for (const dir of roots) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      const isKw = dir.endsWith('keywords') ? /\.js$/.test(f) : /^(kw|keyword-intelligence).*\.js$/.test(f);
+      if (!isKw || f.endsWith('.test.js')) continue;
+      scanned++;
+      assert.deepEqual(scanCollation(fs.readFileSync(path.join(dir, f), 'utf8')), [], f);
     }
   }
+  assert.ok(scanned >= 2);
 });

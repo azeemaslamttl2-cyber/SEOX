@@ -131,7 +131,13 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
   );
   if (!owned) return { ok: false, errors: ['Project not found'] };
 
-  const existing = await getKwSettings(userId, projectId, db);
+  // Ownership already verified above, so read only the settings row (no second user_projects query).
+  // Read-merge-write is last-writer-wins for concurrent saves of different fields (admin-only, rare).
+  const row = await db.queryOne(
+    `SELECT ${COLUMNS} FROM project_keyword_settings WHERE user_id = ? AND project_id = ? LIMIT 1`,
+    [userId, projectId]
+  );
+  const existing = row ? rowToSettings(row) : { ...KW_DEFAULTS, brandVariations: [] };
   const merged = { ...existing, ...v.value };
   if (merged.lowHangingMinPosition >= merged.lowHangingMaxPosition) {
     return { ok: false, errors: ['lowHangingMinPosition must be less than lowHangingMaxPosition'] };

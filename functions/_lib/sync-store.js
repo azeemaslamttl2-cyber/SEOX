@@ -9,7 +9,7 @@
 import * as mysql from './mysql.js';
 import { ensureSyncTables, ensureSyncResumeColumns } from './sync-schema.js';
 import { ensureSyncCrawlTables } from './sync-crawl-schema.js';
-import { ensureKwTables, ensureGscHistoryIndex } from './kw-schema.js';
+import { ensureKwTables } from './kw-schema.js';
 import { validateSyncSettings, nextRunAt, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 
 export const defaultDb = {
@@ -108,12 +108,6 @@ export async function ready(db) {
         await ensureKwTables(pool);
       } catch (err) {
         err.syncSet = 'ensureKwTables';
-        throw err;
-      }
-      try {
-        await ensureGscHistoryIndex(pool);
-      } catch (err) {
-        err.syncSet = 'ensureGscHistoryIndex';
         throw err;
       }
     });

@@ -132,22 +132,50 @@ export async function ensureKwTables(pool) {
 
 const GSC_INDEX = 'idx_gsc_history_project_date';
 
-/** Guarded CREATE INDEX (MySQL has no IF NOT EXISTS for indexes). */
-export async function ensureGscHistoryIndex(pool) {
-  if (!pool) return;
-  const [rows] = await pool.query(
-    `SELECT 1 AS n FROM information_schema.STATISTICS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' AND INDEX_NAME = ? LIMIT 1`,
-    [GSC_INDEX]
-  );
-  if (rows && rows.length) return;
+export const GSC_INDEX_MAX_ROWS = 5000000;
+
+/**
+ * Guarded, non-blocking CREATE INDEX on gsc_history (MySQL has no IF NOT EXISTS
+ * for indexes). NOT called from the request path: run it from the deploy script
+ * (pass { force: true }) or the keywords sync source inside try/catch.
+ * Resolves to { created, reason? }; reason is exists | no_table | too_large | busy.
+ * Throws only for unexpected errors. Uses a dedicated pool connection when the
+ * pool offers getConnection (so lock_wait_timeout is session-scoped), else pool.query.
+ */
+export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS, force = false } = {}) {
+  if (!pool) return { created: false, reason: 'no_table' };
+  const conn = typeof pool.getConnection === 'function' ? await pool.getConnection() : null;
+  const q = (sql, params) => (conn || pool).query(sql, params);
   try {
-    await pool.query(
-      `CREATE INDEX ${GSC_INDEX} ON gsc_history (project_id, snapshot_date, query(100))`
+    const [tbl] = await q(
+      `SELECT TABLE_ROWS AS n FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' LIMIT 1`
     );
-  } catch (error) {
-    // A concurrent first request already created it.
-    if (error?.code === 'ER_DUP_KEYNAME' || error?.errno === 1061) return;
-    throw error;
+    if (!tbl || !tbl.length) return { created: false, reason: 'no_table' };
+    const [rows] = await q(
+      `SELECT 1 AS n FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' AND INDEX_NAME = ? LIMIT 1`,
+      [GSC_INDEX]
+    );
+    if (rows && rows.length) return { created: false, reason: 'exists' };
+    if (!force && Number(tbl[0].n) > maxRows) return { created: false, reason: 'too_large' };
+    try {
+      await q('SET SESSION lock_wait_timeout = 5');
+      await q(
+        `CREATE INDEX ${GSC_INDEX} ON gsc_history (project_id, snapshot_date, query(100)) ALGORITHM=INPLACE, LOCK=NONE`
+      );
+      return { created: true };
+    } catch (error) {
+      const errno = error?.errno;
+      if (errno === 1061 || error?.code === 'ER_DUP_KEYNAME') return { created: false, reason: 'exists' };
+      if (errno === 1146 || error?.code === 'ER_NO_SUCH_TABLE') return { created: false, reason: 'no_table' };
+      if (errno === 1205 || error?.code === 'ER_LOCK_WAIT_TIMEOUT' || errno === 1846 || errno === 1845
+        || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED' || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED_REASON') {
+        return { created: false, reason: 'busy' };
+      }
+      throw error;
+    }
+  } finally {
+    if (conn && typeof conn.release === 'function') conn.release();
   }
 }
