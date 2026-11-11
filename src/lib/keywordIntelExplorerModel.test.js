@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  TOP_LIMIT, VIEW_ALL_PAGE_SIZE, pageInfo, buildListParams, sortOptionsFor, normalizeSort, normalizeRelevance,
+  relevanceFilterOptions, columnsFor, opportunityLabel, clampQuery, canViewAll, hasActiveFilters, declineNote, normalizeBrand,
+} from './keywordIntelExplorerModel.js';
+
+const base = { kind: 'new', projectId: 7, range: '28d' };
+
+test('default mode is limit 10 offset 0; view-all is 25 with offsets', () => {
+  assert.deepEqual(buildListParams(base), { projectId: 7, range: '28d', limit: TOP_LIMIT, offset: 0 });
+  const p = buildListParams({ ...base, viewAll: true, page: 3 });
+  assert.equal(p.limit, VIEW_ALL_PAGE_SIZE);
+  assert.equal(p.offset, 50);
+});
+
+test('top-10 mode ignores page', () => {
+  assert.equal(buildListParams({ ...base, page: 4 }).offset, 0);
+});
+
+test('page math for totals not divisible by 25', () => {
+  const p = pageInfo({ total: 60, page: 3, viewAll: true });
+  assert.equal(p.totalPages, 3);
+  assert.equal(p.offset, 50);
+  assert.equal(p.first, 51);
+  assert.equal(p.last, 60);
+  assert.equal(p.hasNext, false);
+  assert.equal(p.hasPrev, true);
+  assert.equal(pageInfo({ total: 50, viewAll: true }).totalPages, 2);
+  assert.equal(pageInfo({ total: 0, viewAll: true }).totalPages, 1);
+  assert.equal(pageInfo({ total: 0, viewAll: true }).first, 0);
+  assert.equal(pageInfo({ total: 60, page: 99, viewAll: true }).page, 3);
+});
+
+test('fewer than 10 rows are never padded', () => {
+  const p = pageInfo({ total: 4, viewAll: false });
+  assert.equal(p.last, 4);
+  assert.equal(p.totalPages, 1);
+  assert.equal(canViewAll(4), false);
+  assert.equal(canViewAll(10), false);
+  assert.equal(canViewAll(11), true);
+});
+
+test('filters map to server params', () => {
+  const p = buildListParams({ ...base, q: '  seo  ', brand: 'non-branded', sort: 'clicks' });
+  assert.equal(p.q, 'seo');
+  assert.equal(p.brand, 'non-branded');
+  assert.equal(p.sort, 'clicks');
+  assert.equal('dir' in p, false);
+  assert.equal('brand' in buildListParams({ ...base, brand: 'all' }), false);
+  assert.equal(buildListParams({ ...base, brand: 'bogus' }).brand, undefined);
+});
+
+test('custom range sends from/to, standard does not', () => {
+  const c = buildListParams({ ...base, range: 'custom', from: '2026-01-01', to: '2026-02-01' });
+  assert.equal(c.from, '2026-01-01');
+  assert.equal(c.to, '2026-02-01');
+  assert.equal('from' in buildListParams({ ...base, from: '2026-01-01' }), false);
+});
+
+test('sort whitelist per kind; explicit dir is sent', () => {
+  assert.ok(sortOptionsFor('new').some((o) => o.value === 'first_observed'));
+  assert.ok(!sortOptionsFor('lost').some((o) => o.value === 'first_observed'));
+  assert.equal(normalizeSort('low-hanging', 'first_observed'), 'rank');
+  assert.equal(normalizeSort('lost', 'DROP TABLE'), 'rank');
+  const p = buildListParams({ ...base, sort: 'clicks', dir: 'asc' });
+  assert.equal(p.dir, 'asc');
+  assert.equal(buildListParams({ ...base, sort: 'nope' }).sort, undefined);
+});
+
+test('relevance filter is admin-only', () => {
+  assert.equal(buildListParams({ ...base, relevance: 'all', isAdmin: false }).relevance, undefined);
+  assert.equal(buildListParams({ ...base, relevance: 'irrelevant', isAdmin: true }).relevance, 'irrelevant');
+  assert.equal(buildListParams({ ...base, relevance: 'default', isAdmin: true }).relevance, undefined);
+  assert.equal(normalizeRelevance('bogus', true), 'default');
+  assert.deepEqual(relevanceFilterOptions(false), []);
+  assert.equal(relevanceFilterOptions(true).length, 8);
+  assert.equal(hasActiveFilters({ relevance: 'all', isAdmin: false }), false);
+  assert.equal(hasActiveFilters({ relevance: 'all', isAdmin: true }), true);
+  assert.equal(hasActiveFilters({ q: 'x' }), true);
+});
+
+test('columns per kind', () => {
+  const labels = (k, a) => columnsFor(k, a).map((c) => c.label);
+  assert.deepEqual(labels('new'), ['Keyword', 'First Observed', 'Clicks', 'Impressions', 'CTR', 'Avg position', 'Landing page', 'Relevance']);
+  assert.deepEqual(labels('low-hanging'), ['Keyword', 'Clicks', 'Impressions', 'CTR', 'Avg position', 'Landing page', 'Opportunity', 'Relevance']);
+  assert.deepEqual(labels('lost'), ['Keyword', 'Previous clicks', 'Previous impressions', 'Previous CTR', 'Previous position', 'Last observed', 'Previous landing page', 'Relevance', 'Status']);
+  assert.equal(labels('new', true).at(-1), 'Admin');
+  assert.equal(labels('new', false).includes('Admin'), false);
+});
+
+test('opportunity label is simple and honest', () => {
+  assert.match(opportunityLabel({ position: 8.24, impressions: 1200 }).label, /^Position 8\.2 -> top 3/);
+  assert.equal(opportunityLabel({ position: 8.24, impressions: 1200 }).tone, 'high');
+  assert.equal(opportunityLabel({ position: 2, impressions: 50 }).label, 'Already in top 3');
+  assert.equal(opportunityLabel({ position: 0, impressions: 0 }).label, '-');
+  assert.equal(opportunityLabel(null).label, '-');
+});
+
+test('query clamp and decline note', () => {
+  assert.equal(clampQuery('x'.repeat(200)).length, 80);
+  assert.equal(clampQuery(null), '');
+  assert.equal(declineNote({ lostStatus: 'lost', impressions: 5 }), '');
+  assert.equal(declineNote({ lostStatus: 'declining', impressions: 1500 }), '1,500 impressions now');
+  assert.equal(normalizeBrand('branded'), 'branded');
+});
