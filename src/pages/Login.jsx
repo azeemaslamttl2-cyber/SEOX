@@ -13,11 +13,18 @@ import {
 import { signIn, signInWithGoogle, resetPassword } from "../lib/auth.js";
 import { getAuthErrorMessage } from "../lib/authErrors.js";
 import { persistAuthUser } from "../lib/authSession.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import { getPostLoginPath } from "../lib/postLoginRoute.js";
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from?.pathname || "/dashboard";
+  const from = getPostLoginPath();
+  const { user: authUser } = useAuth();
+
+  useEffect(() => {
+    if (authUser) navigate(from, { replace: true });
+  }, [authUser, from, navigate]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,11 +64,11 @@ export default function Login() {
       persistAuthUser(payload.user, true);
       window.dispatchEvent(new Event("mysql-auth-changed"));
       window.history.replaceState({}, "", location.pathname);
-      navigate(payload.returnTo || "/dashboard", { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(err?.message || "Could not complete Google sign-in.");
     }
-  }, [location.pathname, location.search, location.hash, navigate]);
+  }, [location.pathname, location.search, location.hash, navigate, from]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

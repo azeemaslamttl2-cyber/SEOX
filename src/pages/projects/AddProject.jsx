@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Loader2 } from "lucide-react";
 import { useCrawl } from "../../context/CrawlContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { getGscAuthUrl } from "../../lib/googleOAuthConfig.js";
@@ -102,6 +102,22 @@ export default function AddProject() {
   return (
     <div className="min-h-screen bg-[#eaebed] px-4 py-12 font-[Inter,system-ui,sans-serif] text-[#2b2f33]">
       <div className="mx-auto max-w-[960px]">
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            to="/dashboard"
+            state={{ fromImport: true }}
+            className="inline-flex items-center gap-2 rounded border border-[#d0d3d6] bg-white px-4 py-2 text-[15px] font-medium hover:bg-[#f6f7f8]"
+          >
+            <ArrowLeft className="h-4 w-4" /> Dashboard
+          </Link>
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard", { state: { fromImport: true } })}
+            className="rounded px-4 py-2 text-[15px] text-[#6f757b] hover:text-[#2b2f33]"
+          >
+            Cancel
+          </button>
+        </div>
         <h1 className="text-center text-[32px] font-bold leading-tight">Import or add your project</h1>
         <p className="mt-4 text-center text-[18px] text-[#6f757b]">
           Please note that you can use SEOX Webmaster Tools only for websites you own.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useProjects } from "../../context/ProjectsContext.jsx";
-import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import { useCrawlProgress, useProjectSelection } from "../../context/CrawlContext.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 import {
   PROTOCOLS,
@@ -356,6 +356,12 @@ export default function ProjectsList() {
     useProjects();
   // Crawl runtime state is a separate, page-specific concern.
   const { projectStates } = useCrawlProgress();
+  const { selectProject } = useProjectSelection();
+  const navigate = useNavigate();
+  const openStudio = (project) => {
+    selectProject(project.id);
+    navigate("/studio/overview");
+  };
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -632,6 +638,13 @@ export default function ProjectsList() {
                           >
                             Auto Sync
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => openStudio(project)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-brand-300 transition hover:bg-brand-500/10 hover:text-brand-200"
+                          >
+                            AI Content Studio
+                          </button>
                           <button
                             onClick={() => {
                               setEditing(project);

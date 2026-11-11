@@ -156,7 +156,21 @@ export default function StudioOverview() {
             {actionError && <p className="mt-2 text-xs text-rose-300">{actionError}</p>}
 
             {state === "not-started" && (
-              <p className="mt-4 text-sm text-white/50">No workflow has run for this project yet. Start one to crawl the site and build topics.</p>
+              <div className="mt-4 rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center">
+                <p className="text-sm font-semibold text-white">No AI Content workflow has run for this project yet</p>
+                <p className="mx-auto mt-1 max-w-xl text-xs text-white/50">
+                  The workflow crawls your site, builds main and supporting topics, and drafts article prompts.
+                  It uses Google Search Console, DeepSeek AI, a SERP provider and your CMS; the status of each is shown below.
+                </p>
+                <button
+                  type="button"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-400 disabled:opacity-40"
+                  disabled={!can.start || !!busy}
+                  onClick={() => act("start")}
+                >
+                  <Play className="h-4 w-4" /> Start AI Content workflow
+                </button>
+              </div>
             )}
             {groups.length > 0 && (
               <ul className="mt-4 divide-y divide-white/5">

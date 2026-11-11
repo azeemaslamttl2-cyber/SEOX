@@ -61,6 +61,7 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy.jsx"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService.jsx"));
 
 /* ---- Projects & settings ---- */
+import { shouldRedirectToImport } from "./lib/postLoginRoute.js";
 const ProjectsList = lazy(() => import("./pages/projects/ProjectsList.jsx"));
 const SyncDashboard = lazy(() => import("./pages/sync/SyncDashboard.jsx"));
 const ProjectSync = lazy(() => import("./pages/sync/ProjectSync.jsx"));
@@ -305,7 +306,10 @@ function RoutedContent({ children }) {
 // your project" instead of an empty dashboard.
 function DashboardGate() {
   const { projects, storageReady } = useCrawl();
-  if (storageReady && (projects || []).length === 0) return <Navigate to="/projects/add" replace />;
+  const location = useLocation();
+  if (shouldRedirectToImport({ storageReady, projectCount: (projects || []).length, cameFromImport: Boolean(location.state?.fromImport) })) {
+    return <Navigate to="/projects/add" replace />;
+  }
   return <Dashboard />;
 }
 
