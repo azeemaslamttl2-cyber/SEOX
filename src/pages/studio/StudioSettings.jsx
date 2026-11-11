@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioSettings, saveStudioSettings } from "../../lib/studioApi.js";
@@ -41,6 +41,8 @@ export default function StudioSettings() {
   const [saving, setSaving] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
   const [saved, setSaved] = useState(false);
+  const pidRef = useRef(projectId);
+  pidRef.current = projectId;
 
   useEffect(() => {
     setForm(null);
@@ -71,10 +73,11 @@ export default function StudioSettings() {
     setSaveErrors([]);
     try {
       const r = await saveStudioSettings(projectId, form);
+      if (pidRef.current !== projectId) return;
       setForm(r.settings);
       setSaved(true);
     } catch (err) {
-      setSaveErrors(err.errors?.length ? err.errors : [err.message || "Could not save settings"]);
+      if (pidRef.current === projectId) setSaveErrors(err.errors?.length ? err.errors : [err.message || "Could not save settings"]);
     } finally {
       setSaving(false);
     }

@@ -40,6 +40,8 @@ export default function StudioOverview() {
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState(null);
   const seq = useRef(0);
+  const pidRef = useRef(projectId);
+  pidRef.current = projectId;
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -48,7 +50,7 @@ export default function StudioOverview() {
     setError(null);
     try {
       const next = await fetchStudioOverview(projectId);
-      if (mine === seq.current) setData(next);
+      if (mine === seq.current && pidRef.current === projectId) setData(next);
     } catch (e) {
       if (mine === seq.current) setError(e.message || "Could not load overview");
     } finally {
@@ -69,9 +71,10 @@ export default function StudioOverview() {
     setActionError(null);
     try {
       await runStudioAction(projectId, action);
-      await load();
+      // Project switched mid-action: the switch effect already loads the new project; a stale load would discard it.
+      if (pidRef.current === projectId) await load();
     } catch (e) {
-      setActionError(e.message || "Action failed");
+      if (pidRef.current === projectId) setActionError(e.message || "Action failed");
     } finally {
       setBusy(null);
     }
@@ -84,9 +87,9 @@ export default function StudioOverview() {
       for (const s of failedStages(data?.run?.stages)) {
         await runStudioAction(projectId, "retry", { stage: s.stage, topicId: s.topicId });
       }
-      await load();
+      if (pidRef.current === projectId) await load();
     } catch (e) {
-      setActionError(e.message || "Retry failed");
+      if (pidRef.current === projectId) setActionError(e.message || "Retry failed");
     } finally {
       setBusy(null);
     }
