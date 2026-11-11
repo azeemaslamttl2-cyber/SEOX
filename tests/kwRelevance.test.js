@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildContext } from '../functions/_lib/kw-context.js';
 import {
   RELEVANCE_VERSION, HIGHLY_RELEVANT_MIN, normalizeKeyword, keywordHash, scoreByRules, categoryForScore, isVisible
 } from '../functions/_lib/kw-relevance.js';
@@ -12,7 +13,7 @@ const rich = {
 };
 
 test('constants and categories', () => {
-  assert.equal(RELEVANCE_VERSION, 1);
+  assert.equal(RELEVANCE_VERSION, 2);
   assert.equal(HIGHLY_RELEVANT_MIN, 80);
   const s = { visibleMinScore: 60, partialMinScore: 40 };
   assert.equal(categoryForScore(80, s), 'highly_relevant');
@@ -64,20 +65,8 @@ test('junk: other site URL, spam, symbols, too long', () => {
     assert.ok(r.score <= 10, k);
     assert.equal(r.category, 'irrelevant');
   }
-  const long = scoreByRules('running shoes ' + 'word '.repeat(10), rich);
-  assert.ok(long.score < 85);
-});
-
-test('non-Latin text is junk for a Latin context', () => {
-  const r = scoreByRules('купить кроссовки недорого', rich);
-  assert.equal(r.final, true);
-  assert.ok(r.score <= 10);
-});
-
-test('zero overlap is final-irrelevant only with a rich, non-thin context', () => {
-  assert.equal(scoreByRules('quantum physics lecture', rich).final, true);
-  const poor = { ...rich, terms: ['shoes'], phrases: [] };
-  assert.equal(scoreByRules('quantum physics lecture', poor).final, false);
+  const long = scoreByRules('running shoes ' + 'word '.repeat(12), rich);
+  assert.equal(long.final, true);
 });
 
 test('thin context never yields final-irrelevant', () => {
@@ -93,4 +82,66 @@ test('partial overlap is uncertain (not final)', () => {
 
 test('deterministic', () => {
   assert.deepEqual(scoreByRules('trail running gear', rich), scoreByRules('trail running gear', rich));
+});
+
+// ---- realistic agency / tax contexts (built from page titles) ----
+const agencyTitles = [
+  'Web Development Company in Lahore | Acme Digital', 'Ecommerce Website Development Services', 'Digital Marketing Agency | SEO Services',
+  'Laravel Development Company', 'React Native App Development Agency', 'WordPress Website Design and Development',
+  'Shopify Store Development and Setup', 'UI UX Design Services', 'Node JS Development Company', 'Custom Software Development Services',
+  'Mobile App Development Company', 'Hire Dedicated Developers', 'Our Portfolio | Acme Digital', 'SEO Services and Social Media Marketing',
+  'Contact Acme Digital', 'About Acme Digital Software House'
+];
+const agency = buildContext({
+  project: { project_name: 'Acme Digital', domain: 'acmedigital.com' },
+  description: 'Software house offering web development, ecommerce, mobile apps and digital marketing',
+  pages: agencyTitles.map((t, i) => ({ title: t, h1: t, meta_description: null, last_crawled_at: `2026-01-${10 + i}` }))
+});
+const taxFirm = buildContext({
+  project: { project_name: 'Fast Tax', domain: 'fasttax.com' },
+  description: 'Tax preparation, 1099 form filing and payroll for small business',
+  pages: ['Tax Preparation Services', 'File 1099 Form Online', 'Payroll and Tax Filing', 'Small Business Tax Help', 'Tax Return Form W2 Help', 'Contact Fast Tax']
+    .map((t, i) => ({ title: t, h1: t, meta_description: null, last_crawled_at: `2026-01-${10 + i}` }))
+});
+const isFinalIrrelevant = (k, c) => { const r = scoreByRules(k, c); return r.final && r.score <= 10; };
+
+test('agency context: legitimate queries are never final-irrelevant', () => {
+  assert.equal(agency.thin, false);
+  const queries = [
+    'ecommerce website', 'digital marketing agency', 'laravel developer', 'react native agency', 'node js developer',
+    'wordpress website price', 'shopify store setup', 'ui ux design', 'c# developer', 'apple',
+    'asp.net development company', 'socket.io developer', 'ویب ڈویلپمنٹ لاہور',
+    'we need a custom software development partner for our retail business now'
+  ];
+  for (const q of queries) assert.equal(isFinalIrrelevant(q, agency), false, q);
+  assert.equal(scoreByRules('ویب ڈویلپمنٹ لاہور', agency).final, false);
+});
+
+test('tax context: numbers that belong to the business are allowed', () => {
+  assert.equal(isFinalIrrelevant('1099 form 2024', taxFirm), false);
+  assert.equal(isFinalIrrelevant('w2 form', taxFirm), false);
+});
+
+test('agency context: clear junk is final-irrelevant', () => {
+  for (const q of ['free movie download', 'casino bonus', 'youtube', 'youtube login', 'www.example-site.com', '0000 1111 2222']) {
+    assert.equal(isFinalIrrelevant(q, agency), true, q);
+  }
+  // youtube with real words is only soft
+  assert.equal(scoreByRules('youtube channel marketing agency for video seo', agency).final, false);
+});
+
+test('brand queries score >= 80 even when long', () => {
+  const r = scoreByRules('acme digital customer service phone number for support complaints', agency);
+  assert.ok(r.score >= 80);
+  assert.equal(scoreByRules('acme digital', agency).category !== 'irrelevant', true);
+});
+
+test('domain stem needs a whole-token match', () => {
+  const ctx = { ...agency, domain: 'shop.com', brandTerms: [], name: null };
+  assert.ok(scoreByRules('photoshop tutorial', ctx).score < 80);
+});
+
+test('zero overlap and soft flags are never final', () => {
+  assert.equal(scoreByRules('quantum physics lecture', agency).final, false);
+  assert.equal(scoreByRules('купить кроссовки недорого', agency).final, false);
 });

@@ -1,26 +1,36 @@
 /**
  * Pure relevance rules for GSC keywords. No I/O. Keyword text is only ever treated as data.
  * `final` results are trusted without AI; everything else is uncertain (needs AI / review).
+ * The costly error is a wrongly FINAL irrelevant (hidden forever), so only HARD junk is ever
+ * final-irrelevant; zero overlap, soft flags and low scores always go to AI.
  */
 import { createHash } from 'node:crypto';
 
-export const RELEVANCE_VERSION = 1;
+export const RELEVANCE_VERSION = 2;
 export const HIGHLY_RELEVANT_MIN = 80;
-export const MAX_WORDS = 8;
-export const MAX_LENGTH = 80;
+export const SOFT_WORDS = 8;
+export const SOFT_LENGTH = 80;
+export const HARD_WORDS = 12;
+export const HARD_LENGTH = 100;
 
 const FINAL_HIGH_MIN = 85;
 const FINAL_LOW_MAX = 10;
-const RICH_CONTEXT_TERMS = 10;
 
-// Small, configurable list. Skipped when the business context itself uses the term.
+// Small, configurable lists. Spam terms are skipped when the business context itself uses the term.
 export const SPAM_TERMS = Object.freeze([
   'porn', 'porno', 'xxx', 'nude', 'nudes', 'nsfw', 'hentai', 'onlyfans', 'escort', 'escorts',
-  'viagra', 'cialis', 'casino', 'casinos', 'poker', 'gambling', 'jackpot'
+  'viagra', 'cialis', 'casino', 'casinos', 'poker', 'gambling', 'jackpot',
+  'torrent', 'torrents', 'putlocker', 'fmovies', 'airdrop', 'airdrops'
 ]);
-
-const URL_TLDS = 'com|net|org|io|co|info|biz|us|uk|de|fr|in|pk|ae|app|dev|ai|xyz|shop|online|site|edu|gov|tv|me';
-const URL_RE = new RegExp(`(^(https?:\\/\\/|www\\.))|(\\b[a-z0-9][a-z0-9-]*\\.(${URL_TLDS})(\\/|\\b))`, 'iu');
+const SPAM_PHRASE_RE = /\b(?:free\s+)?(?:movies?|songs?|mp3|apk|games?)\s+(?:free\s+)?download\b|\bwatch\s+(?:\w+\s+)?online\s+free\b|\bbitcoin\s+doubler\b/u;
+const SPAM_PHRASE_WORDS = ['movie', 'movies', 'game', 'games', 'song', 'songs', 'mp3', 'apk'];
+export const NAV_BRANDS = Object.freeze([
+  'youtube', 'facebook', 'instagram', 'gmail', 'amazon', 'netflix', 'whatsapp', 'twitter', 'tiktok', 'linkedin', 'ebay', 'olx', 'daraz'
+]);
+const NAV_GENERIC = new Set(['login', 'log', 'in', 'signin', 'sign', 'up', 'signup', 'app', 'download', 'apk', 'near', 'me', 'com', 'www', 'official', 'site', 'website', 'mobile', 'free', 'online', 'web', 'store']);
+const DEV_TOKENS = new Set(['asp', 'node', 'vue', 'socket', 'next', 'nuxt', 'react', 'express', 'three', 'chart', 'd3', 'angular', 'ember', 'backbone', 'nest', 'dot', 'ajax', 'jquery', 'gatsby', 'deno', 'bun']);
+const URL_TLDS = new Set(['com', 'org', 'net', 'io', 'co', 'pk', 'in', 'uk', 'us', 'info', 'biz', 'app', 'dev', 'ai', 'xyz', 'online', 'site', 'store', 'shop']);
+const HOST_RE = /^(?:[a-z0-9][a-z0-9-]*\.)+([a-z]{2,})$/u;
 const TOKEN_RE = /[\p{L}\p{M}\p{N}]+/gu;
 const LATIN_RE = /\p{Script=Latin}/u;
 const LETTER_RE = /\p{L}/u;
@@ -87,28 +97,71 @@ function strongBrandTerms(context) {
   return out;
 }
 
-function junkFlags(norm, tokens, context, brandHit) {
+/** Words that appear anywhere in the context (terms, phrases, name, domain, description). */
+function contextWords(ctx) {
+  const set = new Set();
+  for (const t of [...(ctx.terms || []), ...(ctx.phrases || []), ctx.name, ctx.domain, ctx.description]) {
+    for (const w of normalizeKeyword(t).match(TOKEN_RE) || []) set.add(w);
+  }
+  return set;
+}
+
+/**
+ * Hard flags make a keyword final-irrelevant; soft flags only lower the score (never final).
+ * When unsure a flag is not raised.
+ */
+function junkFlags(norm, tokens, ctx, brandHit, hasOverlap, ctxWords) {
   const hard = [];
   const soft = [];
-  const compact = norm.replace(/\s/g, '');
-  if (!brandHit && URL_RE.test(norm)) hard.push('looks like another site\'s URL');
-  if (compact.length) {
-    const alnum = (compact.match(/[\p{L}]/gu) || []).length;
-    if (alnum / compact.length < 0.4) hard.push('mostly digits or symbols');
+  const words = norm.split(' ');
+
+  // another site's URL / hostname
+  if (!brandHit) {
+    const explicit = /^https?:\/\//.test(norm) || words.some((w) => w.startsWith('www.'));
+    let hostLike = false;
+    if (!explicit && words.length <= 3) {
+      for (const w of words) {
+        const m = HOST_RE.exec(w);
+        if (!m || !URL_TLDS.has(m[1])) continue;
+        const known = w.split('.').some((l) => DEV_TOKENS.has(l) || ctxWords.has(l));
+        if (!known) hostLike = true;
+      }
+    }
+    if (explicit || hostLike) hard.push("looks like another site's URL");
   }
-  const ctxTerms = new Set(context.terms || []);
-  if (!brandHit && tokens.some((t) => SPAM_TERMS.includes(t) && !ctxTerms.has(t))) hard.push('adult/pharma/casino spam');
-  const ctxLatin = (context.terms || []).length === 0
-    || (context.terms.join('').match(LATIN_RE) !== null);
-  if (ctxLatin) {
-    const letters = Array.from(compact).filter((c) => LETTER_RE.test(c));
-    if (letters.length >= 3) {
-      const nonLatin = letters.filter((c) => !LATIN_RE.test(c)).length;
-      if (nonLatin / letters.length > 0.5) hard.push('non-Latin text for a Latin-language business');
+
+  // mostly digits/symbols, unless the numbers/words are part of the business context
+  const compact = norm.replace(/\s/g, '');
+  if (compact.length && !brandHit && !hasOverlap) {
+    const letters = (compact.match(/\p{L}/gu) || []).length;
+    const numberInCtx = tokens.some((t) => /\p{N}/u.test(t) && ctxWords.has(t));
+    if (letters / compact.length < 0.4 && !numberInCtx) hard.push('mostly digits or symbols');
+  }
+
+  if (!brandHit) {
+    if (tokens.some((t) => SPAM_TERMS.includes(t) && !ctxWords.has(t))) hard.push('adult/pharma/casino spam');
+    else if (SPAM_PHRASE_RE.test(norm) && !tokens.some((t) => SPAM_PHRASE_WORDS.includes(t) && ctxWords.has(t))) hard.push('spam/piracy query');
+  }
+
+  if (tokens.length > HARD_WORDS || Array.from(norm).length > HARD_LENGTH) hard.push(`longer than ${HARD_WORDS} words or ${HARD_LENGTH} characters`);
+  else if (tokens.length >= SOFT_WORDS || Array.from(norm).length > SOFT_LENGTH) soft.push('very long query');
+
+  // navigational query for another brand
+  if (!brandHit) {
+    const nav = tokens.find((t) => NAV_BRANDS.includes(t) && !ctxWords.has(t));
+    if (nav) {
+      const rest = tokens.filter((t) => t !== nav);
+      if (rest.length <= 2 && rest.every((t) => NAV_GENERIC.has(t))) hard.push(`navigational query for ${nav}`);
+      else soft.push(`mentions ${nav}`);
     }
   }
-  if (tokens.length > MAX_WORDS) soft.push(`more than ${MAX_WORDS} words`);
-  if (Array.from(norm).length > MAX_LENGTH) soft.push(`longer than ${MAX_LENGTH} characters`);
+
+  // script differs from the (Latin) context: soft only, the AI decides
+  const ctxLatin = (ctx.terms || []).length === 0 || LATIN_RE.test((ctx.terms || []).join(''));
+  if (ctxLatin) {
+    const letters = Array.from(compact).filter((c) => LETTER_RE.test(c));
+    if (letters.length >= 3 && letters.filter((c) => !LATIN_RE.test(c)).length / letters.length > 0.5) soft.push('non-Latin script');
+  }
   return { hard, soft };
 }
 
@@ -131,9 +184,10 @@ export function scoreByRules(keyword, context = {}, settings = {}) {
   const brandMatch = brands.find((b) => wholeWord(b).test(norm));
   if (brandMatch) { use(88, 'brand'); evidence.push(`brand term "${brandMatch}"`); }
 
-  // domain stem inside the (space-less) query
-  const stem = domainStem(ctx.domain).replace(/-+/g, '');
-  if (stem.length >= 4 && norm.replace(/[^\p{L}\p{N}]/gu, '').includes(stem)) {
+  // domain stem as a whole token
+  const stem = domainStem(ctx.domain);
+  const stemJoined = stem.replace(/-+/g, '');
+  if (stemJoined.length >= 4 && (tokens.includes(stemJoined) || (stem.includes('-') && wholeWord(stem.replace(/-+/g, ' ')).test(norm)))) {
     use(80, 'domain');
     evidence.push('domain name');
   }
@@ -161,8 +215,7 @@ export function scoreByRules(keyword, context = {}, settings = {}) {
   const matchedWords = [];
   for (const t of qTokens) {
     const w = weights.get(t) ?? weights.get(stripPlural(t)) ?? null;
-    const base = w ?? 1.5;
-    total += base;
+    total += w ?? 1.5;
     if (w != null) { matched += w; matchedCount += 1; matchedWords.push(t); }
   }
   const ratio = total > 0 ? matched / total : 0;
@@ -177,21 +230,23 @@ export function scoreByRules(keyword, context = {}, settings = {}) {
   let score = best > 0 ? Math.min(100, best + Math.max(0, signals.length - 1) * 5) : 0;
 
   const brandHit = !!brandMatch;
-  const { hard, soft } = junkFlags(norm, tokens, ctx, brandHit);
+  const hasOverlap = signals.length > 0 || matchedCount > 0;
+  const { hard, soft } = junkFlags(norm, tokens, ctx, brandHit, hasOverlap, contextWords(ctx));
   if (hard.length) score = Math.min(score, 5);
-  else if (soft.length) score = Math.max(0, score - 30);
+  else {
+    if (soft.length) score = Math.max(0, score - 30);
+    if (brandHit) score = Math.max(score, 80);
+  }
   score = Math.round(Math.max(0, Math.min(100, score)));
 
-  const zeroOverlap = signals.length === 0 && matchedCount === 0;
+  // final: clear matches (>= 2 independent signals), or HARD junk in a non-thin context.
   let final = false;
   if (!hard.length && score >= FINAL_HIGH_MIN && signals.length >= 2) final = true;
-  else if (!thin && score <= FINAL_LOW_MAX
-    && (hard.length > 0 || soft.length > 0 || (zeroOverlap && terms.length >= RICH_CONTEXT_TERMS))) final = true;
+  else if (!thin && hard.length > 0 && score <= FINAL_LOW_MAX) final = true;
 
   const category = categoryForScore(score, settings);
   let reason;
   if (hard.length) reason = `Junk: ${hard[0]}`;
-  else if (soft.length && score <= FINAL_LOW_MAX) reason = `Junk: ${soft[0]}`;
   else if (evidence.length) reason = `Matches ${evidence.slice(0, 3).join('; ')}`;
   else reason = 'No overlap with the business context';
   return { score, category, reason: reason.slice(0, 140), final };
