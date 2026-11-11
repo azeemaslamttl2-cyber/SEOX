@@ -34,7 +34,11 @@ export async function callDeepSeekJson({ apiKey, user, maxTokens = 4096, timeout
     signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || `DeepSeek API error: ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(data?.error?.message || `DeepSeek API error: ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return data?.choices?.[0]?.message?.content;
 }
 
