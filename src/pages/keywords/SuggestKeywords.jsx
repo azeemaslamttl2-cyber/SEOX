@@ -68,6 +68,7 @@ export default function SuggestKeywords() {
   }, [projectId]);
 
   const region = AUTOCOMPLETE_REGIONS.find((item) => item.gl === regionCode) || AUTOCOMPLETE_REGIONS[0];
+  const baseGscMatches = useMemo(() => matchGscKeywords(results?.suggestions, gscRows), [results, gscRows]);
   const allKeywords = useMemo(() => {
     if (!results) return [];
     return uniqueKeywords([
@@ -256,10 +257,10 @@ export default function SuggestKeywords() {
       ) : (
         <>
           <p className="text-xs text-white/50">
-            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">Suggestions (Google Autocomplete / AI) — not Search Console data</span>
+            <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">Suggestions (Google Autocomplete) — not Search Console data</span>
           </p>
           <KeywordGroup
-            gscMatches={matchGscKeywords(results.suggestions, gscRows)}
+            gscMatches={baseGscMatches}
             accent="emerald"
             copied={copied}
             isOpen={showSuggestions}

@@ -342,7 +342,7 @@ export default function KeywordResearch() {
                       index < visibleResults.length - 1 ? "border-b border-white/[0.03]" : ""
                     }`}
                   >
-                    <span className="kw-keyword">{item.keyword}<InGscBadge row={gscMatches.get(normalizeKeyword(item.keyword))} /></span>
+                    <div className="flex min-w-0 items-center"><span className="kw-keyword">{item.keyword}</span><InGscBadge row={gscMatches.get(normalizeKeyword(item.keyword))} /></div>
                     <span className="font-mono text-sm text-white/60">{formatNumber(item.search_volume || 0)}</span>
                     <span className="font-mono text-sm text-emerald-400">${Number(item.cpc || 0).toFixed(2)}</span>
                     <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-bold ${competitionClass(item.competition)}`}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import RelevanceBadge from "./RelevanceBadge.jsx";
@@ -18,20 +18,30 @@ export default function GscKeywordsPanel({ projectId, title = "Your Search Conso
   const cbRef = useRef(onRowsLoaded);
   cbRef.current = onRowsLoaded;
   const id = String(projectId || "");
+  const regionId = useId();
+  const loadedKeyRef = useRef("");
+  const search = typeof window !== "undefined" ? window.location.search : "";
+  const range = readRangeFromSearch(search);
+  const { from, to } = readCustomDatesFromSearch(search);
+  const dataKey = `${id}|${range}|${from || ""}|${to || ""}|${limit}`;
 
+  // Project/range change clears; collapsing/expanding keeps loaded rows (no refetch).
   useEffect(() => {
-    const req = ++reqRef.current;
+    reqRef.current += 1;
+    loadedKeyRef.current = "";
     setState({ loading: false, error: null, data: null });
     cbRef.current?.([]);
-    if (!id || !open) return undefined;
+  }, [dataKey]);
+
+  useEffect(() => {
+    if (!id || !open || loadedKeyRef.current === dataKey) return undefined;
+    const req = ++reqRef.current;
     const controller = new AbortController();
     setState({ loading: true, error: null, data: null });
-    const search = typeof window !== "undefined" ? window.location.search : "";
-    const range = readRangeFromSearch(search);
-    const { from, to } = readCustomDatesFromSearch(search);
     fetchKeywords("all", { projectId: id, range, from, to, limit, signal: controller.signal })
       .then((data) => {
         if (reqRef.current !== req) return;
+        loadedKeyRef.current = dataKey;
         setState({ loading: false, error: null, data });
         cbRef.current?.(Array.isArray(data?.rows) ? data.rows : []);
       })
@@ -40,7 +50,7 @@ export default function GscKeywordsPanel({ projectId, title = "Your Search Conso
         setState({ loading: false, error, data: null });
       });
     return () => controller.abort();
-  }, [id, open, limit]);
+  }, [dataKey, id, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const view = useMemo(() => selectPanelView({ projectId: id, ...state }), [id, state]);
   const pad = compact ? "px-3 py-1.5" : "px-4 py-2.5";
@@ -55,21 +65,24 @@ export default function GscKeywordsPanel({ projectId, title = "Your Search Conso
             className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
           >
             From Google Search Console — actual data
-            <Info className="h-3 w-3" aria-label={SOURCE_TIP} />
+            <Info className="h-3 w-3" role="img" aria-label="Info" />
+            <span className="sr-only">{SOURCE_TIP}</span>
           </span>
         </div>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+          aria-controls={regionId}
           className="inline-flex items-center gap-1 text-xs text-white/50 hover:text-white/80"
         >
           {open ? "Hide" : "Show"} {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
       </div>
       {open && view.kind !== "idle" && (
-        <div className="border-t border-white/[0.06]">
+        <div id={regionId} className="border-t border-white/[0.06]">
           {view.kind === "loading" && <p className="px-4 py-3 text-xs text-white/40">Loading Search Console keywords…</p>}
+          {view.kind === "rows" && view.syncing && <p className="px-4 pt-2 text-[11px] text-sky-300">Updating…</p>}
           {view.kind === "rows" ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
