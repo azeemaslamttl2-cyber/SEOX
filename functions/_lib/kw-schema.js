@@ -130,58 +130,69 @@ export async function ensureKwTables(pool) {
   }
 }
 
-const GSC_INDEX = 'idx_gsc_history_project_date';
-
 export const GSC_INDEX_MAX_ROWS = 5000000;
 
+// Indexes on gsc_history, created by the deploy step / the keywords sync source (never the request
+// path). Without them the rollup pass is slow but still correct.
+//  - project_date serves the date-window scans; project_query serves the per-query chunk reads
+//    (project_id, query prefix, date). Key size: 1020 (project_id) + 150*4 (query) + 3 (date) = 1623 < 3072.
+export const GSC_INDEXES = Object.freeze([
+  { name: 'idx_gsc_history_project_date', cols: 'project_id, snapshot_date, query(100)' },
+  { name: 'idx_gsc_history_project_query', cols: 'project_id, query(150), snapshot_date' }
+]);
+
+async function ensureOneIndex(q, spec, { maxRows, force }, tableInfo, state) {
+  const [rows] = await q(
+    `SELECT 1 AS n FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' AND INDEX_NAME = ? LIMIT 1`,
+    [spec.name]
+  );
+  if (rows && rows.length) return { created: false, reason: 'exists' };
+  if (!force && Number(tableInfo.n) > maxRows) return { created: false, reason: 'too_large' };
+  try {
+    state.timeoutSet = true;
+    await q('SET SESSION lock_wait_timeout = 5');
+    await q(`CREATE INDEX ${spec.name} ON gsc_history (${spec.cols}) ALGORITHM=INPLACE, LOCK=NONE`);
+    return { created: true };
+  } catch (error) {
+    const errno = error?.errno;
+    if (errno === 1061 || error?.code === 'ER_DUP_KEYNAME') return { created: false, reason: 'exists' };
+    if (errno === 1146 || error?.code === 'ER_NO_SUCH_TABLE') return { created: false, reason: 'no_table' };
+    if (errno === 1071 || error?.code === 'ER_TOO_LONG_KEY') return { created: false, reason: 'key_too_long' };
+    if (errno === 1205 || error?.code === 'ER_LOCK_WAIT_TIMEOUT' || errno === 1846 || errno === 1845
+      || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED' || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED_REASON') {
+      return { created: false, reason: 'busy' };
+    }
+    throw error;
+  }
+}
+
 /**
- * Guarded, non-blocking CREATE INDEX on gsc_history (MySQL has no IF NOT EXISTS
- * for indexes). NOT called from the request path. Intended callers: (a) the deploy
- * script, with { force: true }; (b) the keywords sync source, inside try/catch
- * (to be wired in Task A5; not yet written).
- * Resolves to { created, reason? }; reason is exists | no_table | too_large | busy.
- * Throws only for unexpected errors. Uses a dedicated pool connection when the
- * pool offers getConnection, else pool.query. lock_wait_timeout is restored to
- * DEFAULT afterwards; if the restore fails the connection is destroyed, not pooled.
+ * Guarded, non-blocking CREATE INDEX on gsc_history (MySQL has no IF NOT EXISTS for indexes).
+ * Uses a dedicated pool connection when the pool offers getConnection, else pool.query;
+ * lock_wait_timeout is restored to DEFAULT afterwards; if the restore fails the connection is
+ * destroyed, not pooled. Returns a per-index map { [indexName]: { created, reason? } } where reason
+ * is exists | no_table | too_large | busy | key_too_long. Throws only for unexpected errors.
  */
-export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS, force = false } = {}) {
-  if (!pool) return { created: false, reason: 'no_table' };
+async function runIndexes(pool, specs, { maxRows = GSC_INDEX_MAX_ROWS, force = false } = {}) {
+  const out = {};
+  if (!pool) { for (const sp of specs) out[sp.name] = { created: false, reason: 'no_table' }; return out; }
   const conn = typeof pool.getConnection === 'function' ? await pool.getConnection() : null;
   const q = (sql, params) => (conn || pool).query(sql, params);
-  let timeoutSet = false;
+  const state = { timeoutSet: false };
   try {
     const [tbl] = await q(
       `SELECT TABLE_ROWS AS n FROM information_schema.TABLES
         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' LIMIT 1`
     );
-    if (!tbl || !tbl.length) return { created: false, reason: 'no_table' };
-    const [rows] = await q(
-      `SELECT 1 AS n FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gsc_history' AND INDEX_NAME = ? LIMIT 1`,
-      [GSC_INDEX]
-    );
-    if (rows && rows.length) return { created: false, reason: 'exists' };
-    if (!force && Number(tbl[0].n) > maxRows) return { created: false, reason: 'too_large' };
-    try {
-      timeoutSet = true;
-      await q('SET SESSION lock_wait_timeout = 5');
-      await q(
-        `CREATE INDEX ${GSC_INDEX} ON gsc_history (project_id, snapshot_date, query(100)) ALGORITHM=INPLACE, LOCK=NONE`
-      );
-      return { created: true };
-    } catch (error) {
-      const errno = error?.errno;
-      if (errno === 1061 || error?.code === 'ER_DUP_KEYNAME') return { created: false, reason: 'exists' };
-      if (errno === 1146 || error?.code === 'ER_NO_SUCH_TABLE') return { created: false, reason: 'no_table' };
-      if (errno === 1205 || error?.code === 'ER_LOCK_WAIT_TIMEOUT' || errno === 1846 || errno === 1845
-        || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED' || error?.code === 'ER_ALTER_OPERATION_NOT_SUPPORTED_REASON') {
-        return { created: false, reason: 'busy' };
-      }
-      throw error;
+    if (!tbl || !tbl.length) { for (const sp of specs) out[sp.name] = { created: false, reason: 'no_table' }; return out; }
+    for (const sp of specs) {
+      out[sp.name] = await ensureOneIndex(q, sp, { maxRows, force }, tbl[0], state);
     }
+    return out;
   } finally {
     let restored = true;
-    if (timeoutSet) {
+    if (state.timeoutSet) {
       try {
         await q('SET SESSION lock_wait_timeout = DEFAULT');
       } catch {
@@ -193,4 +204,15 @@ export async function ensureGscHistoryIndex(pool, { maxRows = GSC_INDEX_MAX_ROWS
       else if (typeof conn.release === 'function') conn.release();
     }
   }
+}
+
+/** Ensures BOTH gsc_history indexes. Returns { [indexName]: { created, reason? } }. */
+export function ensureGscHistoryIndexes(pool, options = {}) {
+  return runIndexes(pool, GSC_INDEXES, options);
+}
+
+/** Back-compat alias: ensures only the first index and returns its single result. */
+export async function ensureGscHistoryIndex(pool, options = {}) {
+  const r = await runIndexes(pool, [GSC_INDEXES[0]], options);
+  return r[GSC_INDEXES[0].name];
 }

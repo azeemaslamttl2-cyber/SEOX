@@ -10,7 +10,7 @@
  */
 import { defaultDb, ready, toSqlUtc } from './sync-store.js';
 import { keywordHash, normalizeKeyword, isVisible } from './kw-relevance.js';
-import { isBrandedQuery } from './kw-brand.js';
+import { isBrandedQuery, resolveBrandTerms } from './kw-brand.js';
 
 export const STANDARD_WINDOWS = Object.freeze([7, 28, 90, 180, 365]);
 export const CHUNK_QUERIES = 2000;
@@ -104,8 +104,8 @@ export function rankScore({ kind, relevanceScore, impressions = 0, clicks = 0, p
  * Stored history may be shorter than a window (sync keeps ~90 days initially):
  *  - is_new: first observed inside the window and prev impressions 0. If stored history does not
  *    reach back to prevStart (shorter than two windows) a keyword only counts as new when
- *    firstObserved > projectMinDate + 1 day, so keywords present from the first synced day are
- *    never "new" right after the first sync.
+ *    firstObserved >= projectMinDate + min(days, 28) (a baseline period in which nothing is new), so
+ *    keywords present from the first synced day are never "new" right after the first sync.
  *  - is_lost: prev >= lostMinPrevImpressions, current 0, lastSeen < window.start and the project's
  *    stored history spans >= window days + lostConfirmChecks days.
  *  - is_declining: prev >= lostMinPrevImpressions, current > 0, current <= prev*(1-declinePct/100),
@@ -139,7 +139,9 @@ export function computeFlags(metrics, settings, ctx) {
 
   let isNew = !!first && first >= w.start && first <= w.end && prevImp === 0;
   if (isNew && hasMin && projectMinDate > w.prevStart) {
-    isNew = diffDays(first, projectMinDate) > 1;
+    // History does not cover the previous window: a baseline period (min(days, 28) days from the first
+    // synced day) in which nothing can be new, so first-sync keywords are never flagged.
+    isNew = diffDays(first, projectMinDate) >= Math.min(days, 28);
   }
 
   const lostMin = s.lostMinPrevImpressions ?? 50;
@@ -179,22 +181,47 @@ export function metricsFromSums({ clicks = 0, impressions = 0, posWeighted = 0 }
   };
 }
 
-// ---------- coverage ----------
+// ---------- bounds + coverage ----------
 
 /**
- * complete = MAX(snapshot_date) >= window.end - 1 day AND the latest `gsc` source run is 'completed'.
- * The join is between sync tables only (both general_ci).
+ * Project MIN/MAX(snapshot_date), read once per buildRollups call. `cache` is a per-call object
+ * ({}), so syncCoverage and the flag context share the same two index-backed LIMIT 1 reads
+ * (they need idx_gsc_history_project_date; without it they are slower but correct).
  */
-export async function syncCoverage(userId, projectId, window, db = defaultDb) {
-  await ready(db);
-  const maxRow = await db.queryOne(
-    `SELECT DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS max_date
-       FROM gsc_history WHERE user_id = ? AND project_id = ?`,
-    [String(userId), projectId]
+async function readBounds(db, userId, projectId, cache) {
+  if (cache && cache.bounds) return cache.bounds;
+  const min = await db.queryOne(
+    `SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history
+      WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date ASC LIMIT 1`,
+    [projectId, String(userId)]
   );
-  const maxDate = maxRow?.max_date || null;
+  const max = await db.queryOne(
+    `SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history
+      WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date DESC LIMIT 1`,
+    [projectId, String(userId)]
+  );
+  const bounds = { minDate: min?.d || null, maxDate: max?.d || null };
+  if (cache) cache.bounds = bounds;
+  return bounds;
+}
+
+function parseSummary(v) {
+  if (v && typeof v === 'object') return v;
+  if (typeof v === 'string' && v) { try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : {}; } catch { return {}; } }
+  return {};
+}
+
+/**
+ * complete = MAX(snapshot_date) >= window.end - 1 day AND the latest `gsc` source run is 'completed'
+ * AND its summary reports neither `truncated` nor `budgetExhausted` (a partial pull must never
+ * produce lost/new/declining flags). The join is between sync tables only (both general_ci).
+ * `cache` (optional per-call object) shares the MIN/MAX read with the caller.
+ */
+export async function syncCoverage(userId, projectId, window, db = defaultDb, cache = null) {
+  await ready(db);
+  const { maxDate } = await readBounds(db, userId, projectId, cache);
   const runRow = await db.queryOne(
-    `SELECT sr.status AS status
+    `SELECT sr.status AS status, sr.summary AS summary
        FROM project_sync_source_runs sr
        JOIN project_sync_runs r ON r.id = sr.run_id
       WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc'
@@ -202,13 +229,15 @@ export async function syncCoverage(userId, projectId, window, db = defaultDb) {
     [Number(userId), projectId]
   );
   const status = runRow?.status || null;
+  const summary = parseSummary(runRow?.summary);
   const dataOk = !!maxDate && maxDate >= addDays(window.end, -1);
   const runOk = status === 'completed';
+  const partial = !!(summary.truncated || summary.budgetExhausted);
   return {
-    complete: dataOk && runOk,
+    complete: dataOk && runOk && !partial,
     maxDate,
     lastStatus: status,
-    reason: !dataOk ? 'history_behind_window' : !runOk ? 'last_gsc_run_not_completed' : null
+    reason: !dataOk ? 'history_behind_window' : !runOk ? 'last_gsc_run_not_completed' : partial ? 'last_gsc_run_partial' : null
   };
 }
 
@@ -227,10 +256,12 @@ const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /**
  * Registers keywords. entries: [{ keyword, firstObserved, lastObserved }] (ISO dates over ALL stored
- * history). Never writes relevance_* / override_* columns. Returns Map<hash, row> where row has
- * { id, keyword_hash, relevance_score, relevance_category, override_state }.
+ * history). Never writes relevance_* / override_* columns. Brand terms are mandatory (`context` or an
+ * explicit `brandTerms` array, `[]` allowed) so is_branded cannot be silently reset.
+ * Returns Map<hash, row> where row has { id, keyword_hash, relevance_score, relevance_category, override_state }.
  */
-export async function upsertKeywordRows({ userId, projectId, entries = [], brandTerms = [], now = new Date(), db = defaultDb } = {}) {
+export async function upsertKeywordRows({ userId, projectId, entries = [], context, brandTerms, brandVariations = [], now = new Date(), db = defaultDb } = {}) {
+  const terms = resolveBrandTerms({ context, brandTerms, brandVariations });
   await ready(db);
   const byHash = new Map();
   for (const e of entries) {
@@ -248,7 +279,7 @@ export async function upsertKeywordRows({ userId, projectId, entries = [], brand
         normalized: normalized.slice(0, 500),
         first: e.firstObserved,
         last: e.lastObserved,
-        branded: isBrandedQuery(e.keyword, brandTerms) ? 1 : 0
+        branded: isBrandedQuery(e.keyword, terms) ? 1 : 0
       });
     }
   }
@@ -312,21 +343,44 @@ async function upsertRollupRows(rows, coverageComplete, db) {
   }
 }
 
+export const SWEEP_BATCH = 1000;
+
+/**
+ * One bounded sweep statement for rollup rows of this window that were not rewritten in this pass
+ * (window_end < the pass's end): the keyword has no data in either window any more. Metrics and
+ * low-hanging are zeroed; new/lost/declining are cleared ONLY when coverage is complete.
+ * After the sweep such a row has impressions = 0 AND prev_impressions = 0, which the list queries
+ * (Task A6) must exclude. Rows are marked with window_end = end so they are not swept twice.
+ */
+export function sweepSql(coverageComplete) {
+  const sets = ['clicks = 0', 'impressions = 0', 'prev_clicks = 0', 'prev_impressions = 0', 'position = 0', 'prev_position = 0',
+    'ctr = 0', 'prev_ctr = 0', 'top_page = NULL', 'prev_top_page = NULL', 'is_low_hanging = 0', 'rank_score = 0', 'window_end = ?'];
+  if (coverageComplete) sets.push('is_new = 0', 'is_lost = 0', 'is_declining = 0');
+  return `UPDATE project_keyword_rollups SET ${sets.join(', ')}
+      WHERE user_id = ? AND project_id = ? AND window_days = ? AND window_end < ? LIMIT ${SWEEP_BATCH}`;
+}
+
 // ---------- chunk readers ----------
 
 const num = (v) => Number(v) || 0;
 
-async function readChunkQueries(db, { userId, projectId, window: w, cursor }) {
+/**
+ * Distinct queries of the chunk, ordered for the cursor. Default (ci) collation on purpose so the
+ * (project_id, query, ...) index can serve it. Residual rare case: variants that normalise to one
+ * keyword but sort into different chunks are processed in separate chunks (last write wins).
+ */
+async function readChunkQueries(db, { userId, projectId, window: w, cursorQuery }) {
   const rows = await db.query(
     `SELECT query AS q FROM gsc_history
-      WHERE user_id = ? AND project_id = ? AND snapshot_date BETWEEN ? AND ?
+      WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ?
         AND query IS NOT NULL AND query > ?
       GROUP BY query ORDER BY query LIMIT ${CHUNK_QUERIES + 1}`,
-    [String(userId), projectId, w.prevStart, w.end, cursor || '']
+    [projectId, String(userId), w.prevStart, w.end, cursorQuery || '']
   );
   return (rows || []).map((r) => r.q);
 }
 
+// Grouped by the BINARY collation so every distinct spelling is its own row; JS then merges by keywordHash.
 async function readMetrics(db, { userId, projectId, window: w, queries }) {
   const cur = [w.start, w.end];
   const prev = [w.prevStart, w.prevEnd];
@@ -334,19 +388,18 @@ async function readMetrics(db, { userId, projectId, window: w, queries }) {
   const out = [];
   for (const batch of chunksOf(queries, BATCH_ROWS)) {
     const rows = await db.query(
-      `SELECT query AS q,
+      `SELECT query COLLATE utf8mb4_bin AS q,
          SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS c_clicks,
          SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
          SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS c_pw,
          SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS p_clicks,
          SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp,
-         SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS p_pw,
-         DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date,
-         DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS last_date
+         SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS p_pw
        FROM gsc_history
-       WHERE user_id = ? AND project_id = ? AND query IN (${placeholders(batch.length)})
-       GROUP BY query`,
-      [...cur, ...cur, ...cur, ...prev, ...prev, ...prev, String(userId), projectId, ...batch]
+       WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ?
+         AND query IN (${placeholders(batch.length)})
+       GROUP BY query COLLATE utf8mb4_bin`,
+      [...cur, ...cur, ...cur, ...prev, ...prev, ...prev, projectId, String(userId), w.prevStart, w.end, ...batch]
     );
     out.push(...(rows || []));
   }
@@ -357,97 +410,123 @@ async function readTopPages(db, { userId, projectId, window: w, queries }) {
   const out = [];
   for (const batch of chunksOf(queries, BATCH_ROWS)) {
     const rows = await db.query(
-      `SELECT query AS q, page_url AS page,
+      `SELECT query COLLATE utf8mb4_bin AS q, page_url AS page,
          SUM(CASE WHEN snapshot_date BETWEEN ? AND ? THEN impressions ELSE 0 END) AS c_imp,
          SUM(CASE WHEN snapshot_date BETWEEN ? AND ? THEN impressions ELSE 0 END) AS p_imp
        FROM gsc_history
-       WHERE user_id = ? AND project_id = ? AND snapshot_date BETWEEN ? AND ?
+       WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ?
          AND query IN (${placeholders(batch.length)})
-       GROUP BY query, page_url`,
-      [w.start, w.end, w.prevStart, w.prevEnd, String(userId), projectId, w.prevStart, w.end, ...batch]
+       GROUP BY query COLLATE utf8mb4_bin, page_url`,
+      [w.start, w.end, w.prevStart, w.prevEnd, projectId, String(userId), w.prevStart, w.end, ...batch]
     );
     out.push(...(rows || []));
   }
   return out;
 }
 
+// First/last observed over ALL stored history (not date bounded; served by idx_gsc_history_project_query).
+async function readObserved(db, { userId, projectId, queries }) {
+  const out = [];
+  for (const batch of chunksOf(queries, BATCH_ROWS)) {
+    const rows = await db.query(
+      `SELECT query COLLATE utf8mb4_bin AS q,
+         DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date,
+         DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS last_date
+       FROM gsc_history
+       WHERE project_id = ? AND user_id = ? AND query IN (${placeholders(batch.length)})
+       GROUP BY query COLLATE utf8mb4_bin`,
+      [projectId, String(userId), ...batch]
+    );
+    out.push(...(rows || []));
+  }
+  return out;
+}
+
+function bestPage(pages) {
+  let bp = null; let bi = -1;
+  for (const [p, i] of pages || []) if (i > bi || (i === bi && p < bp)) { bp = p; bi = i; }
+  return bp ? bp.slice(0, 1000) : null;
+}
+
 /**
  * Builds/refreshes rollup rows for ONE window, resumably.
  * `now`: Date | ms | () => ms (today for the window and, when a function, the budget clock);
- * `clock` overrides the budget clock. Returns { keywords, rollups, hasMore, nextCursor, coverage }.
+ * `clock` overrides the budget clock. `cursor` is the object returned as nextCursor
+ * ({ windowEnd, query, sweep }); a cursor made for a different window.end (UTC midnight crossed) is
+ * discarded and the pass restarts, so rows written with yesterday's end are never swept away.
+ * Brand terms: pass `context` or an explicit `brandTerms` array (`[]` allowed); otherwise throws.
+ * After the last chunk a bounded sweep (see sweepSql) clears rollups that no longer have any data.
+ * Returns { keywords, rollups, swept, hasMore, nextCursor, coverage, window }.
  */
 export async function buildRollups({
-  userId, projectId, windowDays, settings, brandTerms = [], now, budgetMs, cursor = null, clock, lagDays = 3, db = defaultDb
+  userId, projectId, windowDays, settings, context, brandTerms, now, budgetMs, cursor = null, clock, lagDays = 3, db = defaultDb
 } = {}) {
+  const s = settings || {};
+  const terms = resolveBrandTerms({ context, brandTerms, brandVariations: s.brandVariations || [] });
   await ready(db);
   const nowFn = typeof now === 'function' ? now : () => (now == null ? Date.now() : (now instanceof Date ? now.getTime() : Number(now)));
   const budgetClock = clock || (typeof now === 'function' ? now : () => Date.now());
   const startedAt = budgetClock();
   const window = windowFor(windowDays, new Date(nowFn()), lagDays);
-  const s = settings || {};
+  const overBudget = () => budgetMs != null && budgetClock() - startedAt >= budgetMs;
 
-  const coverage = await syncCoverage(userId, projectId, window, db);
-  const bounds = await db.queryOne(
-    `SELECT DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS min_date, DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS max_date
-       FROM gsc_history WHERE user_id = ? AND project_id = ?`,
-    [String(userId), projectId]
-  );
-  const ctx = { window, coverageComplete: coverage.complete, projectMinDate: bounds?.min_date || null, projectMaxDate: bounds?.max_date || null };
+  const cache = {};
+  const coverage = await syncCoverage(userId, projectId, window, db, cache);
+  const bounds = await readBounds(db, userId, projectId, cache);
+  const ctx = { window, coverageComplete: coverage.complete, projectMinDate: bounds.minDate, projectMaxDate: bounds.maxDate };
 
+  let cur = cursor && typeof cursor === 'object' && cursor.windowEnd === window.end ? cursor : null;
   let keywords = 0;
   let rollups = 0;
-  let nextCursor = cursor;
-  let hasMore = true;
+  let swept = 0;
+  let chunks = 0;
+  let sweeping = !!cur?.sweep;
+  let nextQuery = cur?.query || null;
+  const mkCursor = (extra) => ({ windowEnd: window.end, ...extra });
 
-  while (hasMore) {
-    if (budgetMs != null && budgetClock() - startedAt >= budgetMs && keywords > 0) break;
-    const found = await readChunkQueries(db, { userId, projectId, window, cursor: nextCursor });
+  while (!sweeping) {
+    if (chunks > 0 && overBudget()) return { keywords, rollups, swept, hasMore: true, nextCursor: mkCursor({ query: nextQuery }), coverage, window };
+    const found = await readChunkQueries(db, { userId, projectId, window, cursorQuery: nextQuery });
     const more = found.length > CHUNK_QUERIES;
     const queries = more ? found.slice(0, CHUNK_QUERIES) : found;
-    if (!queries.length) { hasMore = false; break; }
+    if (!queries.length) { sweeping = true; break; }
+    chunks++;
 
     const metricRows = await readMetrics(db, { userId, projectId, window, queries });
     const pageRows = await readTopPages(db, { userId, projectId, window, queries });
+    const obsRows = await readObserved(db, { userId, projectId, queries });
 
-    // merge case/accent variants that normalise to the same keyword
+    // Merge spelling variants that normalise to the same keyword (one rollup per keyword hash).
     const merged = new Map();
+    const slot = (q) => {
+      if (!normalizeKeyword(q)) return null;
+      const hash = keywordHash(q);
+      let m = merged.get(hash);
+      if (!m) {
+        m = { hash, keyword: q, c: { clicks: 0, impressions: 0, posWeighted: 0 }, p: { clicks: 0, impressions: 0, posWeighted: 0 }, first: null, last: null, curPages: new Map(), prevPages: new Map() };
+        merged.set(hash, m);
+      }
+      return m;
+    };
     for (const r of metricRows) {
-      const hash = keywordHash(r.q);
-      if (!normalizeKeyword(r.q)) continue;
-      const m = merged.get(hash) || { hash, keyword: r.q, c: { clicks: 0, impressions: 0, posWeighted: 0 }, p: { clicks: 0, impressions: 0, posWeighted: 0 }, first: r.first_date, last: r.last_date, queries: new Set() };
+      const m = slot(r.q); if (!m) continue;
       m.c.clicks += num(r.c_clicks); m.c.impressions += num(r.c_imp); m.c.posWeighted += num(r.c_pw);
       m.p.clicks += num(r.p_clicks); m.p.impressions += num(r.p_imp); m.p.posWeighted += num(r.p_pw);
-      if (r.first_date < m.first) m.first = r.first_date;
-      if (r.last_date > m.last) m.last = r.last_date;
-      m.queries.add(r.q);
-      merged.set(hash, m);
     }
-    const topCur = new Map();
-    const topPrev = new Map();
-    const pick = (map, hash, page, imp) => {
-      if (!page || imp <= 0) return;
-      const cur = map.get(hash);
-      const acc = cur?.pages.get(page) || 0;
-      const pages = cur?.pages || new Map();
-      pages.set(page, acc + imp);
-      map.set(hash, { pages });
-    };
+    for (const r of obsRows) {
+      const m = slot(r.q); if (!m) continue;
+      if (!m.first || r.first_date < m.first) m.first = r.first_date;
+      if (!m.last || r.last_date > m.last) m.last = r.last_date;
+    }
     for (const r of pageRows) {
-      const hash = keywordHash(r.q);
-      pick(topCur, hash, r.page, num(r.c_imp));
-      pick(topPrev, hash, r.page, num(r.p_imp));
+      const m = slot(r.q); if (!m || !r.page) continue;
+      if (num(r.c_imp) > 0) m.curPages.set(r.page, (m.curPages.get(r.page) || 0) + num(r.c_imp));
+      if (num(r.p_imp) > 0) m.prevPages.set(r.page, (m.prevPages.get(r.page) || 0) + num(r.p_imp));
     }
-    const best = (entry) => {
-      if (!entry) return null;
-      let bp = null; let bi = -1;
-      for (const [p, i] of entry.pages) if (i > bi || (i === bi && p < bp)) { bp = p; bi = i; }
-      return bp ? bp.slice(0, 1000) : null;
-    };
 
-    const items = [...merged.values()];
+    const items = [...merged.values()].filter((m) => m.first && m.last);
     const kwMap = await upsertKeywordRows({
-      userId, projectId, brandTerms: [...(brandTerms || []), ...(s.brandVariations || [])],
-      now: new Date(nowFn()), db,
+      userId, projectId, brandTerms: terms, now: new Date(nowFn()), db,
       entries: items.map((m) => ({ keyword: m.keyword, firstObserved: m.first, lastObserved: m.last }))
     });
     keywords += items.length;
@@ -471,7 +550,7 @@ export async function buildRollups({
         cm.clicks, cm.impressions, pm.clicks, pm.impressions,
         round2(clamp(cm.position ?? 0, 9999.99)), round2(clamp(pm.position ?? 0, 9999.99)),
         round2(clamp(cm.ctr, 9999.99)), round2(clamp(pm.ctr, 9999.99)),
-        best(topCur.get(m.hash)), best(topPrev.get(m.hash)), m.last,
+        bestPage(m.curPages), bestPage(m.prevPages), m.last,
         decided.isNew ? 1 : 0, decided.isLost ? 1 : 0, decided.isDeclining ? 1 : 0, decided.isLowHanging ? 1 : 0,
         visible, Number.isFinite(rank) ? rank : 0
       ]);
@@ -479,8 +558,21 @@ export async function buildRollups({
     await upsertRollupRows(rows, coverage.complete, db);
     rollups += rows.length;
 
-    nextCursor = queries[queries.length - 1];
-    hasMore = more;
+    nextQuery = queries[queries.length - 1];
+    if (!more) { sweeping = true; break; }
   }
-  return { keywords, rollups, hasMore, nextCursor: hasMore ? nextCursor : null, coverage, window };
+
+  // Sweep: rollup rows of this window not rewritten in this pass (no data left in either window).
+  let sweepBatches = 0;
+  for (;;) {
+    if (sweepBatches > 0 && overBudget()) {
+      return { keywords, rollups, swept, hasMore: true, nextCursor: mkCursor({ sweep: true }), coverage, window };
+    }
+    const res = await db.update(sweepSql(coverage.complete), [window.end, Number(userId), projectId, windowDays, window.end]);
+    sweepBatches++;
+    const n = Number(res?.affectedRows) || 0;
+    swept += n;
+    if (n < SWEEP_BATCH) break;
+  }
+  return { keywords, rollups, swept, hasMore: false, nextCursor: null, coverage, window };
 }

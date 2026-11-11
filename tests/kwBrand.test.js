@@ -32,3 +32,33 @@ test('case, punctuation, unicode and empty inputs', () => {
 test('any of several terms is enough', () => {
   assert.equal(isBrandedQuery('globex pricing', ['acme', 'globex']), true);
 });
+
+import { buildBrandTerms, resolveBrandTerms } from '../functions/_lib/kw-brand.js';
+
+test('buildBrandTerms: phrases, domain stem family, variations; drops lone tokens of multi-word names', () => {
+  const context = { name: 'Acme Shoes', domain: 'https://www.acme-shoes.com/', brandTerms: ['acme shoes', 'acme', 'shoes', 'acme-shoes'] };
+  const terms = buildBrandTerms({ context, brandVariations: ['AS', 'Acmee'] });
+  assert.ok(terms.includes('acme shoes'));
+  assert.ok(terms.includes('acme-shoes') || terms.includes('acme shoes'));
+  assert.ok(terms.includes('acmeshoes'));
+  assert.ok(terms.includes('acmee'));
+  assert.ok(!terms.includes('shoes'));
+  assert.ok(!terms.includes('acme'));
+  assert.ok(!terms.includes('as'), 'under 3 letters dropped');
+  assert.equal(isBrandedQuery('running shoes', terms), false);
+  assert.equal(isBrandedQuery('acme shoes sale', terms), true);
+  assert.equal(isBrandedQuery('acmeshoes reviews', terms), true);
+});
+
+test('stem alone counts as a brand (single-word project)', () => {
+  const terms = buildBrandTerms({ context: { name: 'Acme', domain: 'acme.com' } });
+  assert.equal(isBrandedQuery('acme running shoes', terms), true);
+  assert.equal(isBrandedQuery('running shoes', terms), false);
+});
+
+test('resolveBrandTerms is mandatory', () => {
+  assert.throws(() => resolveBrandTerms({}), /brand terms required/);
+  assert.deepEqual(resolveBrandTerms({ brandTerms: [] }), []);
+  assert.deepEqual(resolveBrandTerms({ brandTerms: ['Acme'], brandVariations: ['Globex'] }), ['acme', 'globex']);
+  assert.ok(resolveBrandTerms({ context: { name: 'Acme', domain: 'acme.com' } }).includes('acme'));
+});

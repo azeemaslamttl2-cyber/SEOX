@@ -64,7 +64,7 @@ test('weighted position beats naive average; ctr recomputed', () => {
 });
 
 // ---------- flags ----------
-const W = windowFor(28, '2026-11-11'); // 2026-10-15..2026-11-08, prev 2026-09-17..2026-10-14
+const W = windowFor(28, '2026-11-11'); // 2026-10-12..2026-11-08, prev 2026-09-14..2026-10-11
 const fullCtx = { window: W, coverageComplete: true, projectMinDate: '2026-01-01', projectMaxDate: W.end };
 const base = { clicks: 0, impressions: 0, prevClicks: 0, prevImpressions: 0, position: null, ctr: 0, firstObserved: '2026-01-05', lastSeen: W.end };
 
@@ -78,14 +78,37 @@ test('is_new: first observed in window, none before, history long enough', () =>
   assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: '2026-10-20', prevImpressions: 3 }, S, fullCtx).isNew, false);
   assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: W.prevEnd }, S, fullCtx).isNew, false);
 });
-test('first-sync rule: keywords present from the first synced day are not new when history < 2 windows', () => {
-  const short = { ...fullCtx, projectMinDate: W.start };
-  assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: W.start }, S, short).isNew, false);
-  assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: '2026-10-13' }, S, short).isNew, false); // +1 day still first sync
-  assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: '2026-10-14' }, S, short).isNew, true);
+test('first-sync rule: baseline period of min(days, 28) days when history < 2 windows', () => {
+  const short = { ...fullCtx, projectMinDate: '2026-10-01' }; // does not reach prevStart (2026-09-14)
+  const nw = (d) => computeFlags({ ...base, impressions: 10, firstObserved: d }, S, short).isNew;
+  assert.equal(nw('2026-10-12'), false); // in window but inside the 28-day baseline
+  assert.equal(nw('2026-10-28'), false);
+  assert.equal(nw('2026-10-29'), true); // first day after baseline (min + 28)
+  // first sync yesterday: every keyword first == projectMin
+  const yday = { ...fullCtx, projectMinDate: W.end, projectMaxDate: W.end };
+  assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: W.end }, S, yday).isNew, false);
   // history reaches back to prevStart -> normal rule
   const long = { ...fullCtx, projectMinDate: W.prevStart };
   assert.equal(computeFlags({ ...base, impressions: 10, firstObserved: W.start }, S, long).isNew, true);
+});
+test('90-day window with 90 days stored: first seen day 3 / 20 not new, day 40 new; 7 and 28 windows unchanged', () => {
+  const w90 = windowFor(90, '2026-11-11');
+  const ctx90 = { window: w90, coverageComplete: true, projectMinDate: w90.start, projectMaxDate: w90.end };
+  const day = (n) => new Date(Date.parse(w90.start) + (n - 1) * 86400000).toISOString().slice(0, 10);
+  const nw = (n) => computeFlags({ ...base, impressions: 10, firstObserved: day(n) }, S, ctx90).isNew;
+  assert.equal(nw(3), false);
+  assert.equal(nw(20), false);
+  assert.equal(nw(28), false);
+  assert.equal(nw(29), true); // min + 28 days
+  assert.equal(nw(40), true);
+  // 7-day window, plenty of history: plain rule (first inside window, none before)
+  const w7 = windowFor(7, '2026-11-11');
+  const c7 = { window: w7, coverageComplete: true, projectMinDate: '2026-01-01', projectMaxDate: w7.end };
+  assert.equal(computeFlags({ ...base, impressions: 5, firstObserved: w7.start }, S, c7).isNew, true);
+  assert.equal(computeFlags({ ...base, impressions: 5, firstObserved: w7.prevEnd }, S, c7).isNew, false);
+  // 7-day window with short history: baseline is min(7, 28) = 7
+  const c7s = { ...c7, projectMinDate: w7.start };
+  assert.equal(computeFlags({ ...base, impressions: 5, firstObserved: w7.start }, S, c7s).isNew, false);
 });
 test('is_lost needs prev threshold, zero current, last_seen before window, and enough history', () => {
   const lost = { ...base, prevImpressions: 60, impressions: 0, lastSeen: '2026-10-10' };
@@ -149,11 +172,11 @@ test('combinedRank takes the strongest applicable kind, 0 when none', () => {
 // ---------- fake db ----------
 function placeholderCount(sql) { return (sql.match(/\?/g) || []).length; }
 
-function makeDb({ history, runStatus = 'completed', keywords = [], failOn } = {}) {
+function makeDb({ history, runStatus = 'completed', runSummary = null, keywords = [], failOn, rollupSeed = [] } = {}) {
   const calls = [];
   const kwByHash = new Map(keywords.map((k) => [k.keyword_hash, { ...k }]));
   let nextId = 100;
-  const rollups = new Map();
+  const rollups = new Map(rollupSeed.map((r) => [`${r.keyword_id}:${r.window_days}`, { window_end: '2000-01-01', ...r }]));
   const norm = (s) => String(s).toLowerCase();
   const inWin = (d, a, b) => d >= a && d <= b;
   const mine = (userId, projectId) => history.filter((h) => h.user_id === userId && h.project_id === projectId);
@@ -167,16 +190,11 @@ function makeDb({ history, runStatus = 'completed', keywords = [], failOn } = {}
     calls, rollups, kwByHash,
     async queryOne(sql, params = []) {
       const s = rec('queryOne', sql, params);
-      if (/FROM project_sync_source_runs/.test(s)) return runStatus ? { status: runStatus } : undefined;
-      if (/MIN\(snapshot_date\).*MAX\(snapshot_date\)/.test(s)) {
-        const rows = mine(params[0], params[1]);
-        if (!rows.length) return { min_date: null, max_date: null };
-        const ds = rows.map((r) => r.snapshot_date).sort();
-        return { min_date: ds[0], max_date: ds[ds.length - 1] };
-      }
-      if (/MAX\(snapshot_date\)/.test(s)) {
-        const ds = mine(params[0], params[1]).map((r) => r.snapshot_date).sort();
-        return { max_date: ds.length ? ds[ds.length - 1] : null };
+      if (/FROM project_sync_source_runs/.test(s)) return runStatus ? { status: runStatus, summary: runSummary } : undefined;
+      if (/ORDER BY snapshot_date (ASC|DESC) LIMIT 1/.test(s)) {
+        const ds = mine(params[1], params[0]).map((r) => r.snapshot_date).sort();
+        if (!ds.length) return undefined;
+        return { d: /ASC/.test(s) ? ds[0] : ds[ds.length - 1] };
       }
       throw new Error('unexpected queryOne ' + s);
     },
@@ -184,27 +202,36 @@ function makeDb({ history, runStatus = 'completed', keywords = [], failOn } = {}
       const s = rec('query', sql, params);
       if (failOn && failOn.test(s)) throw new Error('boom');
       if (/GROUP BY query ORDER BY query LIMIT/.test(s)) {
-        const [u, p, a, b, cur] = params;
+        const [p, u, a, b, cur] = params;
         const limit = Number(/LIMIT (\d+)/.exec(s)[1]);
         const qs = [...new Set(mine(u, p).filter((r) => inWin(r.snapshot_date, a, b) && r.query != null && r.query > cur).map((r) => r.query))].sort();
         return qs.slice(0, limit).map((q) => ({ q }));
       }
-      if (/c_clicks/.test(s)) {
-        const d = params.slice(0, 12); const [u, p] = params.slice(12, 14); const qs = params.slice(14);
+      if (/first_date/.test(s)) {
+        const [p, u, ...qs] = params;
         assert.ok(qs.length <= BATCH_ROWS);
         const out = [];
         for (const q of qs) {
-          const rows = mine(u, p).filter((r) => r.query === q);
-          if (!rows.length) continue;
-          const agg = (a, b) => rows.filter((r) => inWin(r.snapshot_date, a, b)).reduce((x, r) => ({ c: x.c + r.clicks, i: x.i + r.impressions, w: x.w + r.position * r.impressions }), { c: 0, i: 0, w: 0 });
-          const c = agg(d[0], d[1]); const pv = agg(d[6], d[7]);
-          const ds = rows.map((r) => r.snapshot_date).sort();
-          out.push({ q, c_clicks: String(c.c), c_imp: String(c.i), c_pw: String(c.w), p_clicks: String(pv.c), p_imp: String(pv.i), p_pw: String(pv.w), first_date: ds[0], last_date: ds[ds.length - 1] });
+          const ds = mine(u, p).filter((r) => r.query === q).map((r) => r.snapshot_date).sort();
+          if (ds.length) out.push({ q, first_date: ds[0], last_date: ds[ds.length - 1] });
         }
         return out;
       }
-      if (/GROUP BY query, page_url/.test(s)) {
-        const [a, b, c, d, u, p, e, f, ...qs] = params;
+      if (/c_clicks/.test(s)) {
+        const d = params.slice(0, 12); const [p, u, lo, hi] = params.slice(12, 16); const qs = params.slice(16);
+        assert.ok(qs.length <= BATCH_ROWS);
+        const out = [];
+        for (const q of qs) {
+          const rows = mine(u, p).filter((r) => r.query === q && inWin(r.snapshot_date, lo, hi));
+          if (!rows.length) continue;
+          const agg = (a, b) => rows.filter((r) => inWin(r.snapshot_date, a, b)).reduce((x, r) => ({ c: x.c + r.clicks, i: x.i + r.impressions, w: x.w + r.position * r.impressions }), { c: 0, i: 0, w: 0 });
+          const c = agg(d[0], d[1]); const pv = agg(d[6], d[7]);
+          out.push({ q, c_clicks: String(c.c), c_imp: String(c.i), c_pw: String(c.w), p_clicks: String(pv.c), p_imp: String(pv.i), p_pw: String(pv.w) });
+        }
+        return out;
+      }
+      if (/AS page,/.test(s)) {
+        const [a, b, c, d, p, u, e, f, ...qs] = params;
         assert.ok(qs.length <= BATCH_ROWS);
         const acc = new Map();
         for (const r of mine(u, p)) {
@@ -222,6 +249,21 @@ function makeDb({ history, runStatus = 'completed', keywords = [], failOn } = {}
         return hashes.map((h) => kwByHash.get(h)).filter(Boolean);
       }
       throw new Error('unexpected query ' + s);
+    },
+    async update(sql, params = []) {
+      const s = rec('update', sql, params);
+      assert.match(s, /^UPDATE project_keyword_rollups SET/);
+      const [newEnd, , , days, before] = params;
+      const clearFlags = /is_lost = 0/.test(s);
+      let n = 0;
+      for (const r of rollups.values()) {
+        if (n >= 1000) break;
+        if (r.window_days !== days || !(r.window_end < before)) continue;
+        Object.assign(r, { clicks: 0, impressions: 0, prev_impressions: 0, is_low_hanging: 0, rank_score: 0, window_end: newEnd });
+        if (clearFlags) Object.assign(r, { is_new: 0, is_lost: 0, is_declining: 0 });
+        n++;
+      }
+      return { affectedRows: n };
     },
     async insert(sql, params = []) {
       const s = rec('insert', sql, params);
@@ -258,7 +300,7 @@ function makeDb({ history, runStatus = 'completed', keywords = [], failOn } = {}
 
 const U = 7; const P = 'proj-1';
 const row = (query, snapshot_date, impressions, clicks, position, page_url = 'https://x.com/a') => ({ user_id: String(U), project_id: P, query, snapshot_date, impressions, clicks, position, page_url });
-const NOW = new Date('2026-11-11T10:00:00Z'); // 28d window 2026-10-15..2026-11-08
+const NOW = new Date('2026-11-11T10:00:00Z'); // 28d window 2026-10-12..2026-11-08
 function dates(from, n) { const out = []; let t = Date.parse(from); for (let i = 0; i < n; i++) { out.push(new Date(t).toISOString().slice(0, 10)); t += 86400000; } return out; }
 
 test('syncCoverage: complete only with fresh data and a completed gsc run', async () => {
@@ -273,7 +315,7 @@ test('syncCoverage: complete only with fresh data and a completed gsc run', asyn
   await syncCoverage(U, P, W, db);
   const sql = db.calls.map((c) => c.sql).join(' ');
   assert.match(sql, /JOIN project_sync_runs r ON r\.id = sr\.run_id/);
-  assert.ok(db.calls.some((c) => c.kind === 'queryOne' && c.params[0] === String(U)), 'gsc_history user bound as string');
+  assert.ok(db.calls.some((c) => c.kind === 'queryOne' && c.params[1] === String(U)), 'gsc_history user bound as string');
   assert.ok(db.calls.some((c) => /project_sync_source_runs/.test(c.sql) && c.params[0] === U), 'sync runs user bound as number');
 });
 
@@ -291,7 +333,7 @@ test('buildRollups end to end: metrics, weighted position, top page, flags, visi
   // fresh data up to window end so coverage holds, history spans > 30 days
   history.push(row('echo', '2026-11-07', 1, 0, 1));
   const db = makeDb({ history, keywords: [{ id: 5, keyword_hash: keywordHash('bravo'), keyword: 'bravo', relevance_score: 90, relevance_category: 'highly_relevant', override_state: null, first_observed_at: '2026-10-20' }] });
-  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, db });
+  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
   assert.equal(out.hasMore, false);
   assert.equal(out.coverage.complete, true);
   assert.equal(out.keywords, 5);
@@ -318,13 +360,13 @@ test('incomplete coverage keeps previous new/lost/declining values', async () =>
   for (const d of dates('2026-09-17', 15)) history.push(row('charlie', d, 10, 1, 4));
   history.push(row('echo', '2026-11-07', 1, 0, 1));
   const db = makeDb({ history });
-  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, db });
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
   const id = db.kwByHash.get(keywordHash('charlie')).id;
   assert.equal(db.rollups.get(`${id}:28`).is_lost, 1);
   // sync run now fails -> incomplete; flag must stay, metrics may refresh
   const db2 = makeDb({ history, runStatus: 'failed' });
   db2.rollups.set(`100:28`, { is_new: 0, is_lost: 1, is_declining: 0 });
-  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, db: db2 });
+  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db: db2 });
   assert.equal(out.coverage.complete, false);
   assert.equal(db2.rollups.get(`100:28`).is_lost, 1);
   const upserts = db2.calls.filter((c) => /INSERT INTO project_keyword_rollups/.test(c.sql));
@@ -336,7 +378,7 @@ test('first sync: everything present from the first synced day is not new', asyn
   const history = [];
   for (const d of dates('2026-10-15', 25)) { history.push(row('k1', d, 20, 1, 5)); }
   const db = makeDb({ history });
-  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, db });
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
   assert.equal([...db.rollups.values()][0].is_new, 0);
 });
 
@@ -349,12 +391,12 @@ test('chunk loop: cursor resume and budget stop', async () => {
   let t = 0;
   const clock = () => { t += 1000; return t; };
   const db = makeDb({ history });
-  const first = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, budgetMs: 1500, clock, db });
+  const first = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, budgetMs: 500, clock, db });
   assert.equal(first.hasMore, true);
   assert.equal(first.keywords, CHUNK_QUERIES);
-  assert.equal(first.nextCursor, 'kw' + String(CHUNK_QUERIES - 1).padStart(5, '0'));
+  assert.deepEqual(first.nextCursor, { windowEnd: '2026-11-08', query: 'kw' + String(CHUNK_QUERIES - 1).padStart(5, '0') });
   // resume from the cursor until done with no budget
-  const second = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, cursor: first.nextCursor, db });
+  const second = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, cursor: first.nextCursor, db });
   assert.equal(second.hasMore, false);
   assert.equal(second.nextCursor, null);
   assert.equal(first.keywords + second.keywords, n);
@@ -405,4 +447,147 @@ test('source scan: kw-rollup has COLLATE-safe SQL (no cross-table string column 
   const src = readFileSync(new URL('../functions/_lib/kw-rollup.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /user_projects/);
   assert.doesNotMatch(src, /\b\w+\.(?:project_id|query|keyword)\s*=\s*\w+\.(?:project_id|query|keyword)/);
+});
+
+// ---------- C1: stale sweep ----------
+const sweepCalls = (db) => db.calls.filter((c) => c.kind === 'update');
+
+test('sweep clears stale is_lost / is_low_hanging / metrics for keywords with no data left (coverage complete)', async () => {
+  const history = [row('keep', '2026-10-20', 10, 1, 3), row('echo', '2026-11-07', 1, 0, 1)];
+  for (const d of dates('2026-09-10', 5)) history.push(row('keep', d, 5, 0, 3));
+  const db = makeDb({ history, rollupSeed: [{ keyword_id: 900, window_days: 28, clicks: 40, impressions: 500, prev_impressions: 80, is_low_hanging: 1, is_lost: 1, is_new: 0, is_declining: 1, rank_score: 99 }] });
+  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
+  assert.equal(out.swept, 1);
+  const r = db.rollups.get('900:28');
+  assert.deepEqual([r.clicks, r.impressions, r.prev_impressions, r.is_low_hanging, r.rank_score, r.is_lost, r.is_declining, r.window_end], [0, 0, 0, 0, 0, 0, 0, '2026-11-08']);
+  const sql = sweepCalls(db)[0].sql;
+  assert.match(sql, /is_new = 0, is_lost = 0, is_declining = 0/);
+  assert.match(sql, /window_end < \? LIMIT 1000$/);
+  assert.match(sql, /WHERE user_id = \? AND project_id = \? AND window_days = \?/);
+});
+
+test('sweep with incomplete coverage clears metrics + low-hanging but leaves new/lost/declining', async () => {
+  const history = [row('echo', '2026-11-07', 1, 0, 1)];
+  const db = makeDb({ history, runStatus: 'failed', rollupSeed: [{ keyword_id: 900, window_days: 28, impressions: 500, is_low_hanging: 1, is_lost: 1, is_new: 1, is_declining: 1, rank_score: 9 }] });
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
+  const r = db.rollups.get('900:28');
+  assert.deepEqual([r.impressions, r.is_low_hanging, r.rank_score], [0, 0, 0]);
+  assert.deepEqual([r.is_new, r.is_lost, r.is_declining], [1, 1, 1]);
+  const sql = sweepCalls(db)[0].sql;
+  assert.doesNotMatch(sql, /is_new|is_lost|is_declining/);
+  assert.match(sql, /is_low_hanging = 0/);
+});
+
+test('sweep is not run mid-pass, and a cursor from another day restarts the pass', async () => {
+  const history = [];
+  const n = CHUNK_QUERIES + 5;
+  for (let i = 0; i < n; i++) history.push(row('kw' + String(i).padStart(5, '0'), '2026-10-20', 5, 0, 30));
+  history.push(row('echo', '2026-11-07', 1, 0, 1));
+  let t = 0;
+  const clock = () => { t += 1000; return t; };
+  const db = makeDb({ history });
+  const first = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, budgetMs: 500, clock, db });
+  assert.equal(first.hasMore, true);
+  assert.equal(sweepCalls(db).length, 0, 'no sweep before the last chunk');
+  // UTC midnight crossed: same cursor, new window.end -> restart from the beginning
+  const tomorrow = new Date('2026-11-12T00:30:00Z');
+  const second = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: tomorrow, cursor: first.nextCursor, db });
+  assert.equal(second.keywords, n + 1, 'restarted from cursor null');
+  assert.equal(second.hasMore, false);
+  assert.equal(second.window.end, '2026-11-09');
+  assert.equal(second.swept, 0);
+  for (const r of db.rollups.values()) assert.equal(r.window_end, '2026-11-09');
+});
+
+test('sweep batching (1000 per statement) and budget resume with a sweep cursor', async () => {
+  const history = [row('echo', '2026-11-07', 1, 0, 1)];
+  const seed = [];
+  for (let i = 0; i < 2500; i++) seed.push({ keyword_id: 1000 + i, window_days: 28, impressions: 5, is_lost: 1 });
+  const db = makeDb({ history, rollupSeed: seed });
+  let t = 0;
+  const clock = () => { t += 1000; return t; };
+  const first = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, budgetMs: 500, clock, db });
+  assert.equal(first.hasMore, true);
+  assert.deepEqual(first.nextCursor, { windowEnd: '2026-11-08', sweep: true });
+  assert.equal(first.swept, 1000);
+  const second = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, cursor: first.nextCursor, budgetMs: 500, clock, db });
+  assert.equal(second.hasMore, true);
+  assert.equal(second.keywords, 0, 'a sweep cursor skips the chunk phase');
+  const third = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, cursor: second.nextCursor, db });
+  assert.equal(third.hasMore, false);
+  assert.equal(first.swept + second.swept + third.swept, 2500);
+  assert.equal([...db.rollups.values()].filter((r) => r.is_lost === 1).length, 0);
+});
+
+// ---------- I3 / I4 / I5 / I6 ----------
+test('chunk readers are date bounded, project scoped and bound params match', async () => {
+  const history = [row('a', '2026-10-20', 5, 0, 30), row('echo', '2026-11-07', 1, 0, 1)];
+  const db = makeDb({ history });
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
+  const q = db.calls.filter((c) => c.kind === 'query' && /FROM gsc_history/.test(c.sql));
+  const chunk = q.find((c) => /ORDER BY query LIMIT/.test(c.sql));
+  assert.match(chunk.sql, /WHERE project_id = \? AND user_id = \? AND snapshot_date BETWEEN \? AND \? AND query IS NOT NULL AND query > \?/);
+  assert.deepEqual(chunk.params.slice(0, 4), [P, String(U), '2026-09-14', '2026-11-08']);
+  for (const c of q.filter((x) => /c_clicks|AS page,/.test(x.sql))) assert.match(c.sql, /snapshot_date BETWEEN \? AND \? AND query IN/);
+  const bounds = db.calls.filter((c) => /ORDER BY snapshot_date (ASC|DESC) LIMIT 1/.test(c.sql));
+  assert.equal(bounds.length, 2, 'project MIN/MAX read once per call');
+  const bin = q.filter((x) => /COLLATE utf8mb4_bin/.test(x.sql));
+  assert.equal(bin.length, 3);
+  for (const c of bin) assert.match(c.sql, /GROUP BY query COLLATE utf8mb4_bin/);
+});
+
+test('spelling variants that normalise to one keyword merge into one rollup with summed metrics', async () => {
+  const history = [
+    row('Cafe', '2026-10-20', 10, 1, 2, 'https://x.com/p1'),
+    row('cafe', '2026-10-21', 30, 3, 6, 'https://x.com/p2'),
+    row('"seo tools"', '2026-10-20', 20, 2, 4, 'https://x.com/s1'),
+    row('seo tools', '2026-10-22', 80, 0, 8, 'https://x.com/s2'),
+    row('echo', '2026-11-07', 1, 0, 1)
+  ];
+  const db = makeDb({ history });
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, db });
+  assert.equal(db.kwByHash.size, 3);
+  const byHash = (h) => db.rollups.get(db.kwByHash.get(keywordHash(h)).id + ':28');
+  assert.equal(db.rollups.size, 3);
+  const cafe = byHash('cafe');
+  assert.equal(cafe.impressions, 40);
+  assert.equal(cafe.clicks, 4);
+  assert.equal(cafe.position, 5.0); // (2*10 + 6*30) / 40
+  assert.equal(cafe.top_page, 'https://x.com/p2');
+  const seo = byHash('seo tools');
+  assert.equal(seo.impressions, 100);
+  assert.equal(seo.top_page, 'https://x.com/s2');
+  assert.equal(seo.last_seen_date, '2026-10-22');
+});
+
+test('buildRollups / upsertKeywordRows require brand terms; context drives is_branded', async () => {
+  const history = [row('acme running shoes', '2026-10-20', 5, 0, 30), row('running shoes', '2026-10-20', 5, 0, 30), row('echo', '2026-11-07', 1, 0, 1)];
+  const db = makeDb({ history });
+  await assert.rejects(buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, now: NOW, db }), /brand terms required/);
+  await assert.rejects(upsertKeywordRows({ userId: U, projectId: P, entries: [], db }), /brand terms required/);
+  const context = { name: 'Acme Shoes', domain: 'acme.com' };
+  await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, context, now: NOW, db });
+  assert.equal(db.kwByHash.get(keywordHash('acme running shoes')).is_branded, 1);
+  assert.equal(db.kwByHash.get(keywordHash('running shoes')).is_branded, 0);
+});
+
+test('syncCoverage: truncated or budgetExhausted summary makes coverage incomplete', async () => {
+  const history = [row('a', '2026-11-07', 10, 1, 3)];
+  assert.equal((await syncCoverage(U, P, W, makeDb({ history, runSummary: { recordsPulled: 5 } }))).complete, true);
+  assert.equal((await syncCoverage(U, P, W, makeDb({ history, runSummary: { truncated: true } }))).complete, false);
+  assert.equal((await syncCoverage(U, P, W, makeDb({ history, runSummary: JSON.stringify({ budgetExhausted: true }) }))).complete, false);
+  assert.equal((await syncCoverage(U, P, W, makeDb({ history, runSummary: '{bad json' }))).complete, true);
+});
+
+test('budget counts chunks processed, so chunks of un-normalisable queries cannot loop past it', async () => {
+  const history = [];
+  for (let i = 0; i < CHUNK_QUERIES * 3; i++) history.push(row(String.fromCodePoint(0x2800 + (i % 256), 0x2190 + Math.floor(i / 256)), '2026-10-20', 5, 0, 30));
+  history.push(row('echo', '2026-11-07', 1, 0, 1));
+  let t = 0;
+  const clock = () => { t += 1000; return t; };
+  const db = makeDb({ history });
+  const out = await buildRollups({ userId: U, projectId: P, windowDays: 28, settings: S, brandTerms: [], now: NOW, budgetMs: 500, clock, db });
+  assert.equal(out.hasMore, true);
+  assert.equal(out.keywords, 1); // only "echo" is a real keyword; symbol-only queries are skipped
+  assert.ok(out.nextCursor.query);
 });

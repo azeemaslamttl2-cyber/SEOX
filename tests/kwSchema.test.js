@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ensureKwTables, ensureGscHistoryIndex } from '../functions/_lib/kw-schema.js';
+import { ensureKwTables, ensureGscHistoryIndex, ensureGscHistoryIndexes } from '../functions/_lib/kw-schema.js';
 import { __resetSyncSchemaMemoForTests, __setPoolForTests, ready, defaultDb } from '../functions/_lib/sync-store.js';
 
 async function collect() {
@@ -201,5 +201,30 @@ test('failed restore destroys the dedicated connection; otherwise it is released
     release: () => { released++; }
   }) };
   await ensureGscHistoryIndex(pool);
+  assert.equal(released, 1);
+});
+
+test('ensureGscHistoryIndexes ensures both indexes with a per-index result map', async () => {
+  const p = idxPool();
+  const r = await ensureGscHistoryIndexes(p);
+  assert.deepEqual(r, { idx_gsc_history_project_date: { created: true }, idx_gsc_history_project_query: { created: true } });
+  const creates = p.calls.filter((c) => /CREATE INDEX/.test(c));
+  assert.equal(creates.length, 2);
+  assert.match(creates[1], /idx_gsc_history_project_query ON gsc_history \(project_id, query\(150\), snapshot_date\) ALGORITHM=INPLACE, LOCK=NONE/);
+  assert.equal(p.calls.filter((c) => /lock_wait_timeout = DEFAULT/.test(c)).length, 1);
+  const ex = await ensureGscHistoryIndexes(idxPool({ hasIndex: true }));
+  assert.equal(ex.idx_gsc_history_project_query.reason, 'exists');
+  const big = await ensureGscHistoryIndexes(idxPool({ tableRows: 6e6 }));
+  assert.equal(big.idx_gsc_history_project_date.reason, 'too_large');
+  const nt = await ensureGscHistoryIndexes(idxPool({ hasTable: false }));
+  assert.equal(nt.idx_gsc_history_project_query.reason, 'no_table');
+  const busy = await ensureGscHistoryIndexes(idxPool({ createErr: err(1205, 'ER_LOCK_WAIT_TIMEOUT') }));
+  assert.equal(busy.idx_gsc_history_project_date.reason, 'busy');
+  const long = await ensureGscHistoryIndexes(idxPool({ createErr: err(1071, 'ER_TOO_LONG_KEY') }));
+  assert.equal(long.idx_gsc_history_project_query.reason, 'key_too_long');
+  await assert.rejects(ensureGscHistoryIndexes(idxPool({ createErr: err(1, 'boom') })), /boom/);
+  let released = 0;
+  const inner = idxPool();
+  await ensureGscHistoryIndexes({ getConnection: async () => ({ query: inner.query, release: () => { released++; } }) });
   assert.equal(released, 1);
 });
