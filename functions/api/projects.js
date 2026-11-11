@@ -8,6 +8,7 @@ import {
   readJson,
 } from "../_lib/http.js";
 import { processModulesSequentially, acquireProcessingLock, releaseProcessingLock } from "../_lib/module-processor.js";
+import { maybeStartStudioRun } from "../_lib/studio-kickoff.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
 
 // Authentication helper for MySQL-backed auth
@@ -537,6 +538,11 @@ async function saveProjectWithMeta(project, userId, { selectedProjectId, deleted
       .finally(() => {
         releaseProcessingLock(sanitized.project_id);
       });
+  }
+
+  // AI Content Studio kickoff: fire-and-forget, never throws, never delays the response.
+  if (isNewProject) {
+    void maybeStartStudioRun({ userId, projectId: sanitized.project_id });
   }
 
   return {

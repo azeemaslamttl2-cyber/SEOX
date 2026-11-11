@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFakeStudioDb } from './helpers/studio-fake-db.js';
+import { HANDLERS, runDueJobs } from '../functions/_lib/studio-jobs.js';
+import { getRun } from '../functions/_lib/studio-workflow.js';
+import { maybeStartStudioRun } from '../functions/_lib/studio-kickoff.js';
+import '../functions/_lib/studio-handlers.js';
+
+const scope = { userId: 1, projectId: 'p1' };
+const project = { user_id: 1, project_id: 'p1', domain: 'example.com', full_url: 'https://example.com/' };
+
+function makeDeps(crawlResults, extra = {}) {
+  const calls = { crawl: 0, saved: [] };
+  const queue = [...crawlResults];
+  return {
+    calls,
+    deps: {
+      loadProject: async () => project,
+      getSyncSettings: async () => ({ enabled: true, crawlEnabled: false, frequency: 'weekly', maxUrls: 50 }),
+      saveSyncSettings: async (u, p, s) => { calls.saved.push(s); return { ok: true, settings: s }; },
+      crawlProject: async () => { calls.crawl += 1; const r = queue.shift(); if (r instanceof Error) throw r; return r; },
+      ...extra
+    }
+  };
+}
+const completed = (hasMore, pages = 10) => ({ status: 'completed', summary: { hasMore, pagesThisCycle: pages } });
+const types = (db) => db.t.jobs.map((j) => `${j.job_type}:${j.status}`);
+
+test('project save enqueues exactly one run; a second save adds no duplicate', async () => {
+  const db = createFakeStudioDb();
+  const a = await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  const b = await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  assert.equal(a.started, true);
+  assert.equal(db.t.runs.length, 1);
+  assert.equal(db.t.jobs.length, 1);
+  assert.equal(b.created, false);
+});
+
+test('kickoff skips foreign projects and never throws', async () => {
+  const db = createFakeStudioDb();
+  const r = await maybeStartStudioRun({ db, userId: 9, projectId: 'p1' });
+  assert.equal(r.started, false);
+  assert.equal(db.t.runs.length, 0);
+  const boom = await maybeStartStudioRun({ db, userId: 1, projectId: 'p1', deps: { startRun: async () => { throw new Error('db down'); } } });
+  assert.equal(boom.started, false);
+  assert.match(boom.error, /db down/);
+});
+
+test('init enables crawl keeping cadence, then crawl resumes until done and enqueues profile', async () => {
+  const db = createFakeStudioDb();
+  const { deps, calls } = makeDeps([completed(true), completed(true), completed(false, 42)]);
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  for (let i = 0; i < 6; i += 1) await runDueJobs({ db, deps, limit: 1 });
+  assert.equal(calls.crawl, 3);
+  assert.equal(calls.saved.length, 1);
+  assert.equal(calls.saved[0].crawlEnabled, true);
+  assert.equal(calls.saved[0].frequency, 'weekly');
+  assert.equal(calls.saved[0].enabled, true);
+  const crawlJobs = db.t.jobs.filter((j) => j.job_type === 'studio.crawl');
+  assert.equal(crawlJobs.length, 3);
+  assert.equal(new Set(crawlJobs.map((j) => j.idempotency_key)).size, 3);
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.profile').length, 1);
+  const data = await getRun({ db }, scope);
+  assert.equal(data.stages.find((s) => s.stage === 'crawl').status, 'done');
+});
+
+test('crawl failure is retried, then recorded as failed once attempts run out', async () => {
+  const db = createFakeStudioDb();
+  const { deps, calls } = makeDeps([{ status: 'failed', error: 'Crawl failed (INTERNAL)' }, { status: 'failed', error: 'Crawl failed (INTERNAL)' }, { status: 'failed', error: 'Crawl failed (INTERNAL)' }]);
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  await runDueJobs({ db, deps, limit: 1 }); // init
+  for (let i = 0; i < 3; i += 1) {
+    await runDueJobs({ db, deps, limit: 1 });
+    for (const j of db.t.jobs) if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00';
+  }
+  assert.equal(calls.crawl, 3);
+  const crawl = db.t.jobs.find((j) => j.job_type === 'studio.crawl');
+  assert.equal(crawl.status, 'dead');
+  const data = await getRun({ db }, scope);
+  assert.equal(data.stages.find((s) => s.stage === 'crawl').status, 'failed');
+  assert.equal(db.t.jobs.some((j) => j.job_type === 'studio.profile'), false);
+});
+
+test('an invalid project URL fails the init stage permanently without retries', async () => {
+  const db = createFakeStudioDb();
+  const { deps } = makeDeps([], { loadProject: async () => ({ ...project, full_url: 'ftp://nope', domain: '' }) });
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  await runDueJobs({ db, deps, limit: 1 });
+  assert.equal(db.t.jobs[0].status, 'dead');
+  assert.equal(db.t.jobs.length, 1);
+});
+
+test('registers init and crawl handlers', () => {
+  assert.equal(typeof HANDLERS['studio.init'], 'function');
+  assert.equal(typeof HANDLERS['studio.crawl'], 'function');
+});

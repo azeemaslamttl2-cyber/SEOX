@@ -124,7 +124,8 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
     // ---------- SELECT ----------
     if (kind === 'query' || kind === 'queryOne') {
       let rows = null;
-      if (has(/FROM user_projects/)) rows = owned.has(`${p[0]}:${p[1]}`) ? [{ project_id: p[1] }] : [];
+      if (has(/^SELECT settings FROM studio_settings/)) rows = [];
+      else if (has(/FROM user_projects/)) rows = owned.has(`${p[0]}:${p[1]}`) ? [{ project_id: p[1] }] : [];
       else if (has(/^SELECT id FROM studio_jobs WHERE idempotency_key/)) rows = t.jobs.filter((j) => j.idempotency_key === p[0]).map((j) => ({ id: j.id }));
       else if (has(/^SELECT \* FROM studio_jobs WHERE lock_token/)) rows = t.jobs.filter((j) => j.lock_token === p[0] && j.status === 'running').map((j) => ({ ...j }));
       else if (has(/^SELECT \* FROM studio_jobs WHERE status = 'running' AND locked_at/)) rows = t.jobs.filter((j) => j.status === 'running' && j.locked_at < p[0] && j.attempts >= j.max_attempts).map((j) => ({ ...j }));

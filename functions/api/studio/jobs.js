@@ -5,6 +5,7 @@ import { createHash, timingSafeEqual as cryptoTimingSafeEqual } from 'node:crypt
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { configureMysqlConnection } from '../../_lib/mysql.js';
 import { runDueJobs as realRunDueJobs, TICK_DEADLINE_MS } from '../../_lib/studio-jobs.js';
+import '../../_lib/studio-handlers.js'; // registers every stage handler before runDueJobs
 
 function timingSafeEqual(a, b) {
   const digest = (v) => createHash('sha256').update(String(v || '')).digest();
