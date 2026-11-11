@@ -101,7 +101,7 @@ async function setup({ prompt = 'approved', action = 'create', requirePromptAppr
   if (prompt) {
     db.t.prompts.push({ id: 7, user_id: 1, project_id: 'p1', topic_id: 2, version: 1, status: prompt, prompt_text: 'Write an original, accurate guide. '.repeat(40), structured: JSON.stringify({ seo: { slug: 'running-shoes' }, article_structure: { h1: 'Running Shoes', outline: OUTLINE, internal_links: [] } }), research_hash: 'h' });
   }
-  const settings = { requirePromptApproval, stages: { articles: true } };
+  const settings = { requirePromptApproval, stages: { articles: true, optimize: false } }; // the optimise loop has its own tests
   const deps = (ai, over = {}) => ({ callAi: ai.callAi, listPages: pagesOk, getKeywordContext: async () => ({ context: {} }), getStudioSettings: async () => settings, sliceBudgetMs: 0, scoreDeps: { callStudioAi: async () => { throw new StudioAiError('no_key', 'k'); } }, checkLinks: async (l) => l, ...over });
   await enqueueStageJob({ db }, run, { jobType: 'studio.article', stage: 'article', topicId: 2 });
   return { db, run, deps };
@@ -143,10 +143,11 @@ test('blocked when the topic is not approved', async () => {
 });
 
 test('generates in batches, saves v1, scores, ends needs_review when no optimizer is registered', async () => {
-  assert.equal(HANDLERS['studio.optimize'], undefined);
+  const saved = HANDLERS['studio.optimize'];
+  delete HANDLERS['studio.optimize']; // 6.3 registers the real one; this test covers the no-optimizer fallback
   const { db, deps } = await setup();
   const ai = fakeAi();
-  await drain(db, deps(ai));
+  try { await drain(db, deps(ai)); } finally { if (saved) HANDLERS['studio.optimize'] = saved; }
   assert.equal(ai.calls.length, 2, '5 H2 -> 2 batches');
   assert.equal(ai.calls[0].feature, 'studio.article');
   assert.ok(ai.calls[0].maxTokens <= 8000);
@@ -177,13 +178,14 @@ test('generates in batches, saves v1, scores, ends needs_review when no optimize
 });
 
 test('hands over to studio.optimize when a handler is registered', async () => {
+  const saved = HANDLERS['studio.optimize'];
   HANDLERS['studio.optimize'] = async () => ({ outcome: 'done' });
   try {
     const { db, deps } = await setup();
     await drain(db, deps(fakeAi()));
     assert.equal(db.t.articles[0].status, 'optimizing');
     assert.ok(db.t.jobs.some((j) => j.job_type === 'studio.optimize'));
-  } finally { delete HANDLERS['studio.optimize']; }
+  } finally { HANDLERS['studio.optimize'] = saved; }
 });
 
 test('idempotent: re-running creates no second article/version; regenerate creates v2', async () => {

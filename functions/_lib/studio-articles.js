@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { defaultDb, ready, toSqlUtc } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
-import { jobKey, enqueueStageJob } from './studio-workflow.js';
+import { jobKey, enqueueStageJob, setStageStatus } from './studio-workflow.js';
 import { loadTopic } from './studio-competitors.js';
 import { loadSemanticRows, presentTools } from './studio-semantic.js';
 import { loadTopicRows, contentTokens, jaccard, NEAR_DUPLICATE_THRESHOLD } from './studio-topics.js';
@@ -162,9 +162,9 @@ function validateBatch(json, first) {
 
 const ARTICLE_COLS = new Set(['prompt_id', 'status', 'current_version_id', 'title', 'seo_title', 'meta_description', 'slug', 'h1', 'primary_keyword', 'article_type', 'score', 'score_json', 'validation', 'internal_links', 'last_error']);
 const json = (v) => (v == null ? null : JSON.stringify(v));
-const nowOf = (deps) => (deps?.now ? new Date(deps.now()) : new Date());
+export const nowOf = (deps) => (deps?.now ? new Date(deps.now()) : new Date());
 
-async function findArticle(db, userId, projectId, topicId) {
+export async function findArticle(db, userId, projectId, topicId) {
   return (await db.queryOne('SELECT * FROM studio_articles WHERE topic_id = ? AND user_id = ? AND project_id = ? LIMIT 1', [Number(topicId), userId, projectId])) || null;
 }
 
@@ -184,7 +184,7 @@ async function ensureArticle(db, { userId, projectId, topic, promptId, status = 
   return findArticle(db, userId, projectId, topic.id);
 }
 
-async function updateArticle(db, article, fields, now = new Date()) {
+export async function updateArticle(db, article, fields, now = new Date()) {
   const cols = Object.keys(fields).filter((c) => ARTICLE_COLS.has(c));
   if (!cols.length) return;
   await db.update(
@@ -496,22 +496,12 @@ async function finalizeArticle({ db, ctx, deps, userId, projectId, topic, topics
 
 // ---------------------------------------------------------------- scoring step
 
-/** Scores the current version, stores the result, then hands over to studio.optimize (Task 6.3) when present. */
-export async function runScore(job, ctx) {
-  const { db, deps = {}, env } = ctx;
-  const userId = job.user_id;
-  const projectId = job.project_id;
-  const topicId = Number(job.topic_id || job.payload?.topicId);
-  const now = nowOf(deps);
-  const topic = await loadTopic(db, userId, projectId, topicId);
-  if (!topic) throw permanent('Topic not found.');
-  const article = await findArticle(db, userId, projectId, topicId);
-  if (!article?.current_version_id) return { outcome: 'blocked', message: 'There is no generated article to score yet.' };
-  const versions = await loadVersions(db, article.id);
-  const version = versions.find((v) => Number(v.id) === Number(article.current_version_id));
-  if (!version?.content_html) return { outcome: 'blocked', message: 'The current article version has no content to score.' };
-
-  const settings = (await (deps.getStudioSettings || getStudioSettings)(userId, projectId, { db })) || {};
+/**
+ * Scores one article version with the engine (studio-scoring.js - the ONLY source of a score), stores the result on the
+ * version row and returns the full score object. Does not touch studio_articles (callers decide what is current).
+ */
+export async function scoreVersion({ db, env, deps = {}, userId, projectId, topic, article, version, settings = {} }) {
+  const topicId = Number(topic.id);
   const semanticMap = {};
   for (const t of presentTools(await loadSemanticRows(db, topicId)).tools) if (t.result) semanticMap[t.tool] = t.result;
   const research = await db.queryOne('SELECT * FROM studio_topic_research WHERE topic_id = ? LIMIT 1', [topicId]);
@@ -529,9 +519,31 @@ export async function runScore(job, ctx) {
   const overall = Number(score?.overall);
   if (!Number.isFinite(overall)) throw new Error('Scoring returned no overall score.');
   await db.update('UPDATE studio_article_versions SET score = ?, score_json = ? WHERE id = ? AND article_id = ?', [overall, JSON.stringify(score), version.id, article.id]);
+  return score;
+}
 
-  const optimize = typeof HANDLERS['studio.optimize'] === 'function';
-  const status = ['generating', 'optimizing'].includes(article.status) ? (optimize ? 'optimizing' : 'needs_review') : article.status;
+/** Scores the current version, stores the result, then hands over to studio.optimize (Task 6.3) when present. */
+export async function runScore(job, ctx) {
+  const { db, deps = {}, env } = ctx;
+  const userId = job.user_id;
+  const projectId = job.project_id;
+  const topicId = Number(job.topic_id || job.payload?.topicId);
+  const now = nowOf(deps);
+  const topic = await loadTopic(db, userId, projectId, topicId);
+  if (!topic) throw permanent('Topic not found.');
+  const article = await findArticle(db, userId, projectId, topicId);
+  if (!article?.current_version_id) return { outcome: 'blocked', message: 'There is no generated article to score yet.' };
+  const versions = await loadVersions(db, article.id);
+  const version = versions.find((v) => Number(v.id) === Number(article.current_version_id));
+  if (!version?.content_html) return { outcome: 'blocked', message: 'The current article version has no content to score.' };
+
+  const settings = (await (deps.getStudioSettings || getStudioSettings)(userId, projectId, { db })) || {};
+  const score = await scoreVersion({ db, env, deps, userId, projectId, topic, article, version, settings });
+  const overall = score.overall;
+
+  // A manual re-score (payload.manual) only refreshes the score: it must not start another optimisation cycle.
+  const optimize = typeof HANDLERS['studio.optimize'] === 'function' && !job.payload?.manual;
+  const status = ['generating', 'optimizing'].includes(article.status) ? (optimize ? 'optimizing' : (job.payload?.manual ? article.status : 'needs_review')) : article.status;
   await updateArticle(db, article, { score: overall, score_json: JSON.stringify(score), status, last_error: null }, now);
   return {
     outcome: 'done', message: `Article scored ${overall} (internal score).`, resultRef: { articleId: article.id, score: overall },
@@ -567,11 +579,12 @@ export async function listArticlesForTopic(userId, projectId, topicId, { db = de
   return rows.map(present);
 }
 
-/** Queues a regeneration (new version N+1). Idempotent per call via the timestamped key. */
-export async function requestArticleRegeneration({ db = defaultDb, userId, projectId, topicId, now = Date.now } = {}) {
-  await ready(db);
-  const topic = await loadTopic(db, userId, projectId, topicId);
-  if (!topic) return { ok: false, status: 404, reason: 'Topic not found.' };
+/**
+ * Queue a job for the project's latest run (re-opening a finished run), with a fresh suffix so a manual request is
+ * never swallowed by an earlier idempotency key. Shared by regeneration and the manual optimise / rescore / revalidate
+ * helpers. Returns { ok, runId } or { ok:false, status, reason }.
+ */
+export async function enqueueManualStageJob({ db, userId, projectId, topicId, jobType, stage, payload = {}, suffix }) {
   const run = await db.queryOne('SELECT * FROM studio_runs WHERE user_id = ? AND project_id = ? ORDER BY id DESC LIMIT 1', [userId, projectId]);
   if (!run) return { ok: false, status: 409, reason: 'No Studio run exists for this project yet.' };
   if (['cancelled', 'paused'].includes(run.status)) return { ok: false, status: 409, reason: `Run is ${run.status}.` };
@@ -581,12 +594,20 @@ export async function requestArticleRegeneration({ db = defaultDb, userId, proje
       throw error;
     }
   }
-  const stamp = now();
   await enqueueStageJob({ db }, run, {
-    jobType: 'studio.article', stage: 'article', topicId: Number(topicId),
-    idempotencyKey: `${jobKey(run.id, 'article', topicId)}:r${stamp}`, payload: { regenerate: true, regenerateKey: `r${stamp}` }
+    jobType, stage, topicId: Number(topicId), idempotencyKey: `${jobKey(run.id, stage, topicId)}:${suffix}`, payload, revive: true
   });
+  await setStageStatus({ db }, run.id, stage, Number(topicId), 'pending');
   return { ok: true, runId: run.id };
+}
+
+/** Queues a regeneration (new version N+1). Idempotent per call via the timestamped key. */
+export async function requestArticleRegeneration({ db = defaultDb, userId, projectId, topicId, now = Date.now } = {}) {
+  await ready(db);
+  const topic = await loadTopic(db, userId, projectId, topicId);
+  if (!topic) return { ok: false, status: 404, reason: 'Topic not found.' };
+  const stamp = now();
+  return enqueueManualStageJob({ db, userId, projectId, topicId, jobType: 'studio.article', stage: 'article', payload: { regenerate: true, regenerateKey: `r${stamp}` }, suffix: `r${stamp}` });
 }
 
 registerHandler('studio.article', runArticle);

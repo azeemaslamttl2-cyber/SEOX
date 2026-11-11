@@ -8,3 +8,5 @@ import './studio-competitors.js';
 import './studio-semantic.js';
 import './studio-prompts.js';
 import './studio-articles.js';
+import './studio-optimize.js';
+import './studio-validate.js';
