@@ -11,6 +11,7 @@ import { queryOne as mysqlQueryOne } from './mysql.js';
 import { recordHeartbeat as realRecordHeartbeat } from './rate-limit.js';
 import { syncSearchConsole, sanitizeMessage } from './sync-gsc.js';
 import { crawlSource } from './sync-crawl.js';
+import { keywordsSource } from './sync-keywords.js';
 import { pagespeedSource } from './sync-pagespeed.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { catchUpNextRunAt, nextRunAt, validateSyncSettings } from './sync-schedule.js';
@@ -24,9 +25,9 @@ const gscSource = {
 };
 
 /** Source registry; sources run in this order. */
-export const SOURCES = [gscSource, crawlSource, pagespeedSource];
+export const SOURCES = [gscSource, keywordsSource, crawlSource, pagespeedSource];
 /** Valid manual scopes are 'all' plus these keys (API validation and UI). */
-export const SYNC_SOURCE_KEYS = ['gsc', 'crawl', 'pagespeed'];
+export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed'];
 
 const MINUTE = 60000;
 // 4.5 min (not 5): a slice released at tick start + 4:30 is always due by the next */5 cron tick.
@@ -46,9 +47,9 @@ const GRACE_MS = 5000;
 export const TICK_DEADLINE_MS = 100000;
 const BUDGET_HEADROOM_MS = 10000;
 /** A source is not started unless this much budget remains (it would be wasted work). */
-export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, crawl: 20000, pagespeed: 35000 };
+export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, keywords: 20000, crawl: 20000, pagespeed: 35000 };
 /** Per-source ceiling. */
-export const SOURCE_MAX_BUDGET_MS = { gsc: 60000, crawl: 60000, pagespeed: 60000 };
+export const SOURCE_MAX_BUDGET_MS = { gsc: 60000, keywords: 60000, crawl: 60000, pagespeed: 60000 };
 const DEFAULT_MAX_BUDGET_MS = 60000;
 const PRUNE_EVERY_MS = 3600000;
 let lastPruneAt = 0;

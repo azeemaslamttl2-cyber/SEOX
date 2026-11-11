@@ -103,7 +103,7 @@ function SourceCell({ sources, keys, enabled }) {
 }
 
 function otherKeys(row) {
-  const keys = (row.last_run_sources || []).map((x) => x.source).filter((k) => k !== "gsc" && k !== "crawl");
+  const keys = (row.last_run_sources || []).map((x) => x.source).filter((k) => k !== "gsc" && k !== "crawl" && k !== "keywords");
   return keys.length ? keys : ["pagespeed"];
 }
 

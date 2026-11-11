@@ -32,9 +32,32 @@ const deps = (store, sources) => ({
 });
 const args = { userId: 1, projectId: 'p1', trigger: 'scheduled', token: 't' };
 
-test('registry has gsc, crawl, pagespeed in order', () => {
-  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc', 'crawl', 'pagespeed']);
-  assert.deepEqual(SYNC_SOURCE_KEYS, ['gsc', 'crawl', 'pagespeed']);
+test('registry has gsc, keywords, crawl, pagespeed in order', () => {
+  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc', 'keywords', 'crawl', 'pagespeed']);
+  assert.deepEqual(SYNC_SOURCE_KEYS, ['gsc', 'keywords', 'crawl', 'pagespeed']);
+});
+
+test('keywords: failure does not stop later sources; hasMore joins the resume chain; resume runs only keywords', async () => {
+  const store = fakeStore();
+  const ran = [];
+  const mkSrc = (kwResult) => [
+    src('gsc', async () => { ran.push('gsc'); return { status: 'completed' }; }),
+    src('keywords', async () => { ran.push('keywords'); return kwResult; }),
+    src('crawl', async () => { ran.push('crawl'); return { status: 'completed' }; })
+  ];
+  let r = await runProjectSync({}, args, deps(store, mkSrc({ status: 'failed', error: 'boom', summary: {} })));
+  assert.deepEqual(ran, ['gsc', 'keywords', 'crawl']);
+  assert.equal(r.status, 'completed_with_errors');
+
+  const store2 = fakeStore();
+  await runProjectSync({}, args, deps(store2, mkSrc({ status: 'completed', summary: { hasMore: true, phase: 'classify' } })));
+  assert.deepEqual(store2.log.releases[0].resume.scope, ['keywords']);
+
+  ran.length = 0;
+  const store3 = fakeStore({ getSyncSettings: async () => ({ ...baseSettings, resumeScope: ['keywords'], normalNextRunAt: new Date(NOW.getTime() + 3600000).toISOString() }) });
+  await runProjectSync({}, args, deps(store3, mkSrc({ status: 'completed', summary: { hasMore: false } })));
+  assert.deepEqual(ran, ['keywords']);
+  assert.equal(store3.log.releases[0].resume, null);
 });
 
 test('one failure + one success => completed_with_errors, both rows', async () => {

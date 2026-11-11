@@ -229,6 +229,8 @@ test('POST run accepts crawl/pagespeed scope, bypasses flag; 422 when nothing ap
   assert.equal(res.status, 202);
   res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'pagespeed' }), env: {} }, deps);
   assert.equal(res.status, 202);
+  res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'keywords' }), env: {} }, deps);
+  assert.equal(res.status, 202);
   res = await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'bogus' }), env: {} }, deps);
   assert.equal(res.status, 400);
   const none = mk({ store: { getSyncSettings: async () => ({ ...okSettings, gscEnabled: false, crawlEnabled: false }) } });

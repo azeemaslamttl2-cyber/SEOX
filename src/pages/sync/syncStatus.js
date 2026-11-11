@@ -91,12 +91,14 @@ const SHORT = {
   not_configured: 'Not configured',
   deadline: 'Skipped: time budget',
   not_connected: 'Not connected',
+  no_gsc_data: 'No Search Console data yet',
   robots_unavailable: 'Robots.txt unavailable',
   hasMore: 'Partial: more to fetch'
 };
 const SKIP_NOTES = {
   not_configured: 'PageSpeed API key not configured',
   not_connected: 'Not connected, so this source was skipped.',
+  no_gsc_data: 'No Search Console data has been synced yet, so keywords were not processed.',
   deadline: 'Stopped early because the run hit its time limit; the rest will be picked up next run.'
 };
 const WARNING_NOTES = {

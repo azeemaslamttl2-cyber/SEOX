@@ -96,6 +96,7 @@ const KW_TABLE_STATEMENTS = [
       default_limit SMALLINT NOT NULL DEFAULT 10,
       ai_batches_per_run SMALLINT NOT NULL DEFAULT 3,
       description TEXT NULL,
+      kw_progress JSON NULL,
       updated_at DATETIME NOT NULL,
       PRIMARY KEY (id),
       UNIQUE KEY uq_project_keyword_settings_project (user_id, project_id)
@@ -127,6 +128,24 @@ export async function ensureKwTables(pool) {
   if (!pool) return;
   for (const sql of KW_TABLE_STATEMENTS) {
     await pool.query(sql);
+  }
+}
+
+// Additive column for the keywords sync source's resumable progress (JSON, never exposed by the
+// settings API). Guarded like ensureSyncResumeColumns: information_schema check, ignore 1060 races.
+export async function ensureKwProgressColumn(pool) {
+  if (!pool) return;
+  const res = await pool.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'project_keyword_settings' AND COLUMN_NAME = 'kw_progress'`
+  );
+  const rows = Array.isArray(res) ? res[0] : [];
+  if (rows && rows.length) return;
+  try {
+    await pool.query('ALTER TABLE project_keyword_settings ADD COLUMN kw_progress JSON NULL');
+  } catch (error) {
+    if (error?.code === 'ER_DUP_FIELDNAME' || error?.errno === 1060) return;
+    throw error;
   }
 }
 

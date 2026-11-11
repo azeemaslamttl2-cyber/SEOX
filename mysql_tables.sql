@@ -758,6 +758,7 @@ CREATE TABLE IF NOT EXISTS `project_keyword_settings` (
   `default_limit` smallint NOT NULL DEFAULT '10',
   `ai_batches_per_run` smallint NOT NULL DEFAULT '3',
   `description` text COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `kw_progress` json DEFAULT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_project_keyword_settings_project` (`user_id`,`project_id`)

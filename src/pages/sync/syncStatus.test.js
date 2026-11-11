@@ -76,6 +76,10 @@ test('describeSourceSummary never reports skipped/warnings as ok', () => {
   const nc = describeSourceSummary({ status: 'skipped', summary: { skipped: 'not_connected' } });
   assert.notEqual(nc.tone, 'success');
   assert.match(nc.note, /not connected/i);
+  const ng = describeSourceSummary({ status: 'skipped', summary: { skipped: 'no_gsc_data' } });
+  assert.equal(ng.tone, 'warning');
+  assert.match(ng.note, /no search console data/i);
+  assert.equal(describeSourceCell([{ source: 'keywords', status: 'skipped', summary: { skipped: 'no_gsc_data' } }], ['keywords'], true).label, 'No Search Console data yet');
   assert.equal(describeSourceSummary({ status: 'failed' }).tone, 'error');
   assert.equal(describeSourceSummary({ status: 'needs_reauth' }).tone, 'error');
   assert.equal(describeSourceSummary({ status: 'completed', summary: { hasMore: true } }).tone, 'warning');
