@@ -4,7 +4,7 @@ import { FolderOpen, Loader2 } from "lucide-react";
 import RelevanceBadge from "../keywords/RelevanceBadge.jsx";
 import { RANGE_OPTIONS, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
 import {
-  DISPLAY_LIMIT, bucketSummary, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
+  bucketSummary, effectiveTopLimit, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
 } from "../../lib/keywordBucketModel.js";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -206,7 +206,8 @@ export default function KeywordBucketGscView({ gsc, tab }) {
 
   const card = cardsFromCounts(data.counts, { range, from, to }).find((c) => c.kind === tab);
   const summary = bucketSummary(data);
-  const rows = (list?.rows || []).slice(0, DISPLAY_LIMIT);
+  const rows = (list?.rows || []).slice(0, effectiveTopLimit(list?.defaultLimit ?? data?.defaultLimit));
+  const capped = Boolean(list?.capped || data?.window?.capped);
 
   return (
     <>
@@ -222,6 +223,10 @@ export default function KeywordBucketGscView({ gsc, tab }) {
         <Stat label={`Clicks (${summary.totalsLabel.toLowerCase()})`} value={summary.clicks} />
         <Stat label={`Impressions (${summary.totalsLabel.toLowerCase()})`} value={summary.impressions} />
       </div>
+
+      {capped && (
+        <p className="mx-6 mt-3 text-[11px] text-white/40">Showing the top 500 queries for this custom range.</p>
+      )}
 
       <div className="mt-4">
         {list?.status === "error" ? (

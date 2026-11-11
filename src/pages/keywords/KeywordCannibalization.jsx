@@ -19,7 +19,7 @@ import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.j
 import RelevanceBadge from "../../components/keywords/RelevanceBadge.jsx";
 import { fetchCannibalization } from "../../lib/keywordCannibalizationApi.js";
 import {
-  RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, readRangeFromSearch, writeRangeToSearch,
+  RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, readRangeFromSearch, safeHttpUrl, writeRangeToSearch,
 } from "../../lib/keywordIntelUi.js";
 import {
   MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, SORT_OPTIONS, STATUS_OPTIONS, TOP_LIMIT, buildCannibalizationParams, canViewAll, clampQuery,
@@ -39,7 +39,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function KeywordCannibalization() {
   const { isAdmin } = useAuth();
-  const admin = isAdmin === true;
+  const [forbidden, setForbidden] = useState(false);
+  const admin = isAdmin === true && !forbidden;
   const { project } = useSelectedProjectDomain();
   const projectId = project?.id || project?.project_id || "";
 
@@ -69,7 +70,7 @@ export default function KeywordCannibalization() {
 
   useEffect(() => {
     setQInput(""); setQ(""); setStatus("all"); setSort("severity"); setRelevance("default");
-    setViewAll(false); setPage(1); setExpanded(new Set());
+    setViewAll(false); setPage(1); setExpanded(new Set()); setForbidden(false);
   }, [projectId]);
 
   useEffect(() => {
@@ -101,6 +102,8 @@ export default function KeywordCannibalization() {
       })
       .catch((error) => {
         if (seq !== requestSeq.current || controller.signal.aborted || error?.name === "AbortError") return;
+        // A 403 on a non-default relevance filter means the account is not an admin: drop the filter quietly.
+        if (error?.status === 403 && relevance !== "default") { setForbidden(true); setRelevance("default"); return; }
         setState({ key: requestKey, status: "error", data: null, error: error.message || "Could not load keyword cannibalization." });
       });
     return () => controller.abort();
@@ -257,7 +260,7 @@ export default function KeywordCannibalization() {
         <div className="app-alert" role="status"><Loader2 className="h-4 w-4 animate-spin" /><span>{syncInfo.title} {syncInfo.body}</span></div>
       ) : null}
       {win?.capped ? (
-        <p className="text-xs text-white/35">Showing the top cases by impressions; narrow the date range or search to see more.</p>
+        <p className="text-xs text-white/35">Showing the top 500 queries for this custom range; narrow the date range or search to see more.</p>
       ) : null}
 
       <div className="keyword-cannibalization-results kw-results" aria-busy={loading}>
@@ -372,10 +375,14 @@ function Detail({ row, id }) {
         </div>
         {row.pages.map((p) => (
           <div key={p.url} className="grid grid-cols-[2fr_1.4fr_0.8fr_0.7fr_0.7fr_0.7fr] items-center gap-2 text-xs text-white/60">
-            <a href={p.url} target="_blank" rel="noopener noreferrer" title={p.url} className="kc-page-link flex min-w-0 items-center gap-1 truncate">
-              <span className="truncate">{displayUrl(p.url)}</span>
-              <ExternalLink className="h-2.5 w-2.5 flex-shrink-0" aria-hidden="true" />
-            </a>
+            {safeHttpUrl(p.url) ? (
+              <a href={safeHttpUrl(p.url)} target="_blank" rel="noopener noreferrer" title={p.url} className="kc-page-link flex min-w-0 items-center gap-1 truncate">
+                <span className="truncate">{displayUrl(p.url)}</span>
+                <ExternalLink className="h-2.5 w-2.5 flex-shrink-0" aria-hidden="true" />
+              </a>
+            ) : (
+              <span className="flex min-w-0 items-center truncate" title={p.url}><span className="truncate">{displayUrl(p.url)}</span></span>
+            )}
             <span className="flex items-center gap-2">
               <span className="h-1.5 flex-1 overflow-hidden rounded bg-white/[0.06]" role="img" aria-label={`${p.impressionShare}% of impressions`}>
                 <span className={`block h-full ${BAR_STYLE[tone]}`} style={{ width: shareWidth(p.impressionShare) }} />

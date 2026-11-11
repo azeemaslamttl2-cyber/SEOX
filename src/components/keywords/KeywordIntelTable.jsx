@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ExternalLink } from "lucide-react";
 import { badgeProps, columnsFor, declineNote, opportunityLabel } from "../../lib/keywordIntelExplorerModel.js";
-import { formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
+import { formatMetric, lostStatusLabel, safeHttpUrl } from "../../lib/keywordIntelUi.js";
 import RelevanceBadge from "./RelevanceBadge.jsx";
 
 const OPPORTUNITY_TONE = { high: "text-emerald-300", medium: "text-amber-300", low: "text-white/50", muted: "text-white/30" };
@@ -9,8 +9,10 @@ function PageLink({ url }) {
   if (!url) return <span className="text-xs text-white/25">-</span>;
   let display = url;
   try { const u = new URL(url); display = `${u.pathname}${u.search}` || "/"; } catch { /* keep raw */ }
+  const href = safeHttpUrl(url);
+  if (!href) return <span className="inline-block max-w-[220px] truncate text-xs text-white/40" title={url}>{display}</span>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" title={url}
+    <a href={href} target="_blank" rel="noopener noreferrer" title={url}
       className="inline-flex max-w-[220px] items-center gap-1 text-xs text-white/40 hover:text-blue-300">
       <span className="truncate">{display}</span>
       <ExternalLink className="h-3 w-3 flex-shrink-0 opacity-50" aria-hidden="true" />

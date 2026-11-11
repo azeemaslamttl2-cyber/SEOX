@@ -165,3 +165,47 @@ test('kind "all" has its own columns incl. Type and server-matching sorts; other
   assert.equal(columnsFor('new').some((c) => c.key === 'branded'), false);
   assert.equal(columnsFor('lost').some((c) => c.key === 'branded'), false);
 });
+
+import { relevanceDetailView, effectiveTopLimit } from './keywordIntelExplorerModel.js';
+import { unwrapRelevanceDetail } from './keywordIntelApi.js';
+
+test('relevanceDetailView renders category/score/override from the unwrapped payload', () => {
+  const detail = unwrapRelevanceDetail({ detail: { category: 'partially_relevant', score: 54.4, override: { state: 'relevant', at: 'x' } } });
+  const v = relevanceDetailView(detail);
+  assert.equal(v.badge.category, 'partially_relevant');
+  assert.equal(v.badge.score, 54.4);
+  assert.equal(v.badge.overrideState, 'relevant');
+  assert.equal(v.scoreText, '54/100');
+  assert.equal(v.canReset, true);
+});
+
+test('relevanceDetailView: no override disables Reset; empty detail is safe', () => {
+  assert.equal(relevanceDetailView({ category: 'relevant', score: 80, override: null }).canReset, false);
+  const v = relevanceDetailView(null);
+  assert.equal(v.scoreText, '-');
+  assert.equal(v.canReset, false);
+});
+
+test('effectiveTopLimit clamps the server default to 5..50 with fallback 10', () => {
+  assert.equal(effectiveTopLimit(20), 20);
+  assert.equal(effectiveTopLimit(3), 5);
+  assert.equal(effectiveTopLimit(500), 50);
+  assert.equal(effectiveTopLimit(undefined), 10);
+  assert.equal(effectiveTopLimit(null), 10);
+  assert.equal(effectiveTopLimit('abc'), 10);
+  assert.equal(effectiveTopLimit('25'), 25);
+});
+
+test('top page size follows the server default; serverTop omits the limit; view all is unchanged', () => {
+  assert.equal(pageInfo({ total: 100, viewAll: false, topLimit: 20 }).size, 20);
+  assert.equal(pageInfo({ total: 100, viewAll: true, topLimit: 20 }).size, VIEW_ALL_PAGE_SIZE);
+  assert.equal(buildListParams({ kind: 'new', projectId: 'p', range: '28d', topLimit: 20 }).limit, 20);
+  assert.equal('limit' in buildListParams({ kind: 'new', projectId: 'p', range: '28d', serverTop: true }), false);
+  assert.equal(buildListParams({ kind: 'new', projectId: 'p', range: '28d', serverTop: true, viewAll: true }).limit, VIEW_ALL_PAGE_SIZE);
+});
+
+test('lost page offers only rank and keyword sorts', () => {
+  assert.deepEqual(sortOptionsFor('lost').map((o) => o.value), ['rank', 'keyword']);
+  assert.equal(normalizeSort('lost', 'clicks'), 'rank');
+  assert.equal(normalizeSort('lost', 'keyword'), 'keyword');
+});

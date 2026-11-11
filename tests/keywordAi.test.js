@@ -185,3 +185,18 @@ test("result assembly keeps unanalysed keywords marked and selects the right vie
   assert.equal(views.questions.length, 1);
   assert.equal(views.longTail.length, 2);
 });
+
+test("gscMetricsFor with server rows uses them (normalised keys, impressions > 0) and ignores stale snapshots", () => {
+  const rows = [
+    { keyword: "  SEO  Tools Free ", clicks: 4, impressions: 90, position: 6.2, ctr: 4.44 },
+    { keyword: "zero impressions", clicks: 0, impressions: 0, position: 0, ctr: 0 },
+    { keyword: "seo tools free", clicks: 99, impressions: 999, position: 1, ctr: 9 },
+  ];
+  const snapshot = { "new-keywords": { currentRows: [{ keys: ["old kw", "https://x.com/"], clicks: 1, impressions: 5, position: 3 }], selectedSite: "https://x.com/" } };
+  const map = gscMetricsFor(snapshot, rows);
+  assert.deepEqual(map.get("seo tools free"), { clicks: 4, impressions: 90, position: 6.2, ctr: 4.44 });
+  assert.equal(map.has("zero impressions"), false);
+  assert.equal(map.has("old kw"), false);
+  assert.equal(gscMetricsFor(snapshot, []).size, 0);
+  assert.equal(gscMetricsFor(snapshot, undefined).has("old kw"), true);
+});

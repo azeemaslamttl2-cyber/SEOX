@@ -174,3 +174,13 @@ test('describeSourceSummary explains keyword aiStopped / contextThin / needsRevi
   assert.equal(describeSourceSummary({ status: 'completed', summary: { needsReview: 0, contextThin: false } }).tone, 'success');
   assert.equal(describeSourceCell([{ source: 'keywords', status: 'failed' }], ['keywords'], true).tone, 'error');
 });
+
+test('needsReview and contextThin alone are info-tone; aiStopped, hasMore, skips and save failures stay warnings', () => {
+  const info = describeSourceSummary({ status: 'completed', summary: { needsReview: 12, contextThin: true } });
+  assert.equal(info.tone, 'info');
+  assert.match(info.note, /12 keywords are waiting for review/);
+  assert.equal(describeSourceSummary({ status: 'completed', summary: { contextThin: true } }).tone, 'info');
+  for (const summary of [{ aiStopped: 'error' }, { progressSaveFailed: true }, { hasMore: true }, { skipped: 'no_gsc_data' }, { needsReview: 3, hasMore: true }]) {
+    assert.equal(describeSourceSummary({ status: 'completed', summary }).tone, 'warning', JSON.stringify(summary));
+  }
+});

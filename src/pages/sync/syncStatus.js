@@ -113,20 +113,23 @@ export function describeSourceSummary(source) {
   const status = source?.status;
   const summary = source?.summary && typeof source.summary === 'object' ? source.summary : {};
   const notes = [];
-  if (typeof summary.skipped === 'string') notes.push(SKIP_NOTES[summary.skipped] || `Skipped (${summary.skipped}).`);
+  let warned = false; // any note that is more than information
+  const warn = (text) => { warned = true; notes.push(text); };
+  const info = (text) => { notes.push(text); };
+  if (typeof summary.skipped === 'string') warn(SKIP_NOTES[summary.skipped] || `Skipped (${summary.skipped}).`);
   if (Array.isArray(summary.warnings)) {
-    for (const w of summary.warnings) notes.push(WARNING_NOTES[w] || `Warning: ${w}.`);
+    for (const w of summary.warnings) warn(WARNING_NOTES[w] || `Warning: ${w}.`);
   }
-  if (summary.contextThin) notes.push('The project description and crawled pages are thin, so keyword relevance is less certain.');
-  if (summary.aiStopped) notes.push('AI scoring stopped early, so some keywords stay in review until the next run.');
-  if (Number(summary.needsReview) > 0) notes.push(`${Number(summary.needsReview).toLocaleString()} keywords are waiting for review.`);
-  if (summary.progressSaveFailed) notes.push('Keyword progress could not be saved; it will start over next run.');
-  if (summary.hasMore) notes.push('More data remains and will be fetched on a later run.');
+  if (summary.contextThin) info('The project description and crawled pages are thin, so keyword relevance is less certain.');
+  if (summary.aiStopped) warn('AI scoring stopped early, so some keywords stay in review until the next run.');
+  if (Number(summary.needsReview) > 0) info(`${Number(summary.needsReview).toLocaleString()} keywords are waiting for review.`);
+  if (summary.progressSaveFailed) warn('Keyword progress could not be saved; it will start over next run.');
+  if (summary.hasMore) warn('More data remains and will be fetched on a later run.');
   const base = statusInfo(status);
   let tone = base.tone;
   let label = base.label;
   if (summary.skipped === 'not_configured') label = 'PageSpeed API key not configured';
-  if (tone === 'success' && notes.length) tone = 'warning';
+  if (tone === 'success' && notes.length) tone = warned ? 'warning' : 'info';
   if (status === 'skipped') tone = tone === 'error' ? tone : 'warning';
   return { label, tone, note: notes.length ? notes.join(' ') : null };
 }

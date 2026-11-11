@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { fetchRelevanceDetail, setRelevanceOverride } from "../../lib/keywordIntelApi.js";
 import { formatLastSynced, relevanceLabel } from "../../lib/keywordIntelUi.js";
-import { badgeProps } from "../../lib/keywordIntelExplorerModel.js";
+import { relevanceDetailView } from "../../lib/keywordIntelExplorerModel.js";
 import RelevanceBadge from "./RelevanceBadge.jsx";
 
 const ACTIONS = {
@@ -19,6 +19,7 @@ export default function KeywordRelevanceAdmin({ projectId, row, onClose, onChang
   const [pending, setPending] = useState(null);
   const [saving, setSaving] = useState(false);
   const closeRef = useRef(null);
+  const view = relevanceDetailView(detail);
 
   const load = useCallback((signal) => {
     setLoading(true);
@@ -91,9 +92,9 @@ export default function KeywordRelevanceAdmin({ projectId, row, onClose, onChang
           <div className="space-y-4">
             <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-xs">
               <dt className="text-white/35">Category</dt>
-              <dd><RelevanceBadge {...badgeProps({ relevanceCategory: detail.category, relevanceScore: detail.score, overrideState: detail.override?.state }, true)} /></dd>
+              <dd><RelevanceBadge {...view.badge} /></dd>
               <dt className="text-white/35">Score</dt>
-              <dd>{detail.score == null ? "-" : `${Math.round(detail.score)}/100`}</dd>
+              <dd>{view.scoreText}</dd>
               <dt className="text-white/35">Reason</dt>
               <dd className="break-words">{detail.reason || "-"}</dd>
               <dt className="text-white/35">Method</dt>
@@ -118,7 +119,7 @@ export default function KeywordRelevanceAdmin({ projectId, row, onClose, onChang
                   <button
                     key={key}
                     className="ui-button gke-secondary"
-                    disabled={saving || (key === "reset" && !detail.override)}
+                    disabled={saving || (key === "reset" && !view.canReset)}
                     onClick={() => setPending(key)}
                   >
                     {action.label}

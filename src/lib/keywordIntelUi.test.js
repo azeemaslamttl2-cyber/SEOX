@@ -142,3 +142,13 @@ test('effectiveCategory: override wins over category', () => {
   assert.equal(effectiveCategory('relevant', undefined), 'relevant');
   assert.equal(relevanceTone(effectiveCategory('irrelevant', 'relevant')), 'info');
 });
+
+import { safeHttpUrl } from './keywordIntelUi.js';
+
+test('safeHttpUrl allows only http(s) URLs', () => {
+  assert.equal(safeHttpUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+  assert.equal(safeHttpUrl(' http://example.com '), 'http://example.com');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'JaVaScRiPt:alert(1)', 'ftp://x.com', '/relative', 'example.com', '', null, undefined, 5]) {
+    assert.equal(safeHttpUrl(bad), null, String(bad));
+  }
+});

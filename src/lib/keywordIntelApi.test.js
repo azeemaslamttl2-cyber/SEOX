@@ -127,3 +127,13 @@ test('range normalised like the UI helpers', async () => {
   assert.equal(calls[1].url, '/api/keywords/intel?view=counts&projectId=p1&range=28d');
   assert.equal(calls[2].url, '/api/keywords/intel?view=counts&projectId=p1&range=28d');
 });
+
+test('fetchRelevanceDetail unwraps { detail } and passes bare payloads through', async () => {
+  const inner = { keywordId: 42, category: 'relevant', score: 71, override: { state: 'irrelevant' } };
+  setup(200, { detail: inner });
+  assert.deepEqual(await fetchRelevanceDetail('p1', 42), inner);
+  setup(200, inner);
+  assert.deepEqual(await fetchRelevanceDetail('p1', 42), inner);
+  setup(200, null);
+  assert.equal(await fetchRelevanceDetail('p1', 42), null);
+});

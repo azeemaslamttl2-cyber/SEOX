@@ -19,6 +19,7 @@ import { defaultDb, ready, toSqlUtc, fromSqlUtc } from './sync-store.js';
 import { getKwSettings, saveKwSettings } from './kw-settings.js';
 import { isVisible, keywordHash, normalizeKeyword } from './kw-relevance.js';
 import { setKeywordOverride } from './kw-relevance-ai.js';
+import { clearCannibalizationCache } from './kw-cannibalization.js';
 import { windowFor, STANDARD_WINDOWS, computeFlags, combinedRank, metricsFromSums, syncCoverage } from './kw-rollup.js';
 
 export const RANGE_DAYS = Object.freeze({ '7d': 7, '28d': 28, '3m': 90, '6m': 180, '12m': 365 });
@@ -588,6 +589,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
     rows: rows.map((r) => publicRow(r, isAdmin)),
     total, limit: o.limit, offset: o.offset,
     window: { ...window, capped },
+    defaultLimit: settings.defaultLimit,
     syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
   };
 }
@@ -732,7 +734,8 @@ export async function dashboardSummary(userId, projectId, opts = {}, db = defaul
   const c = await buildCounts(userId, projectId, ctx, o, db, loaded);
   return {
     top, counts: c.counts, totals: c.totals, relevantTotals: c.relevantTotals,
-    window: c.window, lastSyncedAt: c.lastSyncedAt, syncState: c.syncState, syncing: c.syncing
+    window: c.window, lastSyncedAt: c.lastSyncedAt, syncState: c.syncState, syncing: c.syncing,
+    defaultLimit: settings.defaultLimit
   };
 }
 
@@ -779,7 +782,14 @@ export async function setOverride(userId, projectId, keywordId, state, actor = {
   const actorId = Number(actor.actorId);
   if (!Number.isSafeInteger(actorId) || actorId <= 0) throw httpError(403, 'A numeric admin user id is required.');
   await loadContext(userId, projectId, {}, db);
-  return setKeywordOverride(uid(userId), projectId, id, state, actorId, db);
+  const result = await setKeywordOverride(uid(userId), projectId, id, state, actorId, db);
+  dropCannibalizationCache(projectId);
+  return result;
+}
+
+// The cannibalization list is cached in-process (TTL); relevance writes must not wait for it to expire.
+function dropCannibalizationCache(projectId) {
+  try { clearCannibalizationCache(projectId); } catch { /* cache is best-effort */ }
 }
 
 export async function getSettings(userId, projectId, role = 'user', db = defaultDb) {
@@ -797,6 +807,7 @@ export async function saveSettings(userId, projectId, patch, role = 'user', db =
     if (res.errors?.includes('Project not found')) throw httpError(404, 'Project not found');
     throw bad((res.errors || ['Invalid settings']).join('; '));
   }
+  dropCannibalizationCache(projectId);
   return res.settings;
 }
 

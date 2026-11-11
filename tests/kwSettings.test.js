@@ -209,3 +209,46 @@ test('brand variations: reorder or case-only change is not a change; add/remove 
   assert.deepEqual((await saveKwSettings(1, 'p1', { brandVariations: ['Acme'] }, mk())).changed, ['brandVariations']);
   assert.deepEqual((await saveKwSettings(1, 'p1', { brandVariations: ['Acme', 'Beta', 'Gamma'] }, mk())).changed, ['brandVariations']);
 });
+
+test('saveKwSettings re-derives categories and rollup visibility when a score threshold changes', async () => {
+  const db = ownedDb();
+  const r = await saveKwSettings(1, 'p1', { visibleMinScore: 70 }, db);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.changed, ['visibleMinScore']);
+  assert.equal(r.rederiveFailed, undefined);
+  const ups = db.calls.filter((c) => c.kind === 'update' && /relevance_category = CASE|project_keyword_rollups/.test(c.sql));
+  assert.equal(ups.length, 2);
+  assert.match(ups[0].sql, /UPDATE project_keywords SET relevance_category = CASE WHEN relevance_score >= \? THEN 'highly_relevant' WHEN relevance_score >= \? THEN 'relevant' WHEN relevance_score >= \? THEN 'partially_relevant' ELSE 'irrelevant' END WHERE user_id = \? AND project_id = \? AND override_state IS NULL AND relevance_score IS NOT NULL AND relevance_method IN \('rules','ai'\)/);
+  assert.deepEqual(ups[0].params, [80, 70, 40, 1, 'p1']);
+  assert.match(ups[1].sql, /UPDATE project_keyword_rollups r JOIN project_keywords k ON k\.id = r\.keyword_id SET r\.visible = CASE/);
+  assert.match(ups[1].sql, /WHERE r\.user_id = \? AND r\.project_id = \?/);
+  assert.ok(!/user_projects|COLLATE/.test(ups[1].sql));
+  assert.deepEqual(ups[1].params, [1, 'p1']);
+});
+
+test('saveKwSettings visibleMin above 80 raises the highly_relevant band like categoryForScore', async () => {
+  const db = ownedDb();
+  await saveKwSettings(1, 'p1', { visibleMinScore: 90 }, db);
+  const up = db.calls.find((c) => /relevance_category = CASE/.test(c.sql));
+  assert.deepEqual(up.params.slice(0, 3), [90, 90, 40]);
+});
+
+test('saveKwSettings does not re-derive when thresholds are unchanged', async () => {
+  const db = ownedDb();
+  await saveKwSettings(1, 'p1', { visibleMinScore: 60, partialMinScore: 40, declinePct: 40 }, db);
+  assert.equal(db.calls.filter((c) => /relevance_category = CASE|project_keyword_rollups/.test(c.sql)).length, 0);
+});
+
+test('saveKwSettings tolerates a failed re-derive (sanitised log, ok with rederiveFailed)', async () => {
+  const db = ownedDb({ update: async (sql) => { if (/relevance_category = CASE/.test(sql)) { const e = new Error('secret detail'); e.code = 'ER_LOCK'; throw e; } return { affectedRows: 1 }; } });
+  const logged = [];
+  const orig = console.error;
+  console.error = (...a) => logged.push(a.join(' '));
+  let r;
+  try { r = await saveKwSettings(1, 'p1', { partialMinScore: 30 }, db); } finally { console.error = orig; }
+  assert.equal(r.ok, true);
+  assert.equal(r.rederiveFailed, true);
+  assert.deepEqual(r.changed, ['partialMinScore']);
+  assert.match(logged[0], /re-derive/);
+  assert.ok(!/secret detail/.test(logged[0]));
+});

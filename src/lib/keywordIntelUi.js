@@ -141,6 +141,17 @@ export function describeSyncState(state, { syncing = false, lastSyncedAt = null,
     body: lastSyncedAt ? `Last synced ${formatLastSynced(lastSyncedAt, tz)}.` : '' };
 }
 
+// Page URLs come from Search Console data: only http(s) may become an href (blocks javascript:, data:, ...).
+export function safeHttpUrl(url) {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? trimmed : null;
+  } catch { return null; }
+}
+
 export function describeFilterEmpty() {
   return { kind: 'filter_empty', tone: 'muted', title: 'No keywords match your filters',
     body: 'Clear the search or filters to see all keywords for this period.' };

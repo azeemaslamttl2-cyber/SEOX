@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchDashboard, fetchKeywords } from "../lib/keywordIntelApi.js";
-import { DISPLAY_LIMIT, cacheKey, isGscTab, rangeFromSearch, searchWithRange } from "../lib/keywordBucketModel.js";
+import { cacheKey, isGscTab, rangeFromSearch, searchWithRange } from "../lib/keywordBucketModel.js";
 
 /**
  * Server-backed data for the Dashboard Keyword Bucket's Search Console tabs.
@@ -42,10 +42,10 @@ export default function useKeywordBucketGsc(projectId, tab) {
   useEffect(() => {
     if (!listKey || listsRef.current[listKey]?.status === "ready") return undefined;
     const controller = new AbortController();
-    fetchKeywords(tab, { projectId, range, from, to, limit: DISPLAY_LIMIT, signal: controller.signal })
+    fetchKeywords(tab, { projectId, range, from, to, signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        setLists((prev) => ({ ...prev, [listKey]: { status: "ready", rows: Array.isArray(res?.rows) ? res.rows : [], total: res?.total ?? null, error: "" } }));
+        setLists((prev) => ({ ...prev, [listKey]: { status: "ready", rows: Array.isArray(res?.rows) ? res.rows : [], total: res?.total ?? null, defaultLimit: res?.defaultLimit ?? null, capped: Boolean(res?.window?.capped), error: "" } }));
       })
       .catch((err) => {
         if (controller.signal.aborted) return;

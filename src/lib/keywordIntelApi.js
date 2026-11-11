@@ -63,8 +63,14 @@ export function fetchCounts(projectId, { range, from, to, relevance, brand, q, s
   return intelApi('GET', { query: { view: 'counts', projectId, ...rangeQuery({ range, from, to }), relevance, brand, q }, signal });
 }
 
-export function fetchRelevanceDetail(projectId, keywordId, { signal } = {}) {
-  return intelApi('GET', { query: { view: 'detail', projectId, keywordId }, signal });
+// The endpoint answers { detail: {...} }; callers want the inner object (a bare payload is passed through).
+export function unwrapRelevanceDetail(payload) {
+  if (payload && typeof payload === 'object' && payload.detail && typeof payload.detail === 'object') return payload.detail;
+  return payload ?? null;
+}
+
+export async function fetchRelevanceDetail(projectId, keywordId, { signal } = {}) {
+  return unwrapRelevanceDetail(await intelApi('GET', { query: { view: 'detail', projectId, keywordId }, signal }));
 }
 
 // state: 'relevant' | 'irrelevant' | null (clear the override)

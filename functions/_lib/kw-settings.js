@@ -5,6 +5,7 @@
  * string comparison, so the prod 0900_ai_ci collation of user_projects is irrelevant).
  */
 import { defaultDb, ready, toSqlUtc } from './sync-store.js';
+import { HIGHLY_RELEVANT_MIN } from './kw-relevance.js';
 
 export const KW_DEFAULTS = Object.freeze({
   brandVariations: Object.freeze([]),
@@ -183,5 +184,41 @@ export async function saveKwSettings(userId, projectId, patch, db = defaultDb) {
       }
     }
   }
-  return { ok: true, settings: merged, changed };
+
+  // Score thresholds changed: re-derive stored categories from the stored scores (same bands as
+  // categoryForScore) and the rollup visibility, so the new thresholds apply without a re-score.
+  const result = { ok: true, settings: merged, changed };
+  if (changed.includes('visibleMinScore') || changed.includes('partialMinScore')) {
+    try {
+      await rederiveRelevance(userId, projectId, merged, db);
+    } catch (error) {
+      console.error('[kw-settings] could not re-derive relevance categories:', String(error?.code || error?.message || 'error').slice(0, 120));
+      result.rederiveFailed = true;
+    }
+  }
+  return result;
+}
+
+/** Re-bands relevance_category from relevance_score (overrides and unscored rows untouched), then refreshes rollup visibility. */
+export async function rederiveRelevance(userId, projectId, settings, db = defaultDb) {
+  const visibleMin = settings.visibleMinScore;
+  await db.update(
+    `UPDATE project_keywords SET relevance_category = CASE
+       WHEN relevance_score >= ? THEN 'highly_relevant'
+       WHEN relevance_score >= ? THEN 'relevant'
+       WHEN relevance_score >= ? THEN 'partially_relevant'
+       ELSE 'irrelevant' END
+     WHERE user_id = ? AND project_id = ? AND override_state IS NULL
+       AND relevance_score IS NOT NULL AND relevance_method IN ('rules','ai')`,
+    [Math.max(HIGHLY_RELEVANT_MIN, visibleMin), visibleMin, settings.partialMinScore, userId, projectId]
+  );
+  await db.update(
+    `UPDATE project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
+     SET r.visible = CASE
+       WHEN k.override_state = 'relevant' THEN 1
+       WHEN k.override_state IS NULL AND k.relevance_category IN ('highly_relevant','relevant') THEN 1
+       ELSE 0 END
+     WHERE r.user_id = ? AND r.project_id = ?`,
+    [userId, projectId]
+  );
 }

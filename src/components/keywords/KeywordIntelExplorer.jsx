@@ -8,7 +8,7 @@ import {
   RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, readRangeFromSearch, writeRangeToSearch,
 } from "../../lib/keywordIntelUi.js";
 import {
-  BRAND_OPTIONS, MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, TOP_LIMIT, buildListParams, canViewAll, clampQuery,
+  BRAND_OPTIONS, MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, buildListParams, canViewAll, clampQuery, effectiveTopLimit,
   hasActiveFilters, isValidKind, normalizeBrand, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
 } from "../../lib/keywordIntelExplorerModel.js";
 import KeywordIntelTable from "./KeywordIntelTable.jsx";
@@ -74,7 +74,7 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   }, [qInput, q]);
 
   const params = useMemo(
-    () => buildListParams({ kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin: admin, viewAll, page }),
+    () => buildListParams({ kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin: admin, viewAll, page, serverTop: true }),
     [kind, projectId, range, from, to, q, brand, sort, dir, relevance, admin, viewAll, page],
   );
   const requestKey = `${kind}|${JSON.stringify(params)}|${tick}`;
@@ -109,7 +109,8 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   const loading = state.status === "loading";
   const rows = data?.rows || [];
   const total = Number(data?.total) || 0;
-  const paging = pageInfo({ total, page, viewAll });
+  const topLimit = effectiveTopLimit(data?.defaultLimit);
+  const paging = pageInfo({ total, page, viewAll, topLimit });
   const filtersActive = hasActiveFilters({ q, brand, relevance, isAdmin: admin, defaultBrand });
 
   // Clamp the page when the data shows it is out of range (e.g. total shrank after a filter/override).
@@ -227,20 +228,24 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
         <div className="app-alert" role="status"><Loader2 className="h-4 w-4 animate-spin" /><span>{syncInfo.title} {syncInfo.body}</span></div>
       ) : null}
 
+      {data?.window?.capped ? (
+        <p className="text-xs text-white/35">Showing the top 500 queries for this custom range; narrow the date range or search to see more.</p>
+      ) : null}
+
       <div className="gsc-keyword-results kw-results" aria-busy={loading}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
           <h3 className="text-sm font-bold text-white/70">
-            {viewAll ? config.title : `Top ${TOP_LIMIT} ${config.title}`}{" "}
+            {viewAll ? config.title : `Top ${topLimit} ${config.title}`}{" "}
             <span className="text-white/30">({data ? total : "..."})</span>
           </h3>
-          {data && (viewAll || canViewAll(total)) ? (
+          {data && (viewAll || canViewAll(total, topLimit)) ? (
             <button
               type="button"
               className={`ui-button ${viewAll ? "gke-secondary" : "ui-button-primary"}`}
               onClick={() => { setViewAll((v) => !v); setPage(1); }}
               aria-pressed={viewAll}
             >
-              {viewAll ? `Show top ${TOP_LIMIT}` : `View all (${total.toLocaleString("en-US")})`}
+              {viewAll ? `Show top ${topLimit}` : `View all (${total.toLocaleString("en-US")})`}
             </button>
           ) : null}
         </div>

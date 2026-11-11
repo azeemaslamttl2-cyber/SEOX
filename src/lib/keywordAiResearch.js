@@ -73,8 +73,32 @@ export async function collectKeywords(seed, region, { onProgress } = {}) {
   return rankCollected(seed, results);
 }
 
-/** Map of lower-case keyword -> the site's real Search Console figures, from the snapshots the keyword pages save. */
-export function gscMetricsFor(projectData) {
+const normKeyword = (k) => String(k || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/** Map of normalised keyword -> real Search Console figures, from server keyword-intelligence rows (all-keywords view). */
+export function gscMetricsFromRows(rows) {
+  const map = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const key = normKeyword(row?.keyword);
+    const impressions = Number(row?.impressions);
+    if (!key || !(impressions > 0) || map.has(key)) continue;
+    map.set(key, {
+      clicks: Number(row.clicks) || 0,
+      impressions,
+      position: Number(row.position) || 0,
+      ctr: Number(row.ctr) || 0,
+    });
+  }
+  return map;
+}
+
+/**
+ * Map of lower-case keyword -> the site's real Search Console figures. With `rows` (server dataset) those are used and
+ * the legacy project_data snapshots are ignored (they are no longer written and may be stale); without `rows` the
+ * old snapshot path is the fallback.
+ */
+export function gscMetricsFor(projectData, rows) {
+  if (Array.isArray(rows)) return gscMetricsFromRows(rows);
   const map = new Map();
   if (!projectData || typeof projectData !== "object") return map;
   for (const key of GSC_SNAPSHOT_KEYS) {

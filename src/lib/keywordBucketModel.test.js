@@ -131,3 +131,10 @@ test('emptyTabTitle is tab specific', () => {
   assert.equal(emptyTabTitle('low-hanging'), 'No low hanging keywords in this period');
   assert.equal(emptyTabTitle('lost'), 'No lost keywords in this period');
 });
+
+test('module links still render with dashes when the dashboard request errored (no data)', () => {
+  assert.equal(shouldShowModuleLinks(undefined, true), true);
+  const cards = cardsFromCounts(undefined, { range: '28d' });
+  assert.equal(cards.length, 3);
+  assert.ok(cards.every((c) => c.title.endsWith('(—)') && c.href.startsWith('/keywords/')));
+});

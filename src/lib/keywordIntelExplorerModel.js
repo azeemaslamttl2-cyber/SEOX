@@ -23,7 +23,8 @@ const SORT_LABELS = {
 const SORTS_BY_KIND = {
   new: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword'],
   'low-hanging': ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
-  lost: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
+  // Lost rows show previous-period metrics; the server sorts those columns by current values, so only rank/keyword are offered.
+  lost: ['rank', 'keyword'],
   all: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword'],
 };
 
@@ -71,13 +72,20 @@ export function clampQuery(q) {
   return String(q ?? '').trim().slice(0, MAX_QUERY_LENGTH);
 }
 
-export function pageSizeFor(viewAll) {
-  return viewAll ? VIEW_ALL_PAGE_SIZE : TOP_LIMIT;
+// The server's per-project default page size (settings.defaultLimit, 5..50) is the 'top' size; 10 when absent.
+export function effectiveTopLimit(responseDefault) {
+  const n = Number(responseDefault);
+  if (responseDefault == null || responseDefault === '' || !Number.isFinite(n)) return TOP_LIMIT;
+  return Math.min(50, Math.max(5, Math.floor(n)));
+}
+
+export function pageSizeFor(viewAll, topLimit = TOP_LIMIT) {
+  return viewAll ? VIEW_ALL_PAGE_SIZE : effectiveTopLimit(topLimit);
 }
 
 // Page math. Top-10 mode is a single page; view-all pages by 25 with server offsets.
-export function pageInfo({ total, page = 1, viewAll }) {
-  const size = pageSizeFor(viewAll);
+export function pageInfo({ total, page = 1, viewAll, topLimit = TOP_LIMIT }) {
+  const size = pageSizeFor(viewAll, topLimit);
   const t = Math.max(0, Number(total) || 0);
   const rawPages = Math.max(1, Math.ceil(t / size));
   // The server rejects offsets above MAX_OFFSET, so view-all stops at that many results.
@@ -95,7 +103,7 @@ export function pageInfo({ total, page = 1, viewAll }) {
 }
 
 // The View all toggle is only worth showing when there is more than the top-10 to see.
-export const canViewAll = (total) => Number(total) > TOP_LIMIT;
+export const canViewAll = (total, topLimit = TOP_LIMIT) => Number(total) > effectiveTopLimit(topLimit);
 
 /**
  * Builds the fetchKeywords option bag from UI state. `dir` is only sent when the user picked one
@@ -103,10 +111,13 @@ export const canViewAll = (total) => Number(total) > TOP_LIMIT;
  */
 export function buildListParams({
   kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin = false, viewAll = false, page = 1,
+  topLimit = TOP_LIMIT, serverTop = false,
 }) {
-  const size = pageSizeFor(viewAll);
+  const size = pageSizeFor(viewAll, topLimit);
   const offset = viewAll ? (Math.max(1, Math.floor(Number(page)) || 1) - 1) * size : 0;
   const params = { projectId, range, limit: size, offset };
+  // serverTop: let the server apply the project's defaultLimit for the top view instead of sending a limit.
+  if (serverTop && !viewAll) delete params.limit;
   if (range === 'custom') { params.from = from; params.to = to; }
   const query = clampQuery(q);
   if (query) params.q = query;
@@ -231,6 +242,17 @@ export function resolveRangeChange({ selected, draft = {}, today, urlFrom = "", 
     draft: { from: seeded.from || "", to: seeded.to || "" },
     write: check.ok ? { range: "custom", from: seeded.from, to: seeded.to } : null,
     hint: check.hint,
+  };
+}
+
+// Everything the admin relevance drawer renders, from the unwrapped detail object.
+export function relevanceDetailView(detail) {
+  const d = detail || {};
+  return {
+    badge: badgeProps({ relevanceCategory: d.category, relevanceScore: d.score, overrideState: d.override?.state }, true),
+    scoreText: d.score == null ? '-' : `${Math.round(d.score)}/100`,
+    hasOverride: Boolean(d.override),
+    canReset: Boolean(d.override),
   };
 }
 

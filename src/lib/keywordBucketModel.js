@@ -1,6 +1,7 @@
 import { moduleLink, normalizeRange, readRangeFromSearch, rangeToParams, writeRangeToSearch } from './keywordIntelUi.js';
 
-export const DISPLAY_LIMIT = 10;
+export { effectiveTopLimit } from './keywordIntelExplorerModel.js';
+export const DISPLAY_LIMIT = 10; // fallback only; the server's defaultLimit (effectiveTopLimit) is the page size
 export const GSC_TAB_KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
 
 export const isGscTab = (id) => GSC_TAB_KINDS.includes(id);

@@ -284,9 +284,15 @@ test('ensureKwProgressColumn adds only when missing, tolerates 1060, rethrows ot
   await assert.doesNotReject(ensureKwProgressColumn(null));
 });
 
-test('kw_progress is not exposed by the settings getter and is mirrored in mysql_tables.sql', () => {
-  const settings = readFileSync(new URL('../functions/_lib/kw-settings.js', import.meta.url), 'utf8');
-  assert.ok(!/kw_progress/.test(settings));
+test('kw_progress is not exposed by the settings getter and is mirrored in mysql_tables.sql', async () => {
+  const { getKwSettings } = await import('../functions/_lib/kw-settings.js');
+  const db = { query: async () => [], insert: async () => ({}), update: async () => ({}),
+    queryOne: async (sql) => (/FROM project_keyword_settings/.test(sql)
+      ? { brand_variations: '[]', decline_pct: 40, kw_progress: '{"secret":1}', kwProgress: 'x' } : { project_id: 'p1' }) };
+  const out = await getKwSettings(1, 'p1', db);
+  assert.equal(out.declinePct, 40);
+  assert.ok(!('kw_progress' in out) && !('kwProgress' in out));
+  assert.ok(!JSON.stringify(out).includes('secret'));
   const sql = readFileSync(new URL('../mysql_tables.sql', import.meta.url), 'utf8');
   assert.match(sql, /`kw_progress` json DEFAULT NULL/);
 });

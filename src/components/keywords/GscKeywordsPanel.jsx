@@ -103,7 +103,7 @@ export default function GscKeywordsPanel({ projectId, title = "Your Search Conso
                       <td className={`${pad} font-mono text-white/60`}>{formatMetric("clicks", row.clicks)}</td>
                       <td className={`${pad} font-mono text-white/60`}>{formatMetric("impressions", row.impressions)}</td>
                       <td className={`${pad} font-mono text-white/60`}>{formatMetric("position", row.position)}</td>
-                      <td className={pad}><RelevanceBadge category={row.relevanceCategory} /></td>
+                      <td className={pad}><RelevanceBadge category={row.relevanceCategory} overrideState={row.overrideState} /></td>
                       {onUseKeyword && (
                         <td className={pad}>
                           <button type="button" onClick={() => onUseKeyword(row.keyword)} className="rounded-lg border border-white/10 px-2 py-1 text-[11px] font-semibold text-white/70 hover:bg-white/[0.04]">

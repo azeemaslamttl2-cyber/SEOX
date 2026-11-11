@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, Check, Download, Lightbulb, Loader2, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { downloadCsv } from "../../lib/keywordTools.js";
+import { fetchKeywords } from "../../lib/keywordIntelApi.js";
 import {
   aiPost,
   analyseCollected,
@@ -65,6 +66,20 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
   const runRef = useRef(0);
   const projectRef = useRef("");
   projectRef.current = projectId;
+  // Server Search Console rows for the selected project, loaded once per project. A failure yields [] so the page
+  // never breaks and no stale snapshot figures are presented as real ones.
+  const gscRowsRef = useRef({ projectId: "", promise: null });
+  const loadGscRows = useCallback((forProject) => {
+    if (!forProject) return Promise.resolve([]);
+    if (gscRowsRef.current.projectId !== forProject || !gscRowsRef.current.promise) {
+      const promise = fetchKeywords("all", { projectId: forProject, range: "28d", limit: 100 })
+        .then((res) => (Array.isArray(res?.rows) ? res.rows : []))
+        .catch(() => []);
+      gscRowsRef.current = { projectId: forProject, promise };
+    }
+    return gscRowsRef.current.promise;
+  }, []);
+  useEffect(() => { loadGscRows(projectId); }, [projectId, loadGscRows]);
 
   const running = Boolean(stage);
   const region = useMemo(() => regionForCountry(countryName), [countryName]);
@@ -125,7 +140,8 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
       if (!isCurrent()) return;
       if (!collected.length) throw new Error("Google returned no keyword suggestions for this seed keyword. Try a broader keyword.");
 
-      const gsc = gscMetricsFor(projectData);
+      const gsc = gscMetricsFor(projectData, await loadGscRows(forProject));
+      if (!isCurrent()) return;
       const { analysed, plan, failedBatches } = await analyseCollected({
         seed: cleanSeed,
         projectId: forProject,
@@ -156,7 +172,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
     } finally {
       if (isCurrent()) setStage(null);
     }
-  }, [cleanSeed, projectData, projectId, region, running]);
+  }, [cleanSeed, loadGscRows, projectId, region, running]);
 
   const addKeywords = useCallback(
     async (list) => {

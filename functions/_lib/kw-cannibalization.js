@@ -324,6 +324,14 @@ const SORT_JS = {
 
 const cache = new Map();
 export function __clearCannibalizationCache() { cache.clear(); }
+// Drops cached candidate lists after a write that changes relevance/visibility (override, settings). Keys are
+// JSON arrays [userId, projectId, ...]; without a projectId the whole cache is cleared.
+export function clearCannibalizationCache(projectId) {
+  if (projectId == null) { cache.clear(); return; }
+  for (const key of [...cache.keys()]) {
+    try { if (JSON.parse(key)[1] === projectId) cache.delete(key); } catch { cache.delete(key); }
+  }
+}
 function cacheGet(key) {
   const e = cache.get(key);
   if (!e) return null;
