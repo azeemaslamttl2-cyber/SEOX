@@ -19,6 +19,7 @@ import { onRequest as gbpInsightsOnRequest } from "./functions/api/gbp/insights.
 import { onRequest as gbpQandaOnRequest } from "./functions/api/gbp/qanda.js";
 import { onRequest as gbpRecommendationsOnRequest } from "./functions/api/gbp/recommendations.js";
 import { onRequest as gbpHistoryOnRequest } from "./functions/api/gbp/history.js";
+import { onRequest as keywordIntelOnRequest } from "./functions/api/keywords/intel.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -506,6 +507,7 @@ const GBP_ROUTES = {
   "/api/gbp/qanda": gbpQandaOnRequest,
   "/api/gbp/recommendations": gbpRecommendationsOnRequest,
   "/api/gbp/history": gbpHistoryOnRequest,
+  "/api/keywords/intel": keywordIntelOnRequest,
 };
 
 function registerGbpMiddleware(server) {

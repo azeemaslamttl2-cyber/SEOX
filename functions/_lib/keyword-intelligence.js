@@ -1,0 +1,743 @@
+/**
+ * KeywordIntelligenceService: read side of the GSC keyword dataset (rollups built by kw-rollup.js).
+ *
+ * Every exported function takes an optional LAST `db` argument ({ query, queryOne, insert, update }).
+ * Standard ranges (7d/28d/3m/6m/12m) read project_keyword_rollups (window_days). Custom from/to ranges
+ * are aggregated live from gsc_history, BOUNDED to the CUSTOM_CANDIDATES (500) queries with the most
+ * impressions over [prevStart, end]; flags are then decided with the SAME computeFlags/combinedRank
+ * as the rollup builder, so one definition exists. List/count/total for custom ranges are therefore
+ * computed over that capped candidate set (the response carries window.capped = true).
+ *
+ * Lists and counts share buildPredicate(), so the SQL WHERE text is identical; custom ranges use the
+ * matching JS predicate generated from the same spec. Ownership is checked through user_projects with
+ * bound params only (user_projects is utf8mb4_0900_ai_ci in prod, every other table general_ci), so no
+ * string column is ever compared across tables. kw tables bind user_id as Number, gsc_history as String.
+ * Ranked list queries select only narrow columns (keyword ids) in the sorted step and fetch the wide
+ * columns (top_page VARCHAR(1000)) in a second keyed read, so the 256 KB prod sort buffer is safe.
+ */
+import { defaultDb, ready, toSqlUtc } from './sync-store.js';
+import { getKwSettings, saveKwSettings } from './kw-settings.js';
+import { isVisible, keywordHash, normalizeKeyword } from './kw-relevance.js';
+import { setKeywordOverride } from './kw-relevance-ai.js';
+import { windowFor, STANDARD_WINDOWS, computeFlags, combinedRank, metricsFromSums, syncCoverage } from './kw-rollup.js';
+
+export const RANGE_DAYS = Object.freeze({ '7d': 7, '28d': 28, '3m': 90, '6m': 180, '12m': 365 });
+export const DEFAULT_RANGE = '28d';
+export const LAG_DAYS = 3;
+export const MAX_CUSTOM_DAYS = 400;
+export const CUSTOM_CANDIDATES = 500;
+export const MAX_LIMIT = 100;
+export const MAX_OFFSET = 10000;
+export const MAX_Q = 80;
+export const KINDS = Object.freeze(['new', 'low-hanging', 'lost', 'all']);
+export const BRANDS = Object.freeze(['all', 'branded', 'non-branded']);
+export const HIDDEN_RELEVANCE = Object.freeze(['all', 'highly_relevant', 'relevant', 'partially_relevant', 'irrelevant', 'needs_review', 'overridden']);
+const STALE_RUN_MINUTES = 30;
+const DAY_MS = 86400000;
+
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  e.statusCode = status;
+  return e;
+}
+const bad = (m) => httpError(400, m);
+const isAdminRole = (role) => role === 'admin' || role?.admin === true;
+const uid = (userId) => Number(userId);
+const num = (v) => Number(v) || 0;
+const placeholders = (n) => Array(n).fill('?').join(', ');
+
+// ---------- windows ----------
+
+const ISO_DATE = /^\d{4}-\d\d-\d\d$/;
+function validIso(s) {
+  if (typeof s !== 'string' || !ISO_DATE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+const dayMs = (s) => Date.parse(`${s}T00:00:00Z`);
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * range: 7d|28d|3m|6m|12m|custom (default 28d; from+to without range means custom).
+ * Custom: from <= to, at most 400 days, to <= today(UTC) - 3 days. Invalid -> 400.
+ */
+export function resolveWindow({ range, from, to } = {}, now = new Date()) {
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const hasDates = (from != null && from !== '') || (to != null && to !== '');
+  const r = range == null || range === '' ? (hasDates ? 'custom' : DEFAULT_RANGE) : String(range);
+  if (r !== 'custom') {
+    const days = RANGE_DAYS[r];
+    if (!days) throw bad(`range must be one of: ${[...Object.keys(RANGE_DAYS), 'custom'].join(', ')}`);
+    return { kind: 'standard', windowDays: days, ...windowFor(days, nowDate, LAG_DAYS) };
+  }
+  if (!validIso(from) || !validIso(to)) throw bad('from and to must be ISO dates (YYYY-MM-DD) for a custom range');
+  if (from > to) throw bad('from must be on or before to');
+  const days = Math.round((dayMs(to) - dayMs(from)) / DAY_MS) + 1;
+  if (days > MAX_CUSTOM_DAYS) throw bad(`custom range may span at most ${MAX_CUSTOM_DAYS} days`);
+  const latest = isoDay(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()) - LAG_DAYS * DAY_MS);
+  if (to > latest) throw bad(`to must be on or before ${latest} (Search Console data lags ${LAG_DAYS} days)`);
+  const prevEndMs = dayMs(from) - DAY_MS;
+  return {
+    kind: 'custom', start: from, end: to,
+    prevStart: isoDay(prevEndMs - (days - 1) * DAY_MS), prevEnd: isoDay(prevEndMs), days
+  };
+}
+
+// ---------- predicate (shared by list + count) ----------
+
+const RELEVANCE_FILTERS = {
+  all: { sql: null, js: () => true },
+  highly_relevant: { sql: 'k.override_state IS NULL AND k.relevance_category = ?', arg: 'highly_relevant', js: (i) => !i.overrideState && i.relevanceCategory === 'highly_relevant' },
+  relevant: { sql: 'k.override_state IS NULL AND k.relevance_category = ?', arg: 'relevant', js: (i) => !i.overrideState && i.relevanceCategory === 'relevant' },
+  partially_relevant: { sql: 'k.override_state IS NULL AND k.relevance_category = ?', arg: 'partially_relevant', js: (i) => !i.overrideState && i.relevanceCategory === 'partially_relevant' },
+  irrelevant: { sql: 'k.override_state IS NULL AND k.relevance_category = ?', arg: 'irrelevant', js: (i) => !i.overrideState && i.relevanceCategory === 'irrelevant' },
+  needs_review: {
+    sql: "k.override_state IS NULL AND (k.relevance_category IS NULL OR k.relevance_category = 'needs_review')",
+    js: (i) => !i.overrideState && (!i.relevanceCategory || i.relevanceCategory === 'needs_review')
+  },
+  overridden: { sql: 'k.override_state IS NOT NULL', js: (i) => !!i.overrideState }
+};
+
+const KIND_SQL = {
+  new: 'r.is_new = 1',
+  'low-hanging': 'r.is_low_hanging = 1',
+  lost: '(r.is_lost = 1 OR r.is_declining = 1)',
+  dashboard: '(r.is_new = 1 OR r.is_low_hanging = 1 OR r.is_lost = 1 OR r.is_declining = 1)',
+  all: null
+};
+const KIND_JS = {
+  new: (i) => i.flags.isNew,
+  'low-hanging': (i) => i.flags.isLowHanging,
+  lost: (i) => i.flags.isLost || i.flags.isDeclining,
+  dashboard: (i) => i.flags.isNew || i.flags.isLowHanging || i.flags.isLost || i.flags.isDeclining,
+  all: () => true
+};
+
+export function escapeLike(s) {
+  return String(s).replace(/[!%_]/g, (c) => `!${c}`);
+}
+
+/**
+ * relevance: 'default' (visible only) or an admin category from HIDDEN_RELEVANCE. `isAdmin` is enforced by
+ * normalizeOptions, never here. Returns { where, params, matches(item) } - `where` covers scope, window,
+ * stale-row exclusion, kind, visibility, brand and q, so list and count use the identical text.
+ */
+export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'all', q = '', windowDays, userId, projectId } = {}) {
+  if (!(kind in KIND_SQL)) throw bad(`kind must be one of: ${KINDS.join(', ')}`);
+  if (relevance !== 'default' && !RELEVANCE_FILTERS[relevance]) throw bad(`relevance must be default or one of: ${HIDDEN_RELEVANCE.join(', ')}`);
+  if (!BRANDS.includes(brand)) throw bad(`brand must be one of: ${BRANDS.join(', ')}`);
+  const clauses = [
+    'r.user_id = ?', 'r.project_id = ?', 'r.window_days = ?',
+    'k.user_id = ?', 'k.project_id = ?',
+    '(r.impressions > 0 OR r.prev_impressions > 0)'
+  ];
+  const params = [uid(userId), projectId, windowDays, uid(userId), projectId];
+  if (KIND_SQL[kind]) clauses.push(KIND_SQL[kind]);
+  if (relevance === 'default') clauses.push('r.visible = 1');
+  else if (RELEVANCE_FILTERS[relevance].sql) {
+    clauses.push(RELEVANCE_FILTERS[relevance].sql);
+    if (RELEVANCE_FILTERS[relevance].arg) params.push(RELEVANCE_FILTERS[relevance].arg);
+  }
+  if (brand === 'branded') clauses.push('k.is_branded = 1');
+  else if (brand === 'non-branded') clauses.push('k.is_branded = 0');
+  const needle = String(q || '').trim().toLowerCase();
+  if (needle) {
+    clauses.push("k.keyword LIKE ? ESCAPE '!'");
+    params.push(`%${escapeLike(needle)}%`);
+  }
+  const matches = (item) => {
+    if (!(item.impressions > 0 || item.prevImpressions > 0)) return false;
+    if (!KIND_JS[kind](item)) return false;
+    if (relevance === 'default' ? !item.visible : !RELEVANCE_FILTERS[relevance].js(item)) return false;
+    if (brand === 'branded' && !item.isBranded) return false;
+    if (brand === 'non-branded' && item.isBranded) return false;
+    if (needle && !String(item.keyword).toLowerCase().includes(needle)) return false;
+    return true;
+  };
+  return { where: clauses.join(' AND '), params, matches };
+}
+
+// ---------- sorting ----------
+
+const SORT_COLUMNS = {
+  rank: { sql: 'r.rank_score', js: (i) => i.rankScore, dir: 'desc' },
+  clicks: { sql: 'r.clicks', js: (i) => i.clicks, dir: 'desc' },
+  impressions: { sql: 'r.impressions', js: (i) => i.impressions, dir: 'desc' },
+  position: { sql: 'r.position', js: (i) => i.position, dir: 'asc' },
+  ctr: { sql: 'r.ctr', js: (i) => i.ctr, dir: 'desc' },
+  first_observed: { sql: 'k.first_observed_at', js: (i) => i.firstObserved || '', dir: 'desc' },
+  keyword: { sql: 'k.keyword', js: (i) => String(i.keyword).toLowerCase(), dir: 'asc' }
+};
+export const SORTS_BY_KIND = Object.freeze({
+  new: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword'],
+  'low-hanging': ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
+  lost: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'keyword'],
+  all: ['rank', 'clicks', 'impressions', 'position', 'ctr', 'first_observed', 'keyword']
+});
+
+// ---------- option normalisation ----------
+
+function intParam(v, name, min, max, clampIt) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n)) throw bad(`${name} must be an integer`);
+  if (clampIt) return Math.min(max, Math.max(min, n));
+  if (n < min || n > max) throw bad(`${name} must be between ${min} and ${max}`);
+  return n;
+}
+
+export function normalizeOptions(kind, opts = {}, { isAdmin = false, defaultLimit = 10 } = {}) {
+  if (!KINDS.includes(kind)) throw bad(`kind must be one of: ${KINDS.join(', ')}`);
+  const relevance = opts.relevance == null || opts.relevance === '' ? 'default' : String(opts.relevance);
+  if (relevance !== 'default') {
+    if (!HIDDEN_RELEVANCE.includes(relevance)) throw bad(`relevance must be default or one of: ${HIDDEN_RELEVANCE.join(', ')}`);
+    if (!isAdmin) throw httpError(403, 'You do not have access to hidden keywords.');
+  }
+  const brand = opts.brand == null || opts.brand === '' ? 'all' : String(opts.brand);
+  if (!BRANDS.includes(brand)) throw bad(`brand must be one of: ${BRANDS.join(', ')}`);
+  const q = opts.q == null ? '' : String(opts.q).trim();
+  if (q.length > MAX_Q) throw bad(`q must be at most ${MAX_Q} characters`);
+  const sort = opts.sort == null || opts.sort === '' ? 'rank' : String(opts.sort);
+  if (!SORTS_BY_KIND[kind].includes(sort)) throw bad(`sort must be one of: ${SORTS_BY_KIND[kind].join(', ')}`);
+  const dirRaw = opts.dir == null || opts.dir === '' ? SORT_COLUMNS[sort].dir : String(opts.dir).toLowerCase();
+  if (dirRaw !== 'asc' && dirRaw !== 'desc') throw bad('dir must be asc or desc');
+  const limit = intParam(opts.limit, 'limit', 1, MAX_LIMIT, true) ?? Math.min(MAX_LIMIT, Math.max(1, defaultLimit));
+  const offset = intParam(opts.offset, 'offset', 0, MAX_OFFSET, false) ?? 0;
+  return { relevance, brand, q, sort, dir: dirRaw, limit, offset };
+}
+
+// ---------- context (ownership + settings + window) ----------
+
+async function loadContext(userId, projectId, opts, db) {
+  if (!projectId || typeof projectId !== 'string' || projectId.length > 255) throw bad('projectId is required');
+  if (!Number.isSafeInteger(uid(userId))) throw httpError(401, 'Unauthorized');
+  await ready(db);
+  const owned = await db.queryOne('SELECT project_id FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
+  if (!owned) throw httpError(404, 'Project not found');
+  const settings = await getKwSettings(uid(userId), projectId, db);
+  if (!settings) throw httpError(404, 'Project not found');
+  const now = opts.now instanceof Date ? opts.now : (opts.now != null ? new Date(opts.now) : new Date());
+  const window = resolveWindow({ range: opts.range, from: opts.from, to: opts.to }, now);
+  return { settings, window, now };
+}
+
+function assertAdmin(role) {
+  if (!isAdminRole(role)) throw httpError(403, 'You do not have admin access.');
+}
+
+// ---------- row mapping ----------
+
+const ROW_COLUMNS = `r.keyword_id AS keyword_id, r.clicks, r.impressions, r.ctr, r.position, r.prev_clicks, r.prev_impressions,
+  r.prev_ctr, r.prev_position, r.top_page, r.prev_top_page, DATE_FORMAT(r.last_seen_date, '%Y-%m-%d') AS last_seen_date,
+  r.is_new, r.is_lost, r.is_declining, r.is_low_hanging, r.visible, r.rank_score,
+  k.keyword, k.is_branded, k.relevance_score, k.relevance_category, k.relevance_reason, k.override_state,
+  DATE_FORMAT(k.first_observed_at, '%Y-%m-%d') AS first_observed`;
+
+function kindsOf(flags) {
+  const out = [];
+  if (flags.isNew) out.push('new');
+  if (flags.isLowHanging) out.push('low-hanging');
+  if (flags.isLost || flags.isDeclining) out.push('lost');
+  return out;
+}
+
+function toItem(row, isAdmin) {
+  const flags = { isNew: !!num(row.is_new), isLost: !!num(row.is_lost), isDeclining: !!num(row.is_declining), isLowHanging: !!num(row.is_low_hanging) };
+  const item = {
+    keywordId: num(row.keyword_id),
+    keyword: row.keyword,
+    clicks: num(row.clicks),
+    impressions: num(row.impressions),
+    ctr: num(row.ctr),
+    position: num(row.position),
+    prevClicks: num(row.prev_clicks),
+    prevImpressions: num(row.prev_impressions),
+    prevCtr: num(row.prev_ctr),
+    prevPosition: num(row.prev_position),
+    topPage: row.top_page ?? null,
+    prevTopPage: row.prev_top_page ?? null,
+    lastSeenDate: row.last_seen_date ?? null,
+    firstObserved: row.first_observed ?? null,
+    lostStatus: flags.isLost ? 'lost' : flags.isDeclining ? 'declining' : null,
+    relevanceScore: row.relevance_score == null ? null : num(row.relevance_score),
+    relevanceCategory: row.relevance_category ?? null,
+    isBranded: !!num(row.is_branded),
+    rankScore: num(row.rank_score),
+    kinds: kindsOf(flags),
+    // internal (stripped by publicRow)
+    flags, visible: !!num(row.visible), overrideState: row.override_state ?? null, _reason: row.relevance_reason ?? null
+  };
+  return item;
+}
+
+export function publicRow(item, isAdmin) {
+  const { flags, visible, overrideState, _reason, rankScore, kinds, ...rest } = item;
+  const out = { ...rest, kinds };
+  if (isAdmin) {
+    out.relevanceReason = _reason;
+    out.overrideState = overrideState;
+  }
+  return out;
+}
+
+// ---------- sync meta ----------
+
+function parseSummary(v) {
+  if (v && typeof v === 'object') return v;
+  if (typeof v === 'string' && v) { try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : {}; } catch { return {}; } }
+  return {};
+}
+function toIso(v) {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+async function readLastSynced(db, userId, projectId) {
+  const row = await db.queryOne(
+    `SELECT sr.finished_at AS finished_at, sr.summary AS summary
+       FROM project_sync_source_runs sr
+       JOIN project_sync_runs r ON r.id = sr.run_id
+      WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc' AND sr.status = 'completed'
+      ORDER BY sr.id DESC LIMIT 1`,
+    [uid(userId), projectId]
+  );
+  if (!row || parseSummary(row.summary).skipped) return null;
+  return toIso(row.finished_at);
+}
+
+/**
+ * stats: { rollupRows, visibleRows } for the non-stale rollup rows of the window in use.
+ * Order: rollups exist -> data wins (visible rows -> ready). No rollups -> no_gsc | syncing | no_data.
+ * Rollups but nothing visible -> syncing | pending_classification | no_relevant. `syncing` (boolean)
+ * is reported separately so a populated dashboard can still show a "syncing" hint.
+ */
+export async function deriveSyncState(db, userId, projectId, stats, now = new Date()) {
+  const running = async () => {
+    const cutoff = toSqlUtc(new Date(now.getTime() - STALE_RUN_MINUTES * 60000));
+    const r = await db.queryOne(
+      "SELECT id FROM project_sync_runs WHERE user_id = ? AND project_id = ? AND status = 'running' AND started_at > ? LIMIT 1",
+      [uid(userId), projectId, cutoff]
+    );
+    if (r) return true;
+    const s = await db.queryOne('SELECT resume_scope FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
+    const scope = String(s?.resume_scope || '').split(',').map((x) => x.trim());
+    return scope.includes('keywords') || scope.includes('gsc');
+  };
+  if (!stats.rollupRows) {
+    const lastRun = await db.queryOne(
+      `SELECT sr.summary AS summary FROM project_sync_source_runs sr
+         JOIN project_sync_runs r ON r.id = sr.run_id
+        WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc' ORDER BY sr.id DESC LIMIT 1`,
+      [uid(userId), projectId]
+    );
+    const conn = await db.queryOne(
+      'SELECT id FROM gsc_connections WHERE user_id = ? AND (project_id = ? OR project_id IS NULL) LIMIT 1',
+      [uid(userId), projectId]
+    );
+    const notConnected = parseSummary(lastRun?.summary).skipped === 'not_connected';
+    if (!conn || notConnected) return { syncState: 'no_gsc', syncing: false };
+    if (await running()) return { syncState: 'syncing', syncing: true };
+    const hist = await db.queryOne('SELECT 1 AS n FROM gsc_history WHERE project_id = ? AND user_id = ? LIMIT 1', [projectId, String(userId)]);
+    // History without a keyword index yet means the rollup/classification pass has not finished.
+    return { syncState: hist ? 'syncing' : 'no_data', syncing: !!hist };
+  }
+  if (stats.visibleRows > 0) return { syncState: 'ready', syncing: await running() };
+  if (await running()) return { syncState: 'syncing', syncing: true };
+  const kc = await db.queryOne(
+    `SELECT COUNT(*) AS total, SUM(CASE WHEN relevance_category IS NULL OR relevance_category = 'needs_review' THEN 1 ELSE 0 END) AS pending
+       FROM project_keywords WHERE user_id = ? AND project_id = ?`,
+    [uid(userId), projectId]
+  );
+  const total = num(kc?.total);
+  if (total > 0 && num(kc?.pending) * 2 > total) return { syncState: 'pending_classification', syncing: false };
+  return { syncState: 'no_relevant', syncing: false };
+}
+
+async function rollupStats(db, userId, projectId, windowDays) {
+  const row = await db.queryOne(
+    `SELECT COUNT(*) AS n, SUM(CASE WHEN visible = 1 THEN 1 ELSE 0 END) AS vis
+       FROM project_keyword_rollups
+      WHERE user_id = ? AND project_id = ? AND window_days = ? AND (impressions > 0 OR prev_impressions > 0)`,
+    [uid(userId), projectId, windowDays]
+  );
+  return { rollupRows: num(row?.n), visibleRows: num(row?.vis) };
+}
+
+// ---------- custom range (live, bounded) ----------
+
+async function loadCustomItems(db, userId, projectId, window, settings) {
+  const spanFrom = window.prevStart;
+  const cand = await db.query(
+    `SELECT query COLLATE utf8mb4_bin AS q, SUM(impressions) AS imp
+       FROM gsc_history
+      WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IS NOT NULL
+      GROUP BY query COLLATE utf8mb4_bin ORDER BY imp DESC LIMIT ${CUSTOM_CANDIDATES}`,
+    [projectId, String(userId), spanFrom, window.end]
+  );
+  const queries = (cand || []).map((c) => c.q).filter(Boolean);
+  if (!queries.length) return { items: [], capped: false };
+  const ph = placeholders(queries.length);
+  const between = 'snapshot_date BETWEEN ? AND ?';
+  const cur = [window.start, window.end];
+  const prev = [window.prevStart, window.prevEnd];
+  const metricRows = await db.query(
+    `SELECT query COLLATE utf8mb4_bin AS q,
+       SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS c_clicks,
+       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
+       SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS c_pw,
+       SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS p_clicks,
+       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp,
+       SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS p_pw
+     FROM gsc_history
+     WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
+     GROUP BY query COLLATE utf8mb4_bin`,
+    [...cur, ...cur, ...cur, ...prev, ...prev, ...prev, projectId, String(userId), spanFrom, window.end, ...queries]
+  );
+  const pageRows = await db.query(
+    `SELECT query COLLATE utf8mb4_bin AS q, page_url AS page,
+       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
+       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp
+     FROM gsc_history
+     WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
+     GROUP BY query COLLATE utf8mb4_bin, page_url`,
+    [...cur, ...prev, projectId, String(userId), spanFrom, window.end, ...queries]
+  );
+  const obsRows = await db.query(
+    `SELECT query COLLATE utf8mb4_bin AS q, DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date, DATE_FORMAT(MAX(snapshot_date), '%Y-%m-%d') AS last_date
+       FROM gsc_history WHERE project_id = ? AND user_id = ? AND query IN (${ph}) GROUP BY query COLLATE utf8mb4_bin`,
+    [projectId, String(userId), ...queries]
+  );
+  const merged = new Map();
+  const slot = (q) => {
+    if (!normalizeKeyword(q)) return null;
+    const hash = keywordHash(q);
+    let m = merged.get(hash);
+    if (!m) {
+      m = { hash, keyword: q, c: { clicks: 0, impressions: 0, posWeighted: 0 }, p: { clicks: 0, impressions: 0, posWeighted: 0 }, first: null, last: null, curPages: new Map(), prevPages: new Map() };
+      merged.set(hash, m);
+    }
+    return m;
+  };
+  for (const r of metricRows || []) {
+    const m = slot(r.q); if (!m) continue;
+    m.c.clicks += num(r.c_clicks); m.c.impressions += num(r.c_imp); m.c.posWeighted += num(r.c_pw);
+    m.p.clicks += num(r.p_clicks); m.p.impressions += num(r.p_imp); m.p.posWeighted += num(r.p_pw);
+  }
+  for (const r of obsRows || []) {
+    const m = slot(r.q); if (!m) continue;
+    if (!m.first || r.first_date < m.first) m.first = r.first_date;
+    if (!m.last || r.last_date > m.last) m.last = r.last_date;
+  }
+  for (const r of pageRows || []) {
+    const m = slot(r.q); if (!m || !r.page) continue;
+    if (num(r.c_imp) > 0) m.curPages.set(r.page, (m.curPages.get(r.page) || 0) + num(r.c_imp));
+    if (num(r.p_imp) > 0) m.prevPages.set(r.page, (m.prevPages.get(r.page) || 0) + num(r.p_imp));
+  }
+  const hashes = [...merged.keys()];
+  const kwRows = hashes.length ? await db.query(
+    `SELECT id, keyword_hash, keyword, relevance_score, relevance_category, relevance_reason, override_state, is_branded,
+            DATE_FORMAT(first_observed_at, '%Y-%m-%d') AS first_observed
+       FROM project_keywords WHERE user_id = ? AND project_id = ? AND keyword_hash IN (${placeholders(hashes.length)})`,
+    [uid(userId), projectId, ...hashes]
+  ) : [];
+  const kwByHash = new Map((kwRows || []).map((k) => [k.keyword_hash, k]));
+
+  const minRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date ASC LIMIT 1", [projectId, String(userId)]);
+  const maxRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date DESC LIMIT 1", [projectId, String(userId)]);
+  const coverage = await syncCoverage(uid(userId), projectId, window, db);
+  const ctx = { window, coverageComplete: coverage.complete, projectMinDate: minRow?.d || null, projectMaxDate: maxRow?.d || null };
+
+  const bestPage = (pages) => {
+    let bp = null; let bi = -1;
+    for (const [p, i] of pages || []) if (i > bi || (i === bi && p < bp)) { bp = p; bi = i; }
+    return bp ? bp.slice(0, 1000) : null;
+  };
+  const items = [];
+  for (const m of merged.values()) {
+    const kw = kwByHash.get(m.hash);
+    if (!kw || !m.first) continue;
+    const cm = metricsFromSums(m.c);
+    const pm = metricsFromSums(m.p);
+    const metrics = { clicks: cm.clicks, impressions: cm.impressions, position: cm.position, ctr: cm.ctr, prevClicks: pm.clicks, prevImpressions: pm.impressions, firstObserved: m.first, lastSeen: m.last };
+    const f = computeFlags(metrics, settings, ctx);
+    const flags = { isNew: !!f.isNew, isLost: !!f.isLost, isDeclining: !!f.isDeclining, isLowHanging: !!f.isLowHanging };
+    const rank = combinedRank(flags, { ...metrics, position: metrics.position ?? 0 }, kw.relevance_score);
+    const visible = isVisible({ category: kw.relevance_category, override_state: kw.override_state });
+    items.push({
+      keywordId: num(kw.id), keyword: kw.keyword,
+      clicks: cm.clicks, impressions: cm.impressions,
+      ctr: Math.round(cm.ctr * 100) / 100, position: Math.round((cm.position ?? 0) * 100) / 100,
+      prevClicks: pm.clicks, prevImpressions: pm.impressions,
+      prevCtr: Math.round(pm.ctr * 100) / 100, prevPosition: Math.round((pm.position ?? 0) * 100) / 100,
+      topPage: bestPage(m.curPages), prevTopPage: bestPage(m.prevPages),
+      lastSeenDate: m.last, firstObserved: kw.first_observed ?? m.first,
+      lostStatus: flags.isLost ? 'lost' : flags.isDeclining ? 'declining' : null,
+      relevanceScore: kw.relevance_score == null ? null : num(kw.relevance_score),
+      relevanceCategory: kw.relevance_category ?? null,
+      isBranded: !!num(kw.is_branded), rankScore: Number.isFinite(rank) ? rank : 0,
+      kinds: kindsOf(flags), flags, visible, overrideState: kw.override_state ?? null, _reason: kw.relevance_reason ?? null
+    });
+  }
+  return { items, capped: queries.length >= CUSTOM_CANDIDATES };
+}
+
+function sortItems(items, sort, dir) {
+  const col = SORT_COLUMNS[sort];
+  const mul = dir === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const x = col.js(a); const y = col.js(b);
+    if (x < y) return -1 * mul;
+    if (x > y) return 1 * mul;
+    return a.keywordId - b.keywordId;
+  });
+}
+
+// ---------- list ----------
+
+/**
+ * kind: new | low-hanging | lost | all. role: 'admin' | 'user'. opts: { range|from,to, limit, offset, relevance,
+ * brand, q, sort, dir, now }. Returns { rows, total, limit, offset, window, syncState, syncing, lastSyncedAt }.
+ */
+export async function listKeywords(userId, projectId, kind, opts = {}, role = 'user', db = defaultDb) {
+  const isAdmin = isAdminRole(role);
+  const { settings, window, now } = await loadContext(userId, projectId, opts, db);
+  const o = normalizeOptions(kind, opts, { isAdmin, defaultLimit: settings.defaultLimit });
+  const pred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays, userId, projectId });
+  let rows; let total; let stats; let capped = false;
+
+  if (window.kind === 'standard') {
+    const from = 'FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id';
+    const col = SORT_COLUMNS[o.sort].sql;
+    const order = `${col} ${o.dir.toUpperCase()}, k.id ASC`;
+    const countRow = await db.queryOne(`SELECT COUNT(*) AS n ${from} WHERE ${pred.where}`, pred.params);
+    total = num(countRow?.n);
+    const ids = total > o.offset
+      ? await db.query(`SELECT r.keyword_id AS keyword_id ${from} WHERE ${pred.where} ORDER BY ${order} LIMIT ${o.limit} OFFSET ${o.offset}`, pred.params)
+      : [];
+    const keyIds = (ids || []).map((r) => num(r.keyword_id));
+    rows = [];
+    if (keyIds.length) {
+      const detail = await db.query(
+        `SELECT ${ROW_COLUMNS} ${from}
+          WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND r.keyword_id IN (${placeholders(keyIds.length)})`,
+        [uid(userId), projectId, window.windowDays, ...keyIds]
+      );
+      const byId = new Map((detail || []).map((d) => [num(d.keyword_id), toItem(d, isAdmin)]));
+      rows = keyIds.map((id) => byId.get(id)).filter(Boolean);
+    }
+    stats = await rollupStats(db, userId, projectId, window.windowDays);
+  } else {
+    const loaded = await loadCustomItems(db, userId, projectId, window, settings);
+    capped = loaded.capped;
+    const customPred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: 0, userId, projectId });
+    const matched = sortItems(loaded.items.filter(customPred.matches), o.sort, o.dir);
+    total = matched.length;
+    rows = matched.slice(o.offset, o.offset + o.limit);
+    stats = await rollupStats(db, userId, projectId, 365);
+  }
+
+  const meta = await deriveSyncState(db, userId, projectId, stats, now);
+  const lastSyncedAt = await readLastSynced(db, userId, projectId);
+  return {
+    rows: rows.map((r) => publicRow(r, isAdmin)),
+    total, limit: o.limit, offset: o.offset,
+    window: { ...window, ...(window.kind === 'custom' ? { capped } : {}) },
+    syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
+  };
+}
+
+// ---------- counts + totals ----------
+
+async function standardTotals(db, userId, projectId, windowDays) {
+  const row = await db.queryOne(
+    `SELECT SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position * impressions) AS pw,
+            SUM(CASE WHEN visible = 1 THEN clicks ELSE 0 END) AS v_clicks,
+            SUM(CASE WHEN visible = 1 THEN impressions ELSE 0 END) AS v_impressions,
+            SUM(CASE WHEN visible = 1 THEN position * impressions ELSE 0 END) AS v_pw
+       FROM project_keyword_rollups
+      WHERE user_id = ? AND project_id = ? AND window_days = ? AND (impressions > 0 OR prev_impressions > 0)`,
+    [uid(userId), projectId, windowDays]
+  );
+  return {
+    totals: { ...shapeTotals({ clicks: row?.clicks, impressions: row?.impressions, posWeighted: row?.pw }), scope: 'all_keywords' },
+    relevantTotals: { ...shapeTotals({ clicks: row?.v_clicks, impressions: row?.v_impressions, posWeighted: row?.v_pw }), scope: 'visible_keywords' }
+  };
+}
+
+function shapeTotals(sums) {
+  const m = metricsFromSums(sums);
+  return { clicks: m.clicks, impressions: m.impressions, ctr: Math.round(m.ctr * 100) / 100, position: m.position == null ? null : Math.round(m.position * 100) / 100 };
+}
+
+async function customTotals(db, userId, projectId, window) {
+  const row = await db.queryOne(
+    `SELECT SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position * impressions) AS pw
+       FROM gsc_history WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ?`,
+    [projectId, String(userId), window.start, window.end]
+  );
+  return { ...shapeTotals({ clicks: row?.clicks, impressions: row?.impressions, posWeighted: row?.pw }), scope: 'all_keywords' };
+}
+
+const emptyCounts = () => ({ new: 0, lowHanging: 0, lost: 0, declining: 0, totalRelevant: 0, highlyRelevant: 0, branded: 0, nonBranded: 0 });
+
+/** Counts use the SAME predicate pieces as the list (kind 'all'), independent of any limit/offset. */
+export async function keywordCounts(userId, projectId, opts = {}, role = 'user', db = defaultDb) {
+  const isAdmin = isAdminRole(role);
+  const { settings, window, now } = await loadContext(userId, projectId, opts, db);
+  const o = normalizeOptions('all', { ...opts, sort: undefined, dir: undefined, limit: undefined, offset: undefined }, { isAdmin, defaultLimit: settings.defaultLimit });
+  const pred = buildPredicate({ kind: 'all', relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays, userId, projectId });
+  let counts = emptyCounts(); let totals; let relevantTotals; let stats; let capped = false;
+
+  if (window.kind === 'standard') {
+    const row = await db.queryOne(
+      `SELECT SUM(r.is_new) AS n_new, SUM(r.is_low_hanging) AS n_low, SUM(r.is_lost) AS n_lost, SUM(r.is_declining) AS n_decl,
+              COUNT(*) AS n_total,
+              SUM(CASE WHEN k.override_state IS NULL AND k.relevance_category = 'highly_relevant' THEN 1 ELSE 0 END) AS n_high,
+              SUM(k.is_branded) AS n_branded,
+              SUM(CASE WHEN k.is_branded = 0 THEN 1 ELSE 0 END) AS n_nonbranded
+         FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
+        WHERE ${pred.where}`,
+      pred.params
+    );
+    counts = {
+      new: num(row?.n_new), lowHanging: num(row?.n_low), lost: num(row?.n_lost), declining: num(row?.n_decl),
+      totalRelevant: num(row?.n_total), highlyRelevant: num(row?.n_high), branded: num(row?.n_branded), nonBranded: num(row?.n_nonbranded)
+    };
+    ({ totals, relevantTotals } = await standardTotals(db, userId, projectId, window.windowDays));
+    stats = await rollupStats(db, userId, projectId, window.windowDays);
+  } else {
+    const loaded = await loadCustomItems(db, userId, projectId, window, settings);
+    capped = loaded.capped;
+    const customPred = buildPredicate({ kind: 'all', relevance: o.relevance, brand: o.brand, q: o.q, windowDays: 0, userId, projectId });
+    const sel = loaded.items.filter(customPred.matches);
+    counts = {
+      new: sel.filter((i) => i.flags.isNew).length, lowHanging: sel.filter((i) => i.flags.isLowHanging).length,
+      lost: sel.filter((i) => i.flags.isLost).length, declining: sel.filter((i) => i.flags.isDeclining).length,
+      totalRelevant: sel.length,
+      highlyRelevant: sel.filter((i) => !i.overrideState && i.relevanceCategory === 'highly_relevant').length,
+      branded: sel.filter((i) => i.isBranded).length, nonBranded: sel.filter((i) => !i.isBranded).length
+    };
+    totals = await customTotals(db, userId, projectId, window);
+    const vis = loaded.items.filter((i) => i.visible && (i.impressions > 0 || i.prevImpressions > 0));
+    relevantTotals = {
+      ...shapeTotals({
+        clicks: vis.reduce((s, i) => s + i.clicks, 0), impressions: vis.reduce((s, i) => s + i.impressions, 0),
+        posWeighted: vis.reduce((s, i) => s + i.position * i.impressions, 0)
+      }),
+      scope: 'visible_keywords'
+    };
+    stats = await rollupStats(db, userId, projectId, 365);
+  }
+  const meta = await deriveSyncState(db, userId, projectId, stats, now);
+  const lastSyncedAt = await readLastSynced(db, userId, projectId);
+  return {
+    counts, totals, relevantTotals,
+    window: { ...window, ...(window.kind === 'custom' ? { capped } : {}) },
+    syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
+  };
+}
+
+// ---------- dashboard ----------
+
+/** top: <= settings.defaultLimit visible rows, best rank across new/low-hanging/lost (each row has `kinds`). */
+export async function dashboardSummary(userId, projectId, opts = {}, db = defaultDb) {
+  const [list, counts] = await Promise.all([
+    listDashboardTop(userId, projectId, opts, db),
+    keywordCounts(userId, projectId, { range: opts.range, from: opts.from, to: opts.to, now: opts.now }, 'user', db)
+  ]);
+  return {
+    top: list.rows, counts: counts.counts, totals: counts.totals, relevantTotals: counts.relevantTotals,
+    window: counts.window, lastSyncedAt: counts.lastSyncedAt, syncState: counts.syncState, syncing: counts.syncing
+  };
+}
+
+async function listDashboardTop(userId, projectId, opts, db) {
+  const { settings, window } = await loadContext(userId, projectId, opts, db);
+  const limit = Math.min(MAX_LIMIT, Math.max(1, settings.defaultLimit));
+  if (window.kind === 'standard') {
+    const pred = buildPredicate({ kind: 'dashboard', windowDays: window.windowDays, userId, projectId });
+    const from = 'FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id';
+    const ids = await db.query(`SELECT r.keyword_id AS keyword_id ${from} WHERE ${pred.where} ORDER BY r.rank_score DESC, k.id ASC LIMIT ${limit}`, pred.params);
+    const keyIds = (ids || []).map((r) => num(r.keyword_id));
+    if (!keyIds.length) return { rows: [] };
+    const detail = await db.query(
+      `SELECT ${ROW_COLUMNS} ${from}
+        WHERE r.user_id = ? AND r.project_id = ? AND r.window_days = ? AND r.keyword_id IN (${placeholders(keyIds.length)})`,
+      [uid(userId), projectId, window.windowDays, ...keyIds]
+    );
+    const byId = new Map((detail || []).map((d) => [num(d.keyword_id), toItem(d, false)]));
+    return { rows: keyIds.map((id) => byId.get(id)).filter(Boolean).map((i) => publicRow(i, false)) };
+  }
+  const loaded = await loadCustomItems(db, userId, projectId, window, settings);
+  const pred = buildPredicate({ kind: 'dashboard', windowDays: 0, userId, projectId });
+  const rows = sortItems(loaded.items.filter(pred.matches), 'rank', 'desc').slice(0, limit);
+  return { rows: rows.map((i) => publicRow(i, false)) };
+}
+
+// ---------- admin ----------
+
+export async function relevanceDetail(userId, projectId, keywordId, role = 'user', db = defaultDb) {
+  assertAdmin(role);
+  const id = Number(keywordId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw bad('keywordId must be a positive integer');
+  await loadContext(userId, projectId, {}, db);
+  const k = await db.queryOne(
+    `SELECT id, keyword, relevance_score, relevance_category, relevance_reason, relevance_method, relevance_version,
+            classified_at, override_state, override_by, override_at, is_branded
+       FROM project_keywords WHERE id = ? AND user_id = ? AND project_id = ? LIMIT 1`,
+    [id, uid(userId), projectId]
+  );
+  if (!k) throw httpError(404, 'Keyword not found');
+  const log = await db.query(
+    `SELECT old_category, new_category, old_score, new_score, old_state, new_state, method, actor, created_at
+       FROM project_keyword_relevance_log WHERE keyword_id = ? AND user_id = ? AND project_id = ? ORDER BY id DESC LIMIT 20`,
+    [id, uid(userId), projectId]
+  );
+  return {
+    keywordId: num(k.id), keyword: k.keyword,
+    score: k.relevance_score == null ? null : num(k.relevance_score),
+    category: k.relevance_category ?? null, reason: k.relevance_reason ?? null,
+    method: k.relevance_method ?? null, version: num(k.relevance_version),
+    classifiedAt: toIso(k.classified_at), isBranded: !!num(k.is_branded),
+    override: k.override_state ? { state: k.override_state, by: k.override_by == null ? null : num(k.override_by), at: toIso(k.override_at) } : null,
+    visible: isVisible({ category: k.relevance_category, override_state: k.override_state }),
+    log: (log || []).slice(0, 20).map((l) => ({
+      oldCategory: l.old_category ?? null, newCategory: l.new_category ?? null, oldScore: l.old_score ?? null, newScore: l.new_score ?? null,
+      oldState: l.old_state ?? null, newState: l.new_state ?? null, method: l.method ?? null, actor: l.actor ?? null, at: toIso(l.created_at)
+    }))
+  };
+}
+
+/** state: 'relevant' | 'irrelevant' | null (clear). actor: { role, actorId } - actorId must be the numeric user id. */
+export async function setOverride(userId, projectId, keywordId, state, actor = {}, db = defaultDb) {
+  assertAdmin(actor.role ?? actor);
+  const id = Number(keywordId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw bad('keywordId must be a positive integer');
+  if (state !== null && state !== 'relevant' && state !== 'irrelevant') throw bad("state must be 'relevant', 'irrelevant' or null");
+  const actorId = Number(actor.actorId);
+  if (!Number.isSafeInteger(actorId) || actorId <= 0) throw httpError(403, 'A numeric admin user id is required.');
+  await loadContext(userId, projectId, {}, db);
+  return setKeywordOverride(uid(userId), projectId, id, state, actorId, db);
+}
+
+export async function getSettings(userId, projectId, role = 'user', db = defaultDb) {
+  await loadContext(userId, projectId, {}, db);
+  const s = await getKwSettings(uid(userId), projectId, db);
+  if (!s) throw httpError(404, 'Project not found');
+  return isAdminRole(role) ? s : { defaultLimit: s.defaultLimit };
+}
+
+export async function saveSettings(userId, projectId, patch, role = 'user', db = defaultDb) {
+  assertAdmin(role);
+  if (!projectId || typeof projectId !== 'string') throw bad('projectId is required');
+  const res = await saveKwSettings(uid(userId), projectId, patch, db);
+  if (!res.ok) {
+    if (res.errors?.includes('Project not found')) throw httpError(404, 'Project not found');
+    throw bad((res.errors || ['Invalid settings']).join('; '));
+  }
+  return res.settings;
+}
+
+export { STANDARD_WINDOWS };
