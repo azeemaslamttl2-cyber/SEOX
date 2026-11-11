@@ -885,6 +885,18 @@ CREATE TABLE IF NOT EXISTS `studio_business_profiles` (
   UNIQUE KEY uq_studio_business_profiles_project (user_id, project_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Dumping structure for table code-step-mysql.studio_keyword_context
+CREATE TABLE IF NOT EXISTS `studio_keyword_context` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  context JSON NOT NULL,
+  source VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'gsc',
+  built_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_keyword_context_project (user_id, project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Dumping structure for table code-step-mysql.studio_topics
 CREATE TABLE IF NOT EXISTS `studio_topics` (
   id BIGINT NOT NULL AUTO_INCREMENT,

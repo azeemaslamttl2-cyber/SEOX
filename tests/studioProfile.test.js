@@ -224,6 +224,8 @@ test('handler: invalid AI output retries, then fails after max attempts', async 
 
 test('handler: success marks stage done with resultRef and enqueues only registered next stages', async () => {
   assert.deepEqual(NEXT_AFTER_PROFILE.map((n) => n.jobType), ['studio.gsc', 'studio.keywords']);
+  const saved = { gsc: HANDLERS['studio.gsc'], kw: HANDLERS['studio.keywords'] };
+  delete HANDLERS['studio.gsc']; delete HANDLERS['studio.keywords']; // other stage modules register theirs
   const db1 = createFakeStudioDb();
   await runProfileJob(db1, makeDeps().deps);
   const stage = db1.t.stages.find((s) => s.stage === 'profile');
@@ -236,7 +238,7 @@ test('handler: success marks stage done with resultRef and enqueues only registe
     const db2 = createFakeStudioDb();
     await runProfileJob(db2, makeDeps().deps);
     assert.deepEqual(db2.t.jobs.filter((j) => /gsc|keywords/.test(j.job_type)).map((j) => j.job_type), ['studio.keywords']);
-  } finally { delete HANDLERS['studio.keywords']; }
+  } finally { delete HANDLERS['studio.keywords']; HANDLERS['studio.gsc'] = saved.gsc; HANDLERS['studio.keywords'] = saved.kw; }
 });
 
 // ---------------- API ----------------

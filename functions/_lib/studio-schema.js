@@ -16,7 +16,7 @@ export const STUDIO_TABLES = Object.freeze([
   'studio_settings', 'studio_runs', 'studio_run_stages', 'studio_run_logs', 'studio_jobs',
   'studio_business_profiles', 'studio_topics', 'studio_competitor_pages', 'studio_topic_research',
   'studio_semantic_results', 'studio_prompts', 'studio_articles', 'studio_article_versions',
-  'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots'
+  'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots', 'studio_keyword_context'
 ]);
 
 // String columns carry an explicit utf8mb4_general_ci (table default is the same; explicit so a
@@ -103,6 +103,15 @@ const STUDIO_TABLE_STATEMENTS = [
       built_at DATETIME NOT NULL,
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_business_profiles_project (user_id, project_id)`),
+  table('studio_keyword_context', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      context JSON NOT NULL,
+      source VARCHAR(24) NOT NULL DEFAULT 'gsc',
+      built_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_keyword_context_project (user_id, project_id)`),
   table('studio_topics', `
       id BIGINT NOT NULL AUTO_INCREMENT,
       user_id BIGINT UNSIGNED NOT NULL,

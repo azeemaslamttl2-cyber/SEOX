@@ -1,7 +1,7 @@
 // In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
 // modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
 export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
-  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [] };
+  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [] };
   let seq = { jobs: 0, runs: 0, stages: 0, logs: 0 };
   const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
   const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
@@ -52,6 +52,13 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
       const row = { user_id, project_id, profile, source_hash, version, status, built_at };
       const i = t.profiles.findIndex((x) => String(x.user_id) === String(user_id) && x.project_id === project_id);
       if (i >= 0) t.profiles[i] = row; else t.profiles.push(row);
+      return { affectedRows: 1 };
+    }
+    if (kind === 'insert' && has(/^INSERT INTO studio_keyword_context/)) {
+      const [user_id, project_id, context, source, built_at] = p;
+      const row = { user_id, project_id, context, source, built_at };
+      const i = t.kwctx.findIndex((x) => String(x.user_id) === String(user_id) && x.project_id === project_id);
+      if (i >= 0) t.kwctx[i] = row; else t.kwctx.push(row);
       return { affectedRows: 1 };
     }
     // ---------- UPDATE ----------
@@ -140,6 +147,7 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
       let rows = null;
       if (has(/^SELECT settings FROM studio_settings/)) rows = [];
       else if (has(/FROM studio_page_snapshots/)) rows = t.snapshots.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1]).map((x) => ({ ...x }));
+      else if (has(/FROM studio_keyword_context/)) rows = t.kwctx.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1]).map((x) => ({ ...x }));
       else if (has(/FROM studio_business_profiles/)) rows = t.profiles.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1]).map((x) => ({ ...x }));
       else if (has(/FROM user_projects/)) rows = owned.has(`${p[0]}:${p[1]}`) ? [{ project_id: p[1] }] : [];
       else if (has(/^SELECT id FROM studio_jobs WHERE idempotency_key/)) rows = t.jobs.filter((j) => j.idempotency_key === p[0]).map((j) => ({ id: j.id }));
