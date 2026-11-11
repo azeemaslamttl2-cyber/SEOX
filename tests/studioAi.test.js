@@ -127,3 +127,40 @@ test('validate: types, required, enum, array limits', () => {
   assert.equal(validate({ type: 'object' }, []).ok, false);
   assert.equal(validate({ type: 'number' }, 'x').ok, false);
 });
+
+test('ledger written with ok=false on invalid_output', async () => {
+  const bad = JSON.stringify({ title: 5 });
+  const { rows, args } = setup([reply(bad), reply(bad)]);
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'invalid_output');
+  assert.equal(rows.length, 1);
+  assert.equal(JSON.parse(rows[0].params[7]).ok, false);
+  assert.ok(rows[0].params.includes(300));
+});
+
+test('ledger failure on error path does not mask the real error', async () => {
+  const bad = JSON.stringify({ title: 5 });
+  const { args } = setup([reply(bad), reply(bad)], { dbFail: true });
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'invalid_output');
+});
+
+test('total deadline: remaining < 5s throws retryable timeout', async () => {
+  const { calls, args } = setup([reply('not json'), reply(good)]);
+  let t = 0;
+  args.deps.now = () => t;
+  const orig = args.deps.fetch;
+  args.deps.fetch = async (...a) => { t += 98000; return orig(...a); };
+  await assert.rejects(callStudioAi({ ...args, totalTimeoutMs: 100000 }), (e) => e.code === 'timeout' && e.retryable === true);
+  assert.equal(calls.length, 1);
+});
+
+test('HTTP 200 with unparseable body -> upstream, no repair consumed', async () => {
+  const { calls, args } = setup([{ ok: true, status: 200, json: async () => { throw new Error('bad'); } }]);
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'upstream' && e.retryable === true);
+  assert.equal(calls.length, 1);
+});
+
+test('HTTP 200 with empty content -> upstream, no repair consumed', async () => {
+  const { calls, args } = setup([reply('')]);
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'upstream' && e.retryable === true);
+  assert.equal(calls.length, 1);
+});

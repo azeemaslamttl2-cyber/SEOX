@@ -8,6 +8,7 @@ import * as defaultDb from './mysql.js';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEFAULT_MODEL = 'deepseek-chat';
+const MIN_REMAINING_MS = 5000;
 const BACKOFF_MS = [2000, 6000];
 // Rough USD per 1M tokens (deepseek-chat list price); an estimate only.
 const PRICE_IN_PER_M = 0.27;
@@ -83,7 +84,7 @@ async function writeLedger(db, row) {
 
 export async function callStudioAi({
   db = defaultDb, env, user, projectId, feature, system, data, schema, model = DEFAULT_MODEL,
-  maxTokens = 4096, timeoutMs = 90000, retries = 2, deps = {},
+  maxTokens = 4096, timeoutMs = 90000, totalTimeoutMs = 100000, retries = 2, deps = {},
 } = {}) {
   const doFetch = deps.fetch || fetch;
   const sleep = deps.sleep || defaultSleep;
@@ -106,11 +107,21 @@ export async function callStudioAi({
   ];
 
   const usage = { in: 0, out: 0 };
+  const now = deps.now || Date.now;
+  const startedAt = now();
+  const remainingMs = () => totalTimeoutMs - (now() - startedAt);
   let repaired = false;
+  let ok = false;
 
+  // NOTE: timeout errors are NOT retried in-client (a retry would blow the tick budget);
+  // the job layer retries them (retryable: true).
   const requestOnce = async () => {
     let attempt = 0;
     for (;;) {
+      const remaining = remainingMs();
+      if (remaining < MIN_REMAINING_MS) {
+        throw new StudioAiError('timeout', `DeepSeek total time budget of ${totalTimeoutMs}ms exhausted.`, { retryable: true });
+      }
       let response;
       try {
         response = await doFetch(DEEPSEEK_API_URL, {
@@ -120,53 +131,65 @@ export async function callStudioAi({
             model, messages, temperature: 0.3, max_tokens: maxTokens,
             response_format: { type: 'json_object' }, stream: false,
           }),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(Math.min(timeoutMs, remaining)),
         });
       } catch (err) {
         if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-          throw new StudioAiError('timeout', `DeepSeek request timed out after ${timeoutMs}ms.`, { retryable: true });
+          throw new StudioAiError('timeout', `DeepSeek request timed out after ${Math.min(timeoutMs, remaining)}ms.`, { retryable: true });
         }
         if (attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
         throw new StudioAiError('upstream', `DeepSeek network error: ${redact(err?.message, apiKey)}`, { retryable: true });
       }
-      const body = await response.json().catch(() => ({}));
+      const body = await response.json().catch(() => null);
       if (!response.ok) {
         const retryable = response.status === 429 || response.status >= 500;
         if (retryable && attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
         throw new StudioAiError('upstream', `DeepSeek API error ${response.status}: ${redact(body?.error?.message, apiKey)}`, { retryable, status: response.status });
       }
+      if (!body || typeof body !== 'object') {
+        throw new StudioAiError('upstream', 'DeepSeek returned an unreadable response body.', { retryable: true });
+      }
       usage.in += Number(body?.usage?.prompt_tokens) || 0;
       usage.out += Number(body?.usage?.completion_tokens) || 0;
-      return body?.choices?.[0]?.message?.content;
+      const content = body?.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new StudioAiError('upstream', 'DeepSeek returned an empty response.', { retryable: true });
+      }
+      return content;
     }
   };
 
   let json;
-  for (;;) {
-    const content = await requestOnce();
-    let problem = null;
-    try {
-      json = parseJson(content);
-      if (schema) {
-        const result = validate(schema, json);
-        if (!result.ok) problem = `The JSON did not match the required schema: ${result.errors.slice(0, 10).join('; ')}`;
+  try {
+    for (;;) {
+      const content = await requestOnce();
+      let problem = null;
+      try {
+        json = parseJson(content);
+        if (schema) {
+          const result = validate(schema, json);
+          if (!result.ok) problem = `The JSON did not match the required schema: ${result.errors.slice(0, 10).join('; ')}`;
+        }
+      } catch {
+        problem = 'The reply was not valid JSON.';
       }
-    } catch {
-      problem = 'The reply was not valid JSON.';
+      if (!problem) break;
+      if (repaired) throw new StudioAiError('invalid_output', redact(problem, apiKey), { retryable: false });
+      repaired = true;
+      messages.push(
+        { role: 'assistant', content: content.slice(0, 8000) },
+        { role: 'user', content: `${problem} Reply again with corrected valid JSON only.` }
+      );
     }
-    if (!problem) break;
-    if (repaired) throw new StudioAiError('invalid_output', redact(problem, apiKey), { retryable: false });
-    repaired = true;
-    messages.push(
-      { role: 'assistant', content: String(content ?? '').slice(0, 8000) },
-      { role: 'user', content: `${problem} Reply again with corrected valid JSON only.` }
-    );
+    ok = true;
+  } finally {
+    if (usage.in > 0 || usage.out > 0) {
+      const cost = (usage.in * PRICE_IN_PER_M + usage.out * PRICE_OUT_PER_M) / 1e6;
+      await writeLedger(ledgerDb, {
+        userId: user?.id, projectId, feature, units: usage.in + usage.out,
+        metadata: { in: usage.in, out: usage.out, model, cost_usd_estimate: Number(cost.toFixed(6)), ok },
+      });
+    }
   }
-
-  const cost = (usage.in * PRICE_IN_PER_M + usage.out * PRICE_OUT_PER_M) / 1e6;
-  await writeLedger(ledgerDb, {
-    userId: user?.id, projectId, feature, units: usage.in + usage.out,
-    metadata: { in: usage.in, out: usage.out, model, cost_usd_estimate: Number(cost.toFixed(6)) },
-  });
   return { json, usage: { in: usage.in, out: usage.out }, model };
 }
