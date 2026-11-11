@@ -137,6 +137,43 @@ test('when approval is not required an unapproved validated article may be publi
   assert.equal((await f.publish({ mode: 'publish' })).status, 'published');
 });
 
+test('stale-pending guard works with mysql2-style local-time Dates (TZ-independent)', async () => {
+  const f = await fixture({ status: 'needs_review' });
+  // stored UTC wall-clock 09:59:00 (1 minute before now=10:00Z); mysql2 hands back a LOCAL-time Date with those components
+  f.db.t.pubs.push({ id: 50, article_id: AID, user_id: 1, project_id: 'p1', cms: 'wordpress', action: 'save_draft', status: 'pending', created_at: new Date(2026, 10, 11, 9, 59, 0), attempt: 1 });
+  await assert.rejects(f.publish(), (e) => e instanceof PublishError && e.status === 409 && e.code === 'in_progress');
+  assert.equal(f.calls.length, 0);
+});
+
+test('retry after an unknown-outcome create (timeout) adopts the existing WordPress post by slug instead of creating a second one', async () => {
+  const f = await fixture({ status: 'needs_review' });
+  f.db.t.pubs.push({ id: 60, article_id: AID, user_id: 1, project_id: 'p1', cms: 'wordpress', action: 'save_draft', status: 'error', created_at: '2026-11-11 09:00:00', attempt: 1, error_json: JSON.stringify({ code: 'timeout', message: 'WordPress did not answer' }) });
+  f.fetchImpl.reply = (url, init) => {
+    if (init.method === 'GET') return res(200, [{ id: 55, link: 'https://blog.example.com/?p=55', status: 'draft', slug: 'running-shoes' }]);
+    return res(200, { id: 55, link: 'https://blog.example.com/?p=55', status: 'draft', slug: 'running-shoes' });
+  };
+  const r = await f.publish();
+  assert.equal(r.ok, true);
+  assert.equal(r.cmsPostId, '55');
+  assert.match(f.calls[0].url, /\/wp-json\/wp\/v2\/posts\?slug=running-shoes&status=any/);
+  assert.equal(f.calls[0].method, 'GET');
+  assert.equal(f.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/posts')).length, 0, 'no second post created');
+  assert.match(f.calls[1].url, /posts\/55$/);
+});
+
+test('retry after unknown outcome with no matching post creates normally; a failed lookup does not create blindly', async () => {
+  const f = await fixture({ status: 'needs_review' });
+  f.db.t.pubs.push({ id: 60, article_id: AID, user_id: 1, project_id: 'p1', cms: 'wordpress', action: 'save_draft', status: 'error', created_at: '2026-11-11 09:00:00', attempt: 1, error_json: JSON.stringify({ code: 'network' }) });
+  f.fetchImpl.reply = (url, init) => (init.method === 'GET' ? res(200, []) : res(201, { id: 77, link: 'https://blog.example.com/?p=77', status: 'draft' }));
+  const r = await f.publish();
+  assert.equal(r.cmsPostId, '77');
+  const g = await fixture({ status: 'needs_review' });
+  g.db.t.pubs.push({ id: 60, article_id: AID, user_id: 1, project_id: 'p1', cms: 'wordpress', action: 'save_draft', status: 'error', created_at: '2026-11-11 09:00:00', attempt: 1, error_json: JSON.stringify({ code: 'timeout' }) });
+  g.fetchImpl.reply = () => res(500, { message: 'boom' });
+  await assert.rejects(g.publish(), (e) => e instanceof PublishError && e.code === 'wp_lookup_failed');
+  assert.equal(g.calls.filter((c) => c.method === 'POST').length, 0);
+});
+
 test('WordPress saving a post as pending instead of publishing is NOT reported as published', async () => {
   const f = await fixture({ status: 'ready_to_publish', validation: APPROVED });
   f.fetchImpl.reply = () => res(201, { id: 5, link: 'https://blog.example.com/?p=5', status: 'pending' });

@@ -88,9 +88,9 @@ test('serp needs both login and password', async () => {
 });
 
 test('run, stage summary, recent activity capped at 15, last processed', async () => {
-  const logs = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, run_id: 5, level: 'info', stage: 'crawl', message: `m${i}`, created_at: new Date(Date.UTC(2026, 10, 1, 0, i)) }));
+  const logs = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, run_id: 5, level: 'info', stage: 'crawl', message: `m${i}`, created_at: new Date(2026, 10, 1, 0, i) }));
   const db = makeDb({
-    runs: [{ id: 4, user_id: 1, project_id: 'p1', status: 'completed' }, { id: 5, user_id: 1, project_id: 'p1', status: 'running', started_at: new Date(Date.UTC(2026, 10, 1)) }],
+    runs: [{ id: 4, user_id: 1, project_id: 'p1', status: 'completed' }, { id: 5, user_id: 1, project_id: 'p1', status: 'running', started_at: new Date(2026, 10, 1) }],
     stages: [['crawl', 'done'], ['profile', 'done'], ['serp', 'awaiting_serp'], ['x', 'failed'], ['y', 'pending'], ['z', 'running']].map(([stage, status], i) => ({ run_id: 5, stage, topic_id: null, status, attempts: i, error: status === 'failed' ? 'boom' : null })),
     logs
   });

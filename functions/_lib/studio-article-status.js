@@ -70,11 +70,14 @@ export function deriveOptimizationStatus({ status, validation } = {}) {
   return { ...base, state: opt.reason === 'target_reached' ? 'completed' : 'stopped', stopReason: opt.reason, flagged: !!opt.flagged, note: opt.note || null, label };
 }
 
-/** Publishing label derived from the article status first; records can only refine "not published". */
+/** Publishing label: article status first, then the newest CMS-confirmed row (a live post stays "published" during a refresh); error rows only refine "not published". */
 export function derivePublishingStatus({ status, publications = [] } = {}) {
   if (status === 'published') return 'published';
   if (status === 'publishing') return 'publishing';
-  const latest = [...publications].sort((a, b) => Number(b.id) - Number(a.id))[0];
+  const sorted = [...publications].sort((a, b) => Number(b.id) - Number(a.id));
+  // A post that WordPress confirmed live stays live while the article is being refreshed/regenerated (status generating, needs_review...).
+  if (sorted.find((r) => r.status === 'published' || r.status === 'draft_saved')?.status === 'published') return 'published';
+  const latest = sorted[0];
   if (latest?.status === 'draft_saved') return 'draft_saved';
   if (latest?.status === 'error') return 'error';
   return 'not_published';

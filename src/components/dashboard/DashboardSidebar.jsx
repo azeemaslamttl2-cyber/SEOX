@@ -33,6 +33,7 @@ import {
   SquareKanban,
   Ticket,
   RefreshCcw,
+  CalendarDays,
 } from "lucide-react";
 
 const nav = [
@@ -102,6 +103,11 @@ const nav = [
     section: "AI Content Studio",
     items: [
       { label: "Studio Overview", to: "/studio/overview", icon: Sparkles },
+      { label: "Topic Strategy", to: "/studio/topics", icon: Compass },
+      { label: "All Articles", to: "/studio/articles", icon: FileSearch },
+      { label: "Article Prompts", to: "/studio/prompts", icon: MessageSquare },
+      { label: "Content Calendar", to: "/studio/calendar", icon: CalendarDays },
+      { label: "Published Articles", to: "/studio/published", icon: ListChecks },
       { label: "Studio Settings", to: "/studio/settings", icon: SlidersHorizontal },
     ],
   },

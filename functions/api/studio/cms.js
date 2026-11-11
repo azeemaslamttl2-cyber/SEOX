@@ -9,12 +9,12 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { assertProjectAccess as realAssert, StudioError } from '../../_lib/studio-access.js';
-import { defaultDb, ready, toSqlUtc } from '../../_lib/studio-store.js';
+import { defaultDb, ready, toSqlUtc, isoFromSql } from '../../_lib/studio-store.js';
 import { parsePublicHttpUrl } from '../../_lib/url-security.js';
 import { PublishError, encryptCredentials, decryptCredentials, encryptionConfigured, loadConnection } from '../../_lib/studio-publish.js';
 import { testConnection as realTest, redactSecrets, normalizeAppPassword, WpError } from '../../_lib/studio-wp.js';
 
-const iso = (v) => { if (!v) return null; const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+const iso = isoFromSql;
 
 async function present(env, row) {
   if (!row) return { connected: false };

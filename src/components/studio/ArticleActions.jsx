@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, Eye, Pencil, FileText, Brain, Sparkles, RotateCcw, Calculator, History, Check, Save, Send, Undo2, MoreHorizontal } from "lucide-react";
+import { Loader2, Eye, Pencil, FileText, Brain, Sparkles, RotateCcw, Calculator, History, Check, Save, Send, Undo2, MoreHorizontal, CloudUpload } from "lucide-react";
 import { runStudioArticleAction, openArticleInEditor, publishArticle } from "../../lib/studioApi.js";
-import { articleActions, actionOutcome, publishOutcome, editorOutcome, promptLink, detailLink } from "../../lib/studioArticlesModel.js";
+import { articleActions, cmsReady, actionOutcome, publishOutcome, editorOutcome, promptLink, detailLink } from "../../lib/studioArticlesModel.js";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 export const MSG_TONES = { danger: "border-rose-500/30 bg-rose-500/10 text-rose-200", success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200", warning: "border-amber-500/30 bg-amber-500/10 text-amber-200", info: "border-sky-500/30 bg-sky-500/10 text-sky-200" };
@@ -18,18 +18,21 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
   const [message, setMessage] = useState(null);
   const busyRef = useRef(null);
 
-  const run = useCallback(async (key, article) => {
+  const run = useCallback(async (key, article, extra = {}) => {
     if (busyRef.current || !article) return;
     if (CONFIRMS[key] && !window.confirm(CONFIRMS[key])) return;
+    if (key === "publish" && !window.confirm(`Publish this article live on ${extra.siteUrl || "the connected WordPress site"}?`)) return;
     const pid = projectId;
     busyRef.current = `${article.id}:${key}`; setBusy(busyRef.current); setMessage(null);
     let outcome;
     try {
       if (key === "edit") outcome = editorOutcome(await openArticleInEditor(pid, article.id), null);
+      else if (key === "wpDraft") outcome = publishOutcome(await publishArticle(pid, article.id, 'draft'), null, 'draft');
       else if (key === "publish") outcome = publishOutcome(await publishArticle(pid, article.id, 'publish'), null);
       else { const action = key === "saveDraft" ? "save-draft" : key; outcome = actionOutcome(action, await runStudioArticleAction(pid, article.id, action), null); }
     } catch (e) {
       if (key === "edit") outcome = editorOutcome(null, e);
+      else if (key === "wpDraft") outcome = publishOutcome(null, e, 'draft');
       else if (key === "publish") outcome = publishOutcome(null, e);
       else outcome = actionOutcome(key === "saveDraft" ? "save-draft" : key, null, e);
     }
@@ -55,17 +58,19 @@ export function ActionMessage({ message }) {
 const ITEMS = [
   ["edit", "Edit Article", Pencil], ["viewPrompt", "View Prompt", FileText], ["viewSemantic", "View Semantic Analysis", Brain],
   ["improve", "Improve", Sparkles], ["regenerate", "Regenerate", RotateCcw], ["rescore", "Recalculate Score", Calculator], ["versions", "Version History", History],
-  ["approve", "Approve", Check], ["unapprove", "Unapprove", Undo2], ["saveDraft", "Save as Draft", Save], ["publish", "Publish", Send],
+  ["approve", "Approve", Check], ["unapprove", "Unapprove", Undo2], ["saveDraft", "Mark as draft (local only)", Save],
+  ["wpDraft", "Save draft to WordPress", CloudUpload], ["publish", "Publish live", Send],
 ];
 
 /**
  * variant "bar": inline buttons (detail page). variant "row": View link + Actions toggle (table rows; parent renders the bar in an expanded row).
  * `available` = server availableActions when known.
  */
-export default function ArticleActions({ article, available = null, actions, variant = "bar", showUnapprove = false, open = false, onToggle }) {
+export default function ArticleActions({ article, available = null, actions, variant = "bar", showUnapprove = false, open = false, onToggle, cms = null }) {
   const { busy, run } = actions;
   const busyHere = busy != null;
-  const { enabled, reasons } = articleActions(article, { busy: busyHere, available });
+  const cmsConnected = cms == null ? null : cmsReady(cms);
+  const { enabled, reasons } = articleActions(article, { busy: busyHere, available, cmsConnected });
   const hrefFor = (key) => (key === "viewPrompt" ? promptLink(article) : key === "viewSemantic" ? detailLink(article.id, "semantic") : key === "versions" ? detailLink(article.id, "versions") : null);
   const items = ITEMS.filter(([k]) => k !== "unapprove" || (showUnapprove && enabled.unapprove));
 
@@ -79,7 +84,7 @@ export default function ArticleActions({ article, available = null, actions, var
         : <button key={key} type="button" disabled className={btn} title={key === "viewPrompt" ? "This article has no linked topic" : undefined}><Icon className="h-3.5 w-3.5" />{label}</button>;
     }
     return (
-      <button key={key} type="button" className={btn} disabled={!enabled[key]} title={reason} onClick={() => run(key, article)}>
+      <button key={key} type="button" className={`${btn}${key === "wpDraft" ? " border-sky-500/40 text-sky-200" : key === "publish" ? " border-rose-500/30 text-rose-200" : ""}`} disabled={!enabled[key]} title={reason} onClick={() => run(key, article, { siteUrl: cms?.siteUrl })}>
         {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}{label}
       </button>
     );

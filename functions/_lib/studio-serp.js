@@ -133,6 +133,7 @@ export async function serpOrganic({ keyword, location, language, depth = 10, own
   const { login, password } = await loadCredentials(env, deps);
   if (!login || !password) throw new NotConfiguredError();
 
+  if (!deps.callDataForSEO) { try { await (await import('./google-fetch.js')).tuneOutboundNetworking(); } catch { /* best-effort */ } }
   const call = deps.callDataForSEO || (await import('../_handlers/proxy.js')).callDataForSEO;
   const loc = typeof location === 'number' || /^\d+$/.test(String(location ?? '').trim()) ? { location_code: Number(location) } : null;
   const locName = !loc && clean(location, 120) ? { location_name: clean(location, 120) } : null;

@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { defaultDb, ready } from './studio-store.js';
+import { tuneOutboundNetworking } from './google-fetch.js';
 import {
   claimJobs, completeJob, retryJob, deadLetterJob, releaseJob, releaseStaleJobs, deadLetterExpiredJobs, parsePayload
 } from './studio-job-store.js';
@@ -151,6 +152,7 @@ async function processJob(job, { env, db, deps, results }) {
 
 export async function runDueJobs({ env = {}, db = defaultDb, lockToken = randomUUID(), limit = 3, deadlineMs = TICK_DEADLINE_MS, deps = {} } = {}) {
   await ready(db);
+  try { await tuneOutboundNetworking(); } catch { /* tuning is best-effort */ }
   const started = Date.now();
   const results = { released: 0, claimed: 0, completed: 0, failed: 0, retried: 0, dead: 0, cancelled: 0, deferred: 0, details: [] };
 

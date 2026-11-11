@@ -21,13 +21,13 @@
 import { registerHandler } from './studio-jobs.js';
 import { enqueueJob } from './studio-job-store.js';
 import { getStudioSettings } from './studio-settings.js';
-import { defaultDb, ready, toSqlUtc } from './studio-store.js';
+import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { parseArticle } from './studio-scoring.js';
 import { updateArticle, nowOf, sanitizeHtml, MIN_ARTICLE_CHARS } from './studio-articles.js';
 import { checkMetadata, checkHeadingHierarchy } from './studio-validate.js';
 import { maybeEnqueuePerformance } from './studio-performance.js';
 import { encryptWithKey, decryptWithKey, secretKeyConfigured } from './secret-crypto.js';
-import { createPost as realCreatePost, updatePost as realUpdatePost, confirmPost, redactSecrets, sanitizePostResponse, WpError } from './studio-wp.js';
+import { createPost as realCreatePost, updatePost as realUpdatePost, findPostBySlug as realFindPostBySlug, confirmPost, redactSecrets, sanitizePostResponse, WpError } from './studio-wp.js';
 
 export const PUBLISH_JOB = 'studio.publish';
 export const PENDING_STALE_MS = 10 * 60 * 1000;
@@ -50,7 +50,7 @@ const parseJson = (v, fallback) => {
   if (typeof v === 'object') return v;
   try { return JSON.parse(v) ?? fallback; } catch { return fallback; }
 };
-const iso = (v) => { if (!v) return null; const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+const iso = isoFromSql;
 
 // ---------------------------------------------------------------- credentials at rest
 
@@ -167,10 +167,12 @@ export async function publishArticle({ db = defaultDb, env = {}, userId, project
   const existing = byIdDesc.find((r) => ['draft_saved', 'published'].includes(r.status) && r.cms_post_id) || null;
 
   // concurrent / duplicate guard
+  let abandoned = false;
   for (const r of byIdDesc.filter((x) => x.status === 'pending')) {
     const age = now.getTime() - new Date(iso(r.created_at)).getTime();
     if (Number.isFinite(age) && age < PENDING_STALE_MS) throw new PublishError('A publish for this article is already in progress.', 409, 'in_progress');
     await db.update("UPDATE studio_publications SET status = 'error', error_json = ? WHERE id = ? AND status = 'pending'", [JSON.stringify({ message: 'Attempt abandoned (no result was recorded).', code: 'abandoned' }), r.id]);
+    abandoned = true;
   }
 
   const validation = parseJson(article.validation, {}) || {};
@@ -198,7 +200,22 @@ export async function publishArticle({ db = defaultDb, env = {}, userId, project
 
   const creds = await decryptCredentials(env, connection.credentials);
   const conn = { siteUrl: connection.site_url, username: creds.username, applicationPassword: creds.applicationPassword };
-  const action = existing ? 'update' : (effectivePublish ? 'publish' : 'save_draft');
+  const wp = { createPost: realCreatePost, updatePost: realUpdatePost, findPostBySlug: realFindPostBySlug, ...(deps.wp || {}) };
+  const wpOpts = { fetchImpl: deps.fetchImpl, timeoutMs: deps.timeoutMs, lookupImpl: deps.lookupImpl };
+
+  // A previous create with an UNKNOWN outcome (timeout / network error / abandoned) may have produced a post: look it up by slug
+  // and adopt it (update instead of create) so a retry can never leave two WordPress posts.
+  let adopted = null;
+  const unknownOutcome = abandoned || rows.some((r) => r.status === 'error' && !r.cms_post_id && ['timeout', 'network', 'abandoned'].includes(parseJson(r.error_json, {})?.code));
+  if (!existing && unknownOutcome && article.slug) {
+    let found = null;
+    try { found = await wp.findPostBySlug(conn, article.slug, wpOpts); } catch (error) {
+      throw new PublishError(`Could not check WordPress for a post from the earlier attempt: ${redactSecrets(error?.message || 'lookup failed', conn).slice(0, 200)}`, 502, 'wp_lookup_failed', { retryable: true });
+    }
+    const c = found ? confirmPost({ httpStatus: 200, json: found }) : null;
+    if (c?.confirmed) adopted = { id: c.id, link: c.link };
+  }
+  const action = existing || adopted ? 'update' : (effectivePublish ? 'publish' : 'save_draft');
   const attempt = rows.filter((r) => r.action === action).length + 1;
 
   const ins = await db.insert(
@@ -229,13 +246,11 @@ export async function publishArticle({ db = defaultDb, env = {}, userId, project
     content: html.replace(/<h1\b[^>]*>[\s\S]*?<\/h1>\s*/i, ''), // WordPress renders the post title as the H1
     slug: article.slug, excerpt: article.meta_description, status: effectivePublish ? 'publish' : 'draft'
   };
-  const wp = { createPost: realCreatePost, updatePost: realUpdatePost, ...(deps.wp || {}) };
-  const wpOpts = { fetchImpl: deps.fetchImpl, timeoutMs: deps.timeoutMs };
-
   let result;
   let failure = null;
   try {
-    result = existing ? await wp.updatePost(conn, existing.cms_post_id, post, wpOpts) : await wp.createPost(conn, post, wpOpts);
+    const targetId = existing?.cms_post_id ?? adopted?.id ?? null;
+    result = targetId ? await wp.updatePost(conn, targetId, post, wpOpts) : await wp.createPost(conn, post, wpOpts);
   } catch (error) {
     failure = {
       message: redactSecrets(error?.message || 'WordPress request failed.', conn).slice(0, 400),

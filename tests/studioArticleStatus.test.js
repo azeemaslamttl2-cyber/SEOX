@@ -64,7 +64,13 @@ test('publishing status never contradicts the article status', () => {
   assert.equal(derivePublishingStatus({ status: 'needs_review', publications: [] }), 'not_published');
   assert.equal(derivePublishingStatus({ status: 'published', publications: [] }), 'published');
   assert.equal(derivePublishingStatus({ status: 'publishing', publications: [] }), 'publishing');
+  // refresh of a live article: status is generating / needs_review but the CMS-confirmed post is still live
+  const live = [{ id: 1, status: 'draft_saved' }, { id: 2, status: 'published' }, { id: 3, status: 'error' }];
+  assert.equal(derivePublishingStatus({ status: 'generating', publications: live }), 'published');
+  assert.equal(derivePublishingStatus({ status: 'needs_review', publications: live }), 'published');
+  // a newer draft_saved (post downgraded to draft) means it is no longer live
+  assert.equal(derivePublishingStatus({ status: 'draft', publications: [...live, { id: 4, status: 'draft_saved' }] }), 'draft_saved');
   assert.equal(derivePublishingStatus({ status: 'draft', publications: [{ id: 2, status: 'draft_saved' }, { id: 1, status: 'error' }] }), 'draft_saved');
-  assert.equal(derivePublishingStatus({ status: 'needs_review', publications: [{ id: 3, status: 'published' }] }), 'not_published');
+  assert.equal(derivePublishingStatus({ status: 'needs_review', publications: [{ id: 3, status: 'published' }] }), 'published');
   assert.equal(derivePublishingStatus({ status: 'failed', publications: [{ id: 1, status: 'error' }] }), 'error');
 });

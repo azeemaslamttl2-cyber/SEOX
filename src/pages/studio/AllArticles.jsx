@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Link } from "react-router-dom";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
-import { fetchStudioArticles, fetchStudioTopicTree } from "../../lib/studioApi.js";
+import { fetchStudioArticles, fetchStudioTopicTree, fetchCmsConnection } from "../../lib/studioApi.js";
 import {
   chipCounts, buildListQuery, paginationModel, listState, hasActiveFilters, statusChip, publishingChip, optimizationChip, scoreView, articleTypeLabel,
   mainTopicOptions, ARTICLE_TYPES, SORTS, SCORE_TOOLTIP, detailLink, isCurrentResponse,
@@ -25,6 +25,7 @@ export default function AllArticles() {
 
   const [filters, setFilters] = useState(INITIAL);
   const [debounced, setDebounced] = useState("");
+  const [cms, setCms] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -54,9 +55,12 @@ export default function AllArticles() {
 
   // Project switch: reset everything that belongs to the previous project.
   useEffect(() => {
-    setFilters(INITIAL); setDebounced(""); setData(null); setOpenRow(null); setMains([]);
+    setFilters(INITIAL); setDebounced(""); setData(null); setOpenRow(null); setMains([]); setCms(null);
     if (!projectId) return undefined;
     const ctrl = new AbortController();
+    fetchCmsConnection(projectId, { signal: ctrl.signal })
+      .then((r) => { if (projectRef.current === projectId) setCms(r?.connection || { connected: false }); })
+      .catch(() => {});
     fetchStudioTopicTree(projectId, { signal: ctrl.signal })
       .then((r) => { if (projectRef.current === projectId) setMains(mainTopicOptions(r?.tree)); })
       .catch(() => {});
@@ -155,7 +159,7 @@ export default function AllArticles() {
                         <td className="px-2 py-2"><StudioChip tone={pub.tone}>{pub.label}</StudioChip></td>
                         <td className="px-2 py-2"><ArticleActions article={a} actions={actions} variant="row" open={openRow === a.id} onToggle={() => setOpenRow((r) => (r === a.id ? null : a.id))} /></td>
                       </tr>
-                      {openRow === a.id && <tr className="bg-white/[0.02]"><td colSpan={12} className="px-3 py-3"><ArticleActions article={a} actions={actions} /></td></tr>}
+                      {openRow === a.id && <tr className="bg-white/[0.02]"><td colSpan={12} className="px-3 py-3"><ArticleActions article={a} actions={actions} cms={cms} /></td></tr>}
                     </Fragment>
                   );
                 })}

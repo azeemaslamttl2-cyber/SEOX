@@ -159,7 +159,6 @@ const AllArticles = lazy(() => import("./pages/studio/AllArticles.jsx"));
 const ArticleDetail = lazy(() => import("./pages/studio/ArticleDetail.jsx"));
 const StudioSettings = lazy(() => import("./pages/studio/StudioSettings.jsx"));
 const PublishedArticles = lazy(() => import("./pages/studio/PublishedArticles.jsx"));
-const StudioComingSoon = lazy(() => import("./components/studio/StudioComingSoon.jsx"));
 
 /* ---- Content Writing ---- */
 const ContentLayout = lazy(() => import("./layouts/ContentLayout.jsx"));

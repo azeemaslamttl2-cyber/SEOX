@@ -80,3 +80,29 @@ test('redactSecrets removes password, base64 token and authorization headers', (
   const out = redactSecrets(`x ${PW} y ${PW.replace(/ /g, '')} Authorization: Basic ${tok} z`, conn);
   assert.ok(!out.includes('abcd') && !out.includes(tok));
 });
+
+test('SSRF: a public-looking hostname that RESOLVES to a private address is refused at connect time (no request sent)', async () => {
+  for (const address of ['10.0.0.5', '127.0.0.1', '169.254.169.254', '192.168.1.10', '::1']) {
+    const lookupImpl = async () => [{ address, family: address.includes(':') ? 6 : 4 }];
+    await assert.rejects(() => testConnection(conn, { lookupImpl }), (e) => e instanceof WpError && e.code === 'blocked_url', address);
+  }
+  // mixed answers (one public, one private) also fail closed
+  const mixed = async () => [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.1', family: 4 }];
+  await assert.rejects(() => testConnection(conn, { lookupImpl: mixed }), (e) => e.code === 'blocked_url');
+});
+
+test('SSRF: IP-literal private site URLs are refused and redirects are never followed', async () => {
+  await assert.rejects(() => testConnection({ ...conn, siteUrl: 'http://127.0.0.1' }, {}), (e) => e instanceof WpError);
+  const f = fakeFetch(() => new Response('', { status: 302, headers: { location: 'http://169.254.169.254/' } }));
+  await assert.rejects(() => testConnection(conn, { fetchImpl: f }), (e) => e.code === 'redirected');
+  assert.equal(f.calls.length, 1);
+});
+
+test('error text reflects at most a short sanitized snippet of the remote response', async () => {
+  const f = fakeFetch(() => res(500, { message: `<script>alert(1)</script> ${'x'.repeat(5000)} Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==` }));
+  await assert.rejects(() => testConnection(conn, { fetchImpl: f }), (e) => {
+    assert.ok(e.message.length < 450, String(e.message.length));
+    assert.doesNotMatch(e.message, /QWxhZGRpbjpvcGVuIHNlc2FtZQ/);
+    return true;
+  });
+});

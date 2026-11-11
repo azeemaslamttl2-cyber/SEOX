@@ -115,7 +115,7 @@ export default function ArticleDetail() {
             </dl>
           </header>
 
-          <ArticleActions article={article} available={article.availableActions} actions={actions} showUnapprove />
+          <ArticleActions article={article} available={article.availableActions} actions={actions} showUnapprove cms={detail.publishing?.cms?.connection ? { ...detail.publishing.cms.connection, connected: true } : { connected: false }} />
           <ActionMessage message={actions.message} />
 
           <nav className="flex flex-wrap gap-1 border-b border-white/10" role="tablist">

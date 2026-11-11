@@ -39,4 +39,23 @@ export async function ready(db) {
   }
 }
 
+import { fromSqlUtc } from './sync-store.js';
 export { toSqlUtc, fromSqlUtc } from './sync-store.js';
+
+/** DATETIME (stored as UTC wall-clock) -> ISO string. mysql2 Dates are local-time; fromSqlUtc reads local components as UTC. */
+export function isoFromSql(value) {
+  const d = value == null || value === '' ? null : fromSqlUtc(value);
+  return d && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
+}
+
+/** DATE column -> 'YYYY-MM-DD'. mysql2 builds DATE as a local-midnight Date, so use LOCAL components (never toISOString). */
+export function dateOnlyFromSql(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const p = (n) => String(n).padStart(2, '0');
+    return `${value.getFullYear()}-${p(value.getMonth() + 1)}-${p(value.getDate())}`;
+  }
+  return String(value).slice(0, 10);
+}
+

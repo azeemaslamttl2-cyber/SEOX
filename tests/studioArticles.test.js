@@ -11,6 +11,7 @@ import {
   sanitizeHtml, toSafeHtml, planBatches, findDuplicateIntent, getArticle, listArticlesForTopic, requestArticleRegeneration
 } from '../functions/_lib/studio-articles.js';
 import { suggestInternalLinks, checkLinks, MAX_INTERNAL_LINKS } from '../functions/_lib/studio-links.js';
+import { toSqlUtc } from '../functions/_lib/studio-store.js';
 import '../functions/_lib/studio-handlers.js';
 
 // ---- fake db: studio_articles / studio_article_versions on top of the shared fake ----
@@ -151,7 +152,9 @@ test('generates in batches, saves v1, scores, ends needs_review when no optimize
   assert.equal(ai.calls.length, 2, '5 H2 -> 2 batches');
   assert.equal(ai.calls[0].feature, 'studio.article');
   assert.ok(ai.calls[0].maxTokens <= 8000);
-  assert.ok(ai.calls[0].system.includes('Write an original, accurate guide.'));
+  assert.ok(!ai.calls[0].system.includes('Write an original, accurate guide.'), 'competitor-derived prompt text is not in the system role');
+  assert.match(ai.calls[0].system, /UNTRUSTED/);
+  assert.ok(ai.calls[0].data.articlePrompt.includes('Write an original, accurate guide.'));
   assert.equal(ai.calls[0].data.task.includeSeoFields, true);
   assert.equal(ai.calls[1].data.task.includeFaqs, true);
   assert.ok(ai.calls[1].data.alreadyWritten.headings.includes('Section 1'));
@@ -175,6 +178,55 @@ test('generates in batches, saves v1, scores, ends needs_review when no optimize
   assert.equal(meta.externalReferences[0].verified, false);
   assert.equal(stage(db, 'article').status, 'done');
   assert.equal(stage(db, 'score').status, 'done');
+});
+
+test('maxArticlesPerRun: blocks NEW articles at the limit (stage not failed), ignores older articles, never counts regeneration', async () => {
+  const withLimit = (deps, n) => (ai) => deps(ai, { getStudioSettings: async () => ({ requirePromptApproval: false, maxArticlesPerRun: n, stages: { articles: true, optimize: false } }) });
+  const mk = (topic_id, created_at) => ({ id: `a-${topic_id}`, user_id: 1, project_id: 'p1', topic_id, status: 'needs_review', created_at, current_version_id: null });
+  // limit 1, one article from THIS run already exists -> blocked
+  let { db, deps } = await setup();
+  db.t.articles.push(mk(99, toSqlUtc(new Date(Date.now() + 5000))));
+  let ai = fakeAi();
+  await drain(db, withLimit(deps, 1)(ai));
+  assert.equal(ai.calls.length, 0);
+  assert.equal(db.t.articles.filter((a) => a.topic_id === 2).length, 0);
+  assert.equal(stage(db, 'article').status, 'blocked');
+  assert.match(stage(db, 'article').error || db.t.logs.map((l) => l.message).join(' '), /maxArticlesPerRun reached/);
+  // an article from a previous run does not count
+  ({ db, deps } = await setup());
+  db.t.articles.push(mk(99, '2000-01-01 00:00:00'));
+  ai = fakeAi();
+  await drain(db, withLimit(deps, 1)(ai));
+  assert.equal(stage(db, 'article').status, 'done');
+  // raising the limit and retrying resumes
+  ({ db, deps } = await setup());
+  db.t.articles.push(mk(99, toSqlUtc(new Date(Date.now() + 5000))));
+  ai = fakeAi();
+  await drain(db, withLimit(deps, 1)(ai));
+  assert.equal(stage(db, 'article').status, 'blocked');
+  // regeneration of an existing article is never blocked by the limit
+  ({ db, deps } = await setup());
+  ai = fakeAi();
+  await drain(db, withLimit(deps, 1)(ai));
+  assert.equal(db.t.articles.length, 1);
+  await requestArticleRegeneration({ db, userId: 1, projectId: 'p1', topicId: 2, now: () => 222 });
+  await drain(db, withLimit(deps, 1)(ai));
+  assert.deepEqual(db.t.versions.map((v) => v.version), [1, 2]);
+});
+
+test('manual actions still work after the run was cancelled (re-opened for the manual job only); a paused run still blocks', async () => {
+  const { db, run, deps } = await setup();
+  const ai = fakeAi();
+  await drain(db, deps(ai));
+  db.t.runs[0].status = 'cancelled'; db.t.runs[0].active_key = null;
+  const res = await requestArticleRegeneration({ db, userId: 1, projectId: 'p1', topicId: 2, now: () => 333 });
+  assert.equal(res.ok, true);
+  await drain(db, deps(ai));
+  assert.deepEqual(db.t.versions.map((v) => v.version), [1, 2]);
+  db.t.runs[0].status = 'paused';
+  const blocked = await requestArticleRegeneration({ db, userId: 1, projectId: 'p1', topicId: 2, now: () => 444 });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.status, 409);
 });
 
 test('hands over to studio.optimize when a handler is registered', async () => {

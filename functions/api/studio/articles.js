@@ -13,7 +13,7 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { assertProjectAccess as realAssert, StudioError } from '../../_lib/studio-access.js';
-import { defaultDb, ready, toSqlUtc } from '../../_lib/studio-store.js';
+import { defaultDb, ready, toSqlUtc, isoFromSql } from '../../_lib/studio-store.js';
 import { loadTopicRows } from '../../_lib/studio-topics.js';
 import { loadCompetitorPages } from '../../_lib/studio-competitors.js';
 import { loadSemanticRows, presentTools } from '../../_lib/studio-semantic.js';
@@ -21,6 +21,8 @@ import { getKeywordContext } from '../../_lib/studio-keywords.js';
 import { loadPrompt, comparePromptTexts, requestPromptRegeneration } from '../../_lib/studio-prompts.js';
 import { sanitizeHtml, requestArticleRegeneration } from '../../_lib/studio-articles.js';
 import { requestRefresh } from '../../_lib/studio-performance.js';
+import { getStudioSettings } from '../../_lib/studio-settings.js';
+import { maybeEnqueueAutoPublish } from '../../_lib/studio-publish.js';
 import { requestOptimization, requestRescore, requestRevalidate } from '../../_lib/studio-optimize.js';
 import {
   ARTICLE_STATUSES, canTransition, resolveStatusFilter, STATUS_FILTER_ALIASES, deriveOptimizationStatus, derivePublishingStatus
@@ -34,11 +36,7 @@ const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 25;
 
 const jsonOf = (v, fallback) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v) ?? fallback; } catch { return fallback; } };
-const iso = (v) => {
-  if (!v) return null;
-  const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-};
+const iso = isoFromSql;
 const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const toId = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const articleIdOk = (v) => typeof v === 'string' && v.length > 0 && v.length <= 36 && /^[A-Za-z0-9-]+$/.test(v);
@@ -436,7 +434,18 @@ async function runAction({ db, userId, projectId, article, action, body, deps, n
     }
     const approval = { approved: true, approvedAt: now.toISOString(), approvedBy: userId, versionId: Number(article.current_version_id) };
     const ok = await guardedUpdate(db, article, { status: verdict.to, validation: JSON.stringify({ ...validation, approval }), last_error: null }, article.status, now);
-    return ok ? { status: 200, body: { ok: true, action, status: verdict.to, approval } } : { status: 409, body: { error: 'The article changed while approving. Reload and retry.', code: 'conflict' } };
+    if (ok) {
+      // Auto-publish is gated by approval: once the owner approves, enqueue the publish job (only when autoPublish AND authorizedAt are set).
+      let autoPublish = { enqueued: false, reason: 'auto_publish_off' };
+      try {
+        const settings = (await (deps.getStudioSettings || getStudioSettings)(userId, projectId, { db })) || {};
+        autoPublish = await (deps.maybeEnqueueAutoPublish || maybeEnqueueAutoPublish)({
+          db, userId, projectId, article: { ...article, validation: JSON.stringify({ ...validation, approval }) }, settings, failing: 0, nextStatus: verdict.to, deps: deps.publishDeps || {}
+        });
+      } catch { autoPublish = { enqueued: false, reason: 'error' }; }
+      return { status: 200, body: { ok: true, action, status: verdict.to, approval, autoPublishQueued: !!autoPublish.enqueued } };
+    }
+    return { status: 409, body: { error: 'The article changed while approving. Reload and retry.', code: 'conflict' } };
   }
   if (action === 'unapprove') {
     const approval = { approved: false, revokedAt: now.toISOString(), revokedBy: userId };

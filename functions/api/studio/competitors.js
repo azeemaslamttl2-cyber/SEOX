@@ -7,11 +7,11 @@
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { assertProjectAccess as realAssert, StudioError } from '../../_lib/studio-access.js';
-import { defaultDb } from '../../_lib/studio-store.js';
+import { defaultDb, isoFromSql } from '../../_lib/studio-store.js';
 import { loadTopic, loadCompetitorPages } from '../../_lib/studio-competitors.js';
 
 const jsonOf = (v, fallback) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v) ?? fallback; } catch { return fallback; } };
-const iso = (v) => { if (!v) return null; const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+const iso = isoFromSql;
 
 export function presentPage(row, full = false) {
   return {

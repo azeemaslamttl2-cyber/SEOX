@@ -9,7 +9,7 @@
  * Every function takes injectable `deps` (getGscStatus, keywordService, getSyncSettings, saveSyncSettings,
  * getProfile, now).
  */
-import { defaultDb, ready, toSqlUtc } from './studio-store.js';
+import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, enqueueStageJob } from './studio-workflow.js';
 import { getProfile } from './studio-profile.js';
@@ -48,7 +48,7 @@ export async function defaultGscStatus(userId, projectId, db) {
       ORDER BY sr.id DESC LIMIT 10`, [userId, projectId]);
   for (const row of rows || []) {
     if (!parseJson(row.summary)?.skipped) {
-      return { connected: true, synced: true, syncRunId: row.run_id, lastSyncedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null };
+      return { connected: true, synced: true, syncRunId: row.run_id, lastSyncedAt: isoFromSql(row.finished_at) };
     }
   }
   return { connected: true, synced: false, syncRunId: null, lastSyncedAt: null };

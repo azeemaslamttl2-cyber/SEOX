@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   statusChip, publishingChip, optimizationChip, scoreView, buildListQuery, chipCounts, paginationModel, listState, hasActiveFilters,
-  articleActions, actionOutcome, publishOutcome, editorOutcome, shouldPoll, mainTopicOptions, promptLink, detailLink, STATUS_CHIPS,
+  articleActions, cmsReady, actionOutcome, publishOutcome, editorOutcome, shouldPoll, mainTopicOptions, promptLink, detailLink, STATUS_CHIPS,
 } from './studioArticlesModel.js';
 
 test('status chips: one label per status, unknown falls back', () => {
@@ -58,7 +58,7 @@ test('actions follow the status table', () => {
   const act = (status, o) => articleActions({ status, topicId: 1 }, o).enabled;
   assert.equal(act('needs_review').approve, true);
   assert.equal(act('needs_review').publish, false);
-  assert.equal(act('ready_to_publish').publish, true);
+  assert.equal(act('ready_to_publish', { cmsConnected: true }).publish, true);
   assert.equal(act('ready_to_publish').approve, false);
   assert.equal(act('ready_to_publish').saveDraft, true);
   assert.equal(act('published').improve, false);
@@ -87,10 +87,32 @@ test('view prompt needs a topic', () => {
 
 test('action outcomes are honest', () => {
   assert.equal(actionOutcome('improve', { queued: true }).tone, 'info');
-  assert.match(actionOutcome('save-draft', { ok: true }).message, /not published/);
+  assert.match(actionOutcome('save-draft', { ok: true }).message, /not published|nothing was published/i);
   const c = actionOutcome('approve', null, Object.assign(new Error('Validation failing'), { status: 409 }));
   assert.equal(c.ok, false); assert.equal(c.tone, 'warning'); assert.equal(c.refresh, true);
   assert.equal(actionOutcome('approve', null, new Error('boom')).tone, 'danger');
+});
+
+test('WordPress draft and live publish are separate actions; live needs approval AND a connected CMS', () => {
+  const act = (status, o) => articleActions({ status, topicId: 1 }, o);
+  assert.equal(act('needs_review', { cmsConnected: true }).enabled.wpDraft, true);
+  assert.equal(act('needs_review', { cmsConnected: true }).enabled.publish, false);
+  assert.equal(act('ready_to_publish', { cmsConnected: true }).enabled.publish, true);
+  assert.equal(act('ready_to_publish', { cmsConnected: false }).enabled.publish, false);
+  assert.equal(act('ready_to_publish', { cmsConnected: false }).enabled.wpDraft, false);
+  assert.equal(act('ready_to_publish', { cmsConnected: null }).enabled.publish, false, 'unknown connection never enables going live');
+  assert.equal(act('failed', { cmsConnected: true }).enabled.wpDraft, false);
+  assert.match(act('needs_review').reasons.saveDraft, /Local only/);
+  assert.equal(cmsReady({ connected: true, status: 'active' }), true);
+  assert.equal(cmsReady({ connected: false }), false);
+  assert.equal(cmsReady({ connected: true, status: 'error' }), false);
+});
+
+test('publishOutcome draft mode never claims the article is live', () => {
+  const ok = publishOutcome({ confirmed: true, status: 'draft_saved', publishedUrl: 'https://x.com/?p=1' }, null, 'draft');
+  assert.equal(ok.ok, true); assert.match(ok.message, /not live/);
+  assert.equal(publishOutcome({ confirmed: false }, null, 'draft').ok, false);
+  assert.equal(publishOutcome({ confirmed: false, status: 'draft_saved', warning: 'saved but not live' }, null).ok, false);
 });
 
 test('publish: success only when confirmed', () => {

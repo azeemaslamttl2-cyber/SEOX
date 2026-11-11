@@ -1,18 +1,14 @@
 // Overview payload for the AI Content Studio dashboard. Every number is a SQL COUNT/GROUP BY scoped by
 // user_id + project_id (no sorting of JSON/TEXT columns); missing data is zero/null, never invented.
 // Integration statuses report configuration only (never keys/credentials).
-import { defaultDb, ready, fromSqlUtc } from './studio-store.js';
+import { defaultDb, ready, isoFromSql } from './studio-store.js';
 import { assertProjectAccess } from './studio-access.js';
 import { resolveDeepSeekApiKey } from './deepseek-key.js';
 import { getAdminSetting } from './app-settings.js';
 import { readLastSynced } from './keyword-intelligence.js';
 
 const GENERATING = ['pending', 'researching', 'analyzing', 'prompt_generated', 'generating'];
-const iso = (v) => {
-  if (!v) return null;
-  const d = v instanceof Date ? v : fromSqlUtc(v) || new Date(v);
-  return d && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
-};
+const iso = (v) => (v ? isoFromSql(v) : null);
 const missingTable = (e) => e?.code === 'ER_NO_SUCH_TABLE';
 const tally = (rows, key = 'status') => {
   const out = {};
@@ -57,7 +53,7 @@ async function integrations({ db, env, deps }, userId, projectId) {
     try {
       const row = await db.queryOne('SELECT cms, status, last_error FROM studio_cms_connections WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
       if (!row) return { status: 'not_configured', detail: 'No CMS connection' };
-      return { status: row.status === 'connected' ? 'connected' : String(row.status || 'pending'), detail: row.last_error ? 'Last connection check failed' : `${row.cms || 'wordpress'} connection` };
+      return { status: ['connected', 'active'].includes(row.status) ? 'connected' : String(row.status || 'pending'), detail: row.last_error ? 'Last connection check failed' : `${row.cms || 'wordpress'} connection` };
     } catch (e) {
       if (missingTable(e)) return { status: 'not_configured', detail: 'No CMS connection' };
       return { status: 'error', detail: 'Could not read CMS status' };

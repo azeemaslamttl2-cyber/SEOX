@@ -88,3 +88,17 @@ test('provider errors are typed retryable or permanent, without leaking credenti
   await assert.rejects(fail(Object.assign(new Error('bad'), { status: 400, data: { tasks: [{ status_code: 40200 }] } })), (e) => e.retryable === false);
   await assert.rejects(fail(Object.assign(new Error('bad'), { status: 400, data: { tasks: [{ status_code: 50000 }] } })), (e) => e.retryable === true);
 });
+
+test('callDataForSEO always carries a timeout signal unless the caller supplies one', async () => {
+  const { callDataForSEO } = await import('../functions/_handlers/proxy.js');
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => { seen.push(init.signal); return new Response(JSON.stringify({ tasks: [{ status_code: 20000, result: [] }] }), { status: 200 }); };
+  try {
+    await callDataForSEO('https://api.dataforseo.com/x', {}, 'Basic x');
+    const own = new AbortController();
+    await callDataForSEO('https://api.dataforseo.com/x', {}, 'Basic x', { signal: own.signal });
+  } finally { globalThis.fetch = real; }
+  assert.ok(seen[0] instanceof AbortSignal);
+  assert.notEqual(seen[0], seen[1]);
+});

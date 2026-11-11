@@ -157,8 +157,9 @@ async function resolveDataForSeoCredentials(body = {}, env) {
     };
 }
 
-export async function callDataForSEO(endpoint, postData, authHeader) {
+export async function callDataForSEO(endpoint, postData, authHeader, { signal } = {}) {
     const response = await fetch(endpoint, {
+        signal: signal || AbortSignal.timeout(30000),
         method: 'POST',
         headers: {
             'Authorization': authHeader,

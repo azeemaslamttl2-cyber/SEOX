@@ -93,12 +93,16 @@ const RULES = {
   regenerate: [...EDITABLE, 'failed'], rescore: [...EDITABLE, 'published', 'failed'], revalidate: [...EDITABLE, 'published', 'failed'], 'select-version': [...EDITABLE, 'failed']
 };
 const ALWAYS_VIEW = ['view'];
+const WP_DRAFT_FROM = ['needs_review', 'draft', 'ready_to_publish'];
 
 /**
  * Which row/bar actions are enabled. `available` (detail API availableActions) overrides the local table.
  * Returns { enabled: Set-like object, reasons } keyed by button id.
  */
-export function articleActions(article, { busy = false, available = null } = {}) {
+export const cmsReady = (conn) => !!conn && conn.connected !== false && ['active', 'connected'].includes(conn.status);
+
+/** `cmsConnected`: true / false / null (unknown). Saving a WordPress draft needs a connection; going live needs a KNOWN connection. */
+export function articleActions(article, { busy = false, available = null, cmsConnected = null } = {}) {
   const status = article?.status;
   const allowed = (a) => (Array.isArray(available) ? available.includes(a) : (RULES[a] || []).includes(status));
   const has = !!article;
@@ -116,16 +120,19 @@ export function articleActions(article, { busy = false, available = null } = {})
     approve: on(allowed('approve')),
     unapprove: on(allowed('unapprove')),
     saveDraft: on(allowed('save-draft')),
-    publish: on(status === 'ready_to_publish')
+    wpDraft: on(WP_DRAFT_FROM.includes(status) && cmsConnected !== false),
+    publish: on(status === 'ready_to_publish' && cmsConnected === true)
   };
   const reasons = {};
   if (has && isLive) reasons.all = `Article is ${statusChip(status).label.toLowerCase()}; actions unlock when it finishes.`;
   if (has && !enabled.approve && !isLive) reasons.approve = status === 'ready_to_publish' ? 'Already approved.' : (status === 'published' ? 'Already published.' : 'Approval is available for Needs Review or Draft articles.');
-  if (has && !enabled.publish && !isLive) reasons.publish = status === 'published' ? 'Already published.' : 'Approve the article first (Ready to Publish).';
+  if (has && !enabled.publish && !isLive) reasons.publish = status === 'published' ? 'Already published.' : (status !== 'ready_to_publish' ? 'Approve the article first (Ready to Publish).' : 'Connect WordPress in Settings first.');
+  if (has && !enabled.wpDraft && !isLive) reasons.wpDraft = cmsConnected === false ? 'Connect WordPress in Settings first.' : 'Only Needs Review, Draft or Ready to Publish articles can be saved to WordPress.';
+  if (has) reasons.saveDraft = 'Local only: marks the article as a draft in the Studio. Nothing is sent to WordPress.';
   return { enabled, reasons, view: ALWAYS_VIEW };
 }
 
-const STATUS_LABEL_FOR_ACTION = { improve: 'Improve', regenerate: 'Regenerate', rescore: 'Recalculate score', revalidate: 'Revalidate', approve: 'Approve', unapprove: 'Unapprove', 'save-draft': 'Save as draft', 'select-version': 'Use this version' };
+const STATUS_LABEL_FOR_ACTION = { improve: 'Improve', regenerate: 'Regenerate', rescore: 'Recalculate score', revalidate: 'Revalidate', approve: 'Approve', unapprove: 'Unapprove', 'save-draft': 'Mark as draft (local)', 'select-version': 'Use this version' };
 
 /** Outcome message for a POST /api/studio/articles action. */
 export function actionOutcome(action, res, err) {
@@ -137,18 +144,23 @@ export function actionOutcome(action, res, err) {
   if (res?.queued) return { ok: true, tone: 'info', message: `${label} queued. The article updates here when the job finishes.`, refresh: true };
   if (action === 'select-version') return { ok: true, tone: 'success', message: 'Version restored as a new version. Score and validation are being recalculated.', refresh: true };
   if (action === 'approve') return { ok: true, tone: 'success', message: 'Article approved and marked Ready to Publish.', refresh: true };
-  if (action === 'save-draft') return { ok: true, tone: 'success', message: 'Saved as draft in the Studio. It was not published.', refresh: true };
+  if (action === 'save-draft') return { ok: true, tone: 'success', message: 'Marked as a local draft in the Studio. Nothing was sent to WordPress and nothing was published.', refresh: true };
   return { ok: true, tone: 'success', message: `${label} done.`, refresh: true };
 }
 
 /** Publish / open-in-editor are provided by later tasks; 404/405/501 mean "not there yet". Success only if the API confirms. */
 const unavailable = (e) => e && [404, 405, 501].includes(e.status);
-export function publishOutcome(res, err) {
+export function publishOutcome(res, err, mode = 'publish') {
   if (err) {
     if (unavailable(err)) return { ok: false, tone: 'warning', message: 'Publishing is not available yet. Nothing was published.' };
     if (err.status === 409) return { ok: false, tone: 'warning', message: err.message || 'This article cannot be published right now. Nothing was published.' };
     return { ok: false, tone: 'danger', message: err.message || 'Publishing failed. Nothing was published.' };
   }
+  if (mode === 'draft') {
+    if (res && res.confirmed === true && res.status !== 'published') return { ok: true, tone: 'success', message: res.publishedUrl ? `Draft saved to WordPress (not live): ${res.publishedUrl}` : 'Draft saved to WordPress (confirmed). It is not live.' };
+    return { ok: false, tone: 'info', message: 'The draft request was not confirmed by WordPress. Check the Publishing tab for the real status.' };
+  }
+  if (res && res.warning) return { ok: false, tone: 'warning', message: res.warning };
   if (res && res.confirmed === true) return { ok: true, tone: 'success', message: res.publishedUrl ? `Published: ${res.publishedUrl}` : 'Published (confirmed by the CMS).' };
   return { ok: false, tone: 'info', message: 'The publish request was accepted but not confirmed yet. Check the Publishing tab for the real status.' };
 }

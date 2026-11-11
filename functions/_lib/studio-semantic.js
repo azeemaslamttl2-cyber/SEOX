@@ -9,7 +9,7 @@
  * REQUIRE an AI key (entities_generator, grammar, unique_ngrams, skip_gram) are not run without one: the row
  * stays `pending` with the config message (shown as awaiting_config) and the stage is `awaiting`.
  */
-import { defaultDb, ready, toSqlUtc } from './studio-store.js';
+import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
@@ -153,11 +153,7 @@ export async function loadSemanticRows(db, topicId) {
   return new Map(rows.map((r) => [r.tool, { ...r, result: parseJson(r.result, null) }]));
 }
 
-const isoOf = (v) => {
-  if (!v) return null;
-  const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-};
+const isoOf = isoFromSql;
 
 /** Pure read model of one topic's seven tools (also used by the API). */
 export function presentTools(rows) {

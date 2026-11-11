@@ -1,13 +1,18 @@
 /**
  * Minimal WordPress REST client for AI Content Studio publishing.
  * - Auth: HTTP Basic with a WordPress Application Password (username:application-password).
- * - Every outbound call goes through parsePublicHttpUrl + fetchPublicHttpUrl (SSRF safe: no private / local hosts,
- *   redirects are NOT followed, so the Authorization header can never be replayed to another host).
+ * - Every outbound call goes through parsePublicHttpUrl AND a DNS-pinned connect-time lookup (makeSafeLookup: a hostname that
+ *   resolves to any non-public address is refused), so a public-looking name cannot reach the internal network.
+ *   Redirects are NOT followed, so the Authorization header can never be replayed to another host.
  * - Errors are normalised to WpError { code, httpStatus, message } and every message is scrubbed of the credentials,
  *   the Basic token and Authorization headers. Nothing here logs.
  * Functions take `conn = { siteUrl, username, applicationPassword }` and `opts = { fetchImpl, timeoutMs }` (tests inject fetchImpl).
  */
-import { fetchPublicHttpUrl, parsePublicHttpUrl } from './url-security.js';
+import http from 'node:http';
+import https from 'node:https';
+import { parsePublicHttpUrl } from './url-security.js';
+import { makeSafeLookup, isNonPublicIpLiteral } from './sync-crawl-fetch.js';
+import { tuneOutboundNetworking } from './google-fetch.js';
 
 export const WP_TIMEOUT_MS = 20000;
 const MAX_ERROR_CHARS = 300;
@@ -62,7 +67,39 @@ function endpoint(base, path) {
   return `${base.origin}${prefix}/wp-json/wp/v2/${path}`;
 }
 
-const defaultFetch = (url, init) => fetchPublicHttpUrl(url, { ...init, maxRedirects: 0 });
+const MAX_RESPONSE_BYTES = 2_000_000;
+
+/**
+ * Node http(s) transport with a connect-time safe lookup. Resolves a minimal fetch-like Response ({ status, headers.get, text() }).
+ * `lookupImpl` is a test seam for the DNS resolver. Redirects are returned as-is (never followed).
+ */
+export function safeNodeFetch(url, init = {}, { lookupImpl } = {}) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = parsePublicHttpUrl(url); } catch (e) { reject(Object.assign(new Error(e.message || 'URL not allowed'), { code: 'SSRF_BLOCKED' })); return; }
+    if (isNonPublicIpLiteral(u.hostname)) { reject(Object.assign(new Error('address not allowed'), { code: 'SSRF_BLOCKED' })); return; }
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { method: init.method || 'GET', headers: init.headers, lookup: makeSafeLookup(lookupImpl), signal: init.signal, agent: false }, (res) => {
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => { total += c.length; if (total <= MAX_RESPONSE_BYTES) chunks.push(c); });
+      res.on('error', reject);
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          status: res.statusCode,
+          headers: { get: (n) => { const v = res.headers[String(n).toLowerCase()]; return Array.isArray(v) ? v.join(', ') : v ?? null; } },
+          text: async () => text
+        });
+      });
+    });
+    req.on('error', reject);
+    if (init.body) req.write(init.body);
+    req.end();
+  });
+}
+
+const defaultFetch = (url, init) => safeNodeFetch(url, init);
 
 function describeHttp(status, json, conn) {
   const wpMessage = clip(redactSecrets(json?.message || '', conn));
@@ -77,9 +114,11 @@ function describeHttp(status, json, conn) {
 }
 
 /** One WordPress REST call. Resolves { status, json } for 2xx; throws WpError otherwise. */
-export async function wpRequest(conn, method, path, body, { fetchImpl = defaultFetch, timeoutMs = WP_TIMEOUT_MS } = {}) {
+export async function wpRequest(conn, method, path, body, { fetchImpl: injected, lookupImpl, timeoutMs = WP_TIMEOUT_MS } = {}) {
+  const fetchImpl = injected || (lookupImpl ? (u, i) => safeNodeFetch(u, i, { lookupImpl }) : defaultFetch);
   const base = validateConn(conn);
   const url = endpoint(base, path);
+  if (!injected) { try { await tuneOutboundNetworking(); } catch { /* tuning is best-effort */ } }
   const token = Buffer.from(`${conn.username}:${normalizeAppPassword(conn.applicationPassword)}`).toString('base64');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -94,7 +133,7 @@ export async function wpRequest(conn, method, path, body, { fetchImpl = defaultF
   } catch (error) {
     if (error instanceof WpError) throw error;
     if (error?.name === 'AbortError') throw new WpError(`WordPress did not answer within ${Math.round(timeoutMs / 1000)} seconds.`, { code: 'timeout' });
-    const blocked = /not allowed|private|local|Invalid/i.test(String(error?.message || ''));
+    const blocked = error?.code === 'SSRF_BLOCKED' || /not allowed|private|local|Invalid/i.test(String(error?.message || ''));
     throw new WpError(blocked ? clip(redactSecrets(error.message, conn)) : 'Could not reach the WordPress site (network error).', { code: blocked ? 'blocked_url' : 'network' });
   } finally {
     clearTimeout(timer);
@@ -159,6 +198,13 @@ export function sanitizePostResponse(json) {
 export async function createPost(conn, post, opts) {
   const { status, json } = await wpRequest(conn, 'POST', 'posts', postBody(post), opts);
   return { httpStatus: status, json };
+}
+
+/** Looks up an existing post by slug in any status (used to adopt a post whose create had an unknown outcome). Returns the post JSON or null. */
+export async function findPostBySlug(conn, slug, opts) {
+  const { json } = await wpRequest(conn, 'GET', `posts?slug=${encodeURIComponent(String(slug))}&status=any&_fields=id,link,status,slug`, null, opts);
+  const list = Array.isArray(json) ? json : [];
+  return list.find((p) => p && String(p.slug) === String(slug)) || list[0] || null;
 }
 
 export async function updatePost(conn, postId, post, opts) {

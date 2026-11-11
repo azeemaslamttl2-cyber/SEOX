@@ -7,7 +7,7 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { assertProjectAccess as realAssert, StudioError } from '../../_lib/studio-access.js';
-import { defaultDb } from '../../_lib/studio-store.js';
+import { defaultDb, isoFromSql } from '../../_lib/studio-store.js';
 import { getStudioSettings } from '../../_lib/studio-settings.js';
 import { loadTopicRows } from '../../_lib/studio-topics.js';
 import {
@@ -17,11 +17,7 @@ import '../../_lib/studio-handlers.js';
 
 const MAX_PROMPT_BODY = 60000;
 const jsonOf = (v, fallback) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v) ?? fallback; } catch { return fallback; } };
-const iso = (v) => {
-  if (!v) return null;
-  const d = v instanceof Date ? v : new Date(String(v).includes('T') ? v : `${String(v).replace(' ', 'T')}Z`);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-};
+const iso = isoFromSql;
 const toId = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 
 function presentVersion(row) {

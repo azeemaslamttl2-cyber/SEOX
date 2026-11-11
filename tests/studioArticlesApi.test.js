@@ -291,6 +291,26 @@ test('actions: validation -> 400', async () => {
   assert.equal((await call('POST', 'projectId=p1', [1])).status, 400);
 });
 
+test('approve enqueues an auto-publish job ONLY when autoPublish AND autoPublishAuthorizedAt are set (never by default)', async () => {
+  const run = async (settings) => {
+    const f = await fixture();
+    f.article(2).validation = validationOf(PASS_CHECKS);
+    const before = f.db.t.jobs.filter((j) => j.job_type === 'studio.publish').length;
+    const res = await handleStudioArticlesRequest(
+      { request: new Request('http://x/api/studio/articles?projectId=p1', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: UUID(2), action: 'approve' }) }), env: {} },
+      { db: f.db, requireUser: async () => ({ uid: 1 }), getStudioSettings: async () => settings }
+    );
+    assert.equal(res.status, 200);
+    return { body: await res.json(), jobs: f.db.t.jobs.filter((j) => j.job_type === 'studio.publish').length - before };
+  };
+  assert.equal((await run({ requireArticleApproval: true, autoPublish: false, autoPublishAuthorizedAt: null })).jobs, 0);
+  assert.equal((await run({ requireArticleApproval: true, autoPublish: true, autoPublishAuthorizedAt: null })).jobs, 0);
+  assert.equal((await run({ requireArticleApproval: true, autoPublish: false, autoPublishAuthorizedAt: '2026-11-11T00:00:00Z' })).jobs, 0);
+  const on = await run({ requireArticleApproval: true, autoPublish: true, autoPublishAuthorizedAt: '2026-11-11T00:00:00Z' });
+  assert.equal(on.jobs, 1);
+  assert.equal(on.body.autoPublishQueued, true);
+});
+
 test('approve: needs_review -> ready_to_publish when validation has no fail; records approval', async () => {
   const { call, json, article } = await fixture();
   article(2).validation = validationOf(PASS_CHECKS);

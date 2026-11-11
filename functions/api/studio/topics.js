@@ -7,7 +7,7 @@ import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/h
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { assertProjectAccess as realAssert, StudioError } from '../../_lib/studio-access.js';
 import * as realTopics from '../../_lib/studio-topics.js';
-import { defaultDb, toSqlUtc } from '../../_lib/studio-store.js';
+import { defaultDb, toSqlUtc, dateOnlyFromSql } from '../../_lib/studio-store.js';
 import '../../_lib/studio-handlers.js';
 
 const APPROVALS = ['proposed', 'approved', 'rejected'];
@@ -17,11 +17,7 @@ const MAX_BULK = 200;
 const SEMANTIC_TOOLS = 7;
 
 const jsonOf = (v, fallback) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v) ?? fallback; } catch { return fallback; } };
-const dateOnly = (v) => {
-  if (v == null) return null;
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v).slice(0, 10);
-};
+const dateOnly = dateOnlyFromSql;
 const inList = (ids) => ids.map(() => '?').join(', ');
 
 export function presentTopic(row, statuses = {}) {
