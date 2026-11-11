@@ -328,7 +328,7 @@ test('API: tree with derived statuses, PUT flags edits, bulk approve enqueues co
   const rs = tree.find((t) => t.name === 'Running Shoes');
   assert.equal(rs.children.length, 1);
   assert.equal(rs.children[0].parentId, rs.id);
-  assert.deepEqual(rs.statuses, { research: 'done', semantic: 'done', prompt: 'approved', article: 'draft', score: 88.5, publishing: 'draft_saved' });
+  assert.deepEqual(rs.statuses, { research: 'done', semantic: 'done', prompt: 'approved', article: 'draft', articleId: 'art-1', articleStatus: 'draft', score: 88.5, publishing: 'draft_saved' });
   assert.equal(tree.find((t) => t.name === 'Trail Shoes').statuses.article, 'none');
 
   const put = await (await call('PUT', '?projectId=p1', { id: rs.id, priority: 77, name: 'Edited', plannedDate: '2027-03-01' })).json();

@@ -40,7 +40,7 @@ export function presentTopic(row, statuses = {}) {
 
 /** Per-topic derived stage statuses from the real tables (simple IN-list queries, no joins, no JSON ordering). */
 export async function loadStatuses(db, userId, projectId, topicIds) {
-  const out = new Map(topicIds.map((id) => [id, { research: 'none', semantic: 'none', prompt: 'none', article: 'none', score: null, publishing: 'none' }]));
+  const out = new Map(topicIds.map((id) => [id, { research: 'none', semantic: 'none', prompt: 'none', article: 'none', articleId: null, articleStatus: null, score: null, publishing: 'none' }]));
   if (!topicIds.length) return out;
   const marks = inList(topicIds);
   const scoped = [userId, projectId];
@@ -71,6 +71,8 @@ export async function loadStatuses(db, userId, projectId, topicIds) {
   for (const a of articles) {
     const cur = out.get(Number(a.topic_id));
     cur.article = a.status;
+    cur.articleStatus = a.status;
+    cur.articleId = a.id;
     cur.score = a.score == null ? null : Number(a.score);
     articleOf.set(String(a.id), Number(a.topic_id));
   }

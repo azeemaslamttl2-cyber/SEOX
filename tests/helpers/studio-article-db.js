@@ -24,11 +24,28 @@ export function createArticleDb() {
       A.push({ current_version_id: null, score: null, score_json: null, validation: null, internal_links: null, last_error: null, ...row });
       return { affectedRows: 1 };
     }
-    if ((m = sql.match(/^UPDATE studio_articles SET (.+) WHERE id = \? AND user_id = \? AND project_id = \?$/))) {
+    if ((m = sql.match(/^SELECT ([\w, ]+) FROM studio_articles WHERE user_id = \? AND project_id = \?$/))) {
+      const cols = m[1].split(',').map((c) => c.trim());
+      return A.filter((a) => String(a.user_id) === String(p[0]) && a.project_id === p[1]).map((a) => Object.fromEntries(cols.map((c) => [c, a[c] ?? null])));
+    }
+    if ((m = sql.match(/^SELECT ([\w, ]+) FROM studio_articles WHERE id IN \(([?, ]+)\) AND user_id = \? AND project_id = \?$/))) {
+      const cols = m[1].split(',').map((c) => c.trim());
+      const n = m[2].split(',').length;
+      return A.filter((a) => p.slice(0, n).includes(a.id) && String(a.user_id) === String(p[n]) && a.project_id === p[n + 1]).map((a) => Object.fromEntries(cols.map((c) => [c, a[c] ?? null])));
+    }
+    if ((m = sql.match(/^UPDATE studio_articles SET (.+) WHERE id = \? AND user_id = \? AND project_id = \?( AND status = \?)?$/))) {
       const cols = m[1].split(',').map((c) => c.trim().replace(/ = \?$/, ''));
-      const a = A.find((x) => x.id === p[cols.length] && String(x.user_id) === String(p[cols.length + 1]) && x.project_id === p[cols.length + 2]);
+      const a = A.find((x) => x.id === p[cols.length] && String(x.user_id) === String(p[cols.length + 1]) && x.project_id === p[cols.length + 2] && (!m[2] || x.status === p[cols.length + 3]));
       cols.forEach((c, i) => { if (a) a[c] = p[i]; });
       return { affectedRows: a ? 1 : 0 };
+    }
+    if ((m = sql.match(/^SELECT ([\w, ]+) FROM studio_article_versions WHERE article_id = \?$/))) {
+      const cols = m[1].split(',').map((c) => c.trim());
+      return V.filter((v) => v.article_id === p[0]).map((v) => Object.fromEntries(cols.map((c) => [c, v[c] ?? null])));
+    }
+    if ((m = sql.match(/^SELECT ([\w, *]+) FROM studio_article_versions WHERE id = \? AND article_id = \? LIMIT 1$/))) {
+      const v = V.find((x) => Number(x.id) === Number(p[0]) && x.article_id === p[1]);
+      return v ? { ...v } : null;
     }
     if (sql.startsWith('SELECT * FROM studio_article_versions WHERE article_id = ?')) return V.filter((v) => v.article_id === p[0]).map((v) => ({ ...v }));
     if (sql.startsWith('SELECT MAX(version) AS v FROM studio_article_versions')) { const vs = V.filter((v) => v.article_id === p[0]).map((v) => v.version); return { v: vs.length ? Math.max(...vs) : null }; }
