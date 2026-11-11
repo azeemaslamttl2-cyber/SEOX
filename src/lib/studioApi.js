@@ -101,3 +101,23 @@ export const compareStudioPrompts = (projectId, a, b) =>
 
 export const generateStudioArticle = (projectId, id) =>
   studioRequest('POST', 'prompts', { query: { projectId }, body: { action: 'generate-article', id } });
+
+export const fetchStudioArticles = (query, { signal } = {}) =>
+  studioRequest('GET', 'articles', { query, signal });
+
+export const fetchStudioArticle = (projectId, id, { compareA, compareB, signal } = {}) =>
+  studioRequest('GET', 'articles', { query: { projectId, id, compareA, compareB }, signal });
+
+export const runStudioArticleAction = (projectId, id, action, extra = {}) =>
+  studioRequest('POST', 'articles', { query: { projectId }, body: { id, action, ...extra } });
+
+// Provided by Phase 7/8 backends; the UI handles 404/405/501 as "not available yet".
+export const openArticleInEditor = (projectId, articleId) =>
+  studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'open' } });
+
+// Stores edits made in the Semantic Writer editor as a new Studio version (no-op when nothing changed).
+export const pullFromEditor = (projectId, articleId) =>
+  studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'pull' } });
+
+export const publishArticle = (projectId, articleId) =>
+  studioRequest('POST', 'publish', { body: { projectId, articleId } });
