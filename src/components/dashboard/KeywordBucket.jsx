@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
-import { GSC_BUCKET_KINDS, buildGscBucketList } from "../../lib/keywordBucketLists.js";
+import KeywordBucketGscView from "./KeywordBucketGscView.jsx";
+import useKeywordBucketGsc from "../../hooks/useKeywordBucketGsc.js";
+import { isGscTab } from "../../lib/keywordBucketModel.js";
 
 const ENDPOINT = "/api/keywords/bucket";
-const MAX_GSC_ROWS = 500;
 const TABS = [
   { id: "ai", label: "AI Keywords" },
-  ...Object.entries(GSC_BUCKET_KINDS).map(([id, c]) => ({ id, label: c.label })),
+  { id: "new", label: "New Keywords" },
+  { id: "low-hanging", label: "Low Hanging" },
+  { id: "lost", label: "Lost" },
   { id: "saved", label: "Saved" },
 ];
 
@@ -133,19 +136,15 @@ export default function KeywordBucket({ project }) {
   const keywords = bucket?.keywords || [];
   const busy = status === "loading" || status === "generating";
 
-  // New / Low Hanging / Lost come from the Search Console snapshots those pages save on the project.
-  const projectData = project?.project_data || project?.projectData;
-  const gscLists = useMemo(
-    () => Object.fromEntries(Object.keys(GSC_BUCKET_KINDS).map((kind) => [kind, buildGscBucketList(projectData, kind)])),
-    [projectData]
-  );
+  // New / Low Hanging / Lost come from the server-side keyword intelligence dataset (one dashboard request per project + range).
+  const gsc = useKeywordBucketGsc(projectId, tab);
   const isAi = tab === "ai";
   const isSaved = tab === "saved";
-  const gscConfig = GSC_BUCKET_KINDS[tab];
-  const gscList = gscLists[tab];
-  const isLost = tab === "lost";
-  const countFor = (id) => (id === "ai" ? keywords.length : id === "saved" ? savedList.length : gscLists[id]?.rows.length || 0);
-  const shownRows = gscList ? gscList.rows.slice(0, MAX_GSC_ROWS) : [];
+  const isGsc = isGscTab(tab);
+  const gscCounts = gsc.dashboard.status === "ready" && gsc.dashboard.data?.syncState === "ready" ? gsc.dashboard.data.counts : null;
+  const GSC_COUNT_KEYS = { new: "new", "low-hanging": "lowHanging", lost: "lostTotal" };
+  const countFor = (id) =>
+    id === "ai" ? keywords.length : id === "saved" ? savedList.length : gscCounts ? Number(gscCounts[GSC_COUNT_KEYS[id]]) || 0 : "--";
 
   return (
     <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
@@ -159,9 +158,7 @@ export default function KeywordBucket({ project }) {
             {bucket.saved === false ? " · not saved" : ""} · estimates by DeepSeek
           </span>
         )}
-        {!isAi && !isSaved && gscList?.hasData && gscList.fetchedAt && (
-          <span className="text-[11px] text-white/35">Search Console · updated {new Date(gscList.fetchedAt).toLocaleString()}</span>
-        )}
+        {isGsc && <span className="text-[11px] text-white/35">Search Console</span>}
         {isAi && (
           <button
             type="button"
@@ -251,63 +248,7 @@ export default function KeywordBucket({ project }) {
         </div>
       )}
 
-      {!isAi && !isSaved && shownRows.length > 0 && (
-        <div className="max-h-96 overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
-              <tr>
-                <th className="px-6 py-2 font-semibold">Keyword</th>
-                <th className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. clicks" : "Clicks"}</th>
-                <th className="px-3 py-2 text-right font-semibold">{isLost ? "Prev. impressions" : "Impressions"}</th>
-                <th className="px-6 py-2 text-right font-semibold">{isLost ? "Prev. position" : "Position"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shownRows.map((row) => {
-                const position = isLost ? row.prevPosition : row.position;
-                return (
-                  <tr key={row.keyword} className="border-t border-white/5">
-                    <td className="px-6 py-2 text-white/80">{row.keyword}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-white/60">{(isLost ? row.prevClicks : row.clicks).toLocaleString()}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-white/60">{(isLost ? row.prevImpressions : row.impressions).toLocaleString()}</td>
-                    <td className="px-6 py-2 text-right tabular-nums text-white/60">{position ? position.toFixed(1) : "--"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {gscList.rows.length > MAX_GSC_ROWS && (
-            <p className="border-t border-white/5 px-6 py-2 text-[11px] text-white/40">
-              Showing the top {MAX_GSC_ROWS} of {gscList.rows.length.toLocaleString()}.{" "}
-              <Link to={gscConfig.path} className="font-semibold underline">View all</Link>
-            </p>
-          )}
-        </div>
-      )}
-
-      {!isAi && !isSaved && shownRows.length === 0 && (
-        <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
-            <FolderOpen className="h-7 w-7 text-white/20" />
-          </div>
-          <p className="mt-4 text-sm font-medium text-white/50">
-            {gscList?.hasData ? gscConfig.empty : `No ${gscConfig.label} data saved for this project yet`}
-          </p>
-          {!gscList?.hasData && (
-            <>
-              <p className="mt-1 max-w-sm text-xs text-white/35">
-                Open {gscConfig.label} once to load the Search Console data for this project. It is saved and shown here afterwards.
-              </p>
-              <Link
-                to={gscConfig.path}
-                className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20"
-              >
-                Open {gscConfig.label}
-              </Link>
-            </>
-          )}
-        </div>
-      )}
+      {isGsc && <KeywordBucketGscView gsc={gsc} tab={tab} />}
 
       {isSaved && savedList.length > 0 && (
         <div className="max-h-96 overflow-auto">

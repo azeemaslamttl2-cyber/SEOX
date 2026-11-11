@@ -1,0 +1,219 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { FolderOpen, Loader2 } from "lucide-react";
+import RelevanceBadge from "../keywords/RelevanceBadge.jsx";
+import {
+  RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel,
+} from "../../lib/keywordIntelUi.js";
+import { DISPLAY_LIMIT, bucketSummary, cardsFromCounts } from "../../lib/keywordBucketModel.js";
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TAB_LABELS = { new: "New Keywords", "low-hanging": "Low Hanging Keywords", lost: "Lost Keywords" };
+const INPUT = "rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-white/80";
+
+function RangeSelect({ range, from, to, onChange }) {
+  const [draft, setDraft] = useState({ from, to });
+  useEffect(() => setDraft({ from, to }), [from, to]);
+  const commit = (next) => {
+    setDraft(next);
+    if (ISO_DAY.test(next.from) && ISO_DAY.test(next.to)) onChange({ range: "custom", ...next });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="sr-only" htmlFor="kb-range">Date range</label>
+      <select
+        id="kb-range"
+        value={range}
+        onChange={(event) => onChange({ range: event.target.value, from: draft.from, to: draft.to })}
+        className={INPUT}
+      >
+        {RANGE_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value} className="bg-[#171a2b]">{option.label}</option>
+        ))}
+      </select>
+      {range === "custom" && (
+        <>
+          <input type="date" aria-label="From date" value={draft.from} max={draft.to || undefined} onChange={(e) => commit({ ...draft, from: e.target.value })} className={INPUT} />
+          <input type="date" aria-label="To date" value={draft.to} min={draft.from || undefined} onChange={(e) => commit({ ...draft, to: e.target.value })} className={INPUT} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Panel({ title, body, children }) {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
+        <FolderOpen className="h-7 w-7 text-white/20" />
+      </div>
+      <p className="mt-4 text-sm font-medium text-white/60">{title}</p>
+      {body && <p className="mt-1 max-w-sm text-xs text-white/35">{body}</p>}
+      {children}
+    </div>
+  );
+}
+
+const ACTION = "mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20";
+
+function Skeleton() {
+  return (
+    <div className="space-y-3 px-6 py-5" role="status" aria-label="Loading keywords">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-white/[0.05]" />)}
+      </div>
+      {[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-6 animate-pulse rounded bg-white/[0.04]" />)}
+    </div>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="min-w-[88px]">
+      <div className="text-[10px] uppercase tracking-wider text-white/35">{label}</div>
+      <div className="text-sm font-semibold tabular-nums text-white/80">{Number(value).toLocaleString("en-US")}</div>
+    </div>
+  );
+}
+
+function KeywordRows({ tab, rows }) {
+  const isLost = tab === "lost";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
+          <tr>
+            <th className="px-6 py-2 font-semibold">Keyword</th>
+            {isLost && <th className="px-3 py-2 font-semibold">Status</th>}
+            <th className="px-3 py-2 text-right font-semibold">Clicks</th>
+            <th className="px-3 py-2 text-right font-semibold">Impressions</th>
+            <th className="px-3 py-2 text-right font-semibold">CTR</th>
+            <th className="px-3 py-2 text-right font-semibold">Avg position</th>
+            <th className="px-3 py-2 font-semibold">Relevance</th>
+            {tab === "new" && <th className="hidden px-3 py-2 font-semibold lg:table-cell">First Observed</th>}
+            <th className="hidden px-6 py-2 font-semibold md:table-cell">Landing page</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.keywordId ?? row.keyword} className="border-t border-white/5">
+              <td className="px-6 py-2 text-white/80">{row.keyword}</td>
+              {isLost && <td className="px-3 py-2 text-white/60">{lostStatusLabel(row.lostStatus)}</td>}
+              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("clicks", row.clicks)}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("impressions", row.impressions)}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("ctr", row.ctr)}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatMetric("position", row.position)}</td>
+              <td className="px-3 py-2"><RelevanceBadge category={row.relevanceCategory} score={row.relevanceScore} /></td>
+              {tab === "new" && <td className="hidden px-3 py-2 text-white/50 lg:table-cell">{row.firstObserved || "—"}</td>}
+              <td className="hidden max-w-[220px] px-6 py-2 text-white/50 md:table-cell">
+                {row.topPage ? <span className="block truncate" title={row.topPage}>{row.topPage}</span> : "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Search Console tabs of the Dashboard Keyword Bucket (range, cards, summary, top-10 table, states). */
+export default function KeywordBucketGscView({ gsc, tab }) {
+  const { range, from, to, rangeReady, dashboard, list } = gsc;
+  const data = dashboard.data;
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-4">
+      <RangeSelect range={range} from={from} to={to} onChange={gsc.setRange} />
+      {dashboard.status === "ready" && data?.lastSyncedAt !== undefined && (
+        <span className="text-[11px] text-white/35">Last synced {formatLastSynced(data.lastSyncedAt)}</span>
+      )}
+    </div>
+  );
+
+  if (!rangeReady) {
+    return <>{header}<Panel title="Choose a start and end date" body="Pick both dates to load a custom range." /></>;
+  }
+  if (dashboard.status === "loading") return <>{header}<Skeleton /></>;
+  if (dashboard.status === "error") {
+    return (
+      <>
+        {header}
+        <Panel title="Could not load keyword data" body={dashboard.error}>
+          <button type="button" onClick={gsc.retryDashboard} className={ACTION}>Retry</button>
+        </Panel>
+      </>
+    );
+  }
+
+  const state = describeSyncState(data?.syncState, { syncing: Boolean(data?.syncing), lastSyncedAt: data?.lastSyncedAt });
+  if (data?.syncState !== "ready") {
+    return (
+      <>
+        {header}
+        <Panel title={state.title} body={state.body}>
+          {state.kind === "no_gsc" && <Link to="/gsc" className={ACTION}>Connect Search Console</Link>}
+          {(state.kind === "syncing" || state.kind === "pending_classification") && (
+            <Loader2 className="mt-4 h-4 w-4 animate-spin text-white/30" aria-hidden="true" />
+          )}
+        </Panel>
+      </>
+    );
+  }
+
+  const cards = cardsFromCounts(data.counts, { range, from, to });
+  const card = cards.find((c) => c.kind === tab);
+  const summary = bucketSummary(data);
+  const rows = (list?.rows || []).slice(0, DISPLAY_LIMIT);
+
+  return (
+    <>
+      {header}
+      <div className="grid gap-3 px-6 pt-4 sm:grid-cols-3">
+        {cards.map((c) => (
+          <Link
+            key={c.kind}
+            to={c.href}
+            aria-label={c.ariaLabel}
+            className={`rounded-xl border px-4 py-3 transition-all hover:border-brand-500/40 hover:bg-white/[0.06] ${
+              c.kind === tab ? "border-brand-500/40 bg-brand-500/10" : "border-white/10 bg-white/[0.03]"
+            }`}
+          >
+            <div className="text-sm font-semibold text-white/85">{c.title}</div>
+            <div className="mt-0.5 text-[11px] font-semibold text-brand-300">{c.cta}</div>
+          </Link>
+        ))}
+      </div>
+
+      <div className="mx-6 mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3" aria-label="Keyword summary">
+        <Stat label="Total relevant" value={summary.totalRelevant} />
+        <Stat label="Highly relevant" value={summary.highlyRelevant} />
+        <Stat label="New" value={summary.new} />
+        <Stat label="Low hanging" value={summary.lowHanging} />
+        <Stat label="Lost" value={summary.lost} />
+        <Stat label="Branded" value={summary.branded} />
+        <Stat label="Non-branded" value={summary.nonBranded} />
+        <Stat label={`Clicks (${summary.totalsLabel.toLowerCase()})`} value={summary.clicks} />
+        <Stat label={`Impressions (${summary.totalsLabel.toLowerCase()})`} value={summary.impressions} />
+      </div>
+
+      <div className="mt-4">
+        {list?.status === "error" ? (
+          <Panel title="Could not load keywords" body={list.error}>
+            <button type="button" onClick={gsc.retryList} className={ACTION}>Retry</button>
+          </Panel>
+        ) : !list || list.status === "loading" ? (
+          <Skeleton />
+        ) : rows.length === 0 ? (
+          <Panel title={describeFilterEmpty().title} body={`There are no ${TAB_LABELS[tab] || "keywords"} to show for this period.`} />
+        ) : (
+          <KeywordRows tab={tab} rows={rows} />
+        )}
+        {card && list?.status === "ready" && rows.length > 0 && (
+          <p className="border-t border-white/5 px-6 py-2 text-[11px] text-white/40">
+            Showing {rows.length} of {card.count.toLocaleString("en-US")}.{" "}
+            <Link to={card.href} className="font-semibold underline">View all ({card.count.toLocaleString("en-US")})</Link>
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
