@@ -65,6 +65,15 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
       const r = t.research.find((x) => String(x.topic_id) === String(p[0]));
       return r ? { ...r } : null;
     }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_semantic_results')) {
+      const row = Object.fromEntries(['topic_id', 'tool', 'status', 'result', 'error', 'tool_version', 'analyzed_at'].map((c, i) => [c, p[i]]));
+      const i = t.semantic.findIndex((x) => String(x.topic_id) === String(row.topic_id) && x.tool === row.tool);
+      if (i >= 0) t.semantic[i] = row; else t.semantic.push(row);
+      return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT * FROM studio_semantic_results WHERE topic_id = ?')) {
+      return t.semantic.filter((x) => String(x.topic_id) === String(p[0])).map((x) => ({ ...x }));
+    }
     const derived = { studio_topic_research: 'research', studio_semantic_results: 'semantic', studio_prompts: 'prompts', studio_articles: 'articles', studio_publications: 'publications' };
     if (kind === 'query' && (m = sql.match(/^SELECT .+ FROM (studio_\w+) WHERE (topic_id|article_id) IN \(([?, ]+)\)/))) {
       const n = m[3].split(',').length;

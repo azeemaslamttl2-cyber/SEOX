@@ -233,6 +233,8 @@ test('idempotent re-run upserts pages and research instead of duplicating', asyn
 });
 
 test('studio.semantic is enqueued after research only when a handler is registered', async () => {
+  const real = HANDLERS['studio.semantic']; // the real handler is registered by studio-handlers.js
+  delete HANDLERS['studio.semantic'];
   const a = await setup();
   await drain(a.db, a.deps);
   assert.ok(!a.db.t.jobs.some((j) => j.job_type === 'studio.semantic'));
@@ -242,7 +244,7 @@ test('studio.semantic is enqueued after research only when a handler is register
     const b = await setup();
     await drain(b.db, b.deps);
     assert.equal(b.db.t.jobs.filter((j) => j.job_type === 'studio.semantic').length, 1);
-  } finally { delete HANDLERS['studio.semantic']; }
+  } finally { if (real) HANDLERS['studio.semantic'] = real; else delete HANDLERS['studio.semantic']; }
 });
 
 test('disabled stage flags skip without calling the provider', async () => {

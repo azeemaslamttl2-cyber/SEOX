@@ -27,6 +27,7 @@ import { onRequest as studioSettingsOnRequest } from "./functions/api/studio/set
 import { onRequest as studioProfileOnRequest } from "./functions/api/studio/profile.js";
 import { onRequest as studioTopicsOnRequest } from "./functions/api/studio/topics.js";
 import { onRequest as studioCompetitorsOnRequest } from "./functions/api/studio/competitors.js";
+import { onRequest as studioSemanticOnRequest } from "./functions/api/studio/semantic.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -557,6 +558,7 @@ const STUDIO_ROUTES = {
   "/api/studio/profile": studioProfileOnRequest,
   "/api/studio/topics": studioTopicsOnRequest,
   "/api/studio/competitors": studioCompetitorsOnRequest,
+  "/api/studio/semantic": studioSemanticOnRequest,
 };
 
 function registerStudioMiddleware(server) {
