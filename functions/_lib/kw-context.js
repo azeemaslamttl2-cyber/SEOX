@@ -12,32 +12,40 @@ import { getKwSettings } from './kw-settings.js';
 export const CONTEXT_VERSION = 1;
 const MAX_TERMS = 300;
 const MAX_PAGES = 200;
+const MAX_PAGE_FETCHES = 5;
+const MAX_DESCRIPTION = 2000;
 const TOPIC_COUNT = 12;
 const THIN_PAGE_MIN = 5;
 const GOOD_STATES = new Set(['new', 'updated', 'unchanged']);
 
 const STOP_WORDS = new Set((
-  'a about above after again against all also am an and any are aren as at be because been before being below between both but by ' +
+  'a above after again against all also am an and any are aren as at be because been before being below between both but by ' +
   'can cannot could did do does doing down during each few for from further had has have having he her here hers him his how ' +
   'i if in into is it its just me more most my no nor not now of off on once only or other our ours out over own same she should so ' +
   'some such than that the their theirs them then there these they this those through to too under until up us very was we were ' +
   'what when where which while who whom why will with would you your yours ' +
-  'home contact about login logout signin signup register privacy policy terms conditions menu cart checkout copyright rights reserved ' +
-  'search skip content navigation nav page pages click here read more learn view next previous back top blog news faq sitemap cookies cookie ' +
-  'account www com http https html'
+  // pure UI boilerplate only; business words (home, search, content, news, blog, account, policy, terms, about, contact...) are
+  // deliberately NOT here and are handled by the frequency rule.
+  'login logout signin signup cart checkout cookie cookies privacy copyright skip menu www com http https html php nav navigation ' +
+  'footer header sidebar toggle close open click read share follow subscribe newsletter'
 ).split(/\s+/).filter(Boolean));
+
+const SHORT_OK = new Set(['ai', 'hr', 'uk', 'seo', '3d', 'ux', 'ui', 'vr', 'ar', 'iot']);
 
 const TOKEN_RE = /[\p{L}\p{M}\p{N}]+/gu;
 // Punctuation that separates phrases so bigrams never bridge "A | B" or "A, B".
 const SEGMENT_RE = /[.,;:|!?()[\]{}<>"“”«»/\\–—•\n\r\t]+| - | – | — /;
 
 const len = (s) => Array.from(s).length;
-const isKeepable = (t) => len(t) >= 3 && !/^\p{N}+$/u.test(t) && !STOP_WORDS.has(t);
+const isKeepable = (t) => (len(t) >= 3 || SHORT_OK.has(t)) && !/^\p{N}+$/u.test(t) && !STOP_WORDS.has(t);
+
+const normalise = (text) => String(text ?? '').toLowerCase().replace(/(?<=[\p{L}\p{N}])['’`](?=[\p{L}\p{N}])/gu, '');
+const HYPHEN_RE = /[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)+/gu;
 
 /** Returns arrays of keepable-token runs (a stop-word or short token breaks a run). */
 function runsOf(text) {
   const runs = [];
-  for (const seg of String(text ?? '').toLowerCase().split(SEGMENT_RE)) {
+  for (const seg of normalise(text).split(SEGMENT_RE)) {
     let cur = [];
     for (const t of seg.match(TOKEN_RE) || []) {
       if (isKeepable(t)) cur.push(t);
@@ -57,15 +65,22 @@ function termsOf(text) {
       if (i + 1 < run.length) bi.add(`${run[i]} ${run[i + 1]}`);
     }
   }
+  // hyphenated words: also the joined form (e-commerce -> ecommerce) and the spaced phrase
+  for (const w of normalise(text).match(HYPHEN_RE) || []) {
+    const joined = w.replace(/-/g, '');
+    if (isKeepable(joined)) uni.add(joined);
+    bi.add(w.replace(/-/g, ' '));
+  }
   return { uni, bi };
 }
 
 function rank(counts, seeded) {
-  return [...counts.entries()]
-    .filter(([k, n]) => n >= 2 || seeded.has(k))
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .slice(0, MAX_TERMS)
-    .map(([k]) => k);
+  const byWeight = (x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+  const entries = [...counts.entries()];
+  // seeds (name/domain/description) are force-included before the cap; others need >= 2 texts
+  const forced = entries.filter(([k]) => seeded.has(k)).sort(byWeight);
+  const rest = entries.filter(([k, n]) => !seeded.has(k) && n >= 2).sort(byWeight);
+  return [...forced, ...rest].slice(0, MAX_TERMS).sort(byWeight).map(([k]) => k);
 }
 
 /**
@@ -101,8 +116,14 @@ function pageText(p) {
   return [p?.title, p?.h1, p?.meta_description].map((s) => String(s ?? '').trim()).filter(Boolean).join(' . ');
 }
 
+/**
+ * Top-200 distinct page texts, preferring the most recently crawled (ties by text so the
+ * choice is deterministic), returned sorted so the result is independent of input order.
+ */
 function uniqueSortedTexts(pages) {
-  return [...new Set((pages || []).map(pageText).filter(Boolean))].sort().slice(0, MAX_PAGES);
+  const items = (pages || []).map((p) => ({ t: pageText(p), at: p?.last_crawled_at ? String(p.last_crawled_at) : '' })).filter((x) => x.t);
+  items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+  return [...new Set(items.map((x) => x.t))].slice(0, MAX_PAGES).sort();
 }
 
 function brandTermsOf(project, variations) {
@@ -128,8 +149,13 @@ function brandTermsOf(project, variations) {
   return [...out];
 }
 
-/** Pure. `brandVariations` (from settings) are merged into brandTerms. */
-export function buildContext({ project, description = null, pages = [], brandVariations = [] }) {
+/**
+ * Pure. `brandVariations` (from settings) are merged into brandTerms.
+ * NOTE: name, description and brandTerms are raw user text; downstream AI prompts must
+ * serialise them as JSON data and never interpolate them into instruction text.
+ */
+export function buildContext({ project, description: rawDescription = null, pages = [], brandVariations = [] }) {
+  const description = rawDescription ? String(rawDescription).slice(0, MAX_DESCRIPTION) : null;
   const name = project?.project_name ?? null;
   const domain = project?.domain ?? null;
   const texts = uniqueSortedTexts(pages);
@@ -185,8 +211,13 @@ export async function ensureContext(userId, projectId, { db = defaultDb, force =
   );
   if (!project) return null;
   const settings = (await getKwSettings(userId, projectId, db)) || {};
-  const all = await listPages(userId, projectId, { limit: MAX_PAGES }, db);
-  const pages = all.filter((p) => Number(p.status_code) === 200 && GOOD_STATES.has(p.state)).slice(0, MAX_PAGES);
+  const pages = [];
+  for (let i = 0; i < MAX_PAGE_FETCHES && pages.length < MAX_PAGES; i++) {
+    const batch = await listPages(userId, projectId, { limit: 200, offset: i * 200 }, db);
+    for (const p of batch) if (Number(p.status_code) === 200 && GOOD_STATES.has(p.state)) pages.push(p);
+    if (batch.length < 200) break;
+  }
+  pages.length = Math.min(pages.length, MAX_PAGES);
 
   const description = settings.description ?? null;
   const brandVariations = settings.brandVariations || [];
