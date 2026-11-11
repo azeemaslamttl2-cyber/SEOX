@@ -3,7 +3,7 @@
 // GET  /api/studio/articles?projectId=&id=[&compareA=<versionId>&compareB=<versionId>]
 //        -> { article, topic, mainTopic, supportingTopic, parentTopic, content, research, keywords, semantic, prompt, quality,
 //             versions, compare, internalLinks, validation, publishing }
-// POST /api/studio/articles?projectId=  { id, action: improve|regenerate|rescore|revalidate|approve|unapprove|save-draft|select-version, versionId? }
+// POST /api/studio/articles?projectId=  { id, action: improve|regenerate|rescore|revalidate|approve|unapprove|save-draft|select-version|request-refresh, versionId? }
 // Session auth; project ownership via user_projects; article must belong to user + project (foreign/unknown -> 404);
 // invalid input -> 400; illegal status transition / failing validation -> 409. studio_articles.status is the single stored
 // status; optimisation and publishing labels are derived (studio-article-status.js).
@@ -18,8 +18,9 @@ import { loadTopicRows } from '../../_lib/studio-topics.js';
 import { loadCompetitorPages } from '../../_lib/studio-competitors.js';
 import { loadSemanticRows, presentTools } from '../../_lib/studio-semantic.js';
 import { getKeywordContext } from '../../_lib/studio-keywords.js';
-import { loadPrompt, comparePromptTexts } from '../../_lib/studio-prompts.js';
+import { loadPrompt, comparePromptTexts, requestPromptRegeneration } from '../../_lib/studio-prompts.js';
 import { sanitizeHtml, requestArticleRegeneration } from '../../_lib/studio-articles.js';
+import { requestRefresh } from '../../_lib/studio-performance.js';
 import { requestOptimization, requestRescore, requestRevalidate } from '../../_lib/studio-optimize.js';
 import {
   ARTICLE_STATUSES, canTransition, resolveStatusFilter, STATUS_FILTER_ALIASES, deriveOptimizationStatus, derivePublishingStatus
@@ -27,7 +28,7 @@ import {
 import '../../_lib/studio-handlers.js';
 
 export const SORTS = Object.freeze(['updated', 'created', 'score', 'title']);
-const ACTIONS = ['improve', 'regenerate', 'rescore', 'revalidate', 'approve', 'unapprove', 'save-draft', 'select-version'];
+const ACTIONS = ['improve', 'regenerate', 'rescore', 'revalidate', 'approve', 'unapprove', 'save-draft', 'select-version', 'request-refresh'];
 const MAX_Q = 200;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 25;
@@ -416,6 +417,9 @@ async function insertManualCopy(db, article, source, now) {
 }
 
 async function runAction({ db, userId, projectId, article, action, body, deps, now }) {
+  if (action === 'request-refresh') { // published article -> regenerate with Search Console performance context (Task 8.3)
+    return requestRefresh({ db, userId, projectId, article, now, deps: { requestPromptRegeneration: deps.requestPromptRegeneration || requestPromptRegeneration, requestArticleRegeneration: deps.requestArticleRegeneration || requestArticleRegeneration } });
+  }
   const verdict = canTransition(action, article.status);
   if (!verdict.ok) return { status: 409, body: { error: verdict.reason, articleStatus: article.status, code: 'illegal_transition' } };
   const validation = jsonOf(article.validation, {}) || {};

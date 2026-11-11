@@ -34,6 +34,7 @@ import { onRequest as studioEditorOnRequest } from "./functions/api/studio/edito
 import { onRequest as studioCmsOnRequest } from "./functions/api/studio/cms.js";
 import { onRequest as studioPublishOnRequest } from "./functions/api/studio/publish.js";
 import { onRequest as studioCalendarOnRequest } from "./functions/api/studio/calendar.js";
+import { onRequest as studioPerformanceOnRequest } from "./functions/api/studio/performance.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -571,6 +572,7 @@ const STUDIO_ROUTES = {
   "/api/studio/cms": studioCmsOnRequest,
   "/api/studio/publish": studioPublishOnRequest,
   "/api/studio/calendar": studioCalendarOnRequest,
+  "/api/studio/performance": studioPerformanceOnRequest,
 };
 
 function registerStudioMiddleware(server) {

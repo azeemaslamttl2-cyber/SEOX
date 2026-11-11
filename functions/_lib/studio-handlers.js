@@ -11,3 +11,4 @@ import './studio-articles.js';
 import './studio-optimize.js';
 import './studio-validate.js';
 import './studio-publish.js';
+import './studio-performance.js';

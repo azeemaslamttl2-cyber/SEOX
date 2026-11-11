@@ -350,3 +350,22 @@ test('API: superseded versions cannot be approved; ownership 404; validation 400
   // a foreign user cannot compare either
   assert.equal((await call(2, 'POST', 'projectId=p1', { action: 'compare', a: 1, b: 2 })).status, 404);
 });
+
+test('performance context (Task 8.3) is added to the DATA only when the topic has one, so ordinary prompts are unchanged', async () => {
+  const a = await setup();
+  const ai1 = fakeAi();
+  await drain(a.db, mkDeps(ai1, a.gsc));
+  assert.equal('performance' in ai1.calls[0].data, false);
+  const b = await setup();
+  const ai2 = fakeAi();
+  const perf = { source: 'google_search_console', declining: true, contentGaps: [{ query: 'plantar fasciitis insoles', impressions: 40 }] };
+  let asked = null;
+  await drain(b.db, mkDeps(ai2, b.gsc, { performanceContext: async (o) => { asked = o; return perf; } }));
+  assert.deepEqual(ai2.calls[0].data.performance, perf);
+  assert.equal(asked.topicId, 2);
+  const c = await setup();
+  const ai3 = fakeAi();
+  await drain(c.db, mkDeps(ai3, c.gsc, { performanceContext: async () => { throw new Error('boom'); } })); // optional input never breaks prompt generation
+  assert.equal('performance' in ai3.calls[0].data, false);
+  assert.equal(ai3.calls.length, 1);
+});

@@ -22,6 +22,7 @@ import { loadTopicRows, keywordTokens } from './studio-topics.js';
 import { getProfile } from './studio-profile.js';
 import { getKeywordContext } from './studio-keywords.js';
 import { getStudioSettings } from './studio-settings.js';
+import { performanceContext } from './studio-performance.js';
 import { callStudioAi, StudioAiError, validate } from './studio-ai.js';
 import { listPages as realListPages } from './sync-crawl-store.js';
 
@@ -279,6 +280,11 @@ export async function buildPromptData({ db, userId, projectId, topic: rawTopic, 
     qualityRequirements: [...QUALITY_REQUIREMENTS],
     geo: clean(settings.geo || profile?.geo_targeting, 120)
   };
+  // Content refresh (Task 8.3): real Search Console performance, only for a topic whose article has an open refresh request.
+  try {
+    const performance = await (deps.performanceContext || performanceContext)({ db, userId, projectId, topicId: topic.id });
+    if (performance) data.performance = performance;
+  } catch { /* optional input */ }
   return { data, hash: sha256(JSON.stringify(data)), candidates, competitorUrls: pages.map((p) => p.url), settings };
 }
 

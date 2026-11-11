@@ -25,6 +25,7 @@ import { defaultDb, ready, toSqlUtc } from './studio-store.js';
 import { parseArticle } from './studio-scoring.js';
 import { updateArticle, nowOf, sanitizeHtml, MIN_ARTICLE_CHARS } from './studio-articles.js';
 import { checkMetadata, checkHeadingHierarchy } from './studio-validate.js';
+import { maybeEnqueuePerformance } from './studio-performance.js';
 import { encryptWithKey, decryptWithKey, secretKeyConfigured } from './secret-crypto.js';
 import { createPost as realCreatePost, updatePost as realUpdatePost, confirmPost, redactSecrets, sanitizePostResponse, WpError } from './studio-wp.js';
 
@@ -261,6 +262,8 @@ export async function publishArticle({ db = defaultDb, env = {}, userId, project
   const fields = { status: published ? 'published' : 'draft', last_error: null };
   if (!published && validation.approval) fields.validation = JSON.stringify({ ...validation, approval: { ...validation.approval, approved: false } });
   await updateArticle(db, article, fields, now);
+  // Performance feedback (Task 8.3): only a CMS-confirmed live post starts the recurring GSC sync; never fails the publish.
+  if (published) { try { await maybeEnqueuePerformance({ db, userId, projectId, settings, deps }); } catch { /* optional */ } }
   return { ok: true, confirmed: !warning, status, remoteUrl: confirm.link, cmsPostId: String(confirm.id), publication, httpStatus: 200, ...(warning ? { warning } : {}) };
 }
 
