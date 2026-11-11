@@ -9,6 +9,7 @@ import {
   statusChip, stageTab, filterTree, sortTree, flattenTree, allMainIds, toggleId, selectionState, bulkIds,
   topicsEmptyState, parentNameOf, scoreLabel, approvalTone, applyUpdatedTopic, findTopic, treeCounts, STATUS_FILTERS,
 } from "../../lib/studioTopicsModel.js";
+import CompetitorResearchPanel from "../../components/studio/CompetitorResearchPanel.jsx";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
@@ -232,12 +233,12 @@ export default function TopicStrategy() {
         </>
       )}
 
-      {open && <TopicDrawer topic={open} tree={tree} tab={tab} setTab={setTab} onClose={() => setOpenId(null)} />}
+      {open && <TopicDrawer projectId={projectId} topic={open} tree={tree} tab={tab} setTab={setTab} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
-function TopicDrawer({ topic: t, tree, tab, setTab, onClose }) {
+function TopicDrawer({ projectId, topic: t, tree, tab, setTab, onClose }) {
   const opp = t.opportunity || {};
   const cov = t.coverage || {};
   const s = t.statuses || {};
@@ -308,7 +309,7 @@ function TopicDrawer({ topic: t, tree, tab, setTab, onClose }) {
           <div className="mt-4 space-y-3 text-sm">
             <div className="flex items-center gap-2"><span className="text-white/80">{info.title}</span><Chip stage={info.stage} value={info.status} /></div>
             {!info.available && <p className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-white/50">{info.message}</p>}
-            {info.available && tab === "research" && <p className="text-white/60">Competitor research status: {info.status}. The detailed competitor view arrives with the Competitors page.</p>}
+            {info.available && tab === "research" && <CompetitorResearchPanel projectId={projectId} topicId={t.id} stageStatus={info.status} />}
             {info.available && tab === "semantic" && <p className="text-white/60">Semantic analysis status: {info.status}. The per-tool results arrive with the semantic results view.</p>}
             {info.available && tab === "prompt" && <p className="text-white/60">Prompt status: {info.status}.</p>}
             {info.available && tab === "article" && <p className="text-white/60">Article status: {info.status}; internal score {scoreLabel(s.score)}; publishing {s.publishing && s.publishing !== "none" ? s.publishing : "—"}.</p>}

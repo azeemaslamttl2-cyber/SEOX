@@ -68,3 +68,6 @@ export const bulkStudioTopicApproval = (projectId, ids, approval) =>
 
 export const rediscoverStudioTopics = (projectId) =>
   studioRequest('POST', 'topics', { query: { projectId }, body: { action: 'rediscover' } });
+
+export const fetchCompetitors = (projectId, topicId, { signal } = {}) =>
+  studioRequest('GET', 'competitors', { query: { projectId, topicId }, signal });
