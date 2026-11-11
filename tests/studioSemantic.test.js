@@ -123,16 +123,29 @@ test('missing AI key: AI-required tools are not run and the stage is awaiting; e
   assert.equal(stage(db).status, 'awaiting');
 });
 
-test('local fallback results are labelled local', async () => {
+test('extraction local results are labelled local; AI-tool local fallback is rejected as failed', async () => {
   const { db } = await setup();
   const { services } = fakeServices({
     generateGrammarRelationships: async () => ({ relations: { a: ['b'] }, totalTerms: 1, ai: { applied: false, reason: 'DeepSeek failed' } }),
     extractContentNgrams: async () => ({ ngrams: { unigrams: ['a'], bigrams: [], trigrams: [] }, unique: { applied: false, ngrams: ['x'] } })
   });
   await drain(db, mk(services));
-  assert.equal(JSON.parse(row(db, 'grammar').result).source, 'local');
+  assert.equal(row(db, 'grammar').status, 'failed');
+  assert.match(row(db, 'grammar').error, /local fallback not accepted/);
+  assert.equal(row(db, 'grammar').result, null);
   assert.equal(JSON.parse(row(db, 'ngrams').result).source, 'local');
+  assert.equal(row(db, 'ngrams').status, 'done');
   assert.equal(JSON.parse(row(db, 'skip_gram').result).source, 'deepseek');
+  assert.notEqual(stage(db).status, 'done');
+});
+
+test('a hanging tool times out and is a failed (retryable) tool', async () => {
+  const { db } = await setup();
+  const { services } = fakeServices({ extractContentNlpKeywords: () => new Promise(() => {}) });
+  await drain(db, mk(services, { toolTimeoutMs: 20 }));
+  assert.equal(row(db, 'nlp').status, 'failed');
+  assert.match(row(db, 'nlp').error, /timed out/);
+  assert.equal(row(db, 'skip_gram').status, 'done');
 });
 
 test('blocked without finished research; nothing is written', async () => {

@@ -5,7 +5,7 @@
  * tools forced through payload.tools). Nothing is fabricated: an empty / malformed result is `failed`.
  *
  * result = { source: 'deepseek' | 'local', data }. `local` means the service used its built-in heuristic
- * (extraction tools are always local; the generator tools fall back to local when DeepSeek fails). Tools that
+ * (extraction tools are heuristic by design; a generator-tool local fallback is rejected as failed). Tools that
  * REQUIRE an AI key (entities_generator, grammar, unique_ngrams, skip_gram) are not run without one: the row
  * stays `pending` with the config message (shown as awaiting_config) and the stage is `awaiting`.
  */
@@ -36,7 +36,18 @@ const parseJson = (v, fallback) => {
   try { return JSON.parse(v) ?? fallback; } catch { return fallback; }
 };
 const nonEmpty = (a) => Array.isArray(a) && a.length > 0;
-const aiSource = (ai) => (ai && ai.applied === true ? 'deepseek' : 'local');
+export const FALLBACK_REJECTED = 'AI unavailable; local fallback not accepted';
+export const TOOL_TIMEOUT_MS = 60000;
+// AI-required tools: the service silently falls back to heuristics when DeepSeek fails (ai.applied false). Not accepted.
+const aiSource = (ai) => {
+  if (!ai || ai.applied !== true) throw new Error(`${FALLBACK_REJECTED}${ai?.reason ? ` (${String(ai.reason).slice(0, 200)})` : ''}`);
+  return 'deepseek';
+};
+const withTimeout = (promise, ms) => {
+  let timer;
+  const t = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Tool timed out after ${Math.round(ms / 1000)}s`)), ms); });
+  return Promise.race([promise, t]).finally(() => clearTimeout(timer));
+};
 
 // ---------------------------------------------------------------- corpus
 
@@ -217,7 +228,7 @@ export async function runSemantic(job, ctx) {
       continue;
     }
     try {
-      const result = await run[tool](input);
+      const result = await withTimeout(run[tool](input), deps.toolTimeoutMs ?? TOOL_TIMEOUT_MS);
       await store(tool, 'done', result, null);
     } catch (error) {
       const message = clean(error?.message || 'Tool failed.', 500).replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]');
