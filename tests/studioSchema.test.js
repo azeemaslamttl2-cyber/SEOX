@@ -32,12 +32,15 @@ test('ensureStudioTables tolerates a missing pool', async () => {
 
 test('key constraints: active-run guard, idempotency, dedupe, uniques', () => {
   const all = STUDIO_STATEMENTS.join('\n');
-  assert.match(all, /active_key VARCHAR\(255\) COLLATE utf8mb4_general_ci NULL/);
+  assert.match(all, /active_key VARCHAR\(300\) COLLATE utf8mb4_general_ci NULL/);
+  assert.match(all, /uq_studio_business_profiles_project \(user_id, project_id\)/);
+  assert.match(all, /uq_studio_cms_connections_project \(user_id, project_id\)/);
+  assert.doesNotMatch(all, /UNIQUE KEY \w+ \(project_id/);
   assert.match(all, /UNIQUE KEY \w+ \(active_key\)/);
   assert.match(all, /UNIQUE KEY \w+ \(run_id, stage, topic_key\)/);
   assert.match(all, /topic_key BIGINT NOT NULL DEFAULT 0/);
   assert.match(all, /UNIQUE KEY \w+ \(idempotency_key\)/);
-  assert.match(all, /UNIQUE KEY \w+ \(project_id, dedupe_key\)/);
+  assert.match(all, /UNIQUE KEY \w+ \(user_id, project_id, dedupe_key\)/);
   assert.match(all, /UNIQUE KEY \w+ \(topic_id, url_hash\)/);
   assert.match(all, /UNIQUE KEY \w+ \(topic_id, tool\)/);
   assert.match(all, /UNIQUE KEY \w+ \(topic_id, version\)/);

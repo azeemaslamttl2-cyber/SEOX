@@ -1,6 +1,7 @@
 // Additive schema for AI Content Studio. Every statement is CREATE TABLE IF NOT EXISTS, so repeated
 // calls are harmless. No foreign keys (rows are linked by index only). Mirrored in mysql_tables.sql.
 // All tables are utf8mb4_general_ci; user_projects is 0900_ai_ci in prod, so never compare string
+// active_key (studio_runs) = `${user_id}:${project_id}` while a run is active, NULL otherwise (UNIQUE).
 // columns against it without an explicit COLLATE. Never ORDER BY JSON/TEXT columns (256K sort buffer).
 
 const TAIL = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci';
@@ -35,7 +36,7 @@ const STUDIO_TABLE_STATEMENTS = [
       project_id VARCHAR(255) NOT NULL,
       status ENUM('queued','running','paused','awaiting','completed','failed','cancelled') NOT NULL DEFAULT 'queued',
       trigger_source VARCHAR(32) NOT NULL DEFAULT 'manual',
-      active_key VARCHAR(255) NULL,
+      active_key VARCHAR(300) NULL,
       started_at DATETIME NULL,
       finished_at DATETIME NULL,
       last_error TEXT NULL,
@@ -89,7 +90,7 @@ const STUDIO_TABLE_STATEMENTS = [
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_jobs_idem (idempotency_key),
       KEY idx_studio_jobs_due (status, run_after),
-      KEY idx_studio_jobs_project (project_id, status),
+      KEY idx_studio_jobs_project (user_id, project_id, status),
       KEY idx_studio_jobs_run (run_id, status)`),
   table('studio_business_profiles', `
       id BIGINT NOT NULL AUTO_INCREMENT,
@@ -101,7 +102,7 @@ const STUDIO_TABLE_STATEMENTS = [
       status VARCHAR(24) NOT NULL DEFAULT 'ready',
       built_at DATETIME NOT NULL,
       PRIMARY KEY (id),
-      UNIQUE KEY uq_studio_business_profiles_project (project_id)`),
+      UNIQUE KEY uq_studio_business_profiles_project (user_id, project_id)`),
   table('studio_topics', `
       id BIGINT NOT NULL AUTO_INCREMENT,
       user_id BIGINT UNSIGNED NOT NULL,
@@ -128,7 +129,7 @@ const STUDIO_TABLE_STATEMENTS = [
       created_at DATETIME NOT NULL,
       updated_at DATETIME NOT NULL,
       PRIMARY KEY (id),
-      UNIQUE KEY uq_studio_topics_dedupe (project_id, dedupe_key),
+      UNIQUE KEY uq_studio_topics_dedupe (user_id, project_id, dedupe_key),
       KEY idx_studio_topics_project (user_id, project_id, approval),
       KEY idx_studio_topics_parent (parent_id)`),
   table('studio_competitor_pages', `
@@ -155,7 +156,7 @@ const STUDIO_TABLE_STATEMENTS = [
       error TEXT NULL,
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_competitor_pages (topic_id, url_hash),
-      KEY idx_studio_competitor_pages_project (project_id, status)`),
+      KEY idx_studio_competitor_pages_project (user_id, project_id, status)`),
   table('studio_topic_research', `
       topic_id BIGINT NOT NULL,
       serp JSON NULL,
@@ -191,7 +192,7 @@ const STUDIO_TABLE_STATEMENTS = [
       created_at DATETIME NOT NULL,
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_prompts_topic_version (topic_id, version),
-      KEY idx_studio_prompts_project (project_id, status)`),
+      KEY idx_studio_prompts_project (user_id, project_id, status)`),
   table('studio_articles', `
       id CHAR(36) NOT NULL,
       user_id BIGINT UNSIGNED NOT NULL,
@@ -251,7 +252,7 @@ const STUDIO_TABLE_STATEMENTS = [
       created_at DATETIME NOT NULL,
       PRIMARY KEY (id),
       KEY idx_studio_publications_article (article_id, id),
-      KEY idx_studio_publications_project (project_id, status)`),
+      KEY idx_studio_publications_project (user_id, project_id, status)`),
   table('studio_article_performance', `
       id BIGINT NOT NULL AUTO_INCREMENT,
       article_id CHAR(36) NOT NULL,
@@ -276,7 +277,7 @@ const STUDIO_TABLE_STATEMENTS = [
       last_error TEXT NULL,
       updated_at DATETIME NOT NULL,
       PRIMARY KEY (id),
-      UNIQUE KEY uq_studio_cms_connections_project (project_id)`)
+      UNIQUE KEY uq_studio_cms_connections_project (user_id, project_id)`)
 ].map((sql) => sql.replace(/\b((?:VAR)?CHAR\(\d+\)) (NOT NULL|NULL)/g, '$1 COLLATE utf8mb4_general_ci $2'));
 
 export const STUDIO_STATEMENTS = Object.freeze(STUDIO_TABLE_STATEMENTS);

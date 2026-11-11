@@ -804,7 +804,7 @@ CREATE TABLE IF NOT EXISTS `studio_runs` (
   project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
   status ENUM('queued','running','paused','awaiting','completed','failed','cancelled') NOT NULL DEFAULT 'queued',
   trigger_source VARCHAR(32) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'manual',
-  active_key VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  active_key VARCHAR(300) COLLATE utf8mb4_general_ci NULL,
   started_at DATETIME NULL,
   finished_at DATETIME NULL,
   last_error TEXT NULL,
@@ -867,7 +867,7 @@ CREATE TABLE IF NOT EXISTS `studio_jobs` (
   PRIMARY KEY (id),
   UNIQUE KEY uq_studio_jobs_idem (idempotency_key),
   KEY idx_studio_jobs_due (status, run_after),
-  KEY idx_studio_jobs_project (project_id, status),
+  KEY idx_studio_jobs_project (user_id, project_id, status),
   KEY idx_studio_jobs_run (run_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -882,7 +882,7 @@ CREATE TABLE IF NOT EXISTS `studio_business_profiles` (
   status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'ready',
   built_at DATETIME NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_studio_business_profiles_project (project_id)
+  UNIQUE KEY uq_studio_business_profiles_project (user_id, project_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Dumping structure for table code-step-mysql.studio_topics
@@ -912,7 +912,7 @@ CREATE TABLE IF NOT EXISTS `studio_topics` (
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_studio_topics_dedupe (project_id, dedupe_key),
+  UNIQUE KEY uq_studio_topics_dedupe (user_id, project_id, dedupe_key),
   KEY idx_studio_topics_project (user_id, project_id, approval),
   KEY idx_studio_topics_parent (parent_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -942,7 +942,7 @@ CREATE TABLE IF NOT EXISTS `studio_competitor_pages` (
   error TEXT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_studio_competitor_pages (topic_id, url_hash),
-  KEY idx_studio_competitor_pages_project (project_id, status)
+  KEY idx_studio_competitor_pages_project (user_id, project_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Dumping structure for table code-step-mysql.studio_topic_research
@@ -987,7 +987,7 @@ CREATE TABLE IF NOT EXISTS `studio_prompts` (
   created_at DATETIME NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_studio_prompts_topic_version (topic_id, version),
-  KEY idx_studio_prompts_project (project_id, status)
+  KEY idx_studio_prompts_project (user_id, project_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Dumping structure for table code-step-mysql.studio_articles
@@ -1056,7 +1056,7 @@ CREATE TABLE IF NOT EXISTS `studio_publications` (
   created_at DATETIME NOT NULL,
   PRIMARY KEY (id),
   KEY idx_studio_publications_article (article_id, id),
-  KEY idx_studio_publications_project (project_id, status)
+  KEY idx_studio_publications_project (user_id, project_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Dumping structure for table code-step-mysql.studio_article_performance
@@ -1087,5 +1087,5 @@ CREATE TABLE IF NOT EXISTS `studio_cms_connections` (
   last_error TEXT NULL,
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_studio_cms_connections_project (project_id)
+  UNIQUE KEY uq_studio_cms_connections_project (user_id, project_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
