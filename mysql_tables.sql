@@ -223,7 +223,8 @@ CREATE TABLE IF NOT EXISTS `gsc_history` (
   KEY `idx_gsc_history_user_project` (`user_id`,`project_id`),
   KEY `idx_gsc_history_site_date` (`site_url`,`snapshot_date`),
   KEY `idx_gsc_history_query` (`query`(191)),
-  KEY `idx_gsc_history_snapshot` (`site_url`(120),`query`(120),`page_url`(120),`snapshot_date`)
+  KEY `idx_gsc_history_snapshot` (`site_url`(120),`query`(120),`page_url`(120),`snapshot_date`),
+  KEY `idx_gsc_history_project_date` (`project_id`,`snapshot_date`,`query`(100))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Data exporting was unselected.
@@ -664,4 +665,120 @@ CREATE TABLE IF NOT EXISTS `project_crawl_state` (
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_project_crawl_state_project` (`user_id`,`project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_keywords
+CREATE TABLE IF NOT EXISTS `project_keywords` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `keyword_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
+  `keyword` varchar(500) COLLATE utf8mb4_general_ci NOT NULL,
+  `normalized_keyword` varchar(500) COLLATE utf8mb4_general_ci NOT NULL,
+  `first_observed_at` date NOT NULL,
+  `last_observed_at` date NOT NULL,
+  `is_branded` tinyint(1) NOT NULL DEFAULT '0',
+  `relevance_score` smallint DEFAULT NULL,
+  `relevance_category` varchar(24) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `relevance_reason` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `relevance_method` varchar(20) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `relevance_version` smallint NOT NULL DEFAULT '0',
+  `classified_at` datetime DEFAULT NULL,
+  `override_state` varchar(12) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `override_by` bigint DEFAULT NULL,
+  `override_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_keywords_hash` (`user_id`,`project_id`,`keyword_hash`),
+  KEY `idx_project_keywords_category` (`user_id`,`project_id`,`relevance_category`),
+  KEY `idx_project_keywords_first` (`user_id`,`project_id`,`first_observed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_keyword_rollups
+CREATE TABLE IF NOT EXISTS `project_keyword_rollups` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `keyword_id` bigint NOT NULL,
+  `window_days` smallint NOT NULL,
+  `window_end` date NOT NULL,
+  `clicks` int NOT NULL DEFAULT '0',
+  `impressions` int NOT NULL DEFAULT '0',
+  `prev_clicks` int NOT NULL DEFAULT '0',
+  `prev_impressions` int NOT NULL DEFAULT '0',
+  `position` decimal(6,2) NOT NULL DEFAULT '0',
+  `prev_position` decimal(6,2) NOT NULL DEFAULT '0',
+  `ctr` decimal(6,2) NOT NULL DEFAULT '0',
+  `prev_ctr` decimal(6,2) NOT NULL DEFAULT '0',
+  `top_page` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `prev_top_page` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `last_seen_date` date DEFAULT NULL,
+  `is_new` tinyint(1) NOT NULL DEFAULT '0',
+  `is_lost` tinyint(1) NOT NULL DEFAULT '0',
+  `is_declining` tinyint(1) NOT NULL DEFAULT '0',
+  `is_low_hanging` tinyint(1) NOT NULL DEFAULT '0',
+  `visible` tinyint(1) NOT NULL DEFAULT '0',
+  `rank_score` double NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_keyword_rollups_kw` (`keyword_id`,`window_days`),
+  KEY `idx_pkr_new` (`user_id`,`project_id`,`window_days`,`is_new`,`visible`,`rank_score`),
+  KEY `idx_pkr_low_hanging` (`user_id`,`project_id`,`window_days`,`is_low_hanging`,`visible`,`rank_score`),
+  KEY `idx_pkr_lost` (`user_id`,`project_id`,`window_days`,`is_lost`,`visible`,`rank_score`),
+  KEY `idx_pkr_declining` (`user_id`,`project_id`,`window_days`,`is_declining`,`visible`,`rank_score`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_business_context
+CREATE TABLE IF NOT EXISTS `project_business_context` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `context` json NOT NULL,
+  `content_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
+  `version` smallint NOT NULL DEFAULT '1',
+  `built_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_business_context_project` (`user_id`,`project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_keyword_settings
+CREATE TABLE IF NOT EXISTS `project_keyword_settings` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `brand_variations` json DEFAULT NULL,
+  `low_hanging_min_position` smallint NOT NULL DEFAULT '4',
+  `low_hanging_max_position` smallint NOT NULL DEFAULT '20',
+  `min_impressions` int NOT NULL DEFAULT '50',
+  `lost_min_prev_impressions` int NOT NULL DEFAULT '50',
+  `lost_confirm_checks` smallint NOT NULL DEFAULT '2',
+  `decline_pct` smallint NOT NULL DEFAULT '50',
+  `visible_min_score` smallint NOT NULL DEFAULT '60',
+  `partial_min_score` smallint NOT NULL DEFAULT '40',
+  `default_limit` smallint NOT NULL DEFAULT '10',
+  `ai_batches_per_run` smallint NOT NULL DEFAULT '3',
+  `description` text COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_keyword_settings_project` (`user_id`,`project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.project_keyword_relevance_log
+CREATE TABLE IF NOT EXISTS `project_keyword_relevance_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `keyword_id` bigint NOT NULL,
+  `old_category` varchar(24) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `new_category` varchar(24) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `old_score` smallint DEFAULT NULL,
+  `new_score` smallint DEFAULT NULL,
+  `old_state` varchar(12) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `new_state` varchar(12) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `method` varchar(20) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `actor` varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_pkrl_keyword` (`keyword_id`,`id`),
+  KEY `idx_pkrl_project` (`user_id`,`project_id`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
