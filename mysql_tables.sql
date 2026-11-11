@@ -783,3 +783,309 @@ CREATE TABLE IF NOT EXISTS `project_keyword_relevance_log` (
   KEY `idx_pkrl_keyword` (`keyword_id`,`id`),
   KEY `idx_pkrl_project` (`user_id`,`project_id`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- AI Content Studio tables (mirrors functions/_lib/studio-schema.js)
+
+-- Dumping structure for table code-step-mysql.studio_settings
+CREATE TABLE IF NOT EXISTS `studio_settings` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  settings JSON NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_settings_project (user_id, project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_runs
+CREATE TABLE IF NOT EXISTS `studio_runs` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  status ENUM('queued','running','paused','awaiting','completed','failed','cancelled') NOT NULL DEFAULT 'queued',
+  trigger_source VARCHAR(32) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'manual',
+  active_key VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  started_at DATETIME NULL,
+  finished_at DATETIME NULL,
+  last_error TEXT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_runs_active (active_key),
+  KEY idx_studio_runs_project (user_id, project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_run_stages
+CREATE TABLE IF NOT EXISTS `studio_run_stages` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  run_id BIGINT NOT NULL,
+  stage VARCHAR(40) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NULL,
+  topic_key BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  result_ref VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  error TEXT NULL,
+  started_at DATETIME NULL,
+  finished_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_run_stages (run_id, stage, topic_key),
+  KEY idx_studio_run_stages_status (run_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_run_logs
+CREATE TABLE IF NOT EXISTS `studio_run_logs` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  run_id BIGINT NOT NULL,
+  level VARCHAR(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'info',
+  stage VARCHAR(40) COLLATE utf8mb4_general_ci NULL,
+  message VARCHAR(1000) COLLATE utf8mb4_general_ci NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_studio_run_logs_run (run_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_jobs
+CREATE TABLE IF NOT EXISTS `studio_jobs` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  run_id BIGINT NULL,
+  topic_id BIGINT NULL,
+  article_id CHAR(36) COLLATE utf8mb4_general_ci NULL,
+  job_type VARCHAR(48) COLLATE utf8mb4_general_ci NOT NULL,
+  payload JSON NULL,
+  status ENUM('pending','running','done','failed','dead','cancelled') NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 3,
+  run_after DATETIME NOT NULL,
+  lock_token CHAR(36) COLLATE utf8mb4_general_ci NULL,
+  locked_at DATETIME NULL,
+  last_error TEXT NULL,
+  idempotency_key VARCHAR(190) COLLATE utf8mb4_general_ci NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_jobs_idem (idempotency_key),
+  KEY idx_studio_jobs_due (status, run_after),
+  KEY idx_studio_jobs_project (project_id, status),
+  KEY idx_studio_jobs_run (run_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_business_profiles
+CREATE TABLE IF NOT EXISTS `studio_business_profiles` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  profile JSON NOT NULL,
+  source_hash CHAR(64) COLLATE utf8mb4_general_ci NULL,
+  version SMALLINT NOT NULL DEFAULT 1,
+  status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'ready',
+  built_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_business_profiles_project (project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_topics
+CREATE TABLE IF NOT EXISTS `studio_topics` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  parent_id BIGINT NULL,
+  kind ENUM('main','supporting') NOT NULL DEFAULT 'main',
+  name VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  slug VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  description TEXT NULL,
+  primary_keyword VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  secondary_keywords JSON NULL,
+  related_queries JSON NULL,
+  intent VARCHAR(32) COLLATE utf8mb4_general_ci NULL,
+  audience VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  business_relevance VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  opportunity JSON NULL,
+  coverage JSON NULL,
+  content_type VARCHAR(48) COLLATE utf8mb4_general_ci NULL,
+  priority INT NOT NULL DEFAULT 0,
+  recommended_action ENUM('create','optimize','refresh','consolidate','review_cannibalization') NOT NULL DEFAULT 'create',
+  approval ENUM('proposed','approved','rejected') NOT NULL DEFAULT 'proposed',
+  dedupe_key VARCHAR(190) COLLATE utf8mb4_general_ci NOT NULL,
+  planned_date DATE NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_topics_dedupe (project_id, dedupe_key),
+  KEY idx_studio_topics_project (user_id, project_id, approval),
+  KEY idx_studio_topics_parent (parent_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_competitor_pages
+CREATE TABLE IF NOT EXISTS `studio_competitor_pages` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  domain VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  url VARCHAR(2000) COLLATE utf8mb4_general_ci NOT NULL,
+  url_hash CHAR(64) COLLATE utf8mb4_general_ci NOT NULL,
+  title VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  meta_description VARCHAR(1000) COLLATE utf8mb4_general_ci NULL,
+  headings JSON NULL,
+  content_text MEDIUMTEXT NULL,
+  word_count INT NOT NULL DEFAULT 0,
+  entities JSON NULL,
+  nlp_terms JSON NULL,
+  ngrams JSON NULL,
+  faqs JSON NULL,
+  serp_rank SMALLINT NULL,
+  source JSON NULL,
+  researched_at DATETIME NULL,
+  status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pending',
+  error TEXT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_competitor_pages (topic_id, url_hash),
+  KEY idx_studio_competitor_pages_project (project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_topic_research
+CREATE TABLE IF NOT EXISTS `studio_topic_research` (
+  topic_id BIGINT NOT NULL,
+  serp JSON NULL,
+  summary JSON NULL,
+  gaps JSON NULL,
+  status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pending',
+  error TEXT NULL,
+  researched_at DATETIME NULL,
+  PRIMARY KEY (topic_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_semantic_results
+CREATE TABLE IF NOT EXISTS `studio_semantic_results` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  topic_id BIGINT NOT NULL,
+  tool ENUM('entities_extractor','entities_generator','ngrams','nlp','grammar','unique_ngrams','skip_gram') NOT NULL,
+  status ENUM('pending','done','failed') NOT NULL DEFAULT 'pending',
+  result JSON NULL,
+  error TEXT NULL,
+  tool_version VARCHAR(24) COLLATE utf8mb4_general_ci NULL,
+  analyzed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_semantic_results (topic_id, tool)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_prompts
+CREATE TABLE IF NOT EXISTS `studio_prompts` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  prompt_text MEDIUMTEXT NOT NULL,
+  structured JSON NULL,
+  research_hash CHAR(64) COLLATE utf8mb4_general_ci NULL,
+  status ENUM('generated','approved','superseded') NOT NULL DEFAULT 'generated',
+  approval_by BIGINT UNSIGNED NULL,
+  approved_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_prompts_topic_version (topic_id, version),
+  KEY idx_studio_prompts_project (project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_articles
+CREATE TABLE IF NOT EXISTS `studio_articles` (
+  id CHAR(36) COLLATE utf8mb4_general_ci NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  prompt_id BIGINT NULL,
+  status ENUM('pending','researching','analyzing','prompt_generated','generating','optimizing','needs_review','draft','ready_to_publish','publishing','published','failed') NOT NULL DEFAULT 'pending',
+  current_version_id BIGINT NULL,
+  title VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  seo_title VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  meta_description VARCHAR(1000) COLLATE utf8mb4_general_ci NULL,
+  slug VARCHAR(255) COLLATE utf8mb4_general_ci NULL,
+  h1 VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  primary_keyword VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  article_type VARCHAR(48) COLLATE utf8mb4_general_ci NULL,
+  score DECIMAL(5,2) NULL,
+  score_json JSON NULL,
+  validation JSON NULL,
+  internal_links JSON NULL,
+  editor_article_id VARCHAR(80) COLLATE utf8mb4_general_ci NULL,
+  last_error TEXT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_articles_topic (topic_id),
+  KEY idx_studio_articles_project (user_id, project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_article_versions
+CREATE TABLE IF NOT EXISTS `studio_article_versions` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  article_id CHAR(36) COLLATE utf8mb4_general_ci NOT NULL,
+  version INT NOT NULL,
+  source ENUM('generated','optimized','manual','editor') NOT NULL DEFAULT 'generated',
+  content_html MEDIUMTEXT NULL,
+  meta JSON NULL,
+  score DECIMAL(5,2) NULL,
+  score_json JSON NULL,
+  change_summary VARCHAR(1000) COLLATE utf8mb4_general_ci NULL,
+  prompt_id BIGINT NULL,
+  tokens_in INT NULL,
+  tokens_out INT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_article_versions (article_id, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_publications
+CREATE TABLE IF NOT EXISTS `studio_publications` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  article_id CHAR(36) COLLATE utf8mb4_general_ci NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  connection_id BIGINT NULL,
+  cms ENUM('wordpress') NOT NULL DEFAULT 'wordpress',
+  action VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL,
+  status ENUM('pending','draft_saved','published','error') NOT NULL DEFAULT 'pending',
+  cms_post_id VARCHAR(80) COLLATE utf8mb4_general_ci NULL,
+  remote_url VARCHAR(2000) COLLATE utf8mb4_general_ci NULL,
+  cms_response JSON NULL,
+  error_json JSON NULL,
+  attempt INT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_studio_publications_article (article_id, id),
+  KEY idx_studio_publications_project (project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_article_performance
+CREATE TABLE IF NOT EXISTS `studio_article_performance` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  article_id CHAR(36) COLLATE utf8mb4_general_ci NOT NULL,
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  clicks INT NOT NULL DEFAULT 0,
+  impressions INT NOT NULL DEFAULT 0,
+  ctr DECIMAL(6,2) NOT NULL DEFAULT 0,
+  position DECIMAL(6,2) NOT NULL DEFAULT 0,
+  queries JSON NULL,
+  synced_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_article_performance (article_id, period_start, period_end)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_cms_connections
+CREATE TABLE IF NOT EXISTS `studio_cms_connections` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  cms VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'wordpress',
+  site_url VARCHAR(500) COLLATE utf8mb4_general_ci NULL,
+  credentials TEXT NULL,
+  status VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pending',
+  last_error TEXT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_cms_connections_project (project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

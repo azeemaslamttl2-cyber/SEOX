@@ -1,0 +1,167 @@
+/**
+ * Per-project AI Content Studio settings (one JSON document in studio_settings).
+ * Functions take an optional LAST `{ db }` option so tests can inject a fake. Ownership is checked
+ * against user_projects with bound params only.
+ */
+import { defaultDb, ready, toSqlUtc } from './studio-store.js';
+
+export const STUDIO_STAGES = Object.freeze(['crawl', 'profile', 'topics', 'serp', 'competitors', 'semantic', 'prompts', 'articles', 'optimize']);
+
+// Spec section 10 scoring weights (percent, must total 100).
+export const SCORE_WEIGHTS = Object.freeze({
+  intent: 15, entities: 15, semantic: 15, supporting: 15, completeness: 15,
+  structure: 10, grammar: 5, keywords: 5, onpage: 5
+});
+
+export const STUDIO_DEFAULTS = Object.freeze({
+  stages: Object.freeze(Object.fromEntries(STUDIO_STAGES.map((s) => [s, true]))),
+  requirePromptApproval: false,
+  requireArticleApproval: true,
+  autoPublish: false,
+  targetScore: 95,
+  maxIterations: 3,
+  minImprovement: 1,
+  maxArticlesPerRun: 20,
+  maxMainTopics: 8,
+  maxSupportingPerMain: 6,
+  geo: '',
+  syncFrequencyDays: 7,
+  scoreWeights: SCORE_WEIGHTS,
+  model: 'deepseek-chat'
+});
+
+const BOOL_FIELDS = ['requirePromptApproval', 'requireArticleApproval', 'autoPublish'];
+// key -> [min, max]; out-of-range numbers are clamped, non-numbers rejected.
+const INT_FIELDS = {
+  targetScore: [50, 100],
+  maxIterations: [0, 10],
+  minImprovement: [0, 20],
+  maxArticlesPerRun: [1, 200],
+  maxMainTopics: [1, 50],
+  maxSupportingPerMain: [0, 30],
+  syncFrequencyDays: [1, 90]
+};
+const MAX_GEO = 120;
+const MAX_MODEL = 64;
+
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const isPlain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+
+function freshDefaults() {
+  return { ...STUDIO_DEFAULTS, stages: { ...STUDIO_DEFAULTS.stages }, scoreWeights: { ...STUDIO_DEFAULTS.scoreWeights } };
+}
+
+/** Pure validation of a (partial) patch. Unknown keys are dropped. Returns { ok, value } or { ok:false, errors }. */
+export function validateStudioSettings(patch) {
+  if (!isPlain(patch)) return { ok: false, errors: ['Settings must be an object'] };
+  const errors = [];
+  const out = {};
+  for (const key of BOOL_FIELDS) {
+    if (!(key in patch)) continue;
+    if (typeof patch[key] !== 'boolean') errors.push(`${key} must be a boolean`);
+    else out[key] = patch[key];
+  }
+  for (const [key, [min, max]] of Object.entries(INT_FIELDS)) {
+    if (!(key in patch)) continue;
+    const v = patch[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) errors.push(`${key} must be a number`);
+    else out[key] = clamp(Math.round(v), min, max);
+  }
+  if ('geo' in patch) {
+    if (patch.geo == null) out.geo = '';
+    else if (typeof patch.geo !== 'string') errors.push('geo must be a string');
+    else out.geo = patch.geo.trim().slice(0, MAX_GEO);
+  }
+  if ('model' in patch) {
+    if (typeof patch.model !== 'string' || !patch.model.trim()) errors.push('model must be a non-empty string');
+    else out.model = patch.model.trim().slice(0, MAX_MODEL);
+  }
+  if ('stages' in patch) {
+    if (!isPlain(patch.stages)) errors.push('stages must be an object');
+    else {
+      out.stages = {};
+      for (const s of STUDIO_STAGES) {
+        if (!(s in patch.stages)) continue;
+        if (typeof patch.stages[s] !== 'boolean') errors.push(`stages.${s} must be a boolean`);
+        else out.stages[s] = patch.stages[s];
+      }
+    }
+  }
+  if ('scoreWeights' in patch) {
+    if (!isPlain(patch.scoreWeights)) errors.push('scoreWeights must be an object');
+    else {
+      out.scoreWeights = {};
+      for (const k of Object.keys(SCORE_WEIGHTS)) {
+        if (!(k in patch.scoreWeights)) continue;
+        const w = patch.scoreWeights[k];
+        if (typeof w !== 'number' || !Number.isFinite(w) || w < 0 || w > 100) errors.push(`scoreWeights.${k} must be a number between 0 and 100`);
+        else out.scoreWeights[k] = w;
+      }
+    }
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, value: out };
+}
+
+function weightsSum(w) {
+  return Object.keys(SCORE_WEIGHTS).reduce((a, k) => a + Number(w[k] || 0), 0);
+}
+
+const weightsOk = (w) => Math.abs(weightsSum(w) - 100) < 0.001;
+
+/** Stored JSON (string/object/garbage) merged over defaults; invalid fields fall back to defaults. */
+function mergeStored(raw) {
+  const base = freshDefaults();
+  let stored = raw;
+  if (typeof raw === 'string') {
+    try { stored = JSON.parse(raw); } catch { stored = null; }
+  }
+  if (!isPlain(stored)) return base;
+  const valid = Object.fromEntries(Object.entries(stored).filter(([k, val]) => validateStudioSettings({ [k]: val }).ok));
+  const v = validateStudioSettings(valid);
+  const value = v.ok ? v.value : {};
+  const merged = {
+    ...base, ...value,
+    stages: { ...base.stages, ...(value.stages || {}) },
+    scoreWeights: { ...base.scoreWeights, ...(value.scoreWeights || {}) }
+  };
+  if (!weightsOk(merged.scoreWeights)) merged.scoreWeights = { ...SCORE_WEIGHTS };
+  return merged;
+}
+
+const OWNED_SQL = 'SELECT project_id FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1';
+const ROW_SQL = 'SELECT settings FROM studio_settings WHERE user_id = ? AND project_id = ? LIMIT 1';
+
+/** Saved settings merged over defaults; null when the user does not own the project. */
+export async function getStudioSettings(userId, projectId, { db = defaultDb } = {}) {
+  await ready(db);
+  const row = await db.queryOne(ROW_SQL, [userId, projectId]);
+  if (row) return mergeStored(row.settings);
+  const owned = await db.queryOne(OWNED_SQL, [userId, projectId]);
+  return owned ? freshDefaults() : null;
+}
+
+/** Validate, check ownership, merge over saved settings, require weights to total 100, upsert. */
+export async function saveStudioSettings(userId, projectId, patch, { db = defaultDb } = {}) {
+  const v = validateStudioSettings(patch);
+  if (!v.ok) return { ok: false, errors: v.errors };
+  await ready(db);
+  const owned = await db.queryOne(OWNED_SQL, [userId, projectId]);
+  if (!owned) return { ok: false, errors: ['Project not found'] };
+  const row = await db.queryOne(ROW_SQL, [userId, projectId]);
+  const existing = row ? mergeStored(row.settings) : freshDefaults();
+  const merged = {
+    ...existing, ...v.value,
+    stages: { ...existing.stages, ...(v.value.stages || {}) },
+    scoreWeights: { ...existing.scoreWeights, ...(v.value.scoreWeights || {}) }
+  };
+  if (!weightsOk(merged.scoreWeights)) {
+    return { ok: false, errors: [`scoreWeights must sum to 100 (got ${weightsSum(merged.scoreWeights)})`] };
+  }
+  await db.insert(
+    `INSERT INTO studio_settings (user_id, project_id, settings, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE settings = VALUES(settings), updated_at = VALUES(updated_at)`,
+    [userId, projectId, JSON.stringify(merged), toSqlUtc(new Date())]
+  );
+  return { ok: true, settings: merged };
+}
