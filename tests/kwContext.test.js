@@ -78,11 +78,34 @@ test('hyphen variants, apostrophes and short whitelist tokens', () => {
   const r = extractTerms(['best e-commerce platform', 'e-commerce hosting', "don't miss ai and uk seo", "dont miss ai uk seo", 'xx yy 3d ux']);
   assert.ok(r.terms.includes('ecommerce'));
   assert.ok(r.phrases.includes('e commerce'));
-  assert.ok(r.terms.includes('dont') && !r.terms.includes('don'));
+  assert.ok(!r.terms.includes('dont') && !r.terms.includes('don'));
   for (const t of ['ai', 'uk', 'seo']) assert.ok(r.terms.includes(t), t);
   assert.ok(!r.terms.includes('xx'));
   const s = extractTerms(['3d ux'], ['3d ux']);
   assert.ok(s.terms.includes('3d') && s.terms.includes('ux'));
+});
+
+test('hyphenated boilerplate and phone numbers do not become phrases', () => {
+  const r = extractTerms(['up-to-date step-by-step one-on-one 1-800-555-1234', 'up-to-date step-by-step one-on-one 1-800-555-1234', 'e-commerce shop', 'e-commerce store']);
+  for (const bad of ['up to date', 'step by step', 'one on one', '1 800 555 1234', '800 555']) assert.ok(!r.phrases.includes(bad), bad);
+  for (const bad of ['uptodate', 'stepbystep', 'oneonone']) assert.ok(!r.terms.includes(bad), bad);
+  assert.ok(r.terms.includes('ecommerce'));
+  assert.ok(r.phrases.includes('e commerce'));
+});
+
+test('seed terms cannot fill the whole cap', () => {
+  const seed = Array.from({ length: 400 }, (_, i) => `seed${i}abc`).join(' ');
+  const many = [];
+  for (let i = 0; i < 400; i++) many.push(`tok${i}abc tok${i}abc`, `tok${i}abc zzz${i}`);
+  const r = extractTerms(many, [seed]);
+  assert.equal(r.terms.length, 300);
+  assert.equal(r.terms.filter((x) => x.startsWith('seed')).length, 150);
+});
+
+test('description cap is by code point and hash uses the capped text', () => {
+  const c = buildContext({ project: { domain: 'a.com' }, description: '😀'.repeat(2500), pages: [] });
+  assert.equal(Array.from(c.description).length, 2000);
+  assert.equal(contextHash({ description: 'x'.repeat(2000) }), contextHash({ description: 'x'.repeat(3000) }));
 });
 
 test('seeds are force-included before the cap', () => {
@@ -194,7 +217,7 @@ test('ensureContext does not rewrite when hash and version match, unless forced'
   assert.equal((await ensureContext(1, 'p1', { db: db4 })).changed, true);
 });
 
-test('ensureContext paginates past error/removed rows', async () => {
+test('ensureContext (cut by id order, newest first) paginates past error/removed rows', async () => {
   const bad = Array.from({ length: 150 }, (_, i) => ({ title: `err ${i}`, status_code: 404, state: 'new' }));
   const good = Array.from({ length: 120 }, (_, i) => ({ title: `good page ${i}`, status_code: 200, state: 'unchanged' }));
   const db = ensureDb({ pages: [...bad, ...good] });

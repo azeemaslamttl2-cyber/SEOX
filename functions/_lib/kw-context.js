@@ -14,6 +14,8 @@ const MAX_TERMS = 300;
 const MAX_PAGES = 200;
 const MAX_PAGE_FETCHES = 5;
 const MAX_DESCRIPTION = 2000;
+const MAX_SEED_TERMS = 150;
+const MAX_SEED_PHRASES = 100;
 const TOPIC_COUNT = 12;
 const THIN_PAGE_MIN = 5;
 const GOOD_STATES = new Set(['new', 'updated', 'unchanged']);
@@ -27,6 +29,7 @@ const STOP_WORDS = new Set((
   // pure UI boilerplate only; business words (home, search, content, news, blog, account, policy, terms, about, contact...) are
   // deliberately NOT here and are handled by the frequency rule.
   'login logout signin signup cart checkout cookie cookies privacy copyright skip menu www com http https html php nav navigation ' +
+  'dont cant isnt youre wont didnt doesnt couldnt wouldnt shouldnt arent wasnt werent hasnt havent ive ill thats theres heres whats ' +
   'footer header sidebar toggle close open click read share follow subscribe newsletter'
 ).split(/\s+/).filter(Boolean));
 
@@ -65,21 +68,25 @@ function termsOf(text) {
       if (i + 1 < run.length) bi.add(`${run[i]} ${run[i + 1]}`);
     }
   }
-  // hyphenated words: also the joined form (e-commerce -> ecommerce) and the spaced phrase
+  // hyphenated words: joined form (e-commerce -> ecommerce) and spaced phrase, only when no part is a
+  // stop-word or digits-only (drops up-to-date, step-by-step, one-on-one, phone numbers)
   for (const w of normalise(text).match(HYPHEN_RE) || []) {
-    const joined = w.replace(/-/g, '');
-    if (isKeepable(joined)) uni.add(joined);
-    bi.add(w.replace(/-/g, ' '));
+    const parts = w.split('-');
+    if (parts.some((x) => STOP_WORDS.has(x) || /^\p{N}+$/u.test(x))) continue;
+    const alpha = parts.every((x) => /^[\p{L}\p{M}]+$/u.test(x)) && parts.some((x) => len(x) >= 3);
+    if (alpha && isKeepable(parts.join(''))) uni.add(parts.join(''));
+    if (parts.every(isKeepable) || (alpha && parts.length === 2)) bi.add(parts.join(' '));
   }
   return { uni, bi };
 }
 
-function rank(counts, seeded) {
+function rank(counts, seeded, maxSeeds) {
   const byWeight = (x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
   const entries = [...counts.entries()];
   // seeds (name/domain/description) are force-included before the cap; others need >= 2 texts
-  const forced = entries.filter(([k]) => seeded.has(k)).sort(byWeight);
-  const rest = entries.filter(([k, n]) => !seeded.has(k) && n >= 2).sort(byWeight);
+  const forced = entries.filter(([k]) => seeded.has(k)).sort(byWeight).slice(0, maxSeeds);
+  const forcedSet = new Set(forced.map(([k]) => k));
+  const rest = entries.filter(([k, n]) => !forcedSet.has(k) && n >= 2).sort(byWeight);
   return [...forced, ...rest].slice(0, MAX_TERMS).sort(byWeight).map(([k]) => k);
 }
 
@@ -103,7 +110,7 @@ export function extractTerms(texts, seedTexts = []) {
     for (const u of uni) { seedU.add(u); if (!uc.has(u)) uc.set(u, 1); }
     for (const b of bi) { seedB.add(b); if (!bc.has(b)) bc.set(b, 1); }
   }
-  return { terms: rank(uc, seedU), phrases: rank(bc, seedB) };
+  return { terms: rank(uc, seedU, MAX_SEED_TERMS), phrases: rank(bc, seedB, MAX_SEED_PHRASES) };
 }
 
 function domainStem(domain) {
@@ -117,7 +124,9 @@ function pageText(p) {
 }
 
 /**
- * Top-200 distinct page texts, preferring the most recently crawled (ties by text so the
+ * Top-200 distinct page texts. In ensureContext the cut already happened by id order (listPages is id DESC =
+ * most recently inserted first); the last_crawled_at preference below only matters when buildContext is called
+ * directly with more than 200 pages. Ties by text so the
  * choice is deterministic), returned sorted so the result is independent of input order.
  */
 function uniqueSortedTexts(pages) {
@@ -149,13 +158,15 @@ function brandTermsOf(project, variations) {
   return [...out];
 }
 
+const capDescription = (d) => (d ? Array.from(String(d)).slice(0, MAX_DESCRIPTION).join('') : null);
+
 /**
  * Pure. `brandVariations` (from settings) are merged into brandTerms.
  * NOTE: name, description and brandTerms are raw user text; downstream AI prompts must
  * serialise them as JSON data and never interpolate them into instruction text.
  */
 export function buildContext({ project, description: rawDescription = null, pages = [], brandVariations = [] }) {
-  const description = rawDescription ? String(rawDescription).slice(0, MAX_DESCRIPTION) : null;
+  const description = rawDescription ? capDescription(rawDescription) : null;
   const name = project?.project_name ?? null;
   const domain = project?.domain ?? null;
   const texts = uniqueSortedTexts(pages);
@@ -187,7 +198,7 @@ export function contextHash({ name = null, domain = null, description = null, br
   const input = {
     name: name ?? null,
     domain: domain ?? null,
-    description: description ?? null,
+    description: capDescription(description),
     brandVariations: [...new Set((brandVariations || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean))].sort(),
     pageTexts: uniqueSortedTexts(pages)
   };
