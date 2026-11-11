@@ -66,7 +66,7 @@ test('junk: other site URL, spam, symbols, too long', () => {
     assert.equal(r.category, 'irrelevant');
   }
   const long = scoreByRules('running shoes ' + 'word '.repeat(12), rich);
-  assert.equal(long.final, true);
+  assert.equal(long.final, false); // overlaps the business: only penalised
 });
 
 test('thin context never yields final-irrelevant', () => {
@@ -144,4 +144,18 @@ test('domain stem needs a whole-token match', () => {
 test('zero overlap and soft flags are never final', () => {
   assert.equal(scoreByRules('quantum physics lecture', agency).final, false);
   assert.equal(scoreByRules('купить кроссовки недорого', agency).final, false);
+});
+
+test('long tail with overlap is not final; long without overlap is; spam needs no overlap', () => {
+  assert.equal(scoreByRules('best digital marketing agency in karachi for small business startups ecommerce brands growth', agency).final, false);
+  assert.equal(scoreByRules('zebra giraffe lion tiger monkey elephant hippo rhino cheetah leopard panther jaguar wolf', agency).final, true);
+  const cosmetics = { ...agency, name: 'Glow', domain: 'glowbeauty.com', brandTerms: [], phrases: ['lipstick shades'], terms: ['lipstick', 'makeup', 'beauty', 'foundation', 'mascara', 'skincare', 'eyeshadow', 'blush', 'concealer', 'serum', 'cosmetics'] };
+  assert.equal(scoreByRules('nude lipstick', cosmetics).final, false);
+  assert.equal(scoreByRules('nude videos', cosmetics).final, true);
+});
+
+test('nav brand and URL exemptions consult context phrases', () => {
+  const social = { ...agency, phrases: [...agency.phrases, 'facebook ads'], terms: [...agency.terms, 'facebook'] };
+  assert.equal(scoreByRules('facebook', social).final, false);
+  assert.equal(scoreByRules('facebook', agency).final, true);
 });

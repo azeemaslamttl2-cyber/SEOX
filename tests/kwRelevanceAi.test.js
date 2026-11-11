@@ -389,6 +389,30 @@ test('clearing an override writes the category visibility to rollups', async () 
   assert.deepEqual(db.visible, [{ id: 1, v: 0 }]);
 });
 
+test('aiBatchesPerRun = 0 with a key: AI disabled, no calls, hasMore false', async () => {
+  const db = makeDb(uncertainKw(120));
+  let calls = 0;
+  const res = await run(db, { getKwSettings: async () => ({ ...settings, aiBatchesPerRun: 0 }), classifyBatchWithAi: async () => { calls++; return []; } });
+  assert.equal(calls, 0);
+  assert.equal(res.hasMore, false);
+  assert.equal(res.needsReview, 120);
+  assert.equal(db.rows[0].relevance_reason, 'AI classification disabled');
+});
+
+test('cap 1 with several uncertain batches: hasMore true until all are classified', async () => {
+  const db = makeDb(uncertainKw(150));
+  const deps = { getKwSettings: async () => ({ ...settings, aiBatchesPerRun: 1 }), classifyBatchWithAi: aiAll(70) };
+  const r1 = await run(db, deps);
+  assert.equal(r1.byAi, 50);
+  assert.equal(r1.hasMore, true);
+  const r2 = await run(db, deps);
+  assert.equal(r2.hasMore, true);
+  const r3 = await run(db, deps);
+  assert.equal(r3.byAi, 50);
+  assert.equal(r3.hasMore, false);
+  assert.ok(db.rows.every((r) => r.relevance_category === 'relevant'));
+});
+
 test('source: no user_projects join and no console logging in module', () => {
   const src = readFileSync(new URL('../functions/_lib/kw-relevance-ai.js', import.meta.url), 'utf8');
   assert.ok(!/user_projects/.test(src));

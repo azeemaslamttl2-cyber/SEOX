@@ -139,11 +139,18 @@ function junkFlags(norm, tokens, ctx, brandHit, hasOverlap, ctxWords) {
   }
 
   if (!brandHit) {
-    if (tokens.some((t) => SPAM_TERMS.includes(t) && !ctxWords.has(t))) hard.push('adult/pharma/casino spam');
-    else if (SPAM_PHRASE_RE.test(norm) && !tokens.some((t) => SPAM_PHRASE_WORDS.includes(t) && ctxWords.has(t))) hard.push('spam/piracy query');
+    // spam is final only for whole-word matches with no overlap with the context; with overlap it is just a penalty
+    const spamToken = tokens.some((t) => SPAM_TERMS.includes(t) && !ctxWords.has(t));
+    const spamPhrase = SPAM_PHRASE_RE.test(norm) && !tokens.some((t) => SPAM_PHRASE_WORDS.includes(t) && ctxWords.has(t));
+    if (spamToken) (hasOverlap ? soft : hard).push(hasOverlap ? 'spam term' : 'adult/pharma/casino spam');
+    else if (spamPhrase) (hasOverlap ? soft : hard).push(hasOverlap ? 'spam phrase' : 'spam/piracy query');
   }
 
-  if (tokens.length > HARD_WORDS || Array.from(norm).length > HARD_LENGTH) hard.push(`longer than ${HARD_WORDS} words or ${HARD_LENGTH} characters`);
+  if (tokens.length > HARD_WORDS || Array.from(norm).length > HARD_LENGTH) {
+    // a long tail that overlaps the business is only penalised (AI decides); final only with zero overlap
+    if (hasOverlap) soft.push('very long query');
+    else hard.push(`longer than ${HARD_WORDS} words or ${HARD_LENGTH} characters`);
+  }
   else if (tokens.length >= SOFT_WORDS || Array.from(norm).length > SOFT_LENGTH) soft.push('very long query');
 
   // navigational query for another brand

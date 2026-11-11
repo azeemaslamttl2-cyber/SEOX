@@ -204,6 +204,7 @@ export async function classifyProjectKeywords({
   const aiFn = deps.classifyBatchWithAi || classifyBatchWithAi;
   let aiBatches = 0;
   let aiLeftover = false;
+  const aiDisabled = !!apiKey && aiBatchCap <= 0; // AI switched off by the aiBatchesPerRun = 0 setting
   const nowSql = toSqlUtc(now);
   const cutoffSql = toSqlUtc(new Date(now.getTime() - AI_BACKOFF_MS));
 
@@ -262,7 +263,7 @@ export async function classifyProjectKeywords({
 
     // AI for uncertain rows, bounded by batch cap and the time budget
     for (let i = 0; i < uncertain.length; i += AI_BATCH_SIZE) {
-      if (!apiKey || result.aiStopped) break;
+      if (!apiKey || aiDisabled || result.aiStopped) break;
       if (aiBatches >= aiBatchCap || clock() >= deadline) { aiLeftover = true; break; }
       const batch = uncertain.slice(i, i + AI_BATCH_SIZE);
       aiBatches += 1;
@@ -293,7 +294,7 @@ export async function classifyProjectKeywords({
       if (b._done) continue;
       writes.push({
         row: b, score: null, category: 'needs_review',
-        reason: b._attempted ? AI_COULD_NOT : (b._failedReason || AWAITING), method: null, version: 0, attempted: !!b._attempted
+        reason: b._attempted ? AI_COULD_NOT : (b._failedReason || (aiDisabled ? 'AI classification disabled' : AWAITING)), method: null, version: 0, attempted: !!b._attempted
       });
     }
 
