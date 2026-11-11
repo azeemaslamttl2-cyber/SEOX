@@ -7,3 +7,4 @@ import './studio-topics.js';
 import './studio-competitors.js';
 import './studio-semantic.js';
 import './studio-prompts.js';
+import './studio-articles.js';
