@@ -12,6 +12,7 @@ import {
   readJson,
 } from "../_lib/http.js";
 import { getAdminSettings } from "../_lib/app-settings.js";
+import { googleFetch } from "../_lib/google-fetch.js";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
@@ -65,7 +66,7 @@ function createServerGscAuthUrl({ clientId, redirectUri, returnTo, source, proje
 }
 
 async function fetchGoogleEmail(accessToken) {
-  const response = await fetch(USERINFO_ENDPOINT, {
+  const response = await googleFetch(USERINFO_ENDPOINT, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
 
@@ -84,7 +85,7 @@ async function refreshStoredTokens(env, userId, storedTokens, projectId) {
   }
 
   const { clientId, clientSecret } = await getOAuthConfig(env);
-  const refreshResponse = await fetch(TOKEN_ENDPOINT, {
+  const refreshResponse = await googleFetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -198,7 +199,7 @@ export async function onRequest({ request, env }) {
         if (!project) return jsonResponse({ error: "Project was not found" }, 404, headers);
       }
 
-      const tokenResponse = await fetch(TOKEN_ENDPOINT, {
+      const tokenResponse = await googleFetch(TOKEN_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({

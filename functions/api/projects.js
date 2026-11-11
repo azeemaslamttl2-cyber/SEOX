@@ -143,6 +143,18 @@ function normalizeProjectDomain(value) {
   }
 }
 
+// user_projects.crawled_on is a DATE column; clients send ISO timestamps
+// ("2026-10-26T19:00:00.000Z"), which MySQL rejects with ER_TRUNCATED_WRONG_VALUE.
+function toSqlDate(value) {
+  if (!value) return null;
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function sanitizeProject(project, decoded) {
   if (!project?.id) {
     const error = new Error("Project id is required");
@@ -176,7 +188,7 @@ function sanitizeProject(project, decoded) {
     url_limit: project.url_limit || 10000,
     total_urls: project.total_urls || 0,
     compare_to: project.compare_to || null,
-    crawled_on: project.crawled_on || null,
+    crawled_on: toSqlDate(project.crawled_on),
     render_js: project.render_js ? 1 : 0,
     respect_robots: project.respect_robots !== undefined ? (project.respect_robots ? 1 : 0) : 1,
     notify_email: project.notify_email !== undefined ? (project.notify_email ? 1 : 0) : 1,
