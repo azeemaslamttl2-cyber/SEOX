@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kickoffInitialSync, backfillNeverSyncedProjects } from '../functions/_lib/sync-kickoff.js';
+import { kickoffInitialSync, backfillNeverSyncedProjects, runPostCrawlPagespeed } from '../functions/_lib/sync-kickoff.js';
 import { __resetSyncSchemaMemoForTests } from '../functions/_lib/sync-store.js';
 
 function fakeDb(handlers = {}) {
@@ -131,4 +131,52 @@ test('kickoffInitialSync: follow-up passes are capped and stop when the lease is
   } });
   assert.equal(ran2, 1);
   assert.equal(lost.immediate, true);
+});
+
+test('kickoffInitialSync: new schedules include the PageSpeed integration so the recurring sync audits speed too', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb({ queryOne: owned });
+  await kickoffInitialSync('7', 'proj_1', { now: NOW, db });
+  const ins = db.calls.find((c) => c.kind === 'insert' && /INSERT IGNORE INTO project_sync_settings/.test(c.sql));
+  assert.match(ins.sql, /integrations_enabled/);
+  assert.ok(ins.params.includes('["pagespeed"]'));
+});
+
+test('runPostCrawlPagespeed: after the crawl, leases the project and runs a manual pagespeed pass, repeating while it reports more', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb();
+  const scopes = [];
+  const pending = { r1: ['pagespeed'], r2: ['pagespeed'], r3: [] };
+  let n = 0;
+  const out = await runPostCrawlPagespeed({ userId: '7', projectId: 'p1', env: { MYSQL_HOST: 'x' }, db, deps: {
+    claimProjectNow: async () => true,
+    runProjectSync: async (env, args) => { scopes.push([args.scope, args.trigger]); n += 1; return { runId: `r${n}` }; },
+    pendingSources: async (runId) => pending[runId] || [],
+    sleep: async () => {}
+  } });
+  assert.deepEqual(scopes, [['pagespeed', 'manual'], ['pagespeed', 'manual'], ['pagespeed', 'manual']]);
+  assert.deepEqual(out, { started: true, passes: 3 });
+});
+
+test('runPostCrawlPagespeed: waits for a busy lease (first sync still finishing), then gives up quietly; no env -> skipped; errors never throw', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb();
+  let claims = 0;
+  let ran = 0;
+  const late = await runPostCrawlPagespeed({ userId: '7', projectId: 'p1', env: { MYSQL_HOST: 'x' }, db, deps: {
+    claimProjectNow: async () => { claims += 1; return claims >= 3; },
+    runProjectSync: async () => { ran += 1; return { runId: 'a' }; }, pendingSources: async () => [], sleep: async () => {}
+  } });
+  assert.equal(claims, 3);
+  assert.equal(ran, 1);
+  assert.equal(late.started, true);
+
+  const never = await runPostCrawlPagespeed({ userId: '7', projectId: 'p1', env: { MYSQL_HOST: 'x' }, db, deps: { claimProjectNow: async () => false, runProjectSync: async () => { throw new Error('should not run'); }, sleep: async () => {} } });
+  assert.deepEqual(never, { started: false, reason: 'lease_busy' });
+
+  assert.deepEqual(await runPostCrawlPagespeed({ userId: '7', projectId: 'p1', env: {}, db }), { started: false, reason: 'no_env' });
+
+  const boom = await runPostCrawlPagespeed({ userId: '7', projectId: 'p1', env: { MYSQL_HOST: 'x' }, db, deps: { claimProjectNow: async () => true, runProjectSync: async () => { throw new Error('psi down'); }, sleep: async () => {} } });
+  assert.equal(boom.started, false);
+  assert.equal(boom.reason, 'error');
 });

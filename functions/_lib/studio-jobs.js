@@ -150,7 +150,16 @@ async function processJob(job, { env, db, deps, results }) {
   if (job.run_id) await refreshRunStatus({ db }, job.run_id);
 }
 
-export async function runDueJobs({ env = {}, db = defaultDb, lockToken = randomUUID(), limit = 3, deadlineMs = TICK_DEADLINE_MS, deps = {} } = {}) {
+// Chain mode: stop starting new batches this long before the tick deadline (a job can take up to ~90 s: an AI call).
+const CHAIN_HEADROOM_MS = 40000;
+const MAX_CHAIN_BATCHES = 200;
+
+/**
+ * One scheduler tick. With `chain: true` (the scheduler endpoint) it keeps claiming the follow-up jobs that
+ * the finished jobs just enqueued, until nothing is due or the time budget is nearly used, so a pipeline of
+ * stages no longer waits one cron minute per stage. Claims are lock-token based, so overlapping ticks are safe.
+ */
+export async function runDueJobs({ env = {}, db = defaultDb, lockToken = randomUUID(), limit = 3, deadlineMs = TICK_DEADLINE_MS, deps = {}, chain = false } = {}) {
   await ready(db);
   try { await tuneOutboundNetworking(); } catch { /* tuning is best-effort */ }
   const started = Date.now();
@@ -162,15 +171,19 @@ export async function runDueJobs({ env = {}, db = defaultDb, lockToken = randomU
     results.dead += 1;
   }
 
-  const jobs = await claimJobs({ db }, lockToken, limit);
-  results.claimed = jobs.length;
-  for (const job of jobs) {
-    if (Date.now() - started >= deadlineMs) {
-      await releaseJob({ db }, job.id);
-      results.deferred += 1;
-      continue;
+  const stopClaimingAt = started + Math.max(0, deadlineMs - Math.min(CHAIN_HEADROOM_MS, Math.floor(deadlineMs / 2)));
+  for (let batch = 0; batch < (chain ? MAX_CHAIN_BATCHES : 1); batch += 1) {
+    const jobs = await claimJobs({ db }, lockToken, limit);
+    results.claimed += jobs.length;
+    for (const job of jobs) {
+      if (Date.now() - started >= deadlineMs) {
+        await releaseJob({ db }, job.id);
+        results.deferred += 1;
+        continue;
+      }
+      await processJob(job, { env, db, deps, results });
     }
-    await processJob(job, { env, db, deps, results });
+    if (!jobs.length || Date.now() >= stopClaimingAt || results.deferred > 0) break;
   }
   return results;
 }

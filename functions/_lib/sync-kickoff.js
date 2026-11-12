@@ -27,12 +27,12 @@ export async function kickoffInitialSync(userId, projectId, { now = new Date(), 
     // INSERT IGNORE: an existing schedule (user-configured) is never overwritten.
     await db.insert(
       `INSERT IGNORE INTO project_sync_settings
-         (user_id, project_id, enabled, crawl_enabled, gsc_enabled, frequency, options, next_run_at,
+         (user_id, project_id, enabled, crawl_enabled, gsc_enabled, integrations_enabled, frequency, options, next_run_at,
           consecutive_failures, created_at, updated_at)
-       SELECT user_id, project_id, 1, 0, ?, ?, ?, ?, 0, ?, ?
+       SELECT user_id, project_id, 1, 0, ?, ?, ?, ?, ?, 0, ?, ?
          FROM user_projects WHERE user_id = ? AND project_id = ?`,
       [
-        DEFAULT_SYNC_SETTINGS.gscEnabled ? 1 : 0, seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }),
+        DEFAULT_SYNC_SETTINGS.gscEnabled ? 1 : 0, JSON.stringify(['pagespeed']), seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }),
         nowSql, nowSql, nowSql, userId, projectId
       ]
     );
@@ -92,14 +92,57 @@ const MAX_TOTAL_MS = 12 * 60 * 1000;
 const PENDING_ORDER = ['gsc', 'keywords'];
 
 /** Sources of a run that stopped early (more data to fetch / time budget used up), gsc before keywords. */
-async function pendingSourcesOf(db, runId) {
+async function pendingSourcesOf(db, runId, order = PENDING_ORDER) {
   if (!runId) return [];
   const rows = (await db.query('SELECT source, summary FROM project_sync_source_runs WHERE run_id = ?', [runId])) || [];
   const pending = new Set();
   for (const row of rows) {
     let summary = row.summary;
     if (typeof summary === 'string') { try { summary = JSON.parse(summary); } catch { summary = null; } }
-    if (summary && (summary.hasMore === true || summary.budgetExhausted === true) && PENDING_ORDER.includes(row.source)) pending.add(row.source);
+    if (summary && (summary.hasMore === true || summary.budgetExhausted === true) && order.includes(row.source)) pending.add(row.source);
   }
-  return PENDING_ORDER.filter((s) => pending.has(s));
+  return order.filter((s) => pending.has(s));
+}
+
+const PSI_MAX_PASSES = 4;
+const PSI_MAX_TOTAL_MS = 8 * 60 * 1000;
+const LEASE_WAIT_ATTEMPTS = 6;
+const LEASE_WAIT_MS = 10000;
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The "audit" half of a new project, started when the Studio crawl finishes (runs in parallel with the Studio
+ * pipeline): PageSpeed over the crawled pages, a few passes right away (each pass analyses the changed pages
+ * within its time budget), the rest follows on the recurring sync (the schedule includes the pagespeed
+ * integration). Waits briefly for a busy lease (the first keyword sync may still be finishing). Never throws.
+ * Without a configured PageSpeed key the source completes with skipped: not_configured and nothing is faked.
+ */
+export async function runPostCrawlPagespeed({ userId, projectId, env, db = defaultDb, deps = {} } = {}) {
+  try {
+    if (!deps.runProjectSync && !env?.MYSQL_HOST) return { started: false, reason: 'no_env' };
+    const claim = deps.claimProjectNow || ((u, p, t) => realClaimProjectNow(u, p, t, new Date(), db));
+    const sleep = deps.sleep || defaultSleep;
+    const pendingOf = deps.pendingSources || ((runId) => pendingSourcesOf(db, runId, ['pagespeed']));
+    const run = deps.runProjectSync || (await import('./sync-runner.js')).runProjectSync;
+    const started = Date.now();
+    let passes = 0;
+    let result = null;
+    for (;;) {
+      let token = null;
+      for (let attempt = 0; attempt < LEASE_WAIT_ATTEMPTS && !token; attempt += 1) {
+        const candidate = randomUUID();
+        if (await claim(userId, projectId, candidate)) token = candidate;
+        else if (attempt < LEASE_WAIT_ATTEMPTS - 1) await sleep(LEASE_WAIT_MS);
+      }
+      if (!token) return passes ? { started: true, passes } : { started: false, reason: 'lease_busy' };
+      result = await run(env, { userId, projectId, trigger: 'manual', scope: 'pagespeed', token });
+      passes += 1;
+      if (passes >= PSI_MAX_PASSES || Date.now() - started >= PSI_MAX_TOTAL_MS) break;
+      if (!(await pendingOf(result?.runId)).length) break;
+    }
+    return { started: true, passes };
+  } catch (error) {
+    console.error('[sync-kickoff] post-crawl pagespeed failed:', String(error?.code || error?.message || 'error').slice(0, 120));
+    return { started: false, reason: 'error' };
+  }
 }

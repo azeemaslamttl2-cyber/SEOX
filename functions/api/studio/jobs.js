@@ -28,7 +28,7 @@ export async function handleStudioJobsRequest({ request, env }, deps = {}) {
   try {
     (deps.configureDb || configureMysqlConnection)(env);
     const run = deps.runDueJobs || realRunDueJobs;
-    const result = await run({ env, limit: 3, deadlineMs: TICK_DEADLINE_MS, deps: deps.jobDeps || {} });
+    const result = await run({ env, limit: 3, deadlineMs: TICK_DEADLINE_MS, chain: true, deps: deps.jobDeps || {} });
     return jsonResponse({ success: true, ...result }, 200, headers);
   } catch (error) {
     console.error('[studio-jobs] tick failed:', String(error?.message || '').split(expected).join('[redacted]').slice(0, 300));

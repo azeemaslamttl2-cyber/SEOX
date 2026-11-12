@@ -125,3 +125,30 @@ test('continue enqueues next before completing; a crash between is idempotent on
   assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.profile').length, 1);
   assert.ok(calls.crawl >= 3);
 });
+
+test('when the crawl completes the audit (PageSpeed) starts once, in parallel; not while pages remain; never blocks or fails the stage', async () => {
+  const db = createFakeStudioDb();
+  await maybeStartStudioRun({ db, userId: 1, projectId: 'p1' });
+  const audits = [];
+  const { deps } = makeDeps([completed(true), completed(false, 138)], { postCrawlAudit: async (args) => { audits.push(args); } });
+  for (let i = 0; i < 6; i += 1) {
+    db.t.jobs.forEach((j) => { if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00'; });
+    const res = await runDueJobs({ db, deps, limit: 1 });
+    if (!res.claimed) break;
+  }
+  assert.equal(audits.length, 1, 'exactly one audit start, only after the last crawl slice');
+  assert.equal(audits[0].userId, 1);
+  assert.equal(audits[0].projectId, 'p1');
+  assert.ok(db.t.stages.find((s) => s.stage === 'crawl' && s.status === 'done'));
+
+  // a throwing audit start never fails the crawl stage
+  const db2 = createFakeStudioDb();
+  await maybeStartStudioRun({ db: db2, userId: 1, projectId: 'p1' });
+  const d2 = makeDeps([completed(false)], { postCrawlAudit: async () => { throw new Error('psi exploded'); } }).deps;
+  for (let i = 0; i < 4; i += 1) {
+    db2.t.jobs.forEach((j) => { if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00'; });
+    const res = await runDueJobs({ db: db2, deps: d2, limit: 1 });
+    if (!res.claimed) break;
+  }
+  assert.ok(db2.t.stages.find((s) => s.stage === 'crawl' && s.status === 'done'));
+});

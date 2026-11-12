@@ -10,6 +10,7 @@ import { getStudioSettings } from './studio-settings.js';
 import { parsePublicHttpUrl } from './url-security.js';
 import { crawlProject } from './sync-crawl.js';
 import { getSyncSettings, saveSyncSettings } from './sync-store.js';
+import { runPostCrawlPagespeed } from './sync-kickoff.js';
 
 export const MAX_CRAWL_SLICES = 200;
 export const CRAWL_SLICE_BUDGET_MS = 60000;
@@ -124,6 +125,15 @@ async function crawlSlice(job, ctx) {
     };
   }
   const note = s.robotsUnavailable ? ' (robots.txt unavailable; nothing crawled this slice)' : '';
+  // The audit half starts now, in parallel with the rest of the Studio pipeline (fire-and-forget; never blocks or fails this stage).
+  try {
+    const audit = ctx.deps?.postCrawlAudit || runPostCrawlPagespeed;
+    void Promise.resolve(audit({ userId: job.user_id, projectId: job.project_id, env: ctx.env })).catch((error) => {
+      console.error('[studio-crawl] audit start failed:', String(error?.message || error).slice(0, 120));
+    });
+  } catch (error) {
+    console.error('[studio-crawl] audit start failed:', String(error?.message || error).slice(0, 120));
+  }
   return { outcome: 'done', message: `Crawl complete: ${counts}${note}.`, next: [profileJob(job.run_id)] };
 }
 

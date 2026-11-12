@@ -179,3 +179,33 @@ test('handler resultRef object is stored as JSON on the stage; oversize becomes 
   assert.deepEqual(JSON.parse(db2.t.stages[0].result_ref), { truncated: true });
   cleanup();
 });
+
+test('chain mode: follow-up jobs enqueued during a tick run in the same tick (no one-minute wait per stage)', async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  const order = [];
+  registerHandler('studio.init', async (job) => { order.push('init'); return { outcome: 'done', next: [{ jobType: 'studio.crawl', stage: 'crawl', payload: {} }] }; });
+  registerHandler('studio.crawl', async () => { order.push('crawl'); return { outcome: 'done', next: [{ jobType: 'studio.profile', stage: 'profile', payload: {} }] }; });
+  registerHandler('studio.profile', async () => { order.push('profile'); return { outcome: 'done' }; });
+  await startRun({ db }, scope);
+  const single = await runDueJobs({ db, limit: 3 });
+  assert.deepEqual(order, ['init']);                 // default behaviour unchanged: one batch per tick
+  assert.equal(single.claimed, 1);
+
+  order.length = 0;
+  const chained = await runDueJobs({ db, limit: 3, chain: true });
+  assert.deepEqual(order, ['crawl', 'profile']);     // chained: the rest of the pipeline drains in one tick
+  assert.equal(chained.claimed, 2);
+  assert.equal(chained.completed, 2);
+});
+
+test('chain mode stops at the time limit and never spins', async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  let n = 0;
+  // every job enqueues another one, forever
+  registerHandler('studio.init', async () => { n += 1; return { outcome: 'done', next: [{ jobType: 'studio.init', stage: 'init', payload: {}, idempotencyKey: `loop-${n}` }] }; });
+  await startRun({ db }, scope);
+  const res = await runDueJobs({ db, limit: 3, chain: true, deadlineMs: 50 });
+  assert.ok(res.claimed >= 1 && res.claimed < 100000, `bounded (${res.claimed})`);
+});
