@@ -18,7 +18,9 @@ export default function DashboardLayout({ children }) {
   const { loading: projectsLoading } = useEagerProjects(user?.uid || user?.id || null);
 
   return (
-    <div className="app-shell flex h-screen overflow-hidden bg-ink-900 text-white">
+    // Pinned to the window edges rather than sized with 100vh: after the post-login redirect the shell was left
+    // as tall as its content, with a blank band below it, until the page was reloaded.
+    <div className="app-shell fixed inset-0 flex overflow-hidden bg-ink-900 text-white">
       <IconRail />
       <DashboardSidebar />
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
