@@ -43,7 +43,7 @@ const aiSource = (ai) => {
   if (!ai || ai.applied !== true) throw new Error(`${FALLBACK_REJECTED}${ai?.reason ? ` (${String(ai.reason).slice(0, 200)})` : ''}`);
   return 'deepseek';
 };
-const withTimeout = (promise, ms) => {
+export const withTimeout = (promise, ms) => {
   let timer;
   const t = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Tool timed out after ${Math.round(ms / 1000)}s`)), ms); });
   return Promise.race([promise, t]).finally(() => clearTimeout(timer));
@@ -53,7 +53,7 @@ const withTimeout = (promise, ms) => {
 
 const tokens = (s) => new Set(String(s || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
 
-async function ownTexts(db, userId, projectId, topic) {
+export async function ownTexts(db, userId, projectId, topic) {
   let rows = [];
   try { rows = (await db.query('SELECT url, title, h1, text FROM studio_page_snapshots WHERE user_id = ? AND project_id = ?', [userId, projectId])) || []; } catch { /* table missing */ }
   const want = tokens([topic.name, topic.primary_keyword, ...(topic.secondary_keywords || [])].join(' '));
@@ -92,7 +92,7 @@ export async function buildCorpus(db, userId, projectId, topic, pages) {
 
 const fail = (message) => { throw new Error(message); };
 
-function runners(svc) {
+export function runners(svc) {
   return {
     entities_extractor: async ({ corpus }) => {
       if (!corpus) fail('No competitor or own page text is available to analyse.');
@@ -136,7 +136,7 @@ function runners(svc) {
   };
 }
 
-const DEFAULT_SERVICES = {
+export const DEFAULT_SERVICES = {
   extractContentEntities, generateEntityGroups, extractContentNgrams, extractContentNlpKeywords,
   generateGrammarRelationships, generateUniqueNgramPhrases, generateSkipGramDominantWords
 };

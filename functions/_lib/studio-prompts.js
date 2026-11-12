@@ -190,7 +190,7 @@ async function candidatePages(db, userId, projectId, topic, deps) {
   };
 }
 
-function relevantGsc(context, topic) {
+export function relevantGsc(context, topic) {
   if (!context || context.source !== 'gsc') {
     return { available: false, reason: context?.reason || 'Google Search Console data is not available for this project.', rows: [] };
   }
