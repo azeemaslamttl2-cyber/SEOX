@@ -40,7 +40,6 @@ export default function KeywordBucket({ project }) {
   const [status, setStatus] = useState("loading"); // loading | generating | ready | empty | error
   const [error, setError] = useState("");
   const [tab, setTab] = useState("new"); // GSC keywords first: they need no AI credit
-  const autoTried = useRef("");
   const currentProject = useRef("");
   const bucketRef = useRef(null); // a failed regenerate keeps the previous list
   currentProject.current = projectId;
@@ -91,7 +90,7 @@ export default function KeywordBucket({ project }) {
           setBucket(data);
           setStatus("ready");
         } else {
-          setStatus("empty"); // AI keywords are generated lazily, when the AI tab is opened
+          setStatus("empty"); // AI keywords are never generated automatically; only the Generate button calls DeepSeek
         }
       } catch (err) {
         if (cancelled) return;
@@ -105,13 +104,6 @@ export default function KeywordBucket({ project }) {
     // generate is intentionally excluded: it changes with domain, and a domain edit must not re-trigger loading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
-
-  // Nothing saved yet: fill the AI tab once per project, only when the user actually opens it.
-  useEffect(() => {
-    if (tab !== "ai" || status !== "empty" || !projectId || !domain || autoTried.current === projectId) return;
-    autoTried.current = projectId;
-    generate();
-  }, [tab, status, projectId, domain, generate]);
 
   const keywords = bucket?.keywords || [];
   const busy = status === "loading" || status === "generating";
@@ -144,7 +136,7 @@ export default function KeywordBucket({ project }) {
             className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3.5 py-1.5 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            {status === "generating" ? "Generating..." : "Regenerate"}
+            {status === "generating" ? "Generating..." : keywords.length ? "Regenerate" : "Generate"}
           </button>
         )}
       </div>
@@ -221,7 +213,7 @@ export default function KeywordBucket({ project }) {
               : status === "generating"
                 ? "Generating keywords for this project with DeepSeek..."
                 : domain
-                  ? "No keywords yet"
+                  ? "No AI keywords yet. Press Generate to create estimates with DeepSeek (uses DeepSeek credit)."
                   : "Select a project with a website to generate keywords"}
           </p>
         </div>
