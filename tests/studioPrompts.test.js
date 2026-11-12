@@ -99,7 +99,8 @@ test('all spec 8.1 inputs are in the DATA given to the AI', async () => {
   assert.equal(ai.calls.length, 1);
   const call = ai.calls[0];
   assert.equal(call.feature, 'studio.prompt');
-  assert.equal(call.schema, PROMPT_SCHEMA);
+  // validation runs in the handler after repairPromptJson (not inside the AI client, which would reject repairable slips first)
+  assert.equal(call.schema, undefined);
   const d = call.data;
   for (const k of ['businessProfile', 'mainTopic', 'supportingTopic', 'parentTopic', 'siblingTopics', 'topicDescription', 'primaryKeyword', 'secondaryKeywords', 'gsc', 'searchIntent', 'targetAudience',
     'competitorResearch', 'competitorStructures', 'contentGaps', 'semantic', 'existingPages', 'internalLinkCandidates', 'existingCoverage', 'recommendedDepth', 'qualityRequirements', 'geo']) {
@@ -438,4 +439,40 @@ test('the system prompt shows the full JSON shape: every key the schema requires
   const missing = [...keys].filter((k) => !PROMPT_SYSTEM.includes(`"${k}"`));
   assert.deepEqual(missing, []);
   assert.match(PROMPT_SYSTEM, /never omit a key/i);
+});
+
+test('missing mandatory quality rules in the AI reply are added by the server instead of failing the prompt', async () => {
+  const { db } = await setup();
+  const ai = fakeAi(() => noPromptText({ quality_rules: ['Original content only', 'Accurate information', 'Write clearly', 'Use short paragraphs', 'Cover the topic fully'] }));
+  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
+  assert.equal(ai.calls.length, 1, 'no retry needed');
+  const row = db.t.prompts[0];
+  assert.ok(row, 'prompt saved');
+  const s = JSON.parse(row.structured);
+  assert.deepEqual(missingMandatoryRules(s.quality_rules.join(' \n ')), []);
+  assert.ok(s.quality_rules.includes('Write clearly'), 'the model rules are kept');
+  assert.equal(stage(db).status, 'done');
+});
+
+test('small formatting slips in the AI reply are repaired by the server (long title/meta, list instead of text)', async () => {
+  const { repairPromptJson } = await import('../functions/_lib/studio-prompts.js');
+  const j = noPromptText();
+  j.seo.seo_title = 'Running Shoes: The Complete Beginner Guide To Choosing Cushioned Road Shoes Fast';
+  j.seo.meta_description = 'word '.repeat(60);
+  j.topic_info.target_audience = ['Beginner runners', 'Weekend joggers'];
+  const out = repairPromptJson(j);
+  assert.ok(out.seo.seo_title.length <= 60 && out.seo.seo_title.length > 30, out.seo.seo_title);
+  assert.ok(!/\s$/.test(out.seo.seo_title));
+  assert.ok(out.seo.meta_description.length <= 160);
+  assert.equal(out.topic_info.target_audience, 'Beginner runners, Weekend joggers');
+  assert.equal(validatePromptOutput(out).ok, true);
+  assert.equal(repairPromptJson(null), null);
+});
+
+test('the prompt job repairs and saves a reply with a long title and list-valued audience on the first call', async () => {
+  const { db } = await setup();
+  const ai = fakeAi(() => { const j = noPromptText(); j.seo.seo_title = 'x'.repeat(40) + ' ' + 'y'.repeat(40); j.topic_info.target_audience = ['a', 'b']; return j; });
+  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
+  assert.equal(ai.calls.length, 1);
+  assert.equal(stage(db).status, 'done');
 });

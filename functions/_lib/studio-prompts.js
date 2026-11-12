@@ -55,6 +55,53 @@ export const MANDATORY_RULES = Object.freeze([
   { id: 'no_copying', label: 'no copying of competitor content', pattern: /cop(?:y|ied|ying)\b[^.]{0,80}competitor|competitor[^.]{0,80}\bcop(?:y|ied|ying)|plagiari/i },
   { id: 'no_unsupported_claims', label: 'no unsupported claims', pattern: /unsupported\s+claim/i }
 ]);
+const MANDATORY_RULE_LINES = Object.freeze({
+  original: 'Original content only',
+  accurate: 'Accurate information',
+  no_stuffing: 'No keyword stuffing',
+  no_copying: 'No copying of competitor content',
+  no_unsupported_claims: 'No unsupported claims'
+});
+
+/** The AI's quality_rules plus a canonical line for each mandatory rule it left out (the rules may never be missing). */
+export function completeQualityRules(rules) {
+  const list = (Array.isArray(rules) ? rules : []).filter((x) => typeof x === 'string');
+  const missing = missingMandatoryRules(list.join(' \n '));
+  const add = MANDATORY_RULES.filter((m) => missing.includes(m.label)).map((m) => MANDATORY_RULE_LINES[m.id]);
+  return [...list, ...add].slice(0, 30);
+}
+
+const cutAt = (text, max) => {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return (space > max * 0.5 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, '');
+};
+
+/**
+ * Fixes slips that are cheap to correct instead of failing the whole prompt: an over-long SEO title / meta description is cut
+ * at a word boundary, a list given where text is expected is joined, and the mandatory quality rules are completed.
+ * Returns a repaired copy; anything else invalid is left for validation (and the retry feedback) to report.
+ */
+export function repairPromptJson(json) {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return json;
+  const out = { ...json };
+  const joinText = (v) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean).join(', ') : v);
+  if (out.topic_info && typeof out.topic_info === 'object') {
+    out.topic_info = { ...out.topic_info };
+    for (const k of ['main_topic', 'supporting_topic', 'parent_topic', 'description', 'target_audience', 'business_relevance']) out.topic_info[k] = joinText(out.topic_info[k]);
+  }
+  if (out.seo && typeof out.seo === 'object') {
+    out.seo = { ...out.seo };
+    for (const k of ['primary_keyword', 'search_intent']) out.seo[k] = joinText(out.seo[k]);
+    if (typeof out.seo.seo_title === 'string') out.seo.seo_title = cutAt(out.seo.seo_title, 60);
+    if (typeof out.seo.meta_description === 'string') out.seo.meta_description = cutAt(out.seo.meta_description, 160);
+  }
+  if (Array.isArray(out.quality_rules)) out.quality_rules = completeQualityRules(out.quality_rules);
+  return out;
+}
+
 export const missingMandatoryRules = (text) => MANDATORY_RULES.filter((r) => !r.pattern.test(String(text || ''))).map((r) => r.label);
 
 // ---------------------------------------------------------------- schema
@@ -519,7 +566,7 @@ export async function runPrompt(job, ctx) {
       ({ json } = await (deps.callAi || callStudioAi)({
         db, env, user: { id: userId }, projectId, feature: 'studio.prompt', system: PROMPT_SYSTEM,
         data: feedback.length ? { ...built.data, retryFeedback: feedback } : built.data,
-        schema: PROMPT_SCHEMA, maxTokens: 8000, deps: deps.aiDeps || {}
+        maxTokens: 8000, deps: deps.aiDeps || {}
       }));
     } catch (error) {
       if (error instanceof StudioAiError) {
@@ -530,6 +577,7 @@ export async function runPrompt(job, ctx) {
       }
       throw error;
     }
+    json = repairPromptJson(json); // cheap slips are fixed here, not retried; everything else is validated below
     const check = validatePromptOutput(json);
     if (!check.ok) { feedback = check.errors.slice(0, 12); continue; }
     outcome = normalizeStructured(json, { candidates: built.candidates, competitors: built.data.competitorResearch.competitors, topic });
