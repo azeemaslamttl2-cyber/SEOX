@@ -153,3 +153,12 @@ test('every pipeline stage has a readable label and sits in pipeline order', () 
   const g = groupStages([{ stage: 'topics', status: 'done' }, { stage: 'keywords', status: 'done' }, { stage: 'gsc', status: 'done' }, { stage: 'profile', status: 'done' }]);
   assert.deepEqual(g.map((x) => x.stage), ['profile', 'gsc', 'keywords', 'topics']);
 });
+
+import { retryableStages } from './studioOverviewModel.js';
+test('blocked stages (for example maxArticlesPerRun reached) can be retried after the setting is fixed; awaiting and done cannot', () => {
+  const rows = [{ stage: 'a', status: 'failed' }, { stage: 'b', status: 'blocked' }, { stage: 'c', status: 'awaiting' }, { stage: 'd', status: 'done' }, { stage: 'e', status: 'pending' }];
+  assert.deepEqual(retryableStages(rows).map((r) => r.stage), ['a', 'b']);
+  assert.equal(runActions({ status: 'running' }, [{ stage: 'b', status: 'blocked' }]).retry, true);
+  assert.equal(runActions({ status: 'running' }, [{ stage: 'c', status: 'awaiting' }]).retry, false);
+  assert.equal(runActions({ status: 'cancelled' }, [{ stage: 'b', status: 'blocked' }]).retry, false);
+});

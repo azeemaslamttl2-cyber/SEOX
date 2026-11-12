@@ -3,7 +3,7 @@ import { Loader2, Play, Pause, RotateCcw, XCircle, RefreshCw } from "lucide-reac
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioOverview, runStudioAction } from "../../lib/studioApi.js";
 import {
-  groupStages, runActions, failedStages, overviewEmptyState,
+  groupStages, runActions, retryableStages, overviewEmptyState,
   stageTone, runTone, integrationTone, integrationLabel,
   isRunActive, runProgress, currentStep, elapsedText, bumpedCounts,
 } from "../../lib/studioOverviewModel.js";
@@ -119,7 +119,7 @@ export default function StudioOverview() {
     setBusy("retry");
     setActionError(null);
     try {
-      for (const s of failedStages(data?.run?.stages)) {
+      for (const s of retryableStages(data?.run?.stages)) {
         await runStudioAction(projectId, "retry", { stage: s.stage, topicId: s.topicId });
       }
       if (pidRef.current === projectId) await load();
@@ -185,7 +185,7 @@ export default function StudioOverview() {
                 <button type="button" className={btn} disabled={!can.pause || !!busy} onClick={() => act("pause")}><Pause className="h-3.5 w-3.5" /> Pause</button>
                 <button type="button" className={btn} disabled={!can.resume || !!busy} onClick={() => act("resume")}><Play className="h-3.5 w-3.5" /> Resume</button>
                 <button type="button" className={btn} disabled={!can.cancel || !!busy} onClick={() => act("cancel")}><XCircle className="h-3.5 w-3.5" /> Cancel</button>
-                <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={retryFailed}><RotateCcw className="h-3.5 w-3.5" /> Retry failed</button>
+                <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={retryFailed}><RotateCcw className="h-3.5 w-3.5" /> Retry failed / blocked</button>
               </div>
             </div>
             {active && (

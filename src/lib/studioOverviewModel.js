@@ -71,6 +71,9 @@ export function integrationLabel(status) {
 /** Failed stage rows the retry action can pick up (blocked/awaiting need configuration, not a retry). */
 export const failedStages = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => r && r.status === 'failed');
 
+/** Stages the Retry action can pick up: failed ones, and blocked ones (blocked by a setting such as maxArticlesPerRun, fixable then retried). */
+export const retryableStages = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => r && (r.status === 'failed' || r.status === 'blocked'));
+
 const ACTIVE = ['queued', 'running', 'awaiting'];
 
 export function runActions(run, stages) {
@@ -81,7 +84,7 @@ export function runActions(run, stages) {
     pause: active,
     resume: status === 'paused',
     cancel: active || status === 'paused',
-    retry: !!run && status !== 'cancelled' && failedStages(stages).length > 0
+    retry: !!run && status !== 'cancelled' && retryableStages(stages).length > 0
   };
 }
 
