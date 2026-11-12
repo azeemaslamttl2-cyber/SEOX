@@ -258,13 +258,18 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
         if (r && ['queued', 'awaiting'].includes(r.status)) { r.status = 'running'; r.started_at = r.started_at || p[0]; }
         return { affectedRows: 1 };
       }
+      if (has(/^UPDATE studio_runs SET last_error = \?, status = 'paused'/)) {
+        const r = t.runs.find((x) => x.id === p[1]);
+        if (r && ['queued', 'running', 'awaiting'].includes(r.status)) { r.status = 'paused'; r.last_error = p[0]; }
+        return { affectedRows: 1 };
+      }
       if (has(/^UPDATE studio_runs SET status = 'paused'/)) {
         const r = t.runs.find((x) => x.id === p[0]);
         if (r && ['queued', 'running', 'awaiting'].includes(r.status)) r.status = 'paused';
         return { affectedRows: 1 };
       }
-      if (has(/^UPDATE studio_runs SET status = 'running' WHERE id = \? AND status = 'paused'/)) {
-        const r = t.runs.find((x) => x.id === p[0]); if (r?.status === 'paused') r.status = 'running'; return { affectedRows: 1 };
+      if (has(/^UPDATE studio_runs SET status = 'running'(, last_error = NULL)? WHERE id = \? AND status = 'paused'/)) {
+        const r = t.runs.find((x) => x.id === p[0]); if (r?.status === 'paused') { r.status = 'running'; r.last_error = null; } return { affectedRows: 1 };
       }
       if (has(/^UPDATE studio_runs SET status = 'cancelled'/)) {
         const r = t.runs.find((x) => x.id === p[1]); Object.assign(r, { status: 'cancelled', active_key: null, finished_at: p[0] }); return { affectedRows: 1 };

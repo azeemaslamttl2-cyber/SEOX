@@ -152,6 +152,12 @@ export default function StudioOverview() {
                 <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={retryFailed}><RotateCcw className="h-3.5 w-3.5" /> Retry failed</button>
               </div>
             </div>
+            {run?.status === "paused" && run.lastError && (
+              <div role="alert" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <p className="font-semibold">Processing stopped</p>
+                <p className="mt-0.5 text-amber-100/80">{run.lastError}</p>
+              </div>
+            )}
             {busy && <p className="mt-2 flex items-center gap-1.5 text-xs text-white/50"><Loader2 className="h-3 w-3 animate-spin" /> Working...</p>}
             {actionError && <p className="mt-2 text-xs text-rose-300">{actionError}</p>}
 

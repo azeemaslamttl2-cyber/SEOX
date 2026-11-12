@@ -209,3 +209,24 @@ test('chain mode stops at the time limit and never spins', async () => {
   const res = await runDueJobs({ db, limit: 3, chain: true, deadlineMs: 50 });
   assert.ok(res.claimed >= 1 && res.claimed < 100000, `bounded (${res.claimed})`);
 });
+
+test("a DeepSeek billing/key failure pauses the run with the provider message instead of failing every stage", async () => {
+  cleanup();
+  const db = createFakeStudioDb();
+  const { StudioAiError } = await import("../functions/_lib/studio-ai.js");
+  let calls = 0;
+  registerHandler("studio.init", async () => ({ outcome: "done", next: [{ jobType: "studio.topic", topicId: 1 }, { jobType: "studio.topic", topicId: 2 }] }));
+  registerHandler("studio.topic", async () => {
+    calls += 1;
+    throw new StudioAiError("upstream", "DeepSeek API error 402: Insufficient Balance", { retryable: false, status: 402 });
+  });
+  await startRun({ db }, scope);
+  await runDueJobs({ db, limit: 5, chain: true });
+  const run = db.t.runs[0];
+  assert.equal(run.status, "paused");
+  assert.match(run.last_error, /DeepSeek.*Insufficient Balance.*Resume/);
+  assert.equal(calls, 1, "no further jobs may burn through the broken account");
+  assert.ok(db.t.stages.filter((s) => s.stage === "topic").every((s) => s.status === "pending"), "stages stay resumable, not failed");
+  assert.ok(db.t.jobs.filter((j) => j.job_type === "studio.topic").every((j) => j.status === "pending"));
+  cleanup();
+});

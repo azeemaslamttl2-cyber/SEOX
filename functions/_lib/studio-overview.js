@@ -99,7 +99,7 @@ export async function getOverview(userId, projectId, { db = defaultDb, env = pro
     const stages = await db.query(
       'SELECT stage, topic_id, status, attempts, error FROM studio_run_stages WHERE run_id = ? ORDER BY id ASC', [runRow.id]);
     run = {
-      id: runRow.id, status: runRow.status,
+      id: runRow.id, status: runRow.status, lastError: runRow.status === 'paused' ? (runRow.last_error || null) : null,
       stages: (stages || []).map((s) => ({ stage: s.stage, topicId: s.topic_id ?? null, status: s.status, error: s.error || null, attempts: Number(s.attempts || 0) }))
     };
     for (const s of run.stages) {

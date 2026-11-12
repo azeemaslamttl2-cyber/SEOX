@@ -16,7 +16,7 @@ import {
   claimJobs, completeJob, retryJob, deadLetterJob, releaseJob, releaseStaleJobs, deadLetterExpiredJobs, parsePayload
 } from './studio-job-store.js';
 import {
-  enqueueStageJob, setStageStatus, refreshRunStatus, logRun, stageOfJobType
+  enqueueStageJob, setStageStatus, refreshRunStatus, logRun, stageOfJobType, pauseRunForProvider
 } from './studio-workflow.js';
 
 export const RETRY_BACKOFF_SECONDS = [60, 300, 1800];
@@ -39,6 +39,17 @@ export function serializeResultRef(ref) {
   return text.length <= 255 ? text : JSON.stringify({ truncated: true });
 }
 const OUTCOMES = new Set(['done', 'retry', 'blocked', 'awaiting', 'continue']);
+
+/** DeepSeek says the account/key is unusable (no credit, bad key): retrying or moving on cannot help. */
+export function providerAccountMessage(error) {
+  if (error?.name !== "StudioAiError") return null;
+  const status = Number(error.status);
+  const text = String(error.message || "");
+  if (![401, 402, 403].includes(status) && !/insufficient balance/i.test(text)) return null;
+  const detail = text.replace(/^DeepSeek API error d+:s*/i, "").trim() || "request rejected";
+  const advice = status === 401 || status === 403 ? "Check the DeepSeek API key in Settings" : "Add credit to the DeepSeek account";
+  return `DeepSeek: ${detail}. Studio is paused. ${advice}, then press Resume.`;
+}
 
 async function failStage(db, job, message) {
   if (!job.run_id) return;
@@ -131,6 +142,16 @@ async function processJob(job, { env, db, deps, results }) {
     results.details.push({ jobId: job.id, type: job.job_type, outcome: result.outcome });
   } catch (error) {
     const message = clean(error?.message);
+    const providerMessage = providerAccountMessage(error);
+    if (providerMessage && runRow) {
+      await releaseJob({ db }, job.id);
+      await setStageStatus({ db }, runRow.id, stage, job.topic_id, "pending", { error: providerMessage });
+      await pauseRunForProvider({ db }, runRow.id, providerMessage);
+      results.failed += 1;
+      results.deferred += 1;
+      results.details.push({ jobId: job.id, type: job.job_type, error: providerMessage });
+      return;
+    }
     const permanent = error?.retryable === false;
     if (permanent || Number(job.attempts) >= Number(job.max_attempts || 3)) {
       await deadLetterJob({ db }, job.id, message);

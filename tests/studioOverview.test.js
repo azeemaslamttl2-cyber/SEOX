@@ -116,3 +116,13 @@ test('endpoint: 401 without user, 400 without projectId, 404 foreign, 200 own', 
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).counts.articles, 0);
 });
+
+test('a run paused by a provider failure exposes the provider message; other statuses do not', async () => {
+  const msg = 'DeepSeek: Insufficient Balance. Studio is paused. Add credit to the DeepSeek account, then press Resume.';
+  const db = makeDb({ runs: [{ id: 5, user_id: 1, project_id: 'p1', status: 'paused', last_error: msg }] });
+  const paused = await getOverview(1, 'p1', { db, deps: NONE });
+  assert.equal(paused.run.lastError, msg);
+  db.d.runs[0].status = 'failed';
+  const failed = await getOverview(1, 'p1', { db, deps: NONE });
+  assert.equal(failed.run.lastError, null);
+});

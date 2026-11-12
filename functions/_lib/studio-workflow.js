@@ -196,12 +196,23 @@ export async function pauseRun({ db = defaultDb } = {}, scope) {
   return getRunRow(db, run.id);
 }
 
+/**
+ * A provider-account failure (DeepSeek balance / key) stops the whole run: every other job would fail the same way.
+ * The run is paused with the provider message; stages stay pending so Resume continues where it stopped.
+ */
+export async function pauseRunForProvider({ db = defaultDb } = {}, runId, message) {
+  await ready(db);
+  const text = String(message || "The AI provider rejected the request.").slice(0, 1800);
+  await db.update("UPDATE studio_runs SET last_error = ?, status = 'paused' WHERE id = ? AND status IN ('queued','running','awaiting')", [text, runId]);
+  await logRun({ db }, runId, "error", null, text);
+}
+
 /** Resume: back to running, and make sure every pending stage still has a job. */
 export async function resumeRun({ db = defaultDb } = {}, scope) {
   await ready(db);
   const run = await requireRun(db, scope);
   if (run.status !== 'paused') throw new StudioError('Run is not paused.', 409);
-  await db.update("UPDATE studio_runs SET status = 'running' WHERE id = ? AND status = 'paused'", [run.id]);
+  await db.update("UPDATE studio_runs SET status = 'running', last_error = NULL WHERE id = ? AND status = 'paused'", [run.id]);
   const pending = await db.query("SELECT stage, topic_id FROM studio_run_stages WHERE run_id = ? AND status = 'pending'", [run.id]);
   for (const s of pending) {
     await enqueueStageJob({ db }, run, { jobType: `studio.${s.stage}`, stage: s.stage, topicId: s.topic_id });
