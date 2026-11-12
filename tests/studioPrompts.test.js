@@ -423,3 +423,19 @@ test('the system prompt tells the model not to write prompt_text and to keep lis
   assert.match(PROMPT_SYSTEM, /do not (?:write|include) prompt_text/i);
   assert.match(PROMPT_SYSTEM, /at most \d+ (?:items|entries)/i);
 });
+
+test('the system prompt shows the full JSON shape: every key the schema requires appears in it, and omitting keys is forbidden', async () => {
+  const { PROMPT_SYSTEM } = await import('../functions/_lib/studio-prompts.js');
+  const keys = new Set();
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    for (const k of node.required || []) keys.add(k);
+    for (const v of Object.values(node.properties || {})) walk(v);
+    if (node.items) walk(node.items);
+  };
+  walk(PROMPT_SCHEMA);
+  assert.ok(keys.size > 30);
+  const missing = [...keys].filter((k) => !PROMPT_SYSTEM.includes(`"${k}"`));
+  assert.deepEqual(missing, []);
+  assert.match(PROMPT_SYSTEM, /never omit a key/i);
+});
