@@ -39,7 +39,8 @@ export default function KeywordBucket({ project }) {
   const [bucket, setBucket] = useState(null);
   const [status, setStatus] = useState("loading"); // loading | generating | ready | empty | error
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("ai");
+  const [tab, setTab] = useState("new"); // GSC keywords first: they need no AI credit
+  const autoTried = useRef("");
   const currentProject = useRef("");
   const bucketRef = useRef(null); // a failed regenerate keeps the previous list
   currentProject.current = projectId;
@@ -62,7 +63,12 @@ export default function KeywordBucket({ project }) {
       setStatus("ready");
     } catch (err) {
       if (currentProject.current !== forProject) return;
-      setError(err?.message || "Could not generate keywords.");
+      const message = err?.message || "Could not generate keywords.";
+      setError(
+        /insufficient balance|payment required/i.test(message)
+          ? "The DeepSeek account has no credit left, so AI keyword estimates can't be generated. Top up the DeepSeek balance and press Regenerate. GSC keywords are unaffected."
+          : message
+      );
       setStatus(bucketRef.current ? "ready" : "error");
     }
   }, [projectId, domain]);
@@ -84,10 +90,8 @@ export default function KeywordBucket({ project }) {
         if (data.found) {
           setBucket(data);
           setStatus("ready");
-        } else if (domain) {
-          generate(); // nothing saved for this project yet: fill it automatically, once
         } else {
-          setStatus("empty");
+          setStatus("empty"); // AI keywords are generated lazily, when the AI tab is opened
         }
       } catch (err) {
         if (cancelled) return;
@@ -101,6 +105,13 @@ export default function KeywordBucket({ project }) {
     // generate is intentionally excluded: it changes with domain, and a domain edit must not re-trigger loading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+  // Nothing saved yet: fill the AI tab once per project, only when the user actually opens it.
+  useEffect(() => {
+    if (tab !== "ai" || status !== "empty" || !projectId || !domain || autoTried.current === projectId) return;
+    autoTried.current = projectId;
+    generate();
+  }, [tab, status, projectId, domain, generate]);
 
   const keywords = bucket?.keywords || [];
   const busy = status === "loading" || status === "generating";
