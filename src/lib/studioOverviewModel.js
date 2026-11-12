@@ -15,7 +15,7 @@ const GROUP_PRECEDENCE = ['failed', 'running', 'awaiting', 'blocked'];
 
 function groupStatus(counts, total) {
   for (const s of GROUP_PRECEDENCE) if (counts[s]) return s;
-  if (counts.pending) return counts.done ? 'running' : 'pending';
+  if (counts.pending) return counts.done ? 'queued' : 'pending'; // some finished, the rest waiting: not running
   if (counts.cancelled === total) return 'cancelled';
   if (counts.done) return 'done';
   return 'pending';

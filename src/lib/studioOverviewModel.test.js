@@ -22,7 +22,9 @@ test('groupStages aggregates per-topic rows under one stage in pipeline order', 
 });
 
 test('groupStages status precedence and unknown stages', () => {
-  assert.equal(groupStages([{ stage: 'topics', status: 'done' }, { stage: 'topics', status: 'pending' }])[0].status, 'running');
+  // part done, the rest queued, none running right now: "queued", never "running" (nothing is running)
+  assert.equal(groupStages([{ stage: 'topics', status: 'done' }, { stage: 'topics', status: 'pending' }])[0].status, 'queued');
+  assert.equal(groupStages([{ stage: 'topics', status: 'done' }, { stage: 'topics', status: 'pending' }, { stage: 'topics', status: 'running' }])[0].status, 'running');
   assert.equal(groupStages([{ stage: 'topics', status: 'pending' }])[0].status, 'pending');
   assert.equal(groupStages([{ stage: 'serp', status: 'awaiting' }, { stage: 'serp', status: 'done' }])[0].status, 'awaiting');
   const g = groupStages([{ stage: 'zzz', status: 'done' }, { stage: 'crawl', status: 'done' }]);
