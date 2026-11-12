@@ -10,10 +10,11 @@
  *
  * Never throws: project creation must not depend on it.
  */
-import { defaultDb, ready, toSqlUtc, seedFromProject } from './sync-store.js';
+import { randomUUID } from 'node:crypto';
+import { defaultDb, ready, toSqlUtc, seedFromProject, claimProjectNow as realClaimProjectNow } from './sync-store.js';
 import { DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 
-export async function kickoffInitialSync(userId, projectId, { now = new Date(), db = defaultDb } = {}) {
+export async function kickoffInitialSync(userId, projectId, { now = new Date(), db = defaultDb, env = null, deps = {} } = {}) {
   try {
     await ready(db);
     const project = await db.queryOne(
@@ -35,7 +36,9 @@ export async function kickoffInitialSync(userId, projectId, { now = new Date(), 
         nowSql, nowSql, nowSql, userId, projectId
       ]
     );
-    return { started: true };
+    // With an env the first run starts right now (same path as the manual "Run now"); without one the tick picks it up.
+    if (!env) return { started: true };
+    return await runFirstSyncNow(userId, projectId, { env, db, deps });
   } catch (error) {
     console.error('[sync-kickoff] could not start the first sync:', String(error?.code || error?.message || 'error').slice(0, 120));
     return { started: false, reason: 'error' };
@@ -53,4 +56,20 @@ export async function backfillNeverSyncedProjects({ now = new Date(), db = defau
     [nowSql, nowSql, nowSql]
   );
   return { updated: Number(res?.affectedRows) || 0 };
+}
+
+// Immediate first run: lease the project (a busy lease means a run is already going / the tick has it), then run.
+async function runFirstSyncNow(userId, projectId, { env, db, deps }) {
+  try {
+    const claim = deps.claimProjectNow || ((u, p, t) => realClaimProjectNow(u, p, t, new Date(), db));
+    const token = randomUUID();
+    if (!(await claim(userId, projectId, token))) return { started: true };
+    const run = deps.runProjectSync || (await import('./sync-runner.js')).runProjectSync;
+    await run(env, { userId, projectId, trigger: 'manual', scope: 'all', token });
+    return { started: true, immediate: true };
+  } catch (error) {
+    // The scheduled tick (next_run_at = now) retries with backoff; nothing to surface to project creation.
+    console.error('[sync-kickoff] immediate first sync failed:', String(error?.code || error?.message || 'error').slice(0, 120));
+    return { started: true };
+  }
 }

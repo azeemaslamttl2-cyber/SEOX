@@ -63,3 +63,36 @@ test('backfillNeverSyncedProjects: only rows that never ran and are scheduled in
   assert.match(upd.sql, /next_run_at > \?/);
   assert.ok(upd.params.includes('2026-11-12 10:00:00'));
 });
+
+test('kickoffInitialSync: with an env it starts the first sync immediately (claim lease, then a manual full run)', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb({ queryOne: owned });
+  const runs = [];
+  const order = [];
+  const deps = {
+    claimProjectNow: async (...a) => { order.push('claim'); runs.push({ claim: a }); return true; },
+    runProjectSync: async (env, args) => { order.push('run'); runs.push({ env, args }); return { status: 'completed' }; }
+  };
+  const env = { MYSQL_HOST: 'x' };
+  const out = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env, deps });
+  assert.deepEqual(out, { started: true, immediate: true });
+  assert.deepEqual(order, ['claim', 'run']);
+  const run = runs.find((r) => r.args).args;
+  assert.equal(run.userId, '7');
+  assert.equal(run.projectId, 'proj_1');
+  assert.equal(run.trigger, 'manual');
+  assert.equal(run.scope, 'all');
+  assert.ok(run.token, 'the leased token is passed to the run');
+  assert.equal(runs.find((r) => r.args).env, env);
+});
+
+test('kickoffInitialSync: lease busy -> no immediate run (the scheduler picks it up); sync errors never throw', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb({ queryOne: owned });
+  let ran = 0;
+  const busy = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps: { claimProjectNow: async () => false, runProjectSync: async () => { ran += 1; } } });
+  assert.deepEqual(busy, { started: true });
+  assert.equal(ran, 0);
+  const boom = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps: { claimProjectNow: async () => true, runProjectSync: async () => { throw new Error('gsc down'); } } });
+  assert.equal(boom.started, true);
+});

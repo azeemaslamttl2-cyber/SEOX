@@ -526,7 +526,7 @@ async function saveMeta(userId, { selectedProjectId, deletedProjectIds }) {
   return { success: true };
 }
 
-export async function saveProjectWithMeta(project, userId, { selectedProjectId, deletedProjectIds }) {
+export async function saveProjectWithMeta(project, userId, { selectedProjectId, deletedProjectIds, env = null }) {
   const sanitized = sanitizeProject(project, { uid: userId, email: project.owner_email || '' });
   
   // Check if project exists
@@ -635,8 +635,8 @@ export async function saveProjectWithMeta(project, userId, { selectedProjectId, 
   // AI Content Studio kickoff: fire-and-forget, never throws, never delays the response.
   if (isNewProject) {
     void maybeStartStudioRun({ userId, projectId: sanitized.project_id });
-    // First Search Console + keyword sync right away (fire-and-forget, never throws), so the dashboard bucket fills on its own.
-    void kickoffInitialSync(userId, sanitized.project_id);
+    // First Search Console + keyword sync starts right now (fire-and-forget, never throws), so the dashboard bucket fills on its own.
+    void kickoffInitialSync(userId, sanitized.project_id, { env });
   }
 
   return {
@@ -899,6 +899,7 @@ export async function onRequest({ request, env }) {
           {
             selectedProjectId: body.selectedProjectId || body.project?.id,
             deletedProjectIds: body.deletedProjectIds,
+            env,
           }
         );
         return jsonResponse(

@@ -147,7 +147,7 @@ test('shouldPollDashboard: poll only while the server is still building the data
   assert.equal(shouldPollDashboard({ syncState: 'ready', syncing: false }), false);
   for (const s of ['no_gsc', 'no_data', 'no_relevant']) assert.equal(shouldPollDashboard({ syncState: s }), false);
   assert.equal(shouldPollDashboard(null), false);
-  assert.ok(POLL_MS >= 10000 && POLL_MS <= 60000);
+  assert.ok(POLL_MS >= 3000 && POLL_MS <= 15000, "poll fast while the first sync runs");
 });
 
 test('tabCountText: never shows a misleading 0 while the first sync is still running', async () => {

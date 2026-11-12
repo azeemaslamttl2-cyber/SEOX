@@ -10,7 +10,7 @@ export const NO_VALUE = '—';
 
 // While the server is still building the dataset (first sync after project creation, resumed slices,
 // relevance classification) the bucket re-reads the dashboard on its own, so nobody has to refresh.
-export const POLL_MS = 20000;
+export const POLL_MS = 5000;
 export const shouldPollDashboard = (data) =>
   Boolean(data) && (data.syncState === 'syncing' || data.syncState === 'pending_classification' || data.syncing === true);
 
