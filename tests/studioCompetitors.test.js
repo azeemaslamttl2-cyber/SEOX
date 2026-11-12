@@ -466,3 +466,34 @@ test('DeepSeek discovery unavailable (no key): baseline hand-off, SERP never req
   assert.equal(stage(db, ids[0]).status, 'done');
   assert.equal(JSON.parse(researchOf(db, ids[0]).summary).sources.basis, 'ai_baseline');
 });
+
+test('after research is ready the topic also gets website keyword analysis and competitor analysis jobs, exactly once each, also on the AI baseline', async () => {
+  for (const opts of [{}, { serp: async () => { throw new NotConfiguredError(); } }]) {
+    const { db, deps, ids } = await setup(opts);
+    await drain(db, deps);
+    const types = db.t.jobs.filter((j) => Number(j.topic_id) === ids[0]).map((j) => j.job_type);
+    for (const type of ['studio.semantic', 'studio.keyword_analysis', 'studio.competitor_analysis']) {
+      assert.equal(types.filter((t) => t === type).length, 1, `${type} enqueued once`);
+    }
+  }
+});
+
+test('the new analysis stages are independent: a failing keyword analysis does not stop the semantic stage', async () => {
+  const { db, deps, ids } = await setup();
+  deps.getKeywordContext = async () => { throw new Error('keyword context down'); };
+  await drain(db, deps, 60);
+  const semantic = db.t.jobs.find((j) => j.job_type === 'studio.semantic' && Number(j.topic_id) === ids[0]);
+  assert.ok(semantic && semantic.status !== 'pending', 'semantic job was processed');
+  const kw = db.t.stages.find((s) => s.stage === 'keyword_analysis' && Number(s.topic_id) === ids[0]);
+  assert.equal(kw.status, 'failed');
+});
+
+test('stages.intelligence=false: the new stages finish without writing any rows', async () => {
+  const { db, deps, ids } = await setup({ settings: { stages: { intelligence: false } } });
+  await drain(db, deps, 60);
+  assert.equal(db.t.kwAnalysis.length, 0);
+  assert.equal(db.t.compAnalysis.length, 0);
+  for (const name of ['keyword_analysis', 'competitor_analysis']) {
+    assert.equal(db.t.stages.find((s) => s.stage === name && Number(s.topic_id) === ids[0]).status, 'done');
+  }
+});

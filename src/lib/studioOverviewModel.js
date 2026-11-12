@@ -1,10 +1,10 @@
 // Pure view-model helpers for the AI Content Studio overview (no React, no network).
 
-export const STAGE_ORDER = ['init', 'crawl', 'profile', 'topics', 'serp', 'competitors', 'semantic', 'prompts', 'articles', 'optimize'];
+export const STAGE_ORDER = ['init', 'crawl', 'profile', 'topics', 'serp', 'competitors', 'keyword_analysis', 'competitor_analysis', 'semantic', 'prompts', 'articles', 'optimize'];
 
 const STAGE_LABELS = {
   init: 'Initialise', crawl: 'Website crawl', profile: 'Business profile', topics: 'Topic discovery',
-  serp: 'SERP research', competitors: 'Competitor analysis', semantic: 'Semantic analysis',
+  serp: 'SERP research', competitors: 'Competitor analysis', keyword_analysis: 'Website keyword analysis', competitor_analysis: 'Competitor page analysis', semantic: 'Semantic analysis',
   prompts: 'Prompt generation', articles: 'Article generation', optimize: 'Optimization'
 };
 

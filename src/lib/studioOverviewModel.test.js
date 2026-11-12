@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  groupStages, stageTone, runTone, integrationTone, integrationLabel, runActions, failedStages, overviewEmptyState, stageLabel
+  groupStages, stageTone, runTone, integrationTone, integrationLabel, runActions, failedStages, overviewEmptyState, stageLabel, STAGE_ORDER
 } from './studioOverviewModel.js';
 
 test('groupStages aggregates per-topic rows under one stage in pipeline order', () => {
@@ -91,4 +91,13 @@ test('weightsTotal', async () => {
   assert.equal(weightsTotal({ intent: 15, entities: 15, semantic: 15, supporting: 15, completeness: 15, structure: 10, grammar: 5, keywords: 5, onpage: 5 }), 100);
   assert.equal(weightsTotal({ intent: 'x', entities: 20 }), 20);
   assert.equal(weightsTotal(null), 0);
+});
+
+test('the keyword and competitor analysis stages are labelled and ordered between competitors and semantic', () => {
+  assert.equal(stageLabel('keyword_analysis'), 'Website keyword analysis');
+  assert.equal(stageLabel('competitor_analysis'), 'Competitor page analysis');
+  const i = (s) => STAGE_ORDER.indexOf(s);
+  assert.ok(i('competitors') < i('keyword_analysis') && i('keyword_analysis') < i('competitor_analysis') && i('competitor_analysis') < i('semantic'));
+  const grouped = groupStages([{ stage: 'semantic', status: 'done' }, { stage: 'competitor_analysis', status: 'done' }, { stage: 'keyword_analysis', status: 'running' }, { stage: 'competitors', status: 'done' }]);
+  assert.deepEqual(grouped.map((g) => g.stage), ['competitors', 'keyword_analysis', 'competitor_analysis', 'semantic']);
 });

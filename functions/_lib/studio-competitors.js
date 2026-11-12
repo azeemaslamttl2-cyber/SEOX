@@ -508,7 +508,12 @@ export async function runTopicResearch(job, ctx) {
 
   if (!baseline) await updateKnownCompetitors({ db, userId, projectId, domains: pages.map((p) => p.domain) }).catch(() => {});
 
-  const next = typeof HANDLERS['studio.semantic'] === 'function' ? [{ jobType: 'studio.semantic', stage: 'semantic', topicId }] : [];
+  // Independent follow-ups: the pooled semantic stage (feeds prompts, unchanged) and the two separated datasets
+  // (website keywords, competitor pages). None of them waits for, or blocks, another. Handlers skip when the
+  // project turned `stages.intelligence` off.
+  const next = [
+    ['studio.semantic', 'semantic'], ['studio.keyword_analysis', 'keyword_analysis'], ['studio.competitor_analysis', 'competitor_analysis']
+  ].filter(([jobType]) => typeof HANDLERS[jobType] === 'function').map(([jobType, stage]) => ({ jobType, stage, topicId }));
   return {
     outcome: 'done',
     message: baseline
