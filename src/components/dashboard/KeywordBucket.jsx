@@ -11,7 +11,6 @@ const TABS = [
   { id: "new", label: "New Keywords" },
   { id: "low-hanging", label: "Low Hanging" },
   { id: "lost", label: "Lost" },
-  { id: "saved", label: "Saved" },
 ];
 
 const formatVolume = (value) => (Number(value) > 0 ? Number(value).toLocaleString() : "--");
@@ -41,7 +40,6 @@ export default function KeywordBucket({ project }) {
   const [status, setStatus] = useState("loading"); // loading | generating | ready | empty | error
   const [error, setError] = useState("");
   const [tab, setTab] = useState("ai");
-  const [savedList, setSavedList] = useState([]); // keywords added from AI Keyword Recommendations
   const currentProject = useRef("");
   const bucketRef = useRef(null); // a failed regenerate keeps the previous list
   currentProject.current = projectId;
@@ -104,46 +102,15 @@ export default function KeywordBucket({ project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  useEffect(() => {
-    setSavedList([]);
-    if (!projectId) return undefined;
-    let cancelled = false;
-    fetch(`/api/keywords/ai-research?view=saved&project_id=${encodeURIComponent(projectId)}`)
-      .then((response) => response.json())
-      .then((data) => {
-        if (!cancelled && Array.isArray(data?.keywords)) setSavedList(data.keywords);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
-  const removeSaved = async (keyword) => {
-    const forProject = projectId;
-    try {
-      const response = await fetch("/api/keywords/ai-research", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "removeKeyword", project_id: forProject, keyword }),
-      });
-      if (response.ok && currentProject.current === forProject) setSavedList((list) => list.filter((item) => item.keyword !== keyword));
-    } catch {
-      // The row simply stays; the user can try again.
-    }
-  };
-
   const keywords = bucket?.keywords || [];
   const busy = status === "loading" || status === "generating";
 
   // New / Low Hanging / Lost come from the server-side keyword intelligence dataset (one dashboard request per project + range).
   const gsc = useKeywordBucketGsc(projectId, tab);
   const isAi = tab === "ai";
-  const isSaved = tab === "saved";
   const isGsc = isGscTab(tab);
   const gscData = gsc.dashboard.status === "ready" ? gsc.dashboard.data : null;
-  const countFor = (id) =>
-    id === "ai" ? keywords.length : id === "saved" ? savedList.length : tabCountText(gscData, id);
+  const countFor = (id) => (id === "ai" ? keywords.length : tabCountText(gscData, id));
 
   return (
     <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
@@ -250,53 +217,6 @@ export default function KeywordBucket({ project }) {
       )}
 
       {isGsc && <KeywordBucketGscView gsc={gsc} tab={tab} />}
-
-      {isSaved && savedList.length > 0 && (
-        <div className="max-h-96 overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
-              <tr>
-                <th className="px-6 py-2 font-semibold">Keyword</th>
-                <th className="px-3 py-2 font-semibold">Intent</th>
-                <th className="px-3 py-2 font-semibold">Priority</th>
-                <th className="px-3 py-2 font-semibold">Seed</th>
-                <th className="px-6 py-2 text-right font-semibold"><span className="sr-only">Remove</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {savedList.map((item) => (
-                <tr key={item.keyword} className="border-t border-white/5">
-                  <td className="px-6 py-2 text-white/80">{item.keyword}</td>
-                  <td className="px-3 py-2 text-white/60">{item.intent || "--"}</td>
-                  <td className="px-3 py-2 text-white/60">{item.priority || "--"}</td>
-                  <td className="px-3 py-2 text-white/40">{item.seed || "--"}</td>
-                  <td className="px-6 py-2 text-right">
-                    <button type="button" onClick={() => removeSaved(item.keyword)} className="ui-button ui-button-tertiary" aria-label={`Remove ${item.keyword}`}>
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {isSaved && savedList.length === 0 && (
-        <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
-            <FolderOpen className="h-7 w-7 text-white/20" />
-          </div>
-          <p className="mt-4 text-sm font-medium text-white/50">No saved keywords for this project yet</p>
-          <p className="mt-1 max-w-sm text-xs text-white/35">Use Add to Keyword List in the AI Keyword Recommendations on the Keyword Research page.</p>
-          <Link
-            to="/keywords/research"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20"
-          >
-            Open Keyword Research
-          </Link>
-        </div>
-      )}
     </div>
   );
 }
