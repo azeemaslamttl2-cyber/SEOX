@@ -64,7 +64,7 @@ const strList = (max, min) => ({ type: 'array', maxItems: max, ...(min ? { minIt
 
 export const PROMPT_SCHEMA = Object.freeze({
   type: 'object',
-  required: ['topic_info', 'seo', 'competitor_intelligence', 'semantic_requirements', 'article_structure', 'quality_rules', 'writing_instructions', 'prompt_text'],
+  required: ['topic_info', 'seo', 'competitor_intelligence', 'semantic_requirements', 'article_structure', 'quality_rules', 'writing_instructions'],
   properties: {
     topic_info: {
       type: 'object', required: ['main_topic', 'description', 'target_audience', 'business_relevance'],
@@ -119,10 +119,10 @@ export const PROMPT_SYSTEM = [
   'competitor_intelligence (C), semantic_requirements (D: use the entities, NLP terms, n-grams, unique n-grams, skip-gram and grammar results in DATA),',
   'article_structure (E: h1, a detailed H2 outline with H3s, introduction, main body requirements, FAQs, conclusion, cta,',
   'internal_links chosen ONLY from DATA.internalLinkCandidates urls, external_references as suggestions that need verification),',
-  'quality_rules (F), writing_instructions (G), and prompt_text.',
-  'prompt_text is the complete final prompt that will be sent to the article writer: it must restate sections A-G in full (topic, SEO block, competitor findings and gaps,',
-  'semantic requirements, outline, quality rules, writing instructions), target the recommended depth in DATA.recommendedDepth, and be written as direct instructions to the writer.',
-  'quality_rules and prompt_text must explicitly require: original content, accurate information, no keyword stuffing, no copying of competitor content, and no unsupported claims,',
+  'quality_rules (F) and writing_instructions (G). Do not write prompt_text: the system assembles the final writer prompt from these sections, so every section must be complete on its own.',
+  'Keep the reply compact so it is never cut off: at most 10 items in each list (at most 12 outline H2s and 8 FAQs), one or two sentences per text field, notes only where they add something.',
+  'Target the recommended depth in DATA.recommendedDepth when you describe the outline and main_body_requirements.',
+  'quality_rules must explicitly require: original content, accurate information, no keyword stuffing, no copying of competitor content, and no unsupported claims,',
   'plus comprehensive coverage, practical value, natural language and entity usage, no unnecessary repetition, appropriate readability.',
   'If DATA.competitorResearch.basis is "ai_baseline", NO competitor pages were observed: state in competitor_intelligence that this is an AI baseline without competitor data,',
   'never claim what competitors do, name competitors or cite their headings or word counts, and base the outline on the baseline subtopics, the semantic results and the content gaps.',
@@ -307,12 +307,63 @@ export function checkPromptText(text) {
   return problems;
 }
 
+const bullets = (items, max = 60) => (Array.isArray(items) ? items : []).map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, max).map((x) => `- ${x}`).join('\n');
+const labelled = (label, items) => { const b = bullets(items); return b ? `${label}:\n${b}` : ''; };
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+/**
+ * The final article-writer prompt, built from the structured sections. The model used to write every section twice
+ * (the sections plus a prompt_text restating them), which exceeded its output limit and was cut off. Pure; the
+ * mandatory quality rules are always stated, whatever the model returned.
+ */
+export function assemblePromptText(structured = {}) {
+  const t = structured.topic_info || {};
+  const seo = structured.seo || {};
+  const ci = structured.competitor_intelligence || {};
+  const sem = structured.semantic_requirements || {};
+  const art = structured.article_structure || {};
+  const wi = structured.writing_instructions || {};
+  const outline = arr(art.outline).map((o) => {
+    const h3 = arr(o.h3s).filter(Boolean).map((h) => `    - H3: ${h}`).join('\n');
+    return `- H2: ${o.h2}${o.notes ? ` (${o.notes})` : ''}${h3 ? `\n${h3}` : ''}`;
+  }).join('\n');
+  const faqs = arr(art.faqs).map((q) => `- ${q.question}${q.answer_guidance ? ` - ${q.answer_guidance}` : ''}`).join('\n');
+  const links = arr(art.internal_links).map((l) => `- ${l.url}${l.anchor ? ` (anchor: ${l.anchor})` : ''}${l.reason ? ` - ${l.reason}` : ''}`).join('\n');
+  const refs = arr(art.external_references).map((x) => `- ${x.description}`).join('\n');
+  const semantic = [
+    labelled('Required entities', sem.required_entities), labelled('Generated entities', sem.generated_entities), labelled('NLP terms', sem.nlp_terms),
+    labelled('N-grams', sem.ngrams), labelled('Unique n-grams', sem.unique_ngrams), labelled('Skip-gram relationships', sem.skip_gram_relationships),
+    labelled('Contextual terminology', sem.contextual_terminology), labelled('Key concepts', sem.key_concepts)
+  ].filter(Boolean).join('\n\n');
+  const competitor = ['COMPETITOR INSIGHTS (use as input only; never copy competitor content)', labelled('Findings', ci.findings), labelled('Common subtopics', ci.common_subtopics),
+    labelled('Content gaps to fill', ci.content_gaps), labelled('Opportunities', ci.opportunities)].filter(Boolean).join('\n\n');
+  const writing = ['WRITING INSTRUCTIONS', labelled('Must cover', wi.must_cover), labelled('Questions to answer', wi.questions_to_answer),
+    labelled('Concepts to explain', wi.concepts_to_explain), labelled('Information to include', wi.information_to_include), labelled('Gaps to address', wi.gaps_to_address),
+    wi.value_over_competitors ? `Value over competitors: ${wi.value_over_competitors}` : ''].filter(Boolean).join('\n\n');
+  return [
+    'You are an expert SEO content writer. Write ONE complete, original article for the brief below. Follow every section and write direct, useful prose for the reader.',
+    `TOPIC\nMain topic: ${t.main_topic || ''}${t.supporting_topic ? `\nSupporting topic: ${t.supporting_topic}` : ''}${t.parent_topic ? `\nParent topic: ${t.parent_topic}` : ''}\nDescription: ${t.description || ''}\nTarget audience: ${t.target_audience || ''}\nBusiness relevance: ${t.business_relevance || ''}`,
+    `SEO\nPrimary keyword: ${seo.primary_keyword || ''}\nSearch intent: ${seo.search_intent || ''}\nTitle (max 60 characters): ${seo.seo_title || ''}\nMeta description (max 160 characters): ${seo.meta_description || ''}\nSlug: ${seo.slug || ''}`,
+    labelled('Secondary keywords', seo.secondary_keywords),
+    labelled('Related queries to answer', seo.related_queries),
+    competitor,
+    semantic ? `SEMANTIC REQUIREMENTS (use naturally, never stuffed)\n${semantic}` : '',
+    `ARTICLE STRUCTURE\nH1: ${art.h1 || ''}\n${outline}\nIntroduction: ${art.introduction || ''}\nMain body: ${art.main_body_requirements || ''}${faqs ? `\nFAQs:\n${faqs}` : ''}\nConclusion: ${art.conclusion || ''}\nCall to action: ${art.cta || ''}`,
+    links ? `INTERNAL LINKS (use only these)\n${links}` : '',
+    refs ? `EXTERNAL REFERENCES (suggestions; verify each source exists before citing)\n${refs}` : '',
+    writing,
+    `QUALITY RULES\n${bullets(structured.quality_rules)}`,
+    'MANDATORY RULES\nWrite original content only. Keep all information accurate and make no unsupported claims. Do not stuff keywords; use them and the entities naturally. Never copy competitor content. Cover the topic comprehensively with practical value, natural language, no unnecessary repetition and appropriate readability.'
+  ].filter(Boolean).join('\n\n');
+}
+
 /** Full validator for AI output: schema (sections A-G + prompt_text) + semantic rules. */
 export function validatePromptOutput(json) {
   const res = validate(PROMPT_SCHEMA, json);
   const problems = [...res.errors];
   if (res.ok) {
-    problems.push(...checkPromptText(json.prompt_text));
+    // prompt_text is optional in the reply: the server assembles it from the sections (assemblePromptText).
+    if (json.prompt_text != null) problems.push(...checkPromptText(json.prompt_text));
     const rules = (json.quality_rules || []).join(' \n ');
     const missing = missingMandatoryRules(rules);
     if (missing.length) problems.push(`quality_rules is missing mandatory rules: ${missing.join(', ')}`);
@@ -360,7 +411,7 @@ export function normalizeStructured(json, { candidates, competitors, topic }) {
     quality_rules: json.quality_rules,
     writing_instructions: json.writing_instructions
   };
-  const promptText = strip(json.prompt_text).trim();
+  const promptText = json.prompt_text ? strip(json.prompt_text).trim() : assemblePromptText(out);
   return { structured: out, promptText, droppedLinks: dropped, title: clean(json.seo.seo_title || json.article_structure.h1 || topic.name, 200) };
 }
 

@@ -391,3 +391,35 @@ test('observed competitor research is labelled as such', async () => {
   await drain(db, mkDeps(ai, gsc));
   assert.equal(ai.calls[0].data.competitorResearch.basis, 'observed_competitors');
 });
+
+// ---- prompt_text is assembled by the server (the model used to write every section twice and was cut off at the token limit)
+function noPromptText(over = {}) { const j = aiJson(over); delete j.prompt_text; return j; }
+
+test('a reply without prompt_text is valid: the sections alone are what the model must write', () => {
+  assert.equal(validatePromptOutput(noPromptText()).ok, true);
+  assert.equal(PROMPT_SCHEMA.required.includes('prompt_text'), false);
+  assert.equal(validatePromptOutput(aiJson({ prompt_text: 'too short' })).ok, false, 'a prompt_text that IS supplied is still checked');
+});
+
+test('the server assembles prompt_text from the structured sections, with the mandatory rules and only allowed links', async () => {
+  const { db } = await setup();
+  const ai = fakeAi(() => noPromptText());
+  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
+  assert.equal(ai.calls.length, 1, 'one AI call is enough now');
+  const row = db.t.prompts[0];
+  assert.ok(row, 'a prompt version was saved');
+  assert.ok(row.prompt_text.length >= MIN_PROMPT_TEXT);
+  assert.deepEqual(missingMandatoryRules(row.prompt_text), []);
+  for (const needle of ['Running shoes: A Practical Buying Guide'.slice(0, 13), 'Types of running shoes', 'Cushioning and drop', 'How often replace?', 'injury prevention', 'running shoes']) {
+    assert.ok(row.prompt_text.includes(needle), `prompt_text should include: ${needle}`);
+  }
+  assert.match(row.prompt_text, /mysite\.com\/shoes/);
+  assert.doesNotMatch(row.prompt_text, /evil\.example/);
+  assert.equal(stage(db).status, 'done');
+});
+
+test('the system prompt tells the model not to write prompt_text and to keep lists short', async () => {
+  const { PROMPT_SYSTEM } = await import('../functions/_lib/studio-prompts.js');
+  assert.match(PROMPT_SYSTEM, /do not (?:write|include) prompt_text/i);
+  assert.match(PROMPT_SYSTEM, /at most \d+ (?:items|entries)/i);
+});

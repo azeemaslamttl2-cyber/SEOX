@@ -164,3 +164,20 @@ test('HTTP 200 with empty content -> upstream, no repair consumed', async () => 
   await assert.rejects(callStudioAi(args), (e) => e.code === 'upstream' && e.retryable === true);
   assert.equal(calls.length, 1);
 });
+
+test('a reply cut off by the token limit asks for a much shorter answer instead of just "not valid JSON"', async () => {
+  const cut = { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"title":"x","tags":["a"' }, finish_reason: 'length' }], usage: { prompt_tokens: 100, completion_tokens: 8000 } }) };
+  const { calls, args } = setup([cut, reply(JSON.stringify({ title: 'T', tags: ['a'] }))]);
+  const out = await callStudioAi(args);
+  assert.equal(out.json.title, 'T');
+  assert.equal(calls.length, 2);
+  const feedback = calls[1].body.messages.at(-1).content;
+  assert.match(feedback, /cut off/i);
+  assert.match(feedback, /shorter/i);
+});
+
+test('a reply that is still cut off on the second try fails with a clear truncation message', async () => {
+  const cut = () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"title":"x"' }, finish_reason: 'length' }], usage: { prompt_tokens: 1, completion_tokens: 8000 } }) });
+  const { args } = setup([cut(), cut()]);
+  await assert.rejects(() => callStudioAi(args), (e) => e instanceof StudioAiError && e.code === 'invalid_output' && /cut off/i.test(e.message));
+});

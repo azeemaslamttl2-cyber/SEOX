@@ -107,6 +107,7 @@ export async function callStudioAi({
   ];
 
   const usage = { in: 0, out: 0 };
+  let truncated = false;
   const now = deps.now || Date.now;
   const startedAt = now();
   const remainingMs = () => totalTimeoutMs - (now() - startedAt);
@@ -152,6 +153,7 @@ export async function callStudioAi({
       usage.in += Number(body?.usage?.prompt_tokens) || 0;
       usage.out += Number(body?.usage?.completion_tokens) || 0;
       const content = body?.choices?.[0]?.message?.content;
+      truncated = body?.choices?.[0]?.finish_reason === 'length';
       if (typeof content !== 'string' || !content.trim()) {
         throw new StudioAiError('upstream', 'DeepSeek returned an empty response.', { retryable: true });
       }
@@ -173,6 +175,8 @@ export async function callStudioAi({
       } catch {
         problem = 'The reply was not valid JSON.';
       }
+      // A reply that hit the output limit is the usual cause of invalid or incomplete JSON: say so, and ask for less.
+      if (problem && truncated) problem = 'The reply was cut off because it was too long (output limit reached). Reply again with valid JSON that is much shorter: fewer list items and shorter text.';
       if (!problem) break;
       if (repaired) throw new StudioAiError('invalid_output', redact(problem, apiKey), { retryable: false });
       repaired = true;
