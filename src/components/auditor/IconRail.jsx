@@ -18,10 +18,10 @@ import {
   Settings,
   Shield,
   Sparkles,
-  Wand2,
 } from "lucide-react";
 import Logo from "../Logo.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { isRailActive } from "../../lib/contentCreationNav.js";
 
 const tools = [
   { Icon: LayoutDashboard, label: "Dashboard", to: "/dashboard" },
@@ -33,8 +33,8 @@ const tools = [
   { Icon: FileSearch, label: "On-Page SEO", to: "/on-page" },
   { Icon: Link2, label: "Off-Page SEO", to: "/off-page" },
   { Icon: Search, label: "Keyword Research", to: "/keywords" },
-  { Icon: PenTool, label: "Content Creation", to: "/content" },
-  { Icon: Wand2, label: "AI Content Studio", to: "/studio" },
+  // AI Content Studio lives inside the Content Creation menu; this icon stays active on its /studio pages.
+  { Icon: PenTool, label: "Content Creation", to: "/content", also: ["/studio"] },
   { Icon: Sparkles, label: "Semantic SEO", to: "/semantic-seo" },
   { Icon: Code, label: "Schema SEO", to: "/schema-seo" },
   { Icon: MapPin, label: "Local SEO", to: "/local-seo" },
@@ -73,7 +73,7 @@ export default function IconRail() {
 
       <nav onScroll={hideTip} className="app-rail-nav flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto no-scrollbar">
         {visibleTools.map((t) => {
-          const active = pathname.startsWith(t.to) && (t.to === "/dashboard" || t.to === "/admin" || t.to === "/brand-radar" || t.to === "/auditor" || t.to === "/gsc" || t.to === "/tech-seo" || t.to === "/on-page" || t.to === "/off-page" || t.to === "/keywords" || t.to === "/content" || t.to === "/studio" || t.to === "/semantic-seo" || t.to === "/schema-seo" || t.to === "/local-seo" || t.to === "/seo-tools" || t.to === "/geo");
+          const active = isRailActive(pathname, t);
           return (
             <Link
               key={t.label}
