@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ensureStudioTables, STUDIO_TABLES, STUDIO_STATEMENTS } from '../functions/_lib/studio-schema.js';
+import { createFakeStudioDb } from './helpers/studio-fake-db.js';
 import { ready, defaultDb, __resetStudioSchemaMemoForTests, __setStudioPoolForTests } from '../functions/_lib/studio-store.js';
 
 async function collect() {
@@ -13,7 +14,7 @@ async function collect() {
 test('ensureStudioTables creates every studio table, additive and idempotent', async () => {
   const calls = await collect();
   assert.equal(calls.length, STUDIO_TABLES.length);
-  assert.equal(STUDIO_TABLES.length, 18);
+  assert.equal(STUDIO_TABLES.length, 20);
   for (const sql of calls) {
     assert.match(sql, /CREATE TABLE IF NOT EXISTS studio_\w+/);
     assert.match(sql, /\) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci/);
@@ -97,4 +98,51 @@ test('ready() ensures studio tables once for the default db; failures reset the 
     __setStudioPoolForTests(null);
     __resetStudioSchemaMemoForTests();
   }
+});
+
+test('ensureStudioTables creates studio_keyword_analysis and studio_competitor_analysis idempotently', async () => {
+  const calls = await collect();
+  const all = calls.join('\n');
+  assert.match(all, /CREATE TABLE IF NOT EXISTS studio_keyword_analysis[\s\S]*UNIQUE KEY uq_studio_keyword_analysis \(user_id, project_id, keyword_hash, module\)/);
+  assert.match(all, /CREATE TABLE IF NOT EXISTS studio_competitor_analysis[\s\S]*UNIQUE KEY uq_studio_competitor_analysis \(competitor_page_id, module\)/);
+  assert.match(all, /studio_keyword_analysis[\s\S]*source ENUM\('gsc','topic','suggestion'\)/);
+  assert.match(all, /studio_competitor_analysis[\s\S]*module ENUM\('entities_extractor','ngrams','nlp'\)/);
+  assert.equal((await collect()).join(), calls.join());
+});
+
+test('the new tables are mirrored in mysql_tables.sql', () => {
+  const sql = fs.readFileSync(new URL('../mysql_tables.sql', import.meta.url), 'utf8');
+  for (const name of ['studio_keyword_analysis', 'studio_competitor_analysis']) {
+    assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS `' + name + '`'), name);
+  }
+});
+
+const KW_INSERT = `INSERT INTO studio_keyword_analysis (user_id, project_id, topic_id, keyword, keyword_hash, source, landing_page_url, module, status, result, error, analyzed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON DUPLICATE KEY UPDATE topic_id = VALUES(topic_id), status = VALUES(status), result = VALUES(result), error = VALUES(error), analyzed_at = VALUES(analyzed_at)`;
+const CA_INSERT = `INSERT INTO studio_competitor_analysis (user_id, project_id, topic_id, keyword_hash, competitor_page_id, url, module, status, result, error, analyzed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON DUPLICATE KEY UPDATE status = VALUES(status), result = VALUES(result), error = VALUES(error), analyzed_at = VALUES(analyzed_at)`;
+
+test('fake db upserts keyword analysis on (user, project, keyword_hash, module) and lists by topic', async () => {
+  const db = createFakeStudioDb();
+  await db.insert(KW_INSERT, [1, 'p1', 7, 'best school', 'h1', 'gsc', null, 'ngrams', 'failed', null, 'boom', '2026-01-01 00:00:00']);
+  await db.insert(KW_INSERT, [1, 'p1', 7, 'best school', 'h1', 'gsc', null, 'ngrams', 'done', '{"a":1}', null, '2026-01-02 00:00:00']);
+  await db.insert(KW_INSERT, [1, 'p1', 7, 'best school', 'h1', 'gsc', null, 'nlp', 'done', '{}', null, '2026-01-02 00:00:00']);
+  await db.insert(KW_INSERT, [1, 'p1', 8, 'other', 'h2', 'topic', null, 'ngrams', 'done', '{}', null, '2026-01-02 00:00:00']);
+  assert.equal(db.t.kwAnalysis.length, 3);
+  const rows = await db.query('SELECT * FROM studio_keyword_analysis WHERE user_id = ? AND project_id = ? AND topic_id = ?', [1, 'p1', 7]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r) => r.module === 'ngrams').status, 'done');
+});
+
+test('fake db upserts competitor analysis on (competitor_page_id, module) and lists by topic', async () => {
+  const db = createFakeStudioDb();
+  await db.insert(CA_INSERT, [1, 'p1', 7, 'h1', 11, 'https://a.com/x', 'nlp', 'failed', null, 'x', '2026-01-01 00:00:00']);
+  await db.insert(CA_INSERT, [1, 'p1', 7, 'h1', 11, 'https://a.com/x', 'nlp', 'done', '{}', null, '2026-01-02 00:00:00']);
+  await db.insert(CA_INSERT, [1, 'p1', 7, 'h1', 12, 'https://b.com/x', 'nlp', 'done', '{}', null, '2026-01-02 00:00:00']);
+  assert.equal(db.t.compAnalysis.length, 2);
+  const rows = await db.query('SELECT * FROM studio_competitor_analysis WHERE user_id = ? AND project_id = ? AND topic_id = ?', [1, 'p1', 7]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r) => r.competitor_page_id === 11).status, 'done');
 });

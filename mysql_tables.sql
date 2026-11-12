@@ -983,6 +983,45 @@ CREATE TABLE IF NOT EXISTS `studio_semantic_results` (
   UNIQUE KEY uq_studio_semantic_results (topic_id, tool)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Dumping structure for table code-step-mysql.studio_keyword_analysis
+CREATE TABLE IF NOT EXISTS `studio_keyword_analysis` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  keyword VARCHAR(500) COLLATE utf8mb4_general_ci NOT NULL,
+  keyword_hash CHAR(64) COLLATE utf8mb4_general_ci NOT NULL,
+  source ENUM('gsc','topic','suggestion') NOT NULL DEFAULT 'gsc',
+  landing_page_url VARCHAR(2000) COLLATE utf8mb4_general_ci NULL,
+  module ENUM('entities_extractor','entities_generator','ngrams','nlp','grammar','unique_ngrams','skip_gram') NOT NULL,
+  status ENUM('pending','done','failed','awaiting') NOT NULL DEFAULT 'pending',
+  result JSON NULL,
+  error TEXT NULL,
+  analyzed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_keyword_analysis (user_id, project_id, keyword_hash, module),
+  KEY idx_studio_keyword_analysis_topic (user_id, project_id, topic_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_competitor_analysis
+CREATE TABLE IF NOT EXISTS `studio_competitor_analysis` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  keyword_hash CHAR(64) COLLATE utf8mb4_general_ci NOT NULL,
+  competitor_page_id BIGINT NOT NULL,
+  url VARCHAR(2000) COLLATE utf8mb4_general_ci NOT NULL,
+  module ENUM('entities_extractor','ngrams','nlp') NOT NULL,
+  status ENUM('pending','done','failed','awaiting') NOT NULL DEFAULT 'pending',
+  result JSON NULL,
+  error TEXT NULL,
+  analyzed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_competitor_analysis (competitor_page_id, module),
+  KEY idx_studio_competitor_analysis_topic (user_id, project_id, topic_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Dumping structure for table code-step-mysql.studio_prompts
 CREATE TABLE IF NOT EXISTS `studio_prompts` (
   id BIGINT NOT NULL AUTO_INCREMENT,

@@ -16,7 +16,8 @@ export const STUDIO_TABLES = Object.freeze([
   'studio_settings', 'studio_runs', 'studio_run_stages', 'studio_run_logs', 'studio_jobs',
   'studio_business_profiles', 'studio_topics', 'studio_competitor_pages', 'studio_topic_research',
   'studio_semantic_results', 'studio_prompts', 'studio_articles', 'studio_article_versions',
-  'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots', 'studio_keyword_context'
+  'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots', 'studio_keyword_context',
+  'studio_keyword_analysis', 'studio_competitor_analysis'
 ]);
 
 // String columns carry an explicit utf8mb4_general_ci (table default is the same; explicit so a
@@ -186,6 +187,41 @@ const STUDIO_TABLE_STATEMENTS = [
       analyzed_at DATETIME NULL,
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_semantic_results (topic_id, tool)`),
+  // Website-side dataset: one row per keyword and module (never competitor text).
+  table('studio_keyword_analysis', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      topic_id BIGINT NOT NULL,
+      keyword VARCHAR(500) NOT NULL,
+      keyword_hash CHAR(64) NOT NULL,
+      source ENUM('gsc','topic','suggestion') NOT NULL DEFAULT 'gsc',
+      landing_page_url VARCHAR(2000) NULL,
+      module ENUM('entities_extractor','entities_generator','ngrams','nlp','grammar','unique_ngrams','skip_gram') NOT NULL,
+      status ENUM('pending','done','failed','awaiting') NOT NULL DEFAULT 'pending',
+      result JSON NULL,
+      error TEXT NULL,
+      analyzed_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_keyword_analysis (user_id, project_id, keyword_hash, module),
+      KEY idx_studio_keyword_analysis_topic (user_id, project_id, topic_id)`),
+  // Competitor-side dataset: one row per verified competitor page and text module (never our own text).
+  table('studio_competitor_analysis', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      topic_id BIGINT NOT NULL,
+      keyword_hash CHAR(64) NOT NULL,
+      competitor_page_id BIGINT NOT NULL,
+      url VARCHAR(2000) NOT NULL,
+      module ENUM('entities_extractor','ngrams','nlp') NOT NULL,
+      status ENUM('pending','done','failed','awaiting') NOT NULL DEFAULT 'pending',
+      result JSON NULL,
+      error TEXT NULL,
+      analyzed_at DATETIME NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_competitor_analysis (competitor_page_id, module),
+      KEY idx_studio_competitor_analysis_topic (user_id, project_id, topic_id)`),
   table('studio_prompts', `
       id BIGINT NOT NULL AUTO_INCREMENT,
       user_id BIGINT UNSIGNED NOT NULL,

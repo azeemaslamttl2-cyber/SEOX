@@ -1,7 +1,7 @@
 // In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
 // modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
 export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
-  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], compPages: [], prompts: [], articles: [], publications: [] };
+  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], kwAnalysis: [], compAnalysis: [], compPages: [], prompts: [], articles: [], publications: [] };
   let seq = { jobs: 0, runs: 0, stages: 0, logs: 0, topics: 0 };
   const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
   const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
@@ -73,6 +73,27 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
     }
     if (kind === 'query' && sql.startsWith('SELECT * FROM studio_semantic_results WHERE topic_id = ?')) {
       return t.semantic.filter((x) => String(x.topic_id) === String(p[0])).map((x) => ({ ...x }));
+    }
+    // dataset tables: website-side per keyword+module, competitor-side per page+module (upsert on the unique keys)
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_keyword_analysis')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'keyword', 'keyword_hash', 'source', 'landing_page_url', 'module', 'status', 'result', 'error', 'analyzed_at'];
+      const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
+      const i = t.kwAnalysis.findIndex((x) => String(x.user_id) === String(row.user_id) && x.project_id === row.project_id && x.keyword_hash === row.keyword_hash && x.module === row.module);
+      if (i >= 0) t.kwAnalysis[i] = { ...t.kwAnalysis[i], ...row }; else t.kwAnalysis.push({ ...row, id: t.kwAnalysis.length + 1 });
+      return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT * FROM studio_keyword_analysis WHERE user_id = ? AND project_id = ? AND topic_id = ?')) {
+      return t.kwAnalysis.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1] && String(x.topic_id) === String(p[2])).map((x) => ({ ...x }));
+    }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_competitor_analysis')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'keyword_hash', 'competitor_page_id', 'url', 'module', 'status', 'result', 'error', 'analyzed_at'];
+      const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
+      const i = t.compAnalysis.findIndex((x) => String(x.competitor_page_id) === String(row.competitor_page_id) && x.module === row.module);
+      if (i >= 0) t.compAnalysis[i] = { ...t.compAnalysis[i], ...row }; else t.compAnalysis.push({ ...row, id: t.compAnalysis.length + 1 });
+      return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT * FROM studio_competitor_analysis WHERE user_id = ? AND project_id = ? AND topic_id = ?')) {
+      return t.compAnalysis.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1] && String(x.topic_id) === String(p[2])).map((x) => ({ ...x }));
     }
     // studio_prompts (versioned) + the articles listing the prompts API joins in JS
     if (kind === 'queryOne' && sql.startsWith('SELECT MAX(version) AS v FROM studio_prompts WHERE')) {
