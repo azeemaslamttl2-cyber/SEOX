@@ -30,7 +30,10 @@ test('isVisible: override wins', () => {
   assert.equal(isVisible({ category: 'highly_relevant', override_state: 'irrelevant' }), false);
   assert.equal(isVisible({ category: 'relevant', override_state: null }), true);
   assert.equal(isVisible({ category: 'partially_relevant' }), false);
-  assert.equal(isVisible({ category: 'needs_review' }), false);
+  // unreviewed keywords stay visible (real GSC data awaiting AI review) so a DeepSeek outage never hides them
+  assert.equal(isVisible({ category: 'needs_review' }), true);
+  assert.equal(isVisible({ category: 'needs_review', override_state: 'irrelevant' }), false);
+  assert.equal(isVisible({ category: 'irrelevant' }), false);
 });
 
 test('normalizeKeyword and keywordHash', () => {

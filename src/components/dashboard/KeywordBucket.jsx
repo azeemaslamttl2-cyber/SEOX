@@ -66,7 +66,7 @@ export default function KeywordBucket({ project }) {
       const message = err?.message || "Could not generate keywords.";
       setError(
         /insufficient balance|payment required/i.test(message)
-          ? "The DeepSeek account has no credit left, so AI keyword estimates can't be generated. Top up the DeepSeek balance and press Regenerate. GSC keywords are unaffected."
+          ? "The DeepSeek account has no credit left, so AI keyword estimates can't be generated. Top up the DeepSeek balance and press Regenerate. GSC keywords also wait on DeepSeek to be judged relevant, so they stay hidden until it has credit."
           : message
       );
       setStatus(bucketRef.current ? "ready" : "error");

@@ -70,7 +70,8 @@ export function categoryForScore(score, settings = {}) {
 export function isVisible({ category, override_state: override } = {}) {
   if (override === 'relevant') return true;
   if (override === 'irrelevant') return false;
-  return category === 'highly_relevant' || category === 'relevant';
+  // needs_review = real GSC keywords the AI has not judged yet (e.g. DeepSeek has no credit): shown, never hidden.
+  return category === 'highly_relevant' || category === 'relevant' || category === 'needs_review';
 }
 
 const stripPlural = (t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t);

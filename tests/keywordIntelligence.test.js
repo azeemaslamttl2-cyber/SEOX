@@ -495,7 +495,7 @@ test('I3: every visible-only query carries the fail-closed visibility predicate'
     if (/^SELECT r\.keyword_id AS keyword_id, r\.clicks/.test(c.sql)) continue; // keyed detail read (ids already filtered)
     assert.ok(c.sql.includes(VISIBLE_SQL), `missing visibility predicate: ${c.sql.slice(0, 80)}`);
   }
-  assert.ok(VISIBLE_SQL.includes("k.override_state = 'relevant'") && VISIBLE_SQL.includes("IN ('highly_relevant', 'relevant')"));
+  assert.ok(VISIBLE_SQL.includes("k.override_state = 'relevant'") && VISIBLE_SQL.includes("IN ('highly_relevant', 'relevant', 'needs_review')"));
   // admin "all" view is the only way to drop it
   const adminDb = fakeDb(listRules([1], 1));
   await listKeywords(7, 'p1', 'all', { now: NOW, relevance: 'all' }, 'admin', adminDb);

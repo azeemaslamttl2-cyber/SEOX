@@ -101,7 +101,7 @@ const RELEVANCE_FILTERS = {
 };
 
 // Fail-closed visibility: the denormalised r.visible flag AND the live classification/override must agree.
-export const VISIBLE_SQL = "r.visible = 1 AND (k.override_state = 'relevant' OR (k.override_state IS NULL AND k.relevance_category IN ('highly_relevant', 'relevant')))";
+export const VISIBLE_SQL = "r.visible = 1 AND (k.override_state = 'relevant' OR (k.override_state IS NULL AND k.relevance_category IN ('highly_relevant', 'relevant', 'needs_review')))";
 // Lost rows are guarded against stale flags: lost needs no impressions now, declining needs some.
 export const LOST_SQL = '((r.is_lost = 1 AND r.impressions = 0) OR (r.is_declining = 1 AND r.impressions > 0))';
 
@@ -291,7 +291,7 @@ export function publicRow(item, isAdmin) {
   if (!isAdmin) {
     // Effective relevance only: never expose hidden/partial/needs_review values to non-admins.
     out.relevanceCategory = overrideState === 'relevant' ? 'relevant'
-      : (rest.relevanceCategory === 'highly_relevant' || rest.relevanceCategory === 'relevant') ? rest.relevanceCategory : null;
+      : (rest.relevanceCategory === 'highly_relevant' || rest.relevanceCategory === 'relevant' || rest.relevanceCategory === 'needs_review') ? rest.relevanceCategory : null;
   }
   if (isAdmin) {
     out.relevanceReason = _reason;
