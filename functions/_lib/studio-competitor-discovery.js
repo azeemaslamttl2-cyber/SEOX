@@ -89,14 +89,25 @@ export async function suggestCompetitors({ db, env, userId, projectId, topic, pr
 
 const tokenSet = (text) => new Set((String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []).map((w) => w.replace(/s$/, '')));
 
-/** Pure: share of the best-matching keyword's tokens found in title + H1 + the start of the text. */
+/**
+ * Pure. For the best keyword: score = share of its tokens in title + H1 + the start of the text; headingScore = share in
+ * title + H1 only. A page is on-topic only when BOTH reach ON_TOPIC_MIN_SCORE: keyword words appearing only in
+ * nav/body text (soft-404, homepage, JS shell) must not pass.
+ */
 export function isOnTopic({ title = '', h1 = '', text = '' } = {}, keywords = []) {
+  const heading = tokenSet(`${title} ${h1}`);
   const have = tokenSet(`${title} ${h1} ${String(text).slice(0, 3000)}`);
   let best = 0;
+  let bestHeading = 0;
+  let ok = false;
   for (const keyword of keywords) {
     const want = [...tokenSet(keyword)];
     if (!want.length) continue;
-    best = Math.max(best, want.filter((w) => have.has(w)).length / want.length);
+    const score = want.filter((w) => have.has(w)).length / want.length;
+    const headingScore = want.filter((w) => heading.has(w)).length / want.length;
+    best = Math.max(best, score);
+    bestHeading = Math.max(bestHeading, headingScore);
+    if (score >= ON_TOPIC_MIN_SCORE && headingScore >= ON_TOPIC_MIN_SCORE) ok = true;
   }
-  return { ok: best >= ON_TOPIC_MIN_SCORE, score: best };
+  return { ok, score: best, headingScore: bestHeading };
 }

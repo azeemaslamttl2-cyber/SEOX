@@ -12,8 +12,8 @@ import { jobKey } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
 import { getStudioSettings } from './studio-settings.js';
 import { resolveDeepSeekApiKey } from './deepseek-key.js';
-import { runners, DEFAULT_SERVICES, withTimeout, TOOL_TIMEOUT_MS, SLICE_BUDGET_MS, TEXT_CAP_TOTAL } from './studio-semantic.js';
-import { keywordHash, TEXT_MODULES } from './studio-keyword-analysis.js';
+import { runners, withTimeout, TOOL_TIMEOUT_MS, SLICE_BUDGET_MS, TEXT_CAP_TOTAL } from './studio-semantic.js';
+import { keywordHash, TEXT_MODULES, analysisServices, isNoDataError } from './studio-keyword-analysis.js';
 
 export const COMPETITOR_ANALYSIS_MAX = 5;
 
@@ -57,7 +57,7 @@ export async function runCompetitorAnalysis(job, ctx) {
   const existing = new Map((await loadCompetitorAnalysis(db, userId, projectId, topicId)).map((r) => [`${r.competitor_page_id}:${r.module}`, r]));
   const force = job.payload?.force === true;
   const apiKey = await (deps.resolveKey || resolveDeepSeekApiKey)({ id: userId }, env || {});
-  const run = runners({ ...DEFAULT_SERVICES, ...(deps.semanticServices || {}) });
+  const run = runners(analysisServices(deps));
 
   const store = (page, module, status, result, error) =>
     db.insert(UPSERT, [userId, projectId, topicId, hash, page.id, String(page.url).slice(0, 2000), module, status,
@@ -66,6 +66,7 @@ export async function runCompetitorAnalysis(job, ctx) {
   let remaining = 0;
   let done = 0;
   const failures = [];
+  let noData = 0;
   for (const page of pages) {
     const corpus = String(page.content_text || '').slice(0, TEXT_CAP_TOTAL);
     for (const module of TEXT_MODULES) {
@@ -78,7 +79,7 @@ export async function runCompetitorAnalysis(job, ctx) {
         done += 1;
       } catch (error) {
         const message = clean(error?.message || 'Module failed.', 500).replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]');
-        failures.push(`${page.domain}/${module}: ${message}`);
+        if (isNoDataError(message)) noData += 1; else failures.push(`${page.domain}/${module}: ${message}`);
         if (prev?.status !== 'done') await store(page, module, 'failed', null, message);
       }
     }

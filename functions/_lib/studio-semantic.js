@@ -53,9 +53,16 @@ export const withTimeout = (promise, ms) => {
 
 const tokens = (s) => new Set(String(s || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
 
+export async function loadSnapshotRows(db, userId, projectId) {
+  try { return (await db.query('SELECT url, title, h1, text FROM studio_page_snapshots WHERE user_id = ? AND project_id = ?', [userId, projectId])) || []; } catch { return []; /* table missing */ }
+}
+
 export async function ownTexts(db, userId, projectId, topic) {
-  let rows = [];
-  try { rows = (await db.query('SELECT url, title, h1, text FROM studio_page_snapshots WHERE user_id = ? AND project_id = ?', [userId, projectId])) || []; } catch { /* table missing */ }
+  return pickOwnTexts(await loadSnapshotRows(db, userId, projectId), topic);
+}
+
+/** Pure: the (up to 3) own pages most relevant to the topic/keyword, best first. Lets a caller load snapshots once. */
+export function pickOwnTexts(rows, topic) {
   const want = tokens([topic.name, topic.primary_keyword, ...(topic.secondary_keywords || [])].join(' '));
   if (!want.size) return [];
   return rows

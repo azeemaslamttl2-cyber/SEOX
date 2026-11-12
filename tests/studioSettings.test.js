@@ -130,3 +130,9 @@ test('autoStart defaults to true, validates as boolean and can be turned off', a
   assert.deepEqual(validateStudioSettings({ autoStart: false }), { ok: true, value: { autoStart: false } });
   assert.equal(validateStudioSettings({ autoStart: 'no' }).ok, false);
 });
+
+test('I5: stages.intelligence is a real, validated, default-on setting', () => {
+  assert.equal(STUDIO_DEFAULTS.stages.intelligence, true);
+  assert.deepEqual(validateStudioSettings({ stages: { intelligence: false } }).value.stages, { intelligence: false });
+  assert.equal(validateStudioSettings({ stages: { intelligence: 'no' } }).ok, false);
+});

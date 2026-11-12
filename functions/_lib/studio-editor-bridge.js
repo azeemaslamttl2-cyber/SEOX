@@ -128,10 +128,12 @@ const headingList = (page) => (page.headings || []).map((h) => ({
 
 async function buildEditorState({ db, userId, projectId, article, version }) {
   const topic = await loadTopic(db, userId, projectId, article.topic_id);
-  const [pages, semantic] = await Promise.all([
+  const [allPages, semantic] = await Promise.all([
     loadCompetitorPages(db, userId, projectId, article.topic_id),
     loadSemanticRows(db, article.topic_id)
   ]);
+  // only verified competitor pages (fetched): DeepSeek suggestions that could not be verified are not competitors
+  const pages = allPages.filter((p) => p.status === 'fetched');
   const promptId = parseJson(version.meta, {})?.generation?.promptId ?? version.prompt_id ?? article.prompt_id;
   const prompt = promptId ? await loadPrompt(db, userId, projectId, promptId) : null;
   const { title, body } = splitH1(version.content_html, article.h1 || article.title);

@@ -79,8 +79,17 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
       const cols = ['user_id', 'project_id', 'topic_id', 'keyword', 'keyword_hash', 'source', 'landing_page_url', 'module', 'status', 'result', 'error', 'analyzed_at'];
       const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
       const i = t.kwAnalysis.findIndex((x) => String(x.user_id) === String(row.user_id) && x.project_id === row.project_id && x.keyword_hash === row.keyword_hash && x.module === row.module);
-      if (i >= 0) t.kwAnalysis[i] = { ...t.kwAnalysis[i], ...row }; else t.kwAnalysis.push({ ...row, id: t.kwAnalysis.length + 1 });
+      if (i >= 0) {
+        // mirrors the real UPSERT: topic_id/keyword/source/landing page are kept; a non-done write never replaces a done row
+        const prev = t.kwAnalysis[i];
+        const keepDone = prev.status === 'done' && row.status !== 'done';
+        t.kwAnalysis[i] = keepDone ? prev : { ...prev, status: row.status, result: row.result, error: row.error, analyzed_at: row.analyzed_at };
+      } else t.kwAnalysis.push({ ...row, id: t.kwAnalysis.length + 1 });
       return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT * FROM studio_keyword_analysis WHERE user_id = ? AND project_id = ? AND keyword_hash IN (')) {
+      const hashes = p.slice(2).map(String);
+      return t.kwAnalysis.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1] && hashes.includes(String(x.keyword_hash))).map((x) => ({ ...x }));
     }
     if (kind === 'query' && sql.startsWith('SELECT * FROM studio_keyword_analysis WHERE user_id = ? AND project_id = ? AND topic_id = ?')) {
       return t.kwAnalysis.filter((x) => String(x.user_id) === String(p[0]) && x.project_id === p[1] && String(x.topic_id) === String(p[2])).map((x) => ({ ...x }));

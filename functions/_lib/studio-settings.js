@@ -5,7 +5,7 @@
  */
 import { defaultDb, ready, toSqlUtc } from './studio-store.js';
 
-export const STUDIO_STAGES = Object.freeze(['crawl', 'profile', 'topics', 'serp', 'competitors', 'semantic', 'prompts', 'articles', 'optimize']);
+export const STUDIO_STAGES = Object.freeze(['crawl', 'profile', 'topics', 'serp', 'competitors', 'semantic', 'prompts', 'articles', 'optimize', 'intelligence']);
 
 // Spec section 10 scoring weights (percent, must total 100).
 export const SCORE_WEIGHTS = Object.freeze({

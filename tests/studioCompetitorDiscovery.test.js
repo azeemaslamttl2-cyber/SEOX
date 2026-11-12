@@ -61,3 +61,14 @@ test('isOnTopic: keyword tokens must appear in title/H1/start of text', () => {
   assert.ok(partial.score > 0 && partial.score < 1);
   assert.equal(isOnTopic({ title: 'Lahore school', h1: '', text: '' }, []).ok, false);
 });
+
+test('I1: isOnTopic needs the keyword in the title or H1, not only in nav/body text (soft-404, homepage, shell)', () => {
+  const kws = ['best school in lahore'];
+  const soft = isOnTopic({ title: 'Page not found', h1: '404', text: 'Home About Schools Lahore campus Contact best' }, kws);
+  assert.equal(soft.ok, false);
+  assert.equal(soft.headingScore, 0);
+  assert.ok(soft.score > 0);
+  const good = isOnTopic({ title: 'Best school in Lahore', h1: 'Our Lahore campus', text: '' }, kws);
+  assert.equal(good.ok, true);
+  assert.equal(good.headingScore, 1);
+});

@@ -5,7 +5,7 @@ import { fetchStudioSettings, saveStudioSettings } from "../../lib/studioApi.js"
 import { stageLabel, weightsTotal, WEIGHT_KEYS } from "../../lib/studioOverviewModel.js";
 import CmsConnection from "../../components/studio/CmsConnection.jsx";
 
-const STAGES = ["crawl", "profile", "topics", "serp", "competitors", "semantic", "prompts", "articles", "optimize"];
+const STAGES = ["crawl", "profile", "topics", "serp", "competitors", "semantic", "prompts", "articles", "optimize", "intelligence"];
 
 const TOGGLES = [
   ["autoStart", "Start the Studio workflow automatically when a project is added"],

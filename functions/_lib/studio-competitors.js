@@ -179,7 +179,7 @@ async function savePage(db, { userId, projectId, topicId, row, status, error = n
     userId, projectId, topicId, row.domain.slice(0, 255), row.url.slice(0, 2000), sha256(normUrlKey(row.url)),
     clean(data?.title || row.title, 500) || null, data?.meta || clean(row.description, 1000) || null,
     JSON.stringify(data?.headings || []), data?.text || null, data?.wordCount || 0, JSON.stringify(data?.faqs || []),
-    Number(row.rank) || null, JSON.stringify({ provider: row.source === 'manual' ? 'manual' : row.source === 'deepseek_suggestion' ? 'deepseek_suggestion' : 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300) }),
+    Number(row.rank) || null, JSON.stringify({ provider: row.source === 'manual' ? 'manual' : row.source === 'deepseek_suggestion' ? 'deepseek_suggestion' : 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300), ...(row.why ? { why: clean(row.why, 200) } : {}) }),
     toSqlUtc(now), status, error ? clean(error, 500) : null
   ]);
 }
@@ -190,6 +190,8 @@ const RESEARCH_UPSERT = `INSERT INTO studio_topic_research (topic_id, serp, summ
     error = VALUES(error), researched_at = VALUES(researched_at)`;
 
 const sameSite = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+const pathOf = (u) => { try { return new URL(u).pathname.replace(/\/+$/, '').toLowerCase(); } catch { return ''; } };
+export const MIN_VERIFY_WORDS = 150;
 
 async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, deps, now, keywords = [] }) {
   const fetchPage = deps.fetchPage || realFetchPage;
@@ -222,6 +224,18 @@ async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, dep
         const finalHost = normalizeDomain(page.finalUrl || row.url);
         if (!sameSite(finalHost, row.domain)) {
           await store('unverified', `Redirected to another domain (${finalHost}); not the suggested competitor.`);
+          stats.failed += 1;
+          return;
+        }
+        // A made-up article path that 301s to the homepage / a category / a login page, or a JS shell with almost no text,
+        // is not the article DeepSeek claimed: never verified.
+        if (pathOf(page.finalUrl || row.url) !== pathOf(row.url)) {
+          await store('unverified', `Redirected to a different page (${pathOf(page.finalUrl) || '/'}) than the suggested article URL.`);
+          stats.failed += 1;
+          return;
+        }
+        if ((Number(data.wordCount) || 0) < MIN_VERIFY_WORDS) {
+          await store('unverified', `Too little readable text (${Number(data.wordCount) || 0} words) to verify an article.`);
           stats.failed += 1;
           return;
         }
@@ -277,13 +291,13 @@ async function discoverViaDeepSeek({ db, env, deps, job, userId, projectId, topi
   let domainOnly = 0;
   for (const c of suggested.candidates) {
     if (c.url) {
-      rows.push({ rank: null, url: c.url, domain: c.domain, title: '', description: c.why, keyword: primary, source: 'deepseek_suggestion' });
+      rows.push({ rank: null, url: c.url, domain: c.domain, title: '', description: '', why: c.why, keyword: primary, source: 'deepseek_suggestion' });
     } else {
       domainOnly += 1;
       await savePage(db, {
         userId, projectId, topicId, now, status: 'unverified',
         error: 'DeepSeek suggested only this domain (no article URL), so nothing could be verified.',
-        row: { domain: c.domain, url: `https://${c.domain}/`, title: '', description: c.why, keyword: primary, source: 'deepseek_suggestion', rank: null }
+        row: { domain: c.domain, url: `https://${c.domain}/`, title: '', description: '', why: c.why, keyword: primary, source: 'deepseek_suggestion', rank: null }
       });
     }
   }

@@ -123,3 +123,23 @@ test('time budget exhausted: continues in a new slice and finishes', async () =>
   assert.equal(db.t.compAnalysis.length, 15);
   assert.equal(stage(db).status, 'done');
 });
+
+test('I3: an empty-output module result is stored failed without a retry job', async () => {
+  const { db } = await setup();
+  const { services } = fakeServices({ extractContentEntities: async () => { throw new Error('Entity extraction returned no entities.'); } });
+  await drain(db, mk(services));
+  const failed = db.t.compAnalysis.filter((r) => r.module === 'entities_extractor');
+  assert.equal(failed.length, 5);
+  assert.ok(failed.every((r) => r.status === 'failed'));
+  assert.equal(stage(db).status, 'done');
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.competitor_analysis').length, 1);
+});
+
+test('I4: competitor page text is never sent for unique-phrase generation (includeUnique false)', async () => {
+  const { db } = await setup();
+  const seen = [];
+  const { services } = fakeServices({ extractContentNgrams: async (arg) => { seen.push(arg); return { ngrams: { unigrams: ['shoe'], bigrams: [], trigrams: [] }, unique: { applied: false } }; } });
+  await drain(db, mk(services));
+  assert.equal(seen.length, 5);
+  assert.ok(seen.every((a) => a.includeUnique === false));
+});

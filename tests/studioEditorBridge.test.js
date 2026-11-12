@@ -218,3 +218,14 @@ test('API: open / pull / validation / ownership', async () => {
   assert.equal((await call(f, { projectId: 'p1', articleId: '00000000-0000-0000-0000-0000000000ff', action: 'open' })).status, 404);
   assert.equal((await call(f, {}, 1, 'GET')).status, 405);
 });
+
+test('I2: only verified (fetched) competitor pages reach the editor; unverified/off_topic/unreachable candidates do not', async () => {
+  const f = await fixture();
+  for (const [i, status] of ['unverified', 'off_topic', 'unreachable', 'blocked_robots'].entries()) {
+    f.db.t.compPages.push({ id: 10 + i, topic_id: 2, user_id: 1, project_id: 'p1', url: `https://bad${i}.example/x`, domain: `bad${i}.example`, serp_rank: null, title: 'X', status, headings: '[]', faqs: '[]' });
+  }
+  await openInEditor(f.base);
+  const s = f.editorState();
+  assert.deepEqual(s.competitors, ['https://a.example/shoes', 'https://b.example/shoes']);
+  assert.ok(!Object.keys(s.extractedOutlines).some((u) => u.includes('bad')));
+});

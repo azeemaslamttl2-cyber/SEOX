@@ -5,7 +5,7 @@ import { HANDLERS, runDueJobs } from '../functions/_lib/studio-jobs.js';
 import { enqueueStageJob } from '../functions/_lib/studio-workflow.js';
 import { maybeStartStudioRun } from '../functions/_lib/studio-kickoff.js';
 import {
-  selectTopicKeywords, keywordHash, TEXT_MODULES, GENERATOR_MODULES, KEYWORDS_PER_TOPIC, AI_KEYWORDS_PER_TOPIC, loadKeywordAnalysis
+  selectTopicKeywords, keywordHash, TEXT_MODULES, GENERATOR_MODULES, KEYWORDS_PER_TOPIC, AI_KEYWORDS_PER_TOPIC, loadKeywordAnalysis, KEYWORD_UPSERT_SQL
 } from '../functions/_lib/studio-keyword-analysis.js';
 import '../functions/_lib/studio-handlers.js';
 
@@ -184,4 +184,66 @@ test('time budget exhausted: continues in a new slice and finishes with every ro
   assert.ok(db.t.jobs.some((j) => /:s1$/.test(j.idempotency_key) && j.job_type === 'studio.keyword_analysis'));
   assert.equal(db.t.kwAnalysis.length, 3 * 7 + 3);
   assert.equal(stage(db).status, 'done');
+});
+
+test('C1: a keyword shared by two topics is analysed once; the second topic never re-runs, steals or erases the first topic\'s done rows', async () => {
+  const { db, run } = await setup();
+  await drain(db, mk(fakeServices().services));
+  const shared = keywordHash('running shoes');
+  const snapshot = () => db.t.kwAnalysis.filter((r) => r.keyword_hash === shared).map((r) => ({ module: r.module, status: r.status, topic: r.topic_id, result: r.result })).sort((a, b) => a.module.localeCompare(b.module));
+  const before = snapshot();
+  assert.equal(before.length, 7);
+  assert.ok(before.every((r) => r.status === 'done' && r.topic === 1 && r.result));
+
+  db.t.topics.push({ id: 2, user_id: 1, project_id: 'p1', kind: 'main', name: 'Trail cushions', primary_keyword: 'trail cushions', secondary_keywords: JSON.stringify(['Running  Shoes']), related_queries: '[]', approval: 'approved', dedupe_key: 'k2' });
+  await enqueueStageJob({ db }, run, { jobType: 'studio.keyword_analysis', stage: 'keyword_analysis', topicId: 2 });
+  const second = fakeServices({ extractContentNlpKeywords: async () => { throw new Error('boom'); } });
+  await drain(db, mk(second.services, { resolveKey: async () => '' }));
+  assert.deepEqual(snapshot(), before, 'shared keyword rows untouched by the second topic');
+});
+
+test('C1: the upsert never reassigns topic_id and cannot downgrade a done row (status is assigned LAST because MySQL assigns left to right)', () => {
+  assert.doesNotMatch(KEYWORD_UPSERT_SQL, /topic_id = VALUES/);
+  const guard = /IF\(status = 'done' AND VALUES\(status\) <> 'done'/;
+  assert.match(KEYWORD_UPSERT_SQL, guard);
+  const iResult = KEYWORD_UPSERT_SQL.indexOf('result = IF(');
+  const iError = KEYWORD_UPSERT_SQL.indexOf('error = IF(');
+  const iAt = KEYWORD_UPSERT_SQL.indexOf('analyzed_at = IF(');
+  const iStatus = KEYWORD_UPSERT_SQL.indexOf('status = IF(');
+  assert.ok(iResult > -1 && iError > -1 && iAt > -1 && iStatus > iResult && iStatus > iError && iStatus > iAt);
+});
+
+test('I3: an empty-output module result is stored as a failed row but is NOT retried; an upstream error still retries', async () => {
+  const { db } = await setup();
+  const noData = fakeServices({ extractContentEntities: async () => { throw new Error('Entity extraction returned no entities.'); } });
+  await drain(db, mk(noData.services));
+  const failed = db.t.kwAnalysis.filter((r) => r.module === 'entities_extractor');
+  assert.ok(failed.length > 0 && failed.every((r) => r.status === 'failed' && /returned no entities/.test(r.error)));
+  assert.equal(stage(db).status, 'done');
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.keyword_analysis').length, 1, 'no retry job');
+
+  const { db: db2 } = await setup();
+  const upstream = fakeServices({ extractContentNlpKeywords: async () => { throw new Error('upstream 503'); } });
+  await runDueJobs({ db: db2, deps: mk(upstream.services), limit: 1 });
+  assert.equal(db2.t.jobs.find((j) => j.job_type === 'studio.keyword_analysis').status, 'pending', 'retry scheduled');
+  assert.ok(db2.t.jobs.find((j) => j.job_type === 'studio.keyword_analysis').attempts >= 1);
+});
+
+test('I4: the ngrams module never sends raw page text for unique-phrase generation (includeUnique false)', async () => {
+  const { db } = await setup();
+  const seen = [];
+  const { services } = fakeServices({ extractContentNgrams: async (arg) => { seen.push(arg); return { ngrams: { unigrams: ['shoe'], bigrams: [], trigrams: [] }, unique: { applied: false } }; } });
+  await drain(db, mk(services));
+  assert.ok(seen.length > 0);
+  assert.ok(seen.every((a) => a.includeUnique === false));
+});
+
+test('I6: our own page snapshots are loaded once per job, not once per keyword', async () => {
+  const { db } = await setup();
+  let loads = 0;
+  const query = db.query.bind(db);
+  db.query = async (sql, params) => { if (/FROM studio_page_snapshots/.test(sql)) loads += 1; return query(sql, params); };
+  await drain(db, mk(fakeServices().services));
+  assert.equal(db.t.kwAnalysis.length > 0, true);
+  assert.ok(loads <= 1, 'snapshot loads: ' + loads);
 });

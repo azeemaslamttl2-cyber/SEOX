@@ -497,3 +497,42 @@ test('stages.intelligence=false: the new stages finish without writing any rows'
     assert.equal(db.t.stages.find((s) => s.stage === name && Number(s.topic_id) === ids[0]).status, 'done');
   }
 });
+
+const shell = (host, { title, h1, text, words, finalUrl }) => ({
+  status: 200, finalUrl: finalUrl || `https://${host}/guide`, contentType: 'text/html',
+  parsed: { contentText: text, headings: h1 ? [{ tag: 'h1', text: h1 }] : [], audit: { titleText: title, wordCount: words } }
+});
+
+test('I1: a suggested article URL that lands on a different page of the same site is unverified, not a competitor', async () => {
+  const { db, deps, ids } = await setup({
+    serp: notConfigured,
+    pages: { 'a.com': { ...pageFor('a.com'), finalUrl: 'https://a.com/' } },
+    ai: discoveryAi([cand('a.com'), cand('b.com'), cand('c.com')])
+  });
+  await drain(db, deps);
+  const a = pagesOf(db, ids[0]).find((p) => p.domain === 'a.com');
+  assert.equal(a.status, 'unverified');
+  assert.match(a.error, /different page/i);
+});
+
+test('I1: a soft-404 (HTTP 200, keyword only in body text) is off_topic; a thin JS shell is unverified', async () => {
+  const soft = shell('a.com', { title: 'Page not found', h1: '404', text: 'Running shoes available in our store today. '.repeat(60), words: 400 });
+  const thin = shell('b.com', { title: 'Running shoes guide', h1: 'Running shoes guide', text: 'Enable JavaScript to view running shoes.', words: 7 });
+  const { db, deps, ids } = await setup({ serp: notConfigured, pages: { 'a.com': soft, 'b.com': thin }, ai: discoveryAi([cand('a.com'), cand('b.com'), cand('c.com'), cand('d.com')]) });
+  await drain(db, deps);
+  const by = Object.fromEntries(pagesOf(db, ids[0]).map((p) => [p.domain, p]));
+  assert.equal(by['a.com'].status, 'off_topic');
+  assert.equal(by['b.com'].status, 'unverified');
+  assert.match(by['b.com'].error, /too little/i);
+  assert.equal(by['c.com'].status, 'fetched');
+});
+
+test('I2: DeepSeek\'s "why" is kept in the source JSON and never stored as the competitor\'s meta description', async () => {
+  const { db, deps, ids } = await setup({ serp: notConfigured, ai: discoveryAi([cand('a.com'), cand('b.com')]) });
+  await drain(db, deps);
+  const a = pagesOf(db, ids[0]).find((p) => p.domain === 'a.com');
+  assert.equal(a.status, 'fetched');
+  assert.equal(a.meta_description, 'A guide', "the page's own meta description, never DeepSeek's why");
+  assert.notEqual(a.meta_description, 'known publisher');
+  assert.equal(JSON.parse(a.source).why, 'known publisher');
+});
