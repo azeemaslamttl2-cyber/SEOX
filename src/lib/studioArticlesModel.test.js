@@ -141,3 +141,13 @@ test('polling only while work is in flight', () => {
 test('main topic options', () => {
   assert.deepEqual(mainTopicOptions([{ id: 2, name: 'b' }, { id: 1, name: 'a' }, { id: 3 }]), [{ id: '1', name: 'a' }, { id: '2', name: 'b' }]);
 });
+
+import { editorRoute } from './studioArticlesModel.js';
+test('editorRoute accepts only the in-app semantic-writer editor path and rejects anything that could leave the app', () => {
+  const ok = '/content/semantic-writer/editor?article=a1&studioArticle=7&project=proj_1';
+  assert.equal(editorRoute(ok), ok);
+  for (const bad of [null, undefined, '', 'https://evil.example/content/semantic-writer/editor', '//evil.example/content/semantic-writer/editor?x=1',
+    '/admin', '/content/semantic-writer/editor/../../admin', 'javascript:alert(1)', '/content/semantic-writer/editorx']) {
+    assert.equal(editorRoute(bad), null, String(bad));
+  }
+});

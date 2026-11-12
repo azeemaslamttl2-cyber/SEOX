@@ -173,6 +173,9 @@ export function editorOutcome(res, err) {
   return { ok: true, tone: 'success', message: 'Article opened in the editor.', url, articleId: res?.articleId ?? res?.editorArticleId ?? null };
 }
 
+/** The in-app semantic-writer editor path the server returns (relative), or null for anything else (never leaves the app). */
+export const editorRoute = (url) => (typeof url === 'string' && /^\/content\/semantic-writer\/editor\?[A-Za-z0-9_=&%.-]+$/.test(url) && !url.includes('..') ? url : null);
+
 export const isPollingStatus = (status) => POLLING_STATUSES.includes(status);
 export const shouldPoll = (article) => !!article && isPollingStatus(article.status);
 

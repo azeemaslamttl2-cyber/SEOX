@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Eye, Pencil, FileText, Brain, Sparkles, RotateCcw, Calculator, History, Check, Save, Send, Undo2, MoreHorizontal, CloudUpload } from "lucide-react";
 import { runStudioArticleAction, openArticleInEditor, publishArticle } from "../../lib/studioApi.js";
-import { articleActions, cmsReady, actionOutcome, publishOutcome, editorOutcome, promptLink, detailLink } from "../../lib/studioArticlesModel.js";
+import { articleActions, cmsReady, actionOutcome, publishOutcome, editorOutcome, editorRoute, promptLink, detailLink } from "../../lib/studioArticlesModel.js";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 export const MSG_TONES = { danger: "border-rose-500/30 bg-rose-500/10 text-rose-200", success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200", warning: "border-amber-500/30 bg-amber-500/10 text-amber-200", info: "border-sky-500/30 bg-sky-500/10 text-sky-200" };
@@ -17,6 +17,7 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState(null);
   const busyRef = useRef(null);
+  const navigate = useNavigate();
 
   const run = useCallback(async (key, article, extra = {}) => {
     if (busyRef.current || !article) return;
@@ -39,8 +40,10 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
     busyRef.current = null;
     if (projectRef.current !== pid) return;
     setBusy(null); setMessage({ ...outcome, articleId: article.id });
+    // The server hands back the in-app editor address: open it, so Edit Article lands in the semantic-writer editor with the article loaded.
+    if (key === "edit" && outcome.ok) { const route = editorRoute(outcome.url); if (route) navigate(route); }
     if (outcome.refresh !== false) onDone?.(article);
-  }, [projectId, projectRef, onDone]);
+  }, [projectId, projectRef, onDone, navigate]);
 
   return { busy, message, run, clearMessage: () => setMessage(null) };
 }
