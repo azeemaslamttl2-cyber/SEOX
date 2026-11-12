@@ -257,6 +257,11 @@ export default function StudioOverview() {
                       {g.total > 1 && <span className="ml-2 text-xs text-white/40">{g.counts.done || 0}/{g.total} done</span>}
                       {g.status === "running" && g.total > 1 && <span className="ml-2 text-xs text-sky-300/80">{g.counts.running || 0} running</span>}
                       {g.errors[0] && <p className="mt-0.5 truncate text-xs text-rose-300" title={g.errors[0]}>{g.errors[0]}</p>}
+                      {limitFix && g.stage === "article" && (
+                        <button type="button" className={`${btn} mt-2 border-amber-500/40 text-amber-100`} disabled={!!busy || !can.retry} onClick={() => retryFailed(limitFix.suggested)}>
+                          <RotateCcw className="h-3.5 w-3.5" /> Raise limit to {limitFix.suggested} and continue
+                        </button>
+                      )}
                     </div>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {g.status === "running" && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-300" aria-label="running" />}
