@@ -20,6 +20,10 @@ function getConnectionKey(env = process.env) {
 // request, so retain it for the MySQL helpers used by the API handler.
 export function configureMysqlConnection(env) {
   if (!env) return;
+  // Helpers sometimes receive process.env, {} or a partial env that has no database settings (those come from
+  // the Vite-loaded .env). Treating that as a new connection would replace the shared pool with an empty-credential
+  // one and END the real pool under in-flight requests ("Pool is closed" / "Access denied for user ''").
+  if (!env.MYSQL_HOST && !env.MYSQL_USER && !env.MYSQL_DATABASE) return;
   const nextKey = getConnectionKey(env);
   if (connectionKey === null) connectionKey = getConnectionKey(connectionEnv);
   if (nextKey === connectionKey) {
