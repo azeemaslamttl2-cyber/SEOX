@@ -9,6 +9,7 @@ import {
 } from "../_lib/http.js";
 import { processModulesSequentially, acquireProcessingLock, releaseProcessingLock } from "../_lib/module-processor.js";
 import { maybeStartStudioRun } from "../_lib/studio-kickoff.js";
+import { kickoffInitialSync } from "../_lib/sync-kickoff.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
 import {
   applyProjectDataWrites,
@@ -634,6 +635,8 @@ export async function saveProjectWithMeta(project, userId, { selectedProjectId, 
   // AI Content Studio kickoff: fire-and-forget, never throws, never delays the response.
   if (isNewProject) {
     void maybeStartStudioRun({ userId, projectId: sanitized.project_id });
+    // First Search Console + keyword sync right away (fire-and-forget, never throws), so the dashboard bucket fills on its own.
+    void kickoffInitialSync(userId, sanitized.project_id);
   }
 
   return {

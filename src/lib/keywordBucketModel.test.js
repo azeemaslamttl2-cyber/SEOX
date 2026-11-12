@@ -138,3 +138,25 @@ test('module links still render with dashes when the dashboard request errored (
   assert.equal(cards.length, 3);
   assert.ok(cards.every((c) => c.title.endsWith('(—)') && c.href.startsWith('/keywords/')));
 });
+
+test('shouldPollDashboard: poll only while the server is still building the dataset', async () => {
+  const { shouldPollDashboard, POLL_MS } = await import('./keywordBucketModel.js');
+  assert.equal(shouldPollDashboard({ syncState: 'syncing' }), true);
+  assert.equal(shouldPollDashboard({ syncState: 'pending_classification' }), true);
+  assert.equal(shouldPollDashboard({ syncState: 'ready', syncing: true }), true);
+  assert.equal(shouldPollDashboard({ syncState: 'ready', syncing: false }), false);
+  for (const s of ['no_gsc', 'no_data', 'no_relevant']) assert.equal(shouldPollDashboard({ syncState: s }), false);
+  assert.equal(shouldPollDashboard(null), false);
+  assert.ok(POLL_MS >= 10000 && POLL_MS <= 60000);
+});
+
+test('tabCountText: never shows a misleading 0 while the first sync is still running', async () => {
+  const { tabCountText } = await import('./keywordBucketModel.js');
+  const counts = { new: 4, lowHanging: 0, lostTotal: 2 };
+  assert.equal(tabCountText({ syncState: 'ready', counts }, 'new'), 4);
+  assert.equal(tabCountText({ syncState: 'ready', counts }, 'low-hanging'), 0);
+  assert.equal(tabCountText({ syncState: 'ready', counts }, 'lost'), 2);
+  assert.equal(tabCountText({ syncState: 'syncing', counts: { new: 0, lowHanging: 0, lostTotal: 0 } }, 'new'), '--');
+  assert.equal(tabCountText({ syncState: 'no_gsc', counts }, 'new'), '--');
+  assert.equal(tabCountText(null, 'new'), '--');
+});

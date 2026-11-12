@@ -7,6 +7,20 @@ export const GSC_TAB_KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
 export const isGscTab = (id) => GSC_TAB_KINDS.includes(id);
 
 export const NO_VALUE = '—';
+
+// While the server is still building the dataset (first sync after project creation, resumed slices,
+// relevance classification) the bucket re-reads the dashboard on its own, so nobody has to refresh.
+export const POLL_MS = 20000;
+export const shouldPollDashboard = (data) =>
+  Boolean(data) && (data.syncState === 'syncing' || data.syncState === 'pending_classification' || data.syncing === true);
+
+const COUNT_KEYS = { new: 'new', 'low-hanging': 'lowHanging', lost: 'lostTotal' };
+const COUNTED_STATES = ['ready', 'no_relevant', 'pending_classification'];
+// Tab badge: a real count only once the dataset exists; '--' (not a misleading 0) before the first sync lands.
+export function tabCountText(data, tab) {
+  if (!data || !COUNTED_STATES.includes(data.syncState) || !data.counts) return '--';
+  return Number(data.counts[COUNT_KEYS[tab]]) || 0;
+}
 const NO_LINK_STATES = ['no_gsc', 'no_data'];
 
 // Module links are visible on every tab whenever a project is selected, except when there is nothing to link to.

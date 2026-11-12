@@ -376,7 +376,11 @@ export async function deriveSyncState(db, userId, projectId, stats, now = new Da
     if (await running()) return { syncState: 'syncing', syncing: true };
     const hist = await db.queryOne('SELECT 1 AS n FROM gsc_history WHERE project_id = ? AND user_id = ? LIMIT 1', [projectId, String(userId)]);
     // History without a keyword index yet means the rollup/classification pass has not finished.
-    return { syncState: hist ? 'syncing' : 'no_data', syncing: !!hist };
+    if (hist) return { syncState: 'syncing', syncing: true };
+    // A new project's first sync is queued (enabled schedule that has never run): still "syncing", not "no data".
+    const sched = await db.queryOne('SELECT enabled, last_run_at FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
+    if (sched && Number(sched.enabled) === 1 && !sched.last_run_at) return { syncState: 'syncing', syncing: true };
+    return { syncState: 'no_data', syncing: false };
   }
   if (stats.visibleRows > 0) return { syncState: 'ready', syncing: await running() };
   if (await running()) return { syncState: 'syncing', syncing: true };

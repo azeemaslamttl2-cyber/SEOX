@@ -177,7 +177,7 @@ const SETTINGS_COLUMNS = `user_id, project_id, enabled, crawl_enabled, gsc_enabl
 
 const SCHEDULE_TO_FREQUENCY = { weekly: 'weekly', daily: 'daily', monthly: 'monthly' };
 
-function seedFromProject(project) {
+export function seedFromProject(project) {
   const limit = Number(project.url_limit);
   return {
     frequency: SCHEDULE_TO_FREQUENCY[String(project.schedule || '').toLowerCase()] || 'daily',

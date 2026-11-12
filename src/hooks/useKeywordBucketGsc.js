@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchDashboard, fetchKeywords } from "../lib/keywordIntelApi.js";
-import { cacheKey, isGscTab, rangeFromSearch, searchWithRange } from "../lib/keywordBucketModel.js";
+import { POLL_MS, cacheKey, isGscTab, rangeFromSearch, searchWithRange, shouldPollDashboard } from "../lib/keywordBucketModel.js";
 
 /**
  * Server-backed data for the Dashboard Keyword Bucket's Search Console tabs.
@@ -36,6 +36,21 @@ export default function useKeywordBucketGsc(projectId, tab) {
   }, [projectId, range, from, to, rangeReady, dashKey, dashNonce]);
 
   const current = dash.key === dashKey ? dash : { key: dashKey, status: "loading", data: null, error: "" };
+
+  // Silent re-read while the first sync / classification is still running (no skeleton flash, no manual refresh).
+  const polling = projectId && rangeReady && current.status === "ready" && shouldPollDashboard(current.data);
+  useEffect(() => {
+    if (!polling) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchDashboard(projectId, { range, from, to, signal: controller.signal })
+        .then((data) => {
+          if (!controller.signal.aborted) setDash({ key: dashKey, status: "ready", data, error: "" });
+        })
+        .catch(() => {});
+    }, POLL_MS);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [polling, current.data, projectId, range, from, to, dashKey]);
   const dashboardSettled = current.status === "ready" && current.data?.syncState === "ready";
   const listKey = projectId && rangeReady && isGscTab(tab) && dashboardSettled ? `${cacheKey(projectId, { range, from, to }, tab)}|${current.data?.lastSyncedAt || ""}` : "";
 

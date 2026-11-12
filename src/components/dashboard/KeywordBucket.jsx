@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
 import KeywordBucketGscView, { KeywordModuleLinks } from "./KeywordBucketGscView.jsx";
 import useKeywordBucketGsc from "../../hooks/useKeywordBucketGsc.js";
-import { isGscTab } from "../../lib/keywordBucketModel.js";
+import { isGscTab, tabCountText } from "../../lib/keywordBucketModel.js";
 
 const ENDPOINT = "/api/keywords/bucket";
 const TABS = [
@@ -141,10 +141,9 @@ export default function KeywordBucket({ project }) {
   const isAi = tab === "ai";
   const isSaved = tab === "saved";
   const isGsc = isGscTab(tab);
-  const gscCounts = gsc.dashboard.status === "ready" ? gsc.dashboard.data?.counts || null : null;
-  const GSC_COUNT_KEYS = { new: "new", "low-hanging": "lowHanging", lost: "lostTotal" };
+  const gscData = gsc.dashboard.status === "ready" ? gsc.dashboard.data : null;
   const countFor = (id) =>
-    id === "ai" ? keywords.length : id === "saved" ? savedList.length : gscCounts ? Number(gscCounts[GSC_COUNT_KEYS[id]]) || 0 : "--";
+    id === "ai" ? keywords.length : id === "saved" ? savedList.length : tabCountText(gscData, id);
 
   return (
     <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">

@@ -269,6 +269,22 @@ test('syncState derivation table', async () => {
   assert.equal(await st({ rollupRows: 5, visibleRows: 0 }, { resume: 'gsc' }), 'no_relevant');
 });
 
+test('syncState: a queued first sync (enabled schedule, never ran) reads as syncing, not "no data yet"', async () => {
+  const mk = (settings) => fakeDb([
+    [/FROM gsc_connections/, { id: 1 }],
+    [/ORDER BY sr.id DESC LIMIT 1$/, null],
+    [/FROM project_sync_runs WHERE/, null],
+    [/FROM project_sync_settings/, settings],
+    [/FROM gsc_history/, null]
+  ]);
+  const stats = { rollupRows: 0, visibleRows: 0 };
+  assert.deepEqual(await deriveSyncState(mk({ enabled: 1, last_run_at: null, resume_scope: null }), 7, 'p1', stats, NOW), { syncState: 'syncing', syncing: true });
+  // a schedule that already ran once, or a disabled one, keeps the plain empty state
+  assert.equal((await deriveSyncState(mk({ enabled: 1, last_run_at: '2026-11-10 00:00:00' }), 7, 'p1', stats, NOW)).syncState, 'no_data');
+  assert.equal((await deriveSyncState(mk({ enabled: 0, last_run_at: null }), 7, 'p1', stats, NOW)).syncState, 'no_data');
+  assert.equal((await deriveSyncState(mk(null), 7, 'p1', stats, NOW)).syncState, 'no_data');
+});
+
 test('syncing run lookup is bound (stale cutoff) and lastSyncedAt is the latest completed gsc run as ISO', async () => {
   const db = fakeDb([
     ...listRules([1], 1).filter(([re]) => !String(re).includes('project_sync_source_runs')),
