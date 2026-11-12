@@ -7,6 +7,7 @@ import './studio-topics.js';
 import './studio-competitors.js';
 import './studio-semantic.js';
 import './studio-keyword-analysis.js';
+import './studio-competitor-analysis.js';
 import './studio-prompts.js';
 import './studio-articles.js';
 import './studio-optimize.js';
