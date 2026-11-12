@@ -89,8 +89,10 @@ export default function KeywordBucket({ project }) {
         if (data.found) {
           setBucket(data);
           setStatus("ready");
+        } else if (domain) {
+          generate(); // nothing saved for this project yet: fill it automatically, once (tab shows a spinner meanwhile)
         } else {
-          setStatus("empty"); // AI keywords are never generated automatically; only the Generate button calls DeepSeek
+          setStatus("empty");
         }
       } catch (err) {
         if (cancelled) return;
@@ -113,14 +115,17 @@ export default function KeywordBucket({ project }) {
   const isAi = tab === "ai";
   const isGsc = isGscTab(tab);
   const gscData = gsc.dashboard.status === "ready" ? gsc.dashboard.data : null;
-  const countFor = (id) => (id === "ai" ? keywords.length : tabCountText(gscData, id));
+  const countFor = (id) => (id === "ai" ? (busy && keywords.length === 0 ? "" : keywords.length) : tabCountText(gscData, id));
+  const aiLoading = busy && keywords.length === 0;
+  // GSC tabs: a spinner (not "--") while the dashboard request or the first sync is still running.
+  const gscLoading = gsc.dashboard.status === "loading" || gscData?.syncState === "syncing";
 
   return (
     <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
       <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-6 py-4">
         <Hash className="h-5 w-5 text-brand-400" />
         <h3 className="font-display text-sm font-bold">Keyword Bucket</h3>
-        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">{countFor(tab)}</span>
+        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">{isAi && aiLoading ? <Loader2 className="inline h-3 w-3 animate-spin" aria-label="Loading" /> : countFor(tab)}</span>
         {isAi && bucket?.generated_at && (
           <span className="text-[11px] text-white/35">
             Generated {new Date(bucket.generated_at).toLocaleString()}
@@ -153,7 +158,10 @@ export default function KeywordBucket({ project }) {
             onClick={() => setTab(item.id)}
             className="kb-btn-tab"
           >
-            {item.label} <span className="kb-tab-count">{countFor(item.id)}</span>
+            {item.label}{" "}
+            <span className="kb-tab-count">
+              {(item.id === "ai" ? aiLoading : isGscTab(item.id) && gscLoading && countFor(item.id) === "--") ? <Loader2 className="inline h-3 w-3 animate-spin" aria-label="Loading AI keywords" /> : countFor(item.id)}
+            </span>
           </button>
         ))}
       </div>
@@ -213,7 +221,7 @@ export default function KeywordBucket({ project }) {
               : status === "generating"
                 ? "Generating keywords for this project with DeepSeek..."
                 : domain
-                  ? "No AI keywords yet. Press Generate to create estimates with DeepSeek (uses DeepSeek credit)."
+                  ? "No AI keywords yet. Press Generate to create estimates with DeepSeek."
                   : "Select a project with a website to generate keywords"}
           </p>
         </div>
