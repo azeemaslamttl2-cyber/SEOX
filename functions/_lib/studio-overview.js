@@ -98,9 +98,10 @@ export async function getOverview(userId, projectId, { db = defaultDb, env = pro
   if (runRow) {
     const stages = await db.query(
       'SELECT stage, topic_id, status, attempts, error FROM studio_run_stages WHERE run_id = ? ORDER BY id ASC', [runRow.id]);
+    const names = new Map((await safe(() => db.query('SELECT id, name FROM studio_topics WHERE user_id = ? AND project_id = ?', S), [])).map((t) => [Number(t.id), String(t.name || '').slice(0, 120)]));
     run = {
-      id: runRow.id, status: runRow.status, lastError: runRow.status === 'paused' ? (runRow.last_error || null) : null,
-      stages: (stages || []).map((s) => ({ stage: s.stage, topicId: s.topic_id ?? null, status: s.status, error: s.error || null, attempts: Number(s.attempts || 0) }))
+      id: runRow.id, status: runRow.status, startedAt: iso(runRow.started_at), lastError: runRow.status === 'paused' ? (runRow.last_error || null) : null,
+      stages: (stages || []).map((s) => ({ stage: s.stage, topicId: s.topic_id ?? null, topicName: s.topic_id == null ? null : (names.get(Number(s.topic_id)) || null), status: s.status, error: s.error || null, attempts: Number(s.attempts || 0) }))
     };
     for (const s of run.stages) {
       if (s.status === 'done' || s.status === 'completed') stageSummary.done += 1;

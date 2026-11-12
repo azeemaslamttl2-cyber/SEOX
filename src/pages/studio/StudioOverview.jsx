@@ -5,6 +5,7 @@ import { fetchStudioOverview, runStudioAction } from "../../lib/studioApi.js";
 import {
   groupStages, runActions, failedStages, overviewEmptyState,
   stageTone, runTone, integrationTone, integrationLabel,
+  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts,
 } from "../../lib/studioOverviewModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 
@@ -29,6 +30,9 @@ const INTEGRATIONS = [
   ["cms", "CMS / WordPress"],
 ];
 
+const POLL_MS = 3000; // refresh cadence while a run is active
+const HIGHLIGHT_MS = 2500;
+
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : null);
 
 export default function StudioOverview() {
@@ -39,22 +43,39 @@ export default function StudioOverview() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [bumped, setBumped] = useState([]);
   const seq = useRef(0);
+  const inflight = useRef(false);
+  const prevCounts = useRef(null);
+  const bumpTimer = useRef(null);
   const pidRef = useRef(projectId);
   pidRef.current = projectId;
 
-  const load = useCallback(async () => {
+  // silent = background refresh while a run is active: no spinner, and a failed poll keeps what is on screen.
+  const load = useCallback(async (opts) => {
+    const silent = opts?.silent === true;
     const mine = ++seq.current;
     if (!projectId) return;
-    setLoading(true);
-    setError(null);
+    inflight.current = true;
+    if (!silent) { setLoading(true); setError(null); }
     try {
       const next = await fetchStudioOverview(projectId);
-      if (mine === seq.current && pidRef.current === projectId) setData(next);
+      if (mine === seq.current && pidRef.current === projectId) {
+        const up = bumpedCounts(prevCounts.current, next?.counts);
+        prevCounts.current = next?.counts || null;
+        setData(next);
+        if (up.length) {
+          setBumped(up);
+          clearTimeout(bumpTimer.current);
+          bumpTimer.current = setTimeout(() => setBumped([]), HIGHLIGHT_MS);
+        }
+      }
     } catch (e) {
-      if (mine === seq.current) setError(e.message || "Could not load overview");
+      if (mine === seq.current && !silent) setError(e.message || "Could not load overview");
     } finally {
-      if (mine === seq.current) setLoading(false);
+      inflight.current = false;
+      if (mine === seq.current && !silent) setLoading(false);
     }
   }, [projectId]);
 
@@ -62,9 +83,23 @@ export default function StudioOverview() {
   useEffect(() => {
     setData(null);
     setActionError(null);
+    prevCounts.current = null;
+    setBumped([]);
     load();
-    return () => { seq.current += 1; };
+    return () => { seq.current += 1; clearTimeout(bumpTimer.current); };
   }, [load]);
+
+  // Live view: while the run can still progress, re-read the overview every few seconds (only when the tab is visible)
+  // and tick the elapsed-time clock.
+  const active = isRunActive(data?.run);
+  useEffect(() => {
+    if (!active || !projectId) return undefined;
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible" && !inflight.current) load({ silent: true });
+    }, POLL_MS);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { clearInterval(poll); clearInterval(tick); };
+  }, [active, projectId, load]);
 
   const act = async (action) => {
     setBusy(action);
@@ -100,6 +135,7 @@ export default function StudioOverview() {
   const stages = run?.stages || [];
   const groups = groupStages(stages);
   const can = runActions(run, stages);
+  const progress = runProgress(stages);
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
@@ -112,7 +148,7 @@ export default function StudioOverview() {
             {data?.lastProcessedAt ? ` · Last processed ${fmt(data.lastProcessedAt)}` : ""}
           </p>
         </div>
-        <button type="button" className={btn} onClick={load} disabled={!projectId || loading}>
+        <button type="button" className={btn} onClick={() => load()} disabled={!projectId || loading}>
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </div>
@@ -130,7 +166,7 @@ export default function StudioOverview() {
       {state === "error" && (
         <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
           Could not load the overview: {error}
-          <button type="button" className={`${btn} ml-3`} onClick={load}>Try again</button>
+          <button type="button" className={`${btn} ml-3`} onClick={() => load()}>Try again</button>
         </div>
       )}
 
@@ -152,6 +188,25 @@ export default function StudioOverview() {
                 <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={retryFailed}><RotateCcw className="h-3.5 w-3.5" /> Retry failed</button>
               </div>
             </div>
+            {active && (
+              <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3">
+                <div className="flex items-center gap-2 text-sm text-sky-100">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sky-400" />
+                  </span>
+                  <span className="font-semibold">{run.status === "awaiting" ? "Waiting" : "Working now"}</span>
+                  <span className="min-w-0 truncate text-sky-100/80">{currentStep(stages) || (run.status === "awaiting" ? "Waiting for a connection or approval" : "Starting up...")}</span>
+                  {elapsedText(run.startedAt, now) && <span className="ml-auto shrink-0 text-xs text-sky-100/60">{elapsedText(run.startedAt, now)} elapsed</span>}
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
+                    <div className="h-full rounded-full bg-sky-400 transition-all duration-700" style={{ width: `${progress.percent}%` }} />
+                  </div>
+                  <span className="shrink-0 text-xs tabular-nums text-sky-100/70">{progress.done}/{progress.total} steps · {progress.percent}%</span>
+                </div>
+              </div>
+            )}
             {run?.status === "paused" && run.lastError && (
               <div role="alert" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
                 <p className="font-semibold">Processing stopped</p>
@@ -185,9 +240,13 @@ export default function StudioOverview() {
                     <div className="min-w-0">
                       <span className="text-white/80">{g.label}</span>
                       {g.total > 1 && <span className="ml-2 text-xs text-white/40">{g.counts.done || 0}/{g.total} done</span>}
+                      {g.status === "running" && g.total > 1 && <span className="ml-2 text-xs text-sky-300/80">{g.counts.running || 0} running</span>}
                       {g.errors[0] && <p className="mt-0.5 truncate text-xs text-rose-300" title={g.errors[0]}>{g.errors[0]}</p>}
                     </div>
-                    <StudioChip tone={stageTone(g.status)}>{g.status}</StudioChip>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {g.status === "running" && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-300" aria-label="running" />}
+                      <StudioChip tone={stageTone(g.status)}>{g.status}</StudioChip>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -200,7 +259,7 @@ export default function StudioOverview() {
 
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {COUNT_CARDS.map(([key, label]) => (
-              <div key={key} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+              <div key={key} className={`rounded-xl border p-4 transition-colors duration-700 ${bumped.includes(key) ? "border-emerald-400/60 bg-emerald-400/10" : "border-white/10 bg-white/[0.02]"}`}>
                 <div className="text-2xl font-semibold text-white">{data.counts?.[key] ?? 0}</div>
                 <div className="mt-1 text-xs text-white/50">{label}</div>
               </div>

@@ -9,6 +9,28 @@ import * as realWorkflow from '../../_lib/studio-workflow.js';
 import { defaultDb } from '../../_lib/studio-store.js';
 
 const ACTIONS = ['start', 'pause', 'resume', 'cancel', 'retry'];
+const KICK_ACTIONS = new Set(['start', 'resume', 'retry']);
+
+// Start working right away instead of waiting for the next one-minute scheduler tick, so the first results show in
+// seconds. Job claims are lock-token based, so this is safe alongside the cron tick. One drain at a time per process.
+let kicking = false;
+async function defaultKickJobs({ env }) {
+  if (kicking || !env?.MYSQL_HOST) return;
+  kicking = true;
+  try {
+    const [{ configureMysqlConnection }, jobs] = await Promise.all([import('../../_lib/mysql.js'), import('../../_lib/studio-jobs.js'), import('../../_lib/studio-handlers.js')]);
+    configureMysqlConnection(env);
+    await jobs.runDueJobs({ env, limit: 3, deadlineMs: jobs.TICK_DEADLINE_MS, chain: true });
+  } finally { kicking = false; }
+}
+function kick(deps, info) {
+  try {
+    const out = (deps.kickJobs || defaultKickJobs)(info);
+    if (out && typeof out.catch === 'function') out.catch((e) => console.error('[studio-runs] immediate job run failed:', String(e?.message || 'error').slice(0, 160)));
+  } catch (e) {
+    console.error('[studio-runs] immediate job run failed:', String(e?.message || 'error').slice(0, 160));
+  }
+}
 
 export async function handleStudioRunsRequest({ request, env }, deps = {}) {
   const headers = { ...corsHeaders('GET, POST, OPTIONS'), 'Cache-Control': 'no-store' };
@@ -41,16 +63,22 @@ export async function handleStudioRunsRequest({ request, env }, deps = {}) {
     if (!ACTIONS.includes(action)) return fail(400, `action must be one of: ${ACTIONS.join(', ')}`);
     if (action === 'start') {
       const { run, created } = await wf.startRun({ db }, { ...scope, trigger: 'manual' });
-      return jsonResponse({ created, ...(await wf.getRun({ db }, { ...scope, runId: run.id })) }, created ? 201 : 200, headers);
+      const payload = { created, ...(await wf.getRun({ db }, { ...scope, runId: run.id })) };
+      kick(deps, { action, env, ...scope });
+      return jsonResponse(payload, created ? 201 : 200, headers);
     }
     if (action === 'retry') {
       const topicId = body.topicId == null ? null : Number(body.topicId);
       if (topicId !== null && !Number.isSafeInteger(topicId)) return fail(400, 'topicId must be an integer');
-      return jsonResponse(await wf.retryStage({ db }, { ...scope, stage: body.stage, topicId }), 200, headers);
+      const retried = await wf.retryStage({ db }, { ...scope, stage: body.stage, topicId });
+      kick(deps, { action, env, ...scope });
+      return jsonResponse(retried, 200, headers);
     }
     const fn = { pause: wf.pauseRun, resume: wf.resumeRun, cancel: wf.cancelRun }[action];
     const run = await fn({ db }, scope);
-    return jsonResponse(await wf.getRun({ db }, { ...scope, runId: run.id }), 200, headers);
+    const out = await wf.getRun({ db }, { ...scope, runId: run.id });
+    if (KICK_ACTIONS.has(action)) kick(deps, { action, env, ...scope });
+    return jsonResponse(out, 200, headers);
   } catch (error) {
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 ? error.status : 500;
     if (status >= 500) {

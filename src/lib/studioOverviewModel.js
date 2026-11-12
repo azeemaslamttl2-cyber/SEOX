@@ -99,3 +99,42 @@ export const WEIGHT_KEYS = ['intent', 'entities', 'semantic', 'supporting', 'com
 
 /** Sum of the score weights as entered (blank/invalid counts as 0). The API requires exactly 100. */
 export const weightsTotal = (w) => WEIGHT_KEYS.reduce((a, k) => a + (Number.isFinite(Number(w?.[k])) ? Number(w[k]) : 0), 0);
+
+// ---- live progress -------------------------------------------------------------------------------------------
+
+/** True while the run can still make progress on its own (the page polls only then). */
+export const isRunActive = (run) => ACTIVE.includes(run?.status);
+
+const isDone = (s) => s === 'done' || s === 'completed';
+
+/** Done stage rows over all rows that are not cancelled. */
+export function runProgress(rows) {
+  const live = (Array.isArray(rows) ? rows : []).filter((r) => r && r.status !== 'cancelled');
+  const done = live.filter((r) => isDone(r.status)).length;
+  const total = live.length;
+  return { done, total, percent: total ? Math.min(100, Math.round((done / total) * 100)) : 0 };
+}
+
+/** Plain-words description of what is being worked on now: the first running stage, else the next pending one. */
+export function currentStep(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const row = list.find((r) => r?.status === 'running') || list.find((r) => r?.status === 'pending');
+  if (!row) return null;
+  return row.topicName ? `${stageLabel(row.stage)}: "${row.topicName}"` : stageLabel(row.stage);
+}
+
+/** "45s", "2m 5s", "1h 2m". Empty when the start time is unknown. */
+export function elapsedText(startedAt, now = new Date()) {
+  const start = startedAt ? new Date(startedAt).getTime() : NaN;
+  if (!Number.isFinite(start)) return '';
+  const secs = Math.max(0, Math.floor((new Date(now).getTime() - start) / 1000));
+  if (secs < 60) return `${secs}s`;
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ${secs % 60}s`;
+  return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`;
+}
+
+/** Counter keys whose value went up between two refreshes (first load never counts: prev is null). */
+export function bumpedCounts(prev, next) {
+  if (!prev || !next) return [];
+  return Object.keys(next).filter((k) => Number(next[k]) > Number(prev[k] || 0));
+}

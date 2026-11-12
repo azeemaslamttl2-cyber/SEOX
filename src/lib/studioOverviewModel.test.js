@@ -101,3 +101,47 @@ test('the keyword and competitor analysis stages are labelled and ordered betwee
   const grouped = groupStages([{ stage: 'semantic', status: 'done' }, { stage: 'competitor_analysis', status: 'done' }, { stage: 'keyword_analysis', status: 'running' }, { stage: 'competitors', status: 'done' }]);
   assert.deepEqual(grouped.map((g) => g.stage), ['competitors', 'keyword_analysis', 'competitor_analysis', 'semantic']);
 });
+
+// ---- live progress ----
+import { isRunActive, runProgress, currentStep, elapsedText, bumpedCounts } from './studioOverviewModel.js';
+
+test('isRunActive is true only while work can still happen', () => {
+  for (const s of ['queued', 'running', 'awaiting']) assert.equal(isRunActive({ status: s }), true, s);
+  for (const s of ['paused', 'completed', 'failed', 'cancelled']) assert.equal(isRunActive({ status: s }), false, s);
+  assert.equal(isRunActive(null), false);
+});
+
+test('runProgress counts done over non-cancelled stages and never exceeds 100', () => {
+  assert.deepEqual(runProgress([]), { done: 0, total: 0, percent: 0 });
+  const rows = [{ status: 'done' }, { status: 'completed' }, { status: 'running' }, { status: 'pending' }, { status: 'cancelled' }];
+  assert.deepEqual(runProgress(rows), { done: 2, total: 4, percent: 50 });
+  assert.equal(runProgress([{ status: 'done' }]).percent, 100);
+});
+
+test('currentStep names the running stage and its topic, else the next pending one', () => {
+  const rows = [
+    { stage: 'crawl', status: 'done' },
+    { stage: 'competitors', status: 'running', topicName: 'seo company lahore' },
+    { stage: 'prompts', status: 'pending' }
+  ];
+  assert.equal(currentStep(rows), 'Competitor analysis: "seo company lahore"');
+  assert.equal(currentStep([{ stage: 'crawl', status: 'done' }, { stage: 'profile', status: 'pending' }]), 'Business profile');
+  assert.equal(currentStep([{ stage: 'crawl', status: 'done' }]), null);
+  assert.equal(currentStep([{ stage: 'topics', status: 'awaiting' }]), null, 'awaiting is a wait, not work in progress');
+});
+
+test('elapsedText formats seconds, minutes and hours; invalid input is empty', () => {
+  const t0 = '2026-11-12T10:00:00.000Z';
+  const at = (ms) => new Date(Date.parse(t0) + ms);
+  assert.equal(elapsedText(t0, at(45000)), '45s');
+  assert.equal(elapsedText(t0, at(125000)), '2m 5s');
+  assert.equal(elapsedText(t0, at(3720000)), '1h 2m');
+  assert.equal(elapsedText(null, at(1000)), '');
+  assert.equal(elapsedText(t0, at(-5000)), '0s');
+});
+
+test('bumpedCounts lists only counters that increased', () => {
+  assert.deepEqual(bumpedCounts({ prompts: 1, articles: 2 }, { prompts: 3, articles: 2, mainTopics: 4 }).sort(), ['mainTopics', 'prompts']);
+  assert.deepEqual(bumpedCounts(null, { prompts: 3 }), [], 'first load never highlights');
+  assert.deepEqual(bumpedCounts({ prompts: 3 }, { prompts: 1 }), []);
+});

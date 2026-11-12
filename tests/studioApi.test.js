@@ -63,3 +63,22 @@ test('assertProjectAccess throws StudioError 404', async () => {
   await assertProjectAccess(db, 1, 'p1');
   await assert.rejects(() => assertProjectAccess(db, 2, 'p1'), (e) => e.status === 404 && e.name === 'StudioError');
 });
+
+test('runs: start / resume / retry kick the job runner at once; read-only and stopping actions do not', async () => {
+  const db = createFakeStudioDb();
+  const kicks = [];
+  const call = (r) => handleStudioRunsRequest({ request: r, env: {} }, { db, requireUser: authed, kickJobs: (info) => kicks.push(info.action) });
+  await call(req('GET', '/api/studio/runs?projectId=p1'));
+  await call(req('POST', '/api/studio/runs?projectId=p1', { action: 'start' }));
+  await call(req('POST', '/api/studio/runs?projectId=p1', { action: 'pause' }));
+  assert.deepEqual(kicks, ['start'], 'GET and pause must not kick');
+  await call(req('POST', '/api/studio/runs?projectId=p1', { action: 'resume' }));
+  assert.deepEqual(kicks, ['start', 'resume']);
+});
+
+test('runs: a failing kick never fails the request', async () => {
+  const db = createFakeStudioDb();
+  const res = await handleStudioRunsRequest({ request: req('POST', '/api/studio/runs?projectId=p1', { action: 'start' }), env: {} },
+    { db, requireUser: authed, kickJobs: () => { throw new Error('boom'); } });
+  assert.equal(res.status, 201);
+});

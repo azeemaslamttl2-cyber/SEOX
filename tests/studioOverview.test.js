@@ -16,6 +16,7 @@ function makeDb(seed = {}) {
     const sql = sqlRaw.replace(/\s+/g, ' ').trim();
     const has = (re) => re.test(sql);
     if (has(/FROM user_projects/)) return d.owned.some(([u, pr]) => u === p[0] && pr === p[1]) ? [{ project_id: p[1] }] : [];
+    if (has(/^SELECT id, name FROM studio_topics/)) return mine(d.topics, p).filter((x) => x.id != null).map((x) => ({ id: x.id, name: x.name }));
     if (has(/FROM studio_topics WHERE/)) return group(mine(d.topics, p), ['kind', 'approval']);
     if (has(/FROM studio_prompts/)) return [{ total: mine(d.prompts, p).filter((x) => x.status !== 'superseded').length }];
     if (has(/FROM studio_articles/)) return group(mine(d.articles, p), ['status']);
@@ -125,4 +126,16 @@ test('a run paused by a provider failure exposes the provider message; other sta
   db.d.runs[0].status = 'failed';
   const failed = await getOverview(1, 'p1', { db, deps: NONE });
   assert.equal(failed.run.lastError, null);
+});
+
+test("run exposes startedAt and each stage carries its topic name for the live \"working on\" line", async () => {
+  const db = makeDb({
+    topics: [{ id: 7, user_id: 1, project_id: "p1", kind: "main", approval: "approved", name: "seo company lahore" }],
+    runs: [{ id: 5, user_id: 1, project_id: "p1", status: "running", started_at: "2026-11-12 10:00:00" }],
+    stages: [{ run_id: 5, stage: "competitors", topic_id: 7, status: "running", attempts: 1, error: null }, { run_id: 5, stage: "crawl", topic_id: null, status: "done", attempts: 1, error: null }]
+  });
+  const o = await getOverview(1, "p1", { db, deps: NONE });
+  assert.equal(o.run.startedAt, "2026-11-12T10:00:00.000Z");
+  assert.equal(o.run.stages.find((x) => x.stage === "competitors").topicName, "seo company lahore");
+  assert.equal(o.run.stages.find((x) => x.stage === "crawl").topicName, null);
 });
