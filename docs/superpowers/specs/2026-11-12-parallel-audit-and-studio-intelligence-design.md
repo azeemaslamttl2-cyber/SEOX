@@ -29,15 +29,19 @@ Auditor, the Studio editor and all existing APIs/tables keep working (additive c
 4. `studio.semantic` (`studio-semantic.js`) analyses **one pooled corpus** (own pages + competitor texts) per topic into
    `studio_semantic_results (topic_id, tool)`. This violates the required dataset separation and stays only for backward compatibility.
 5. Process A currently runs only because Studio's `crawl` stage starts the crawl; PageSpeed starts from a hook on that stage.
-6. The three DeepSeek-backed modules are `entities_generator`, `grammar`, `unique_ngrams`; `ngrams`, `entities_extractor`, `nlp`,
-   `skip_gram` are local and free (`studio-semantic.js` `TOOLS`, `src/lib/*Service.js`).
+6. The brief's "eight modules" are **seven services** in code (`studio-semantic.js` `TOOLS`): "N-Grams" and "N-Grams Extractor" are the
+   same `ngramsService`. Three **analyse text they are given**: `entities_extractor`, `ngrams` (incl. unique n-grams over the text), `nlp`.
+   Four are **keyword-driven DeepSeek generators** that receive only the keyword: `entities_generator`, `grammar`, `unique_ngrams`,
+   `skip_gram`. Running a generator "against a competitor article" would return the same output for every article, so it is not repeated
+   per competitor (see B2).
 
 ## 3. Scope decision (approved): tiered keyword treatment
 
-- **Primary keyword of each topic** (≈46 on thetowertech.com): full treatment — website analysis with all 8 modules, competitor
-  discovery, analysis of 3–5 **verified** competitor pages with all 8 modules, comparison, article draft.
-- **Other relevant keywords** (supporting/secondary, suggestions): website-side analysis only — the 4 local modules for all of
-  them; the 3 DeepSeek modules for the top 3 per topic by opportunity. They feed their topic's comparison and article.
+- **Primary keyword of each topic** (≈46 on thetowertech.com): full treatment — website analysis with all 7 modules, competitor
+  discovery, analysis of up to 5 **verified** competitor pages with the 3 text-analysis modules, comparison, article draft.
+- **Other relevant keywords** (up to 7 more per topic: supporting/secondary, later suggestions): website-side analysis only — the 3
+  text modules for all of them; the 4 generators for the top 3 keywords per topic by GSC impressions (the primary counts as one).
+  They feed their topic's comparison and article.
 - Relevance filter (existing `kw-relevance`) is applied to suggestions as well; only relevant keywords proceed.
 
 ## 4. Components
@@ -64,7 +68,8 @@ article text and passes an on-topic check (keyword/title/H1 token overlap; optio
   url, module, status, result JSON, error, analyzed_at`; UNIQUE `(competitor_page_id, module)`.
 - `studio_comparisons`: `id, user_id, project_id, topic_id, input_hash, status, result JSON, error, created_at`; UNIQUE `(topic_id)`.
 - Website analysis input = the project's own relevant crawled text for that keyword (never competitor text). Competitor analysis
-  input = that single competitor page's text (never pooled). Module code is the existing services via `studio-semantic.js` runners
+  input = that single competitor page's text (never pooled); only the 3 text-analysis modules run per page (generators are keyword-only
+  and are stored once per keyword on the website side). Module code is the existing services via `studio-semantic.js` runners
   (reused, unchanged); only the corpus assembly differs.
 - No cross-table string joins without `COLLATE utf8mb4_general_ci`; no ORDER BY over JSON/TEXT (256 KB sort buffer in prod).
 
@@ -106,7 +111,8 @@ analysis and vice versa), idempotency/resume, comparison gating and `unavailable
 UI model tests. Full suite must show no new failures (3 known unrelated failures today).
 
 ## 7. Delivery order (separate plans/deploys, each independently shippable)
-1. B1 discovery + 2. B2 datasets (one plan) · 3. B3+B4 comparison/articles · 4. B5 visibility · 5. A1 audit independence.
+1. B1 discovery + B2 datasets (Plan 1) · 2. B0 suggestions + B3 comparison + B4 articles (Plan 2) · 3. B5 visibility (Plan 3) ·
+4. A1 audit independence (Plan 4).
 Each deploys with the standing procedure (backup, drift check against prod, build/restart, live verification) and is verified on a
 re-added project before the next starts.
 
