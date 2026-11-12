@@ -22,12 +22,12 @@ const pageFor = (host) => ({
   }
 });
 
-function makeDeps({ serp, robots = {}, failHosts = [], ai } = {}) {
-  const log = { serpKeywords: [], fetched: [], robotsFetched: [], aiCalls: 0 };
+function makeDeps({ serp, robots = {}, failHosts = [], ai, pages = {}, settings = {} } = {}) {
+  const log = { serpKeywords: [], fetched: [], robotsFetched: [], aiCalls: 0, features: [] };
   return {
     log,
     deps: {
-      getStudioSettings: async () => ({ geo: 'United Kingdom', stages: {} }),
+      getStudioSettings: async () => ({ geo: 'United Kingdom', stages: {}, ...settings }),
       getProfile: async () => ({ profile: { domain: 'mysite.com', geo_targeting: 'US', known_competitors: ['old.com'] } }),
       listPages: async () => [{ title: 'Our trail shoe page', h1: 'Trail shoes', url: 'https://mysite.com/trail' }],
       serpOrganic: async (params) => {
@@ -42,11 +42,14 @@ function makeDeps({ serp, robots = {}, failHosts = [], ai } = {}) {
         }
         log.fetched.push(u.hostname);
         if (failHosts.includes(u.hostname)) throw new Error('Connection failed');
+        if (pages[u.hostname]) return typeof pages[u.hostname] === 'function' ? pages[u.hostname](url) : pages[u.hostname];
         return pageFor(u.hostname);
       },
-      callAi: async ({ data }) => {
+      callAi: async (opts) => {
+        const { data } = opts;
         log.aiCalls += 1;
-        if (ai) return ai(data);
+        log.features.push(opts.feature);
+        if (ai) return ai(data, opts);
         return { json: {
           covered_subtopics: ['pronation', 'cushioning'], common_structure: ['intro', 'buying guide'], faqs: ['What is pronation?'],
           depth_benchmark: { level: 'in_depth', notes: 'Typically 1,500+ words' }, content_gaps: ['trail-specific advice']
@@ -159,7 +162,7 @@ test('few SERP domains: at most 2 secondary keywords are used', async () => {
 test('SERP not configured: falls back to an AI baseline (nothing faked), the stage completes', async () => {
   const serp = async () => { throw new NotConfiguredError(); };
   const seen = [];
-  const { db, deps, ids } = await setup({ serp, ai: (data) => { seen.push(data); return baselineJson(); } });
+  const { db, deps, ids } = await setup({ serp, ai: (data, opts) => { if (opts.feature !== 'studio.competitor_discovery') seen.push(data); return baselineJson(); } });
   await drain(db, deps);
   const [id] = ids;
   assert.equal(stage(db, id).status, 'done');
@@ -374,4 +377,92 @@ test('settings validation cleans manualCompetitorUrls', () => {
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.value.manualCompetitorUrls, ['https://a.com/x']);
   assert.equal(validateStudioSettings({ manualCompetitorUrls: 'x' }).ok, false);
+});
+
+// ---------------------------------------------------------------- DeepSeek-suggested competitors, verified by fetching
+
+const discoveryAi = (candidates, research = baselineJson().json) => (data, opts) =>
+  (opts.feature === 'studio.competitor_discovery' ? { json: { candidates } } : { json: research });
+const notConfigured = async () => { throw new NotConfiguredError(); };
+const cand = (host, path = '/guide') => ({ domain: host, url: `https://${host}${path}`, why: 'known publisher' });
+
+test('DeepSeek suggestion that loads on-topic is stored as a verified (fetched) page, provider deepseek_suggestion; research is NOT baseline', async () => {
+  const { db, deps, ids } = await setup({ serp: notConfigured, ai: discoveryAi([cand('a.com'), cand('b.com'), cand('c.com')]) });
+  await drain(db, deps);
+  const [id] = ids;
+  const pages = pagesOf(db, id);
+  assert.equal(pages.length, 3);
+  assert.ok(pages.every((p) => p.status === 'fetched' && JSON.parse(p.source).provider === 'deepseek_suggestion'));
+  const r = researchOf(db, id);
+  assert.equal(r.status, 'ready');
+  assert.notEqual(JSON.parse(r.summary).sources.basis, 'ai_baseline');
+  assert.equal(JSON.parse(r.summary).competitors.length, 3);
+  assert.equal(stage(db, id).status, 'done');
+});
+
+test('unverifiable suggestions get an honest status and reason and are never treated as competitors', async () => {
+  const off = { status: 200, finalUrl: 'https://e.com/guide', contentType: 'text/html', parsed: { contentText: 'Pizza dough and flour. '.repeat(60), headings: [{ tag: 'h1', text: 'Pizza' }], audit: { titleText: 'Pizza', wordCount: 300 } } };
+  const empty = { status: 200, finalUrl: 'https://d.com/guide', contentType: 'text/html', parsed: { contentText: '', headings: [], audit: { titleText: 'Shell', wordCount: 0 } } };
+  const redirected = { ...pageFor('c.com'), finalUrl: 'https://elsewhere.org/landing' };
+  const { db, deps, ids } = await setup({
+    serp: notConfigured,
+    robots: { 'b.com': 'User-agent: *\nDisallow: /' },
+    pages: { 'a.com': { status: 404, finalUrl: 'https://a.com/guide', contentType: 'text/html', parsed: {} }, 'c.com': redirected, 'd.com': empty, 'e.com': off },
+    ai: discoveryAi([cand('a.com'), cand('b.com'), cand('c.com'), cand('d.com'), cand('e.com'), cand('f.com'), cand('g.com')])
+  });
+  await drain(db, deps);
+  const by = Object.fromEntries(pagesOf(db, ids[0]).map((p) => [p.domain, p]));
+  assert.equal(by['a.com'].status, 'unreachable');
+  assert.match(by['a.com'].error, /404/);
+  assert.equal(by['b.com'].status, 'blocked_robots');
+  assert.equal(by['c.com'].status, 'unverified');
+  assert.match(by['c.com'].error, /another domain/i);
+  assert.equal(by['d.com'].status, 'unreachable');
+  assert.equal(by['e.com'].status, 'off_topic');
+  assert.equal(by['f.com'].status, 'fetched');
+  assert.equal(by['g.com'].status, 'fetched');
+  assert.equal(JSON.parse(researchOf(db, ids[0]).summary).competitors.length, 2);
+});
+
+test('a domain-only suggestion is stored unverified and its article is never fetched', async () => {
+  const { db, deps, ids, log } = await setup({ serp: notConfigured, ai: discoveryAi([{ domain: 'only.com', why: 'no url' }, cand('a.com'), cand('b.com')]) });
+  await drain(db, deps);
+  const only = pagesOf(db, ids[0]).find((p) => p.domain === 'only.com');
+  assert.equal(only.status, 'unverified');
+  assert.match(only.error, /no article url/i);
+  assert.ok(!log.fetched.includes('only.com'));
+});
+
+test('fewer than MIN_PAGES verified: the topic continues on the AI baseline, candidate rows stay, stage not failed', async () => {
+  const { db, deps, ids } = await setup({ serp: notConfigured, pages: { 'b.com': { status: 404, finalUrl: 'https://b.com/guide', contentType: 'text/html', parsed: {} } }, ai: discoveryAi([cand('a.com'), cand('b.com')]) });
+  await drain(db, deps);
+  const [id] = ids;
+  assert.equal(stage(db, id).status, 'done');
+  assert.equal(pagesOf(db, id).length, 2);
+  const r = researchOf(db, id);
+  assert.equal(r.status, 'ready');
+  assert.equal(JSON.parse(r.summary).sources.basis, 'ai_baseline');
+  assert.deepEqual(JSON.parse(r.summary).competitors, []);
+});
+
+test('source order: manual URLs win and DeepSeek discovery is not called; a working SERP also skips it', async () => {
+  const manual = await setup({ serp: notConfigured, settings: { manualCompetitorUrls: ['https://m1.com/a', 'https://m2.com/b'] } });
+  await drain(manual.db, manual.deps);
+  assert.ok(!manual.log.features.includes('studio.competitor_discovery'));
+  assert.equal(pagesOf(manual.db, manual.ids[0]).filter((p) => JSON.parse(p.source).provider === 'manual').length, 2);
+
+  const serp = await setup({});
+  await drain(serp.db, serp.deps);
+  assert.ok(!serp.log.features.includes('studio.competitor_discovery'));
+});
+
+test('DeepSeek discovery unavailable (no key): baseline hand-off, SERP never required, stage not failed', async () => {
+  const ai = (data, opts) => {
+    if (opts.feature === 'studio.competitor_discovery') throw new StudioAiError('no_key', 'DeepSeek API key is not configured.');
+    return baselineJson();
+  };
+  const { db, deps, ids } = await setup({ serp: notConfigured, ai });
+  await drain(db, deps);
+  assert.equal(stage(db, ids[0]).status, 'done');
+  assert.equal(JSON.parse(researchOf(db, ids[0]).summary).sources.basis, 'ai_baseline');
 });

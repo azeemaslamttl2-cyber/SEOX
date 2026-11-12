@@ -21,6 +21,7 @@ import { getStudioSettings } from './studio-settings.js';
 import { getProfile } from './studio-profile.js';
 import { callStudioAi, StudioAiError } from './studio-ai.js';
 import { serpOrganic, NotConfiguredError, SerpError, normalizeDomain } from './studio-serp.js';
+import { suggestCompetitors, isOnTopic } from './studio-competitor-discovery.js';
 import { fetchPage as realFetchPage, parseRobots, isAllowedByRobots } from './sync-crawl-fetch.js';
 import { listPages as realListPages } from './sync-crawl-store.js';
 
@@ -178,7 +179,7 @@ async function savePage(db, { userId, projectId, topicId, row, status, error = n
     userId, projectId, topicId, row.domain.slice(0, 255), row.url.slice(0, 2000), sha256(normUrlKey(row.url)),
     clean(data?.title || row.title, 500) || null, data?.meta || clean(row.description, 1000) || null,
     JSON.stringify(data?.headings || []), data?.text || null, data?.wordCount || 0, JSON.stringify(data?.faqs || []),
-    Number(row.rank) || null, JSON.stringify({ provider: row.source === 'manual' ? 'manual' : 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300) }),
+    Number(row.rank) || null, JSON.stringify({ provider: row.source === 'manual' ? 'manual' : row.source === 'deepseek_suggestion' ? 'deepseek_suggestion' : 'dataforseo', keyword: row.keyword || null, serpTitle: clean(row.title, 300) }),
     toSqlUtc(now), status, error ? clean(error, 500) : null
   ]);
 }
@@ -188,7 +189,9 @@ const RESEARCH_UPSERT = `INSERT INTO studio_topic_research (topic_id, serp, summ
   ON DUPLICATE KEY UPDATE serp = VALUES(serp), summary = VALUES(summary), gaps = VALUES(gaps), status = VALUES(status),
     error = VALUES(error), researched_at = VALUES(researched_at)`;
 
-async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, deps, now }) {
+const sameSite = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+
+async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, deps, now, keywords = [] }) {
   const fetchPage = deps.fetchPage || realFetchPage;
   const robots = makeRobotsChecker(fetchPage);
   const started = Date.now();
@@ -196,10 +199,14 @@ async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, dep
   const stats = { fetched: 0, skipped: 0, failed: 0 };
 
   const handle = async (row) => {
+    // A DeepSeek suggestion is only a claim: it counts as `fetched` (verified) when the page loads, stays on the
+    // suggested domain and is about the keyword. Every other outcome is stored with its own status and reason.
+    const suggested = row.source === 'deepseek_suggestion';
+    const store = (status, error, data) => savePage(db, { userId, projectId, topicId, row, status, error, data, now });
     try {
       const gate = await robots(row.url);
       if (!gate.allowed) {
-        await savePage(db, { userId, projectId, topicId, row, status: 'skipped', error: gate.reason, now });
+        await store(suggested ? 'blocked_robots' : 'skipped', gate.reason);
         stats.skipped += 1;
         return;
       }
@@ -207,14 +214,28 @@ async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, dep
       const data = extractPage(page);
       if (Number(page?.status) !== 200 || !data.text) {
         const why = Number(page?.status) !== 200 ? `HTTP ${page?.status}` : 'No readable article text';
-        await savePage(db, { userId, projectId, topicId, row, status: 'failed', error: why, now });
+        await store(suggested ? 'unreachable' : 'failed', why);
         stats.failed += 1;
         return;
       }
-      await savePage(db, { userId, projectId, topicId, row, status: 'fetched', data, now });
+      if (suggested) {
+        const finalHost = normalizeDomain(page.finalUrl || row.url);
+        if (!sameSite(finalHost, row.domain)) {
+          await store('unverified', `Redirected to another domain (${finalHost}); not the suggested competitor.`);
+          stats.failed += 1;
+          return;
+        }
+        const topical = isOnTopic({ title: data.title, h1: data.headings.find((h) => h.tag === 'h1')?.text || '', text: data.text }, keywords);
+        if (!topical.ok) {
+          await store('off_topic', `Page is not about "${keywords[0] || 'the topic'}" (match ${Math.round(topical.score * 100)}%).`);
+          stats.failed += 1;
+          return;
+        }
+      }
+      await store('fetched', null, data);
       stats.fetched += 1;
     } catch (error) {
-      await savePage(db, { userId, projectId, topicId, row, status: 'failed', error: error?.message || 'Fetch failed', now });
+      await store(suggested ? 'unreachable' : 'failed', error?.message || 'Fetch failed');
       stats.failed += 1;
     }
   };
@@ -234,6 +255,40 @@ async function fetchCompetitors({ db, userId, projectId, topicId, rows, max, dep
 async function projectDomainOf(db, userId, projectId) {
   const row = await db.queryOne('SELECT user_id, project_id, domain, full_url, project_name FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
   return row || null;
+}
+
+/**
+ * DeepSeek-suggested competitors (no SERP API). Returns { outcome } to short-circuit (retry), { found, note } with
+ * SERP-shaped rows (source 'deepseek_suggestion') that the normal fetch+verify path consumes, or { found: null, note }.
+ * Domain-only suggestions are stored `unverified` (we never guess an article URL for them).
+ */
+async function discoverViaDeepSeek({ db, env, deps, job, userId, projectId, topicId, topic, profile, settings, project, now }) {
+  const { primary } = topicKeywords(topic);
+  const location = clean(settings?.geo, 120) || clean(profile?.geo_targeting, 120) || '';
+  let suggested;
+  try {
+    suggested = await suggestCompetitors({ db, env, userId, projectId, topic, profile, geo: location, ownDomain: project.domain, deps: { callAi: deps.callAi, aiDeps: deps.aiDeps } });
+  } catch (error) {
+    if (error?.retryable && Number(job.attempts) < Number(job.max_attempts || 3)) return { outcome: 'retry', message: `Competitor suggestion failed: ${error.message}` };
+    return { found: null, note: `DeepSeek competitor suggestion failed (${clean(error?.message, 120)}).` };
+  }
+  if (suggested.unavailable === 'no_key') return { found: null, note: NO_KEY_MESSAGE };
+  const rows = [];
+  let domainOnly = 0;
+  for (const c of suggested.candidates) {
+    if (c.url) {
+      rows.push({ rank: null, url: c.url, domain: c.domain, title: '', description: c.why, keyword: primary, source: 'deepseek_suggestion' });
+    } else {
+      domainOnly += 1;
+      await savePage(db, {
+        userId, projectId, topicId, now, status: 'unverified',
+        error: 'DeepSeek suggested only this domain (no article URL), so nothing could be verified.',
+        row: { domain: c.domain, url: `https://${c.domain}/`, title: '', description: c.why, keyword: primary, source: 'deepseek_suggestion', rank: null }
+      });
+    }
+  }
+  if (!rows.length) return { found: null, note: suggested.candidates.length ? 'DeepSeek suggested no verifiable article URLs.' : 'DeepSeek suggested no competitors.' };
+  return { found: { rows, keywords: [primary], location, source: 'deepseek_suggestion', domainOnly }, note: '' };
 }
 
 export async function runCompetitors(job, ctx) {
@@ -257,6 +312,17 @@ export async function runCompetitors(job, ctx) {
   const profile = stored?.profile || {};
   const max = Math.min(Math.max(Number(settings.maxCompetitors) || MAX_COMPETITORS_DEFAULT, MIN_PAGES), 10);
 
+  const baselineHandoff = async (reason) => {
+    const serpDoc = { keywords: [topicKeywords(topic).primary], source: 'ai_baseline', unavailable: reason, fetchedAt: now.toISOString(), rows: [] };
+    await db.insert(RESEARCH_UPSERT, [topicId, JSON.stringify(serpDoc), null, null, 'pending', null, toSqlUtc(now)]);
+    return {
+      outcome: 'continue',
+      message: `${reason.slice(0, 160)}; continuing with an AI baseline (no competitor data).`,
+      resultRef: { baseline: true },
+      next: [{ jobType: 'studio.topic_research', stage: 'competitors', topicId, payload: { baseline: true }, idempotencyKey: `${jobKey(job.run_id, 'competitors', topicId)}:research:baseline` }]
+    };
+  };
+
   let found;
   try {
     found = await discoverCompetitors({ topic, settings, profile, env, deps, max, projectDomain: project.domain });
@@ -264,25 +330,27 @@ export async function runCompetitors(job, ctx) {
     const isSerp = error instanceof SerpError || error?.code?.startsWith?.('serp_');
     if (isSerp && error.retryable) return { outcome: 'retry', message: error.message };
     if (error instanceof NotConfiguredError || error?.code === 'not_configured' || isSerp) {
-      // Provider unavailable (not configured / suspended account): do not stall the pipeline; research the topic as an AI baseline.
+      // No SERP provider (not configured / suspended) and no manual URLs: ask DeepSeek for candidates and VERIFY them by
+      // fetching. Whatever cannot be verified falls back to an AI baseline instead of stalling the pipeline.
       const reason = error instanceof NotConfiguredError || error?.code === 'not_configured' ? AWAITING_SERP_MESSAGE : clean(error.message, 300);
-      const serpDoc = { keywords: [topicKeywords(topic).primary], source: 'ai_baseline', unavailable: reason, fetchedAt: now.toISOString(), rows: [] };
-      await db.insert(RESEARCH_UPSERT, [topicId, JSON.stringify(serpDoc), null, null, 'pending', null, toSqlUtc(now)]);
-      return {
-        outcome: 'continue',
-        message: `SERP provider unavailable (${reason.slice(0, 120)}); continuing with an AI baseline (no competitor data).`,
-        resultRef: { baseline: true },
-        next: [{ jobType: 'studio.topic_research', stage: 'competitors', topicId, payload: { baseline: true }, idempotencyKey: `${jobKey(job.run_id, 'competitors', topicId)}:research:baseline` }]
-      };
+      const alt = await discoverViaDeepSeek({ db, env, deps, job, userId, projectId, topicId, topic, profile, settings, project, now });
+      if (alt.outcome) return alt;
+      if (!alt.found) return baselineHandoff(`${reason} ${alt.note}`.trim());
+      found = alt.found;
+    } else {
+      throw error;
     }
-    throw error;
   }
   if (!found.rows.length) {
     await db.insert(RESEARCH_UPSERT, [topicId, JSON.stringify({ keywords: found.keywords, rows: [] }), null, null, 'failed', 'No usable organic SERP results.', toSqlUtc(now)]);
     throw permanent(`No usable organic SERP results for "${found.keywords[0]}" (own domain and aggregators are excluded).`);
   }
 
-  const stats = await fetchCompetitors({ db, userId, projectId, topicId, rows: found.rows, max, deps, now });
+  const { primary: primaryKeyword, secondary: secondaryKeywords } = topicKeywords(topic);
+  const stats = await fetchCompetitors({ db, userId, projectId, topicId, rows: found.rows, max, deps, now, keywords: [primaryKeyword, ...secondaryKeywords] });
+  if (found.source === 'deepseek_suggestion' && stats.fetched < MIN_PAGES) {
+    return baselineHandoff(`Only ${stats.fetched} of ${found.rows.length + (found.domainOnly || 0)} DeepSeek-suggested competitors could be verified (at least ${MIN_PAGES} are needed)`);
+  }
   const serpDoc = {
     keywords: found.keywords, source: found.source || 'serp', location: found.location || null, fetchedAt: now.toISOString(),
     rows: found.rows.slice(0, max + EXTRA_CANDIDATES).map((r) => ({ rank: r.rank, url: r.url, domain: r.domain, title: r.title, keyword: r.keyword }))
