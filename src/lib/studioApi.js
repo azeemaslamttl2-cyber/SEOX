@@ -112,8 +112,8 @@ export const runStudioArticleAction = (projectId, id, action, extra = {}) =>
   studioRequest('POST', 'articles', { query: { projectId }, body: { id, action, ...extra } });
 
 // Provided by Phase 7/8 backends; the UI handles 404/405/501 as "not available yet".
-export const openArticleInEditor = (projectId, articleId) =>
-  studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'open' } });
+export const openArticleInEditor = (projectId, articleId, { review = false } = {}) =>
+  studioRequest('POST', 'editor', { body: { projectId, articleId, action: 'open', ...(review ? { review: true } : {}) } });
 
 // Stores edits made in the Semantic Writer editor as a new Studio version (no-op when nothing changed).
 export const pullFromEditor = (projectId, articleId) =>

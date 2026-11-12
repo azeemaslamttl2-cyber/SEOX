@@ -27,12 +27,12 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
     busyRef.current = `${article.id}:${key}`; setBusy(busyRef.current); setMessage(null);
     let outcome;
     try {
-      if (key === "edit") outcome = editorOutcome(await openArticleInEditor(pid, article.id), null);
+      if (key === "edit" || key === "review") outcome = editorOutcome(await openArticleInEditor(pid, article.id, { review: key === "review" }), null);
       else if (key === "wpDraft") outcome = publishOutcome(await publishArticle(pid, article.id, 'draft'), null, 'draft');
       else if (key === "publish") outcome = publishOutcome(await publishArticle(pid, article.id, 'publish'), null);
       else { const action = key === "saveDraft" ? "save-draft" : key; outcome = actionOutcome(action, await runStudioArticleAction(pid, article.id, action), null); }
     } catch (e) {
-      if (key === "edit") outcome = editorOutcome(null, e);
+      if (key === "edit" || key === "review") outcome = editorOutcome(null, e);
       else if (key === "wpDraft") outcome = publishOutcome(null, e, 'draft');
       else if (key === "publish") outcome = publishOutcome(null, e);
       else outcome = actionOutcome(key === "saveDraft" ? "save-draft" : key, null, e);
@@ -41,7 +41,7 @@ export function useArticleActions({ projectId, projectRef, onDone }) {
     if (projectRef.current !== pid) return;
     setBusy(null); setMessage({ ...outcome, articleId: article.id });
     // The server hands back the in-app editor address: open it, so Edit Article lands in the semantic-writer editor with the article loaded.
-    if (key === "edit" && outcome.ok) { const route = editorRoute(outcome.url); if (route) navigate(route); }
+    if ((key === "edit" || key === "review") && outcome.ok) { const route = editorRoute(outcome.url); if (route) navigate(route); }
     if (outcome.refresh !== false) onDone?.(article);
   }, [projectId, projectRef, onDone, navigate]);
 
@@ -59,7 +59,7 @@ export function ActionMessage({ message }) {
 }
 
 const ITEMS = [
-  ["edit", "Edit Article", Pencil], ["viewPrompt", "View Prompt", FileText], ["viewSemantic", "View Semantic Analysis", Brain],
+  ["review", "Review & Post", Send], ["edit", "Edit Article", Pencil], ["viewPrompt", "View Prompt", FileText], ["viewSemantic", "View Semantic Analysis", Brain],
   ["improve", "Improve", Sparkles], ["regenerate", "Regenerate", RotateCcw], ["rescore", "Recalculate Score", Calculator], ["versions", "Version History", History],
   ["approve", "Approve", Check], ["unapprove", "Unapprove", Undo2], ["saveDraft", "Mark as draft (local only)", Save],
   ["wpDraft", "Save draft to WordPress", CloudUpload], ["publish", "Publish live", Send],
@@ -87,7 +87,7 @@ export default function ArticleActions({ article, available = null, actions, var
         : <button key={key} type="button" disabled className={btn} title={key === "viewPrompt" ? "This article has no linked topic" : undefined}><Icon className="h-3.5 w-3.5" />{label}</button>;
     }
     return (
-      <button key={key} type="button" className={`${btn}${key === "wpDraft" ? " border-sky-500/40 text-sky-200" : key === "publish" ? " border-rose-500/30 text-rose-200" : ""}`} disabled={!enabled[key]} title={reason} onClick={() => run(key, article, { siteUrl: cms?.siteUrl })}>
+      <button key={key} type="button" className={`${btn}${key === "review" ? " border-emerald-500/40 text-emerald-200" : key === "wpDraft" ? " border-sky-500/40 text-sky-200" : key === "publish" ? " border-rose-500/30 text-rose-200" : ""}`} disabled={!enabled[key]} title={reason} onClick={() => run(key, article, { siteUrl: cms?.siteUrl })}>
         {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}{label}
       </button>
     );

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { pullFromEditor } from '../../lib/studioApi.js';
+import StudioPublishPanel from '../../components/studio/StudioPublishPanel.jsx';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, X, Trash2, ExternalLink, List, Target, Hash, Brain, Type, Zap, Star, SkipForward,
@@ -113,6 +114,8 @@ const ContentWriter = () => {
     const [searchParams] = useSearchParams();
     // Captured on first render: loadArticle() later rewrites the URL without these params.
     const studioLinkRef = useRef({ articleId: searchParams.get('studioArticle'), projectId: searchParams.get('project') });
+    // ?review=1 (Studio "Review & Post"): walk through the pre-filled steps from step 1 instead of opening on the last one.
+    const reviewStartRef = useRef(searchParams.get('review') === '1');
     const databaseSaveTimerRef = useRef(null);
     const articleStateSaveTimerRef = useRef(null);
     const articlesLoadedRef = useRef(false);
@@ -511,7 +514,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
 
             if (state) {
-                setCurrentStep(state.currentStep || 1);
+                setCurrentStep(reviewStartRef.current ? 1 : (state.currentStep || 1));
                 setMainKeyword(state.mainKeyword || '');
                 setCompetitors(state.competitors || ['']);
                 setExtractedOutlines(state.extractedOutlines || {});
@@ -5880,6 +5883,10 @@ BEGIN WRITING THE ARTICLE NOW:`;
             <div>
                 {showWordCount ? renderWordCountStep() : renderStepContent()}
             </div>
+
+            {currentStep === 13 && !showWordCount && studioLinkRef.current.articleId && studioLinkRef.current.projectId && (
+                <StudioPublishPanel projectId={studioLinkRef.current.projectId} articleId={studioLinkRef.current.articleId} />
+            )}
 
             {/* Navigation Footer */}
             <div className="scw-navigation">

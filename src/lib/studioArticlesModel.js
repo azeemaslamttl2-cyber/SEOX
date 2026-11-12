@@ -111,6 +111,7 @@ export function articleActions(article, { busy = false, available = null, cmsCon
   const enabled = {
     view: has,
     edit: on([...EDITABLE, 'published'].includes(status)),
+    review: on(EDITABLE.includes(status)),
     viewPrompt: has && !!article.topicId,
     viewSemantic: has,
     improve: on(allowed('improve')),
@@ -175,6 +176,19 @@ export function editorOutcome(res, err) {
 
 /** The in-app semantic-writer editor path the server returns (relative), or null for anything else (never leaves the app). */
 export const editorRoute = (url) => (typeof url === 'string' && /^\/content\/semantic-writer\/editor\?[A-Za-z0-9_=&%.-]+$/.test(url) && !url.includes('..') ? url : null);
+
+/**
+ * Posting an article from the editor: the next server step for the current status. Draft: save to WordPress from any draft-like status.
+ * Live: an article must be approved (Ready to Publish) first; the owner pressing "Publish live" in the editor is that approval.
+ */
+export function nextPublishStep({ status, mode } = {}) {
+  if (mode !== 'draft' && mode !== 'live') return { step: null, reason: 'Unknown publish mode.' };
+  if (!['needs_review', 'draft', 'ready_to_publish'].includes(status)) {
+    return { step: null, reason: status === 'published' ? 'This article is already published.' : `The article is ${String(status || 'not ready').replace(/_/g, ' ')}; try again when it has finished.` };
+  }
+  if (mode === 'draft') return { step: 'draft' };
+  return { step: status === 'ready_to_publish' ? 'publish' : 'approve' };
+}
 
 export const isPollingStatus = (status) => POLLING_STATUSES.includes(status);
 export const shouldPoll = (article) => !!article && isPollingStatus(article.status);

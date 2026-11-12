@@ -151,3 +151,25 @@ test('editorRoute accepts only the in-app semantic-writer editor path and reject
     assert.equal(editorRoute(bad), null, String(bad));
   }
 });
+
+import { nextPublishStep } from './studioArticlesModel.js';
+test('nextPublishStep: what to do next to post an article from the editor (draft or live), with a reason when it cannot', () => {
+  assert.deepEqual(nextPublishStep({ status: 'needs_review', mode: 'draft' }), { step: 'draft' });
+  assert.deepEqual(nextPublishStep({ status: 'draft', mode: 'draft' }), { step: 'draft' });
+  assert.deepEqual(nextPublishStep({ status: 'ready_to_publish', mode: 'draft' }), { step: 'draft' });
+  assert.deepEqual(nextPublishStep({ status: 'ready_to_publish', mode: 'live' }), { step: 'publish' });
+  assert.deepEqual(nextPublishStep({ status: 'needs_review', mode: 'live' }), { step: 'approve' });
+  assert.deepEqual(nextPublishStep({ status: 'draft', mode: 'live' }), { step: 'approve' });
+  for (const status of ['generating', 'optimizing', 'failed', 'published']) {
+    const r = nextPublishStep({ status, mode: 'live' });
+    assert.equal(r.step, null, status);
+    assert.ok(r.reason.length > 5, status);
+  }
+  assert.equal(nextPublishStep({ status: 'needs_review', mode: 'bogus' }).step, null);
+});
+
+test('articleActions: Review & Post is available on draft-like articles only, never while generating or once published', () => {
+  for (const status of ['draft', 'needs_review', 'ready_to_publish']) assert.equal(articleActions({ id: 'a', status }).enabled.review, true, status);
+  for (const status of ['generating', 'optimizing', 'failed', 'published']) assert.equal(articleActions({ id: 'a', status }).enabled.review, false, status);
+  assert.equal(articleActions({ id: 'a', status: 'draft' }, { busy: true }).enabled.review, false);
+});

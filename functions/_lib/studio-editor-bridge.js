@@ -253,7 +253,7 @@ export async function pullFromEditor({ db = defaultDb, env = {}, userId, project
 // ---------------------------------------------------------------- open
 
 /** Writes the editor state for a Studio article (pulling unsynced editor edits first). */
-export async function openInEditor({ db = defaultDb, env = {}, userId, projectId, articleId, deps = {} } = {}) {
+export async function openInEditor({ db = defaultDb, env = {}, userId, projectId, articleId, review = false, deps = {} } = {}) {
   await ready(db);
   let article = await loadOwnedArticle(db, userId, projectId, articleId);
   if (!article.current_version_id) throw new StudioError('The article has no generated version yet.', 409, 'no_version');
@@ -272,7 +272,7 @@ export async function openInEditor({ db = defaultDb, env = {}, userId, projectId
         await pullFromEditor({ db, env, userId, projectId, articleId: article.id, deps: { ...deps, now: deps.now } });
       } catch (error) {
         // not editable right now: keep the editor's unsaved work untouched rather than overwrite it
-        if (error?.code === 'not_editable') return finish(db, article, editorId, projectId, null);
+        if (error?.code === 'not_editable') return finish(db, article, editorId, projectId, null, review);
         throw error;
       }
       article = await loadOwnedArticle(db, userId, projectId, article.id);
@@ -295,15 +295,15 @@ export async function openInEditor({ db = defaultDb, env = {}, userId, projectId
   if (at >= 0) list[at] = entry; else list.unshift(entry);
   const previous = profile[stateKey] && typeof profile[stateKey] === 'object' ? profile[stateKey] : {};
   await api.save(env, userId, { ...profile, [stateKey]: { ...previous, ...state }, contentWriterArticles: list });
-  return finish(db, article, editorId, projectId, state);
+  return finish(db, article, editorId, projectId, state, review);
 }
 
-async function finish(db, article, editorId, projectId, state) {
+async function finish(db, article, editorId, projectId, state, review = false) {
   if (article.editor_article_id !== editorId) {
     await db.update('UPDATE studio_articles SET editor_article_id = ? WHERE id = ? AND user_id = ? AND project_id = ?', [editorId, article.id, article.user_id, article.project_id]);
   }
   return {
-    url: `/content/semantic-writer/editor?article=${editorId}&studioArticle=${article.id}&project=${encodeURIComponent(projectId)}`,
+    url: `/content/semantic-writer/editor?article=${editorId}&studioArticle=${article.id}&project=${encodeURIComponent(projectId)}${review ? '&review=1' : ''}`,
     editorArticleId: editorId,
     written: !!state
   };

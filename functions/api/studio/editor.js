@@ -33,7 +33,7 @@ export async function handleStudioEditorRequest({ request, env }, deps = {}) {
     await (deps.assertProjectAccess || realAssert)(db, userId, projectId);
     await ready(db);
     const run = action === 'open' ? openInEditor : pullFromEditor;
-    const result = await run({ db, env, userId, projectId, articleId, deps });
+    const result = await run({ db, env, userId, projectId, articleId, ...(action === 'open' ? { review: body.review === true } : {}), deps });
     if (action === 'open') return jsonResponse({ url: result.url, editorArticleId: result.editorArticleId }, 200, headers);
     return jsonResponse({ changed: result.changed, versionId: result.versionId }, 200, headers);
   } catch (error) {
