@@ -145,3 +145,11 @@ test('bumpedCounts lists only counters that increased', () => {
   assert.deepEqual(bumpedCounts(null, { prompts: 3 }), [], 'first load never highlights');
   assert.deepEqual(bumpedCounts({ prompts: 3 }, { prompts: 1 }), []);
 });
+
+test('every pipeline stage has a readable label and sits in pipeline order', () => {
+  assert.equal(stageLabel('gsc'), 'Search Console keywords');
+  assert.equal(stageLabel('keywords'), 'Keyword selection');
+  assert.equal(stageLabel('topic_research'), 'Topic research');
+  const g = groupStages([{ stage: 'topics', status: 'done' }, { stage: 'keywords', status: 'done' }, { stage: 'gsc', status: 'done' }, { stage: 'profile', status: 'done' }]);
+  assert.deepEqual(g.map((x) => x.stage), ['profile', 'gsc', 'keywords', 'topics']);
+});
