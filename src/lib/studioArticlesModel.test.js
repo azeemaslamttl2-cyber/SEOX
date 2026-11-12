@@ -173,3 +173,24 @@ test('articleActions: Review & Post is available on draft-like articles only, ne
   for (const status of ['generating', 'optimizing', 'failed', 'published']) assert.equal(articleActions({ id: 'a', status }).enabled.review, false, status);
   assert.equal(articleActions({ id: 'a', status: 'draft' }, { busy: true }).enabled.review, false);
 });
+
+import { secondaryBadges, isWriting } from './studioArticlesModel.js';
+test('secondaryBadges hides the default "Not optimized / Not published" noise and shows only meaningful states', () => {
+  assert.deepEqual(secondaryBadges({ optimization: null, publishingStatus: 'not_published' }), []);
+  assert.deepEqual(secondaryBadges({ optimization: { state: 'not_started', label: 'Not started' }, publishingStatus: undefined }), []);
+  const b = secondaryBadges({ optimization: { state: 'running', label: 'Optimizing' }, publishingStatus: 'draft_saved' });
+  assert.deepEqual(b.map((x) => x.key), ['optimization', 'publishing']);
+  assert.equal(b[1].label, 'Draft saved to CMS');
+  assert.deepEqual(secondaryBadges({ publishingStatus: 'error' }).map((x) => x.key), ['publishing']);
+});
+test('isWriting is true only while the article is still being produced', () => {
+  for (const status of ['generating', 'optimizing', 'researching', 'analyzing', 'pending', 'prompt_generated', 'publishing']) assert.equal(isWriting({ status }), true, status);
+  for (const status of ['draft', 'needs_review', 'ready_to_publish', 'published', 'failed']) assert.equal(isWriting({ status }), false, status);
+  assert.equal(isWriting(null), false);
+});
+
+test('the article list query is always scoped to the selected project, so switching projects can never show another project\'s articles', () => {
+  assert.equal(buildListQuery('p1', {}).projectId, 'p1');
+  assert.equal(buildListQuery('p2', { status: 'draft' }).projectId, 'p2');
+  assert.notDeepEqual(buildListQuery('p1', {}), buildListQuery('p2', {}));
+});

@@ -162,3 +162,15 @@ test('blocked stages (for example maxArticlesPerRun reached) can be retried afte
   assert.equal(runActions({ status: 'running' }, [{ stage: 'c', status: 'awaiting' }]).retry, false);
   assert.equal(runActions({ status: 'cancelled' }, [{ stage: 'b', status: 'blocked' }]).retry, false);
 });
+
+import { articleLimitFix } from './studioOverviewModel.js';
+test('articleLimitFix detects the maxArticlesPerRun block and suggests a limit that covers every article, capped at 200', () => {
+  const blocked = (n) => Array.from({ length: n }, (_, i) => ({ stage: 'article', topicId: i + 1, status: i < 3 ? 'blocked' : 'pending', error: i < 3 ? 'maxArticlesPerRun reached — raise the limit in Settings and retry' : null }));
+  const rows = [{ stage: 'prompt', status: 'done' }, ...blocked(41)];
+  assert.deepEqual(articleLimitFix(rows), { needed: 41, suggested: 60 });
+  assert.deepEqual(articleLimitFix([...blocked(150)]), { needed: 150, suggested: 150 });
+  assert.deepEqual(articleLimitFix([...blocked(250)]), { needed: 250, suggested: 200 });
+  assert.equal(articleLimitFix([{ stage: 'article', status: 'failed', error: 'timeout' }]), null);
+  assert.equal(articleLimitFix([{ stage: 'article', status: 'done' }]), null);
+  assert.equal(articleLimitFix(null), null);
+});

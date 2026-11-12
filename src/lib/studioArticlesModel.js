@@ -190,6 +190,20 @@ export function nextPublishStep({ status, mode } = {}) {
   return { step: status === 'ready_to_publish' ? 'publish' : 'approve' };
 }
 
+const WRITING = ['generating', 'optimizing', 'researching', 'analyzing', 'pending', 'prompt_generated', 'publishing'];
+/** The article is still being produced (actions are locked, the list refreshes by itself). */
+export const isWriting = (article) => !!article && WRITING.includes(article.status);
+
+/** Optimization / publishing chips worth showing in a list row: the "Not optimized" / "Not published" defaults are noise and are hidden. */
+export function secondaryBadges(article) {
+  const out = [];
+  const opt = article?.optimization;
+  if (opt && opt.state && opt.state !== 'not_started') { const c = optimizationChip(opt); out.push({ key: 'optimization', label: c.label, tone: c.tone }); }
+  const ps = article?.publishingStatus;
+  if (ps && ps !== 'not_published') { const c = publishingChip(ps); out.push({ key: 'publishing', label: c.label, tone: c.tone }); }
+  return out;
+}
+
 export const isPollingStatus = (status) => POLLING_STATUSES.includes(status);
 export const shouldPoll = (article) => !!article && isPollingStatus(article.status);
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Play, Pause, RotateCcw, XCircle, RefreshCw } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
-import { fetchStudioOverview, runStudioAction } from "../../lib/studioApi.js";
+import { fetchStudioOverview, runStudioAction, saveStudioSettings } from "../../lib/studioApi.js";
 import {
   groupStages, runActions, retryableStages, overviewEmptyState,
   stageTone, runTone, integrationTone, integrationLabel,
-  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts,
+  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix,
 } from "../../lib/studioOverviewModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 
@@ -115,10 +115,12 @@ export default function StudioOverview() {
     }
   };
 
-  const retryFailed = async () => {
-    setBusy("retry");
+  // `limit` (optional): raise the per-run article limit first, then retry what that limit had blocked.
+  const retryFailed = async (limit) => {
+    setBusy(limit ? "limit" : "retry");
     setActionError(null);
     try {
+      if (Number.isInteger(limit)) await saveStudioSettings(projectId, { maxArticlesPerRun: limit });
       for (const s of retryableStages(data?.run?.stages)) {
         await runStudioAction(projectId, "retry", { stage: s.stage, topicId: s.topicId });
       }
@@ -136,6 +138,7 @@ export default function StudioOverview() {
   const groups = groupStages(stages);
   const can = runActions(run, stages);
   const progress = runProgress(stages);
+  const limitFix = articleLimitFix(stages);
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
@@ -185,7 +188,7 @@ export default function StudioOverview() {
                 <button type="button" className={btn} disabled={!can.pause || !!busy} onClick={() => act("pause")}><Pause className="h-3.5 w-3.5" /> Pause</button>
                 <button type="button" className={btn} disabled={!can.resume || !!busy} onClick={() => act("resume")}><Play className="h-3.5 w-3.5" /> Resume</button>
                 <button type="button" className={btn} disabled={!can.cancel || !!busy} onClick={() => act("cancel")}><XCircle className="h-3.5 w-3.5" /> Cancel</button>
-                <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={retryFailed}><RotateCcw className="h-3.5 w-3.5" /> Retry failed / blocked</button>
+                <button type="button" className={btn} disabled={!can.retry || !!busy} onClick={() => retryFailed()}><RotateCcw className="h-3.5 w-3.5" /> Retry failed / blocked</button>
               </div>
             </div>
             {active && (
@@ -205,6 +208,18 @@ export default function StudioOverview() {
                   </div>
                   <span className="shrink-0 text-xs tabular-nums text-sky-100/70">{progress.done}/{progress.total} steps · {progress.percent}%</span>
                 </div>
+              </div>
+            )}
+            {limitFix && (
+              <div role="alert" className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <p className="font-semibold">Article limit reached</p>
+                <p className="mt-0.5 text-amber-100/80">
+                  This run has {limitFix.needed} articles but the limit for one run is lower, so the rest are waiting. Raising the limit lets them be written
+                  (each costs about a cent or two of DeepSeek credit; nothing is published automatically).
+                </p>
+                <button type="button" className={`${btn} mt-2`} disabled={!!busy || !can.retry} onClick={() => retryFailed(limitFix.suggested)}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Raise limit to {limitFix.suggested} and continue
+                </button>
               </div>
             )}
             {run?.status === "paused" && run.lastError && (

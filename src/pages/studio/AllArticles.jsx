@@ -1,11 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, RefreshCw } from "lucide-react";
+import { ArrowDownAZ, ArrowUpAZ, Loader2, MoreHorizontal, RefreshCw } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioArticles, fetchStudioTopicTree, fetchCmsConnection } from "../../lib/studioApi.js";
 import {
   chipCounts, buildListQuery, paginationModel, listState, hasActiveFilters, statusChip, publishingChip, optimizationChip, scoreView, articleTypeLabel,
-  mainTopicOptions, ARTICLE_TYPES, SORTS, SCORE_TOOLTIP, detailLink, isCurrentResponse,
+  mainTopicOptions, ARTICLE_TYPES, SORTS, SCORE_TOOLTIP, detailLink, isCurrentResponse, secondaryBadges, isWriting,
 } from "../../lib/studioArticlesModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 import ArticleActions, { ActionMessage, useArticleActions } from "../../components/studio/ArticleActions.jsx";
@@ -37,21 +37,31 @@ export default function AllArticles() {
   const effective = useMemo(() => ({ ...filters, search: debounced }), [filters, debounced]);
   const queryKey = useMemo(() => JSON.stringify(buildListQuery(projectId, effective)), [projectId, effective]);
 
-  const load = useCallback(async () => {
+  // silent = background refresh while articles are being written: no spinner, and a failed refresh keeps the list on screen.
+  const load = useCallback(async (opts) => {
+    const silent = opts?.silent === true;
     const mine = ++seq.current;
     if (!projectId) return;
-    setLoading(true); setError(null);
+    if (!silent) { setLoading(true); setError(null); }
     try {
       const res = await fetchStudioArticles(JSON.parse(queryKey));
       if (isCurrentResponse({ seq: mine, current: seq.current, key: projectId, currentKey: projectRef.current })) setData(res);
     } catch (e) {
-      if (mine === seq.current) setError(e.message || "Could not load articles");
+      if (mine === seq.current && !silent) setError(e.message || "Could not load articles");
     } finally {
-      if (mine === seq.current) setLoading(false);
+      if (mine === seq.current && !silent) setLoading(false);
     }
   }, [projectId, queryKey]);
 
   useEffect(() => { load(); return () => { seq.current += 1; }; }, [load]);
+
+  // Finished articles appear by themselves while others are still being written (only when the tab is visible).
+  const anyWriting = !!data?.articles?.some(isWriting);
+  useEffect(() => {
+    if (!anyWriting || !projectId) return undefined;
+    const t = setInterval(() => { if (document.visibilityState === "visible") load({ silent: true }); }, 5000);
+    return () => clearInterval(t);
+  }, [anyWriting, projectId, load]);
 
   // Project switch: reset everything that belongs to the previous project.
   useEffect(() => {
@@ -67,14 +77,12 @@ export default function AllArticles() {
     return () => ctrl.abort();
   }, [projectId]);
 
-  const actions = useArticleActions({ projectId, projectRef, onDone: load });
+  const actions = useArticleActions({ projectId, projectRef, onDone: () => load({ silent: true }) });
   const setFilter = (patch) => { setOpenRow(null); setFilters((f) => ({ ...f, page: 1, ...patch })); };
   const filtered = hasActiveFilters(effective);
   const state = listState({ projectId, loading, error, data, filtered });
   const chips = chipCounts(data?.counts);
   const pg = paginationModel(data || {});
-  const sortBy = (sort) => setFilters((f) => ({ ...f, page: 1, sort, order: f.sort === sort ? (f.order === "desc" ? "asc" : "desc") : (sort === "title" ? "asc" : "desc") }));
-  const arrow = (k) => (filters.sort === k ? (filters.order === "asc" ? " ↑" : " ↓") : "");
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -83,12 +91,12 @@ export default function AllArticles() {
           <h1 className="text-xl font-semibold text-white">All Articles</h1>
           <p className="text-sm text-white/50">{project?.name || project?.domain || "No project selected"}{data ? ` · ${data.total} article(s)` : ""}</p>
         </div>
-        <button type="button" className={btn} onClick={load} disabled={!projectId || loading}><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
+        <button type="button" className={btn} onClick={() => load()} disabled={!projectId || loading}><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
       </div>
 
       {state === "no-project" && <div className={box}>Select a project to see its articles.</div>}
       {state === "loading" && <div className={`${box} flex items-center justify-center gap-2`}><Loader2 className="h-4 w-4 animate-spin" /> Loading articles...</div>}
-      {state === "error" && <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">Could not load articles: {error} <button type="button" className={`${btn} ml-3`} onClick={load}>Try again</button></div>}
+      {state === "error" && <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">Could not load articles: {error} <button type="button" className={`${btn} ml-3`} onClick={() => load()}>Try again</button></div>}
       {error && data && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">Refresh failed: {error}. Showing the last loaded results.</div>}
       <ActionMessage message={actions.message} />
 
@@ -115,6 +123,9 @@ export default function AllArticles() {
             <select className={input} aria-label="Sort" value={filters.sort} onChange={(e) => setFilter({ sort: e.target.value, order: e.target.value === "title" ? "asc" : "desc" })}>
               {SORTS.map(([v, l]) => <option key={v} value={v}>Sort: {l}</option>)}
             </select>
+            <button type="button" className={btn} aria-label={filters.order === "asc" ? "Sorted ascending" : "Sorted descending"} title={filters.order === "asc" ? "Ascending" : "Descending"} onClick={() => setFilters((f) => ({ ...f, page: 1, order: f.order === "asc" ? "desc" : "asc" }))}>
+              {filters.order === "asc" ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />}
+            </button>
             {filtered && <button type="button" className={btn} onClick={() => { setFilters(INITIAL); setDebounced(""); }}>Clear filters</button>}
             {loading && data && <Loader2 className="h-4 w-4 animate-spin text-white/40" aria-label="Loading" />}
           </div>
@@ -126,46 +137,35 @@ export default function AllArticles() {
 
       {state === "ready" && (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02]">
-            <table className="w-full min-w-[1300px] text-left text-sm">
-              <thead className="border-b border-white/10 text-[11px] uppercase tracking-wide text-white/40">
-                <tr>
-                  <th className="cursor-pointer px-3 py-2" onClick={() => sortBy("title")}>Title{arrow("title")}</th>
-                  <th className="px-2 py-2">Main topic</th><th className="px-2 py-2">Supporting topic</th><th className="px-2 py-2">Primary keyword</th>
-                  <th className="px-2 py-2">Type</th>
-                  <th className="cursor-pointer px-2 py-2" onClick={() => sortBy("created")}>Generated{arrow("created")}</th>
-                  <th className="cursor-pointer px-2 py-2" onClick={() => sortBy("updated")}>Last updated{arrow("updated")}</th>
-                  <th className="cursor-pointer px-2 py-2" onClick={() => sortBy("score")} title={SCORE_TOOLTIP}>Quality score{arrow("score")} <span aria-hidden className="text-white/30">(internal)</span></th>
-                  <th className="px-2 py-2">Status</th><th className="px-2 py-2">Optimization</th><th className="px-2 py-2">Publishing</th>
-                  <th className="px-2 py-2">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {data.articles.map((a) => {
-                  const st = statusChip(a.status); const sc = scoreView(a.score); const opt = optimizationChip(a.optimization); const pub = publishingChip(a.publishingStatus);
-                  return (
-                    <Fragment key={a.id}>
-                      <tr className="align-top hover:bg-white/[0.03]">
-                        <td className="max-w-[280px] px-3 py-2"><Link to={detailLink(a.id)} className="font-medium text-white hover:text-sky-300">{a.title || "Untitled article"}</Link></td>
-                        <td className="px-2 py-2 text-white/70">{a.mainTopic?.name || "—"}</td>
-                        <td className="px-2 py-2 text-white/60">{a.supportingTopic?.name || "—"}</td>
-                        <td className="px-2 py-2 text-white/80">{a.primaryKeyword || "—"}</td>
-                        <td className="px-2 py-2 text-white/70">{articleTypeLabel(a.articleType)}</td>
-                        <td className="px-2 py-2 text-white/60">{fmtDate(a.createdAt)}</td>
-                        <td className="px-2 py-2 text-white/60">{fmtDate(a.updatedAt)}</td>
-                        <td className="px-2 py-2" title={SCORE_TOOLTIP}><StudioChip tone={sc.tone}>{sc.text}</StudioChip></td>
-                        <td className="px-2 py-2"><StudioChip tone={st.tone}>{st.label}</StudioChip></td>
-                        <td className="px-2 py-2"><StudioChip tone={opt.tone}>{opt.label}</StudioChip></td>
-                        <td className="px-2 py-2"><StudioChip tone={pub.tone}>{pub.label}</StudioChip></td>
-                        <td className="px-2 py-2"><ArticleActions article={a} actions={actions} variant="row" open={openRow === a.id} onToggle={() => setOpenRow((r) => (r === a.id ? null : a.id))} /></td>
-                      </tr>
-                      {openRow === a.id && <tr className="bg-white/[0.02]"><td colSpan={12} className="px-3 py-3"><ArticleActions article={a} actions={actions} cms={cms} /></td></tr>}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">
+            {data.articles.map((a) => {
+              const st = statusChip(a.status); const sc = scoreView(a.score); const badges = secondaryBadges(a); const writing = isWriting(a);
+              const trail = [a.mainTopic?.name, a.supportingTopic?.name].filter(Boolean).join(" \u203a ");
+              const meta = [trail, a.primaryKeyword, a.articleType ? articleTypeLabel(a.articleType) : null].filter(Boolean);
+              return (
+                <li key={a.id} className="px-4 py-3 transition hover:bg-white/[0.03]">
+                  <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-72">
+                      <Link to={detailLink(a.id)} className="line-clamp-2 text-sm font-semibold leading-snug text-white hover:text-sky-300">{a.title || "Untitled article"}</Link>
+                      {meta.length > 0 && <p className="mt-1 truncate text-xs text-white/45" title={meta.join(" \u00b7 ")}>{meta.join(" \u00b7 ")}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {writing && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-300" aria-label="Writing" />}
+                      <StudioChip tone={st.tone}>{writing ? `${st.label}...` : st.label}</StudioChip>
+                      {badges.map((b) => <StudioChip key={b.key} tone={b.tone}>{b.label}</StudioChip>)}
+                      {sc.value != null && <span title={SCORE_TOOLTIP}><StudioChip tone={sc.tone}>Score {sc.text}</StudioChip></span>}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="whitespace-nowrap text-xs text-white/40" title={`Generated ${fmtDate(a.createdAt)}`}>Updated {fmtDate(a.updatedAt)}</span>
+                      <Link to={detailLink(a.id)} className={btn}>View</Link>
+                      <button type="button" className={btn} aria-expanded={openRow === a.id} onClick={() => setOpenRow((r) => (r === a.id ? null : a.id))}><MoreHorizontal className="h-3.5 w-3.5" />Actions</button>
+                    </div>
+                  </div>
+                  {openRow === a.id && <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] p-3"><ArticleActions article={a} actions={actions} cms={cms} /></div>}
+                </li>
+              );
+            })}
+          </ul>
           <div className="flex items-center justify-between text-xs text-white/50">
             <span>Showing {pg.from}-{pg.to} of {data.total}</span>
             <div className="flex items-center gap-2">

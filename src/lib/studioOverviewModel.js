@@ -74,6 +74,18 @@ export const failedStages = (rows) => (Array.isArray(rows) ? rows : []).filter((
 /** Stages the Retry action can pick up: failed ones, and blocked ones (blocked by a setting such as maxArticlesPerRun, fixable then retried). */
 export const retryableStages = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => r && (r.status === 'failed' || r.status === 'blocked'));
 
+/**
+ * The run is blocked by the per-run article limit: how many article stages exist and a limit that covers them all
+ * (at least 60, at most the setting's maximum of 200). null when nothing is blocked by that limit.
+ */
+export function articleLimitFix(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const blocked = list.some((r) => r && r.stage === 'article' && r.status === 'blocked' && /maxArticlesPerRun/i.test(String(r.error || '')));
+  if (!blocked) return null;
+  const needed = list.filter((r) => r && r.stage === 'article' && r.status !== 'cancelled').length;
+  return { needed, suggested: Math.min(200, Math.max(60, needed)) };
+}
+
 const ACTIVE = ['queued', 'running', 'awaiting'];
 
 export function runActions(run, stages) {
