@@ -124,6 +124,8 @@ export const PROMPT_SYSTEM = [
   'semantic requirements, outline, quality rules, writing instructions), target the recommended depth in DATA.recommendedDepth, and be written as direct instructions to the writer.',
   'quality_rules and prompt_text must explicitly require: original content, accurate information, no keyword stuffing, no copying of competitor content, and no unsupported claims,',
   'plus comprehensive coverage, practical value, natural language and entity usage, no unnecessary repetition, appropriate readability.',
+  'If DATA.competitorResearch.basis is "ai_baseline", NO competitor pages were observed: state in competitor_intelligence that this is an AI baseline without competitor data,',
+  'never claim what competitors do, name competitors or cite their headings or word counts, and base the outline on the baseline subtopics, the semantic results and the content gaps.',
   'If DATA.retryFeedback is present, fix every listed problem.'
 ].join(' ');
 
@@ -262,7 +264,9 @@ export async function buildPromptData({ db, userId, projectId, topic: rawTopic, 
     // 11-13
     competitorResearch: {
       coveredSubtopics: list(summary.covered_subtopics, 40), commonStructure: list(summary.common_structure, 30), faqs: list(summary.faqs, 30),
-      depthBenchmark: summary.depth_benchmark || null, competitors: pages.map((p) => ({ rank: p.serp_rank, domain: p.domain, url: p.url, title: clean(p.title, 200), wordCount: p.word_count }))
+      depthBenchmark: summary.depth_benchmark || null,
+      basis: summary.sources?.basis === 'ai_baseline' ? 'ai_baseline' : 'observed_competitors',
+      competitors: pages.map((p) => ({ rank: p.serp_rank, domain: p.domain, url: p.url, title: clean(p.title, 200), wordCount: p.word_count }))
     },
     competitorStructures: pages.map((p) => ({
       rank: p.serp_rank, domain: p.domain, url: p.url, title: clean(p.title, 200), wordCount: p.word_count,

@@ -74,6 +74,10 @@ async function setup({ topics = [{ name: 'Running shoes', kw: 'running shoes', s
   db.t.profiles.push({ user_id: 1, project_id: 'p1', profile: JSON.stringify({ name: 'x', known_competitors: ['old.com'] }), source_hash: 'h', version: 1, status: 'ready', built_at: '2026-01-01 00:00:00' });
   return { db, run, ids, ...makeDeps(opts) };
 }
+const baselineJson = () => ({ json: {
+  covered_subtopics: ['pronation', 'cushioning'], common_structure: ['intro', 'buying guide'], faqs: ['What is pronation?'],
+  depth_benchmark: { level: 'in_depth', notes: 'Expect a thorough guide' }, content_gaps: ['trail-specific advice']
+} });
 const drain = async (db, deps, max = 30) => {
   for (let i = 0; i < max; i += 1) {
     db.t.jobs.forEach((j) => { if (j.status === 'pending') j.run_after = '2000-01-01 00:00:00'; });
@@ -152,15 +156,65 @@ test('few SERP domains: at most 2 secondary keywords are used', async () => {
   assert.deepEqual(pagesOf(db, ids[0]).map((p) => p.domain).sort(), ['a.com', 'b.com', 'c.com', 'd.com']);
 });
 
-test('SERP not configured: stage awaiting with the config message, nothing faked', async () => {
+test('SERP not configured: falls back to an AI baseline (nothing faked), the stage completes', async () => {
   const serp = async () => { throw new NotConfiguredError(); };
-  const { db, deps, ids } = await setup({ serp });
+  const seen = [];
+  const { db, deps, ids } = await setup({ serp, ai: (data) => { seen.push(data); return baselineJson(); } });
+  await drain(db, deps);
+  const [id] = ids;
+  assert.equal(stage(db, id).status, 'done');
+  assert.equal(pagesOf(db, id).length, 0);
+  const r = researchOf(db, id);
+  assert.equal(r.status, 'ready');
+  const summary = JSON.parse(r.summary);
+  assert.equal(summary.sources.basis, 'ai_baseline');
+  assert.deepEqual(summary.competitors, []);
+  assert.deepEqual(summary.covered_subtopics, ['pronation', 'cushioning']);
+  assert.equal(summary.depth_benchmark.words.pages, 0);
+  assert.equal(JSON.parse(r.serp).source, 'ai_baseline');
+  assert.notEqual(db.t.runs[0].status, 'failed');
+  // the AI sees the topic and own pages, never competitor material
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].competitors, undefined);
+  assert.equal(seen[0].baseline, true);
+  assert.ok(seen[0].ownPages.length > 0);
+});
+
+test('baseline output is scrubbed: URLs are stripped and no competitor entries are ever created', async () => {
+  const serp = async () => { throw new SerpError('We noticed some unusual activity in your DataForSEO account', { retryable: false }); };
+  const ai = () => ({ json: { ...baselineJson().json, covered_subtopics: ['pronation see https://evil.example/x', 'cushioning'], content_gaps: ['visit www.rival.com for more'] } });
+  const { db, deps, ids } = await setup({ serp, ai });
+  await drain(db, deps);
+  const r = researchOf(db, ids[0]);
+  assert.equal(r.status, 'ready');
+  const text = JSON.stringify([JSON.parse(r.summary), JSON.parse(r.gaps)]);
+  assert.doesNotMatch(text, /https?:|www./);
+  assert.deepEqual(JSON.parse(r.summary).competitors, []);
+  assert.equal(pagesOf(db, ids[0]).length, 0);
+});
+
+test('baseline without a DeepSeek key waits (awaiting), it does not fail or fake output', async () => {
+  const serp = async () => { throw new NotConfiguredError(); };
+  const ai = () => { throw new StudioAiError('no_key', 'no key'); };
+  const { db, deps, ids } = await setup({ serp, ai });
   await drain(db, deps);
   assert.equal(stage(db, ids[0]).status, 'awaiting');
-  assert.match(stage(db, ids[0]).error, /not configured/i);
-  assert.equal(pagesOf(db, ids[0]).length, 0);
-  assert.equal(researchOf(db, ids[0]), undefined);
-  assert.notEqual(db.t.runs[0].status, 'failed');
+  assert.equal(researchOf(db, ids[0])?.status === 'ready', false);
+});
+
+test('a baseline is replaced by real competitor research once SERP works again', async () => {
+  let down = true;
+  const serp = async () => { if (down) throw new NotConfiguredError(); return HOSTS.map((h, i) => serpRow(i + 1, h)); };
+  const { db, run, deps, ids } = await setup({ serp });
+  await drain(db, deps);
+  assert.equal(JSON.parse(researchOf(db, ids[0]).summary).sources.basis, 'ai_baseline');
+  down = false;
+  await enqueueStageJob({ db }, run, { jobType: 'studio.competitors', stage: 'competitors', topicId: ids[0], idempotencyKey: 'retry-1' });
+  await drain(db, deps);
+  const summary = JSON.parse(researchOf(db, ids[0]).summary);
+  assert.notEqual(summary.sources.basis, 'ai_baseline');
+  assert.equal(summary.competitors.length, 5);
+  assert.equal(pagesOf(db, ids[0]).length, 5);
 });
 
 test('zero SERP results fail that topic only; the other topic completes', async () => {
@@ -174,7 +228,7 @@ test('zero SERP results fail that topic only; the other topic completes', async 
   assert.equal(researchOf(db, ids[1]).status, 'ready');
 });
 
-test('a permanent SERP error fails the topic; a retryable one is retried then recovers', async () => {
+test('a permanent SERP error falls back to the AI baseline; a retryable one is retried then recovers', async () => {
   let calls = 0;
   const serp = async () => {
     calls += 1;
@@ -186,9 +240,11 @@ test('a permanent SERP error fails the topic; a retryable one is retried then re
   assert.equal(calls, 2);
   assert.equal(stage(db, ids[0]).status, 'done');
 
+  // a non-retryable provider error (bad credentials / suspended account) means "provider unavailable": AI baseline, not a failure
   const bad = await setup({ serp: async () => { throw new SerpError('bad credentials', { retryable: false }); } });
   await drain(bad.db, bad.deps);
-  assert.equal(stage(bad.db, bad.ids[0]).status, 'failed');
+  assert.equal(stage(bad.db, bad.ids[0]).status, 'done');
+  assert.equal(JSON.parse(researchOf(bad.db, bad.ids[0]).summary).sources.basis, 'ai_baseline');
 });
 
 test('fewer than 2 fetched pages: stage failed with the reason, partial pages kept; 2 is enough', async () => {

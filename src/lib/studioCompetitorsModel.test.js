@@ -31,7 +31,7 @@ test('researchState: awaiting, failed, ready, none', () => {
 
 test('normalizeSummary tolerates missing fields', () => {
   const e = normalizeSummary(null);
-  assert.deepEqual(e, { coveredSubtopics: [], commonStructure: [], faqs: [], depth: null, hasAny: false });
+  assert.deepEqual(e, { isBaseline: false, baselineNote: '', coveredSubtopics: [], commonStructure: [], faqs: [], depth: null, hasAny: false });
   const s = normalizeSummary({ covered_subtopics: ['a', 3, ''], common_structure: 'x', faqs: ['q?'], depth_benchmark: { level: 'deep', notes: 'n', words: { min: 1, median: 5, max: 9, pages: 2 } } });
   assert.deepEqual(s.coveredSubtopics, ['a']);
   assert.deepEqual(s.commonStructure, []);
@@ -52,4 +52,18 @@ test('isCurrentResponse guards stale responses', () => {
   assert.equal(isCurrentResponse({ seq: 2, current: 2, key: 'p:1', currentKey: 'p:1' }), true);
   assert.equal(isCurrentResponse({ seq: 1, current: 2, key: 'p:1', currentKey: 'p:1' }), false);
   assert.equal(isCurrentResponse({ seq: 2, current: 2, key: 'p:1', currentKey: 'p:2' }), false);
+});
+
+test('normalizeSummary flags an AI baseline (no observed competitor data) and hides fake word counts', () => {
+  const baseline = normalizeSummary({
+    covered_subtopics: ['a'], depth_benchmark: { level: 'in_depth', notes: 'n', words: { min: 0, median: 0, max: 0, pages: 0 } },
+    sources: { basis: 'ai_baseline', note: 'AI baseline from the topic and your own pages.' }
+  });
+  assert.equal(baseline.isBaseline, true);
+  assert.equal(baseline.baselineNote, 'AI baseline from the topic and your own pages.');
+  assert.equal(baseline.depth.words, null);
+  const observed = normalizeSummary({ covered_subtopics: ['a'], depth_benchmark: { level: 'in_depth', words: { min: 900, median: 1500, max: 2200, pages: 5 } }, sources: { serpKeywords: ['x'] } });
+  assert.equal(observed.isBaseline, false);
+  assert.equal(observed.depth.words.median, 1500);
+  assert.equal(normalizeSummary(null).isBaseline, false);
 });

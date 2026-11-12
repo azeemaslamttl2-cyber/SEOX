@@ -369,3 +369,25 @@ test('performance context (Task 8.3) is added to the DATA only when the topic ha
   assert.equal('performance' in ai3.calls[0].data, false);
   assert.equal(ai3.calls.length, 1);
 });
+
+test('AI baseline research: the prompt AI is told no competitor data was observed and receives no competitors', async () => {
+  const { db, gsc } = await setup();
+  db.t.compPages.length = 0;
+  const summary = JSON.parse(db.t.research[0].summary);
+  db.t.research[0].summary = JSON.stringify({ ...summary, competitors: [], depth_benchmark: { ...summary.depth_benchmark, words: { min: 0, median: 0, max: 0, pages: 0 } }, sources: { basis: 'ai_baseline', serpKeywords: [] } });
+  const ai = fakeAi();
+  await drain(db, mkDeps(ai, gsc));
+  assert.equal(ai.calls.length, 1);
+  assert.equal(ai.calls[0].data.competitorResearch.basis, 'ai_baseline');
+  assert.deepEqual(ai.calls[0].data.competitorResearch.competitors, []);
+  assert.deepEqual(ai.calls[0].data.competitorStructures, []);
+  assert.match(ai.calls[0].system, /ai_baseline/);
+  assert.match(ai.calls[0].system, /NO competitor pages were observed/);
+});
+
+test('observed competitor research is labelled as such', async () => {
+  const { db, gsc } = await setup();
+  const ai = fakeAi();
+  await drain(db, mkDeps(ai, gsc));
+  assert.equal(ai.calls[0].data.competitorResearch.basis, 'observed_competitors');
+});

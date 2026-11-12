@@ -38,13 +38,17 @@ export function normalizeSummary(summary) {
   const s = summary && typeof summary === 'object' ? summary : {};
   const d = s.depth_benchmark && typeof s.depth_benchmark === 'object' ? s.depth_benchmark : null;
   const w = d?.words && typeof d.words === 'object' ? d.words : null;
+  // An AI baseline has no observed competitor pages: never show word-count figures for it.
+  const isBaseline = s.sources?.basis === 'ai_baseline';
   const out = {
+    isBaseline,
+    baselineNote: isBaseline ? (typeof s.sources.note === 'string' && s.sources.note ? s.sources.note : 'AI baseline — no competitor data was observed.') : '',
     coveredSubtopics: strList(s.covered_subtopics),
     commonStructure: strList(s.common_structure),
     faqs: strList(s.faqs),
     depth: d ? {
       level: typeof d.level === 'string' ? d.level : '', notes: typeof d.notes === 'string' ? d.notes : '',
-      words: w ? { min: num(w.min), median: num(w.median), max: num(w.max), pages: num(w.pages) } : null
+      words: w && !isBaseline ? { min: num(w.min), median: num(w.median), max: num(w.max), pages: num(w.pages) } : null
     } : null
   };
   out.hasAny = !!(out.coveredSubtopics.length || out.commonStructure.length || out.faqs.length || out.depth);

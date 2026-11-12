@@ -110,6 +110,11 @@ export default function CompetitorResearchPanel({ projectId, topicId, stageStatu
       {research?.status === "ready" && (
         <div className="space-y-3">
           <h4 className="text-xs font-semibold text-white">Research summary</h4>
+          {summary.isBaseline && (
+            <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">
+              <strong>AI baseline — no competitor data observed.</strong> {summary.baselineNote} It is replaced automatically with real competitor research once a SERP provider or manual competitor URLs are available.
+            </p>
+          )}
           {!summary.hasAny && <p className="text-sm text-white/50">The summary contains no details.</p>}
           <Block title="Covered subtopics" items={summary.coveredSubtopics} />
           <Block title="Common structure" items={summary.commonStructure} />
