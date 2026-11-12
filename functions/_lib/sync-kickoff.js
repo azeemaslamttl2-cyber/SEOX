@@ -65,11 +65,41 @@ async function runFirstSyncNow(userId, projectId, { env, db, deps }) {
     const token = randomUUID();
     if (!(await claim(userId, projectId, token))) return { started: true };
     const run = deps.runProjectSync || (await import('./sync-runner.js')).runProjectSync;
-    await run(env, { userId, projectId, trigger: 'manual', scope: 'all', token });
-    return { started: true, immediate: true };
+    let result = await run(env, { userId, projectId, trigger: 'manual', scope: 'all', token });
+    let passes = 1;
+    // A manual run does not record a resume chain, so a source that ran out of its time budget would wait for
+    // the 5-minute tick. Keep going right now (gsc before keywords) until nothing is pending, within a cap.
+    const pendingOf = deps.pendingSources || ((runId) => pendingSourcesOf(db, runId));
+    const started = Date.now();
+    while (passes < MAX_PASSES && Date.now() - started < MAX_TOTAL_MS) {
+      const pending = await pendingOf(result?.runId);
+      if (!pending.length) break;
+      const next = randomUUID();
+      if (!(await claim(userId, projectId, next))) break; // someone else (the tick) has it now
+      result = await run(env, { userId, projectId, trigger: 'manual', scope: pending[0], token: next });
+      passes += 1;
+    }
+    return { started: true, immediate: true, passes };
   } catch (error) {
     // The scheduled tick (next_run_at = now) retries with backoff; nothing to surface to project creation.
     console.error('[sync-kickoff] immediate first sync failed:', String(error?.code || error?.message || 'error').slice(0, 120));
     return { started: true };
   }
+}
+
+const MAX_PASSES = 8;
+const MAX_TOTAL_MS = 12 * 60 * 1000;
+const PENDING_ORDER = ['gsc', 'keywords'];
+
+/** Sources of a run that stopped early (more data to fetch / time budget used up), gsc before keywords. */
+async function pendingSourcesOf(db, runId) {
+  if (!runId) return [];
+  const rows = (await db.query('SELECT source, summary FROM project_sync_source_runs WHERE run_id = ?', [runId])) || [];
+  const pending = new Set();
+  for (const row of rows) {
+    let summary = row.summary;
+    if (typeof summary === 'string') { try { summary = JSON.parse(summary); } catch { summary = null; } }
+    if (summary && (summary.hasMore === true || summary.budgetExhausted === true) && PENDING_ORDER.includes(row.source)) pending.add(row.source);
+  }
+  return PENDING_ORDER.filter((s) => pending.has(s));
 }

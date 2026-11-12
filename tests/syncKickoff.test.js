@@ -75,7 +75,7 @@ test('kickoffInitialSync: with an env it starts the first sync immediately (clai
   };
   const env = { MYSQL_HOST: 'x' };
   const out = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env, deps });
-  assert.deepEqual(out, { started: true, immediate: true });
+  assert.deepEqual(out, { started: true, immediate: true, passes: 1 });
   assert.deepEqual(order, ['claim', 'run']);
   const run = runs.find((r) => r.args).args;
   assert.equal(run.userId, '7');
@@ -95,4 +95,40 @@ test('kickoffInitialSync: lease busy -> no immediate run (the scheduler picks it
   assert.equal(ran, 0);
   const boom = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps: { claimProjectNow: async () => true, runProjectSync: async () => { throw new Error('gsc down'); } } });
   assert.equal(boom.started, true);
+});
+
+test('kickoffInitialSync: keeps going immediately while a source reports more work (no waiting for the 5-minute tick)', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb({ queryOne: owned });
+  const scopes = [];
+  const pendingByRun = { r1: ['gsc'], r2: ['keywords'], r3: ['keywords'], r4: [] };
+  let n = 0;
+  const deps = {
+    claimProjectNow: async () => true,
+    runProjectSync: async (env, args) => { scopes.push(args.scope); n += 1; return { runId: `r${n}`, status: 'completed' }; },
+    pendingSources: async (runId) => pendingByRun[runId] || []
+  };
+  const out = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps });
+  assert.deepEqual(scopes, ['all', 'gsc', 'keywords', 'keywords']);
+  assert.deepEqual(out, { started: true, immediate: true, passes: 4 });
+});
+
+test('kickoffInitialSync: follow-up passes are capped and stop when the lease is lost', async () => {
+  __resetSyncSchemaMemoForTests();
+  const db = fakeDb({ queryOne: owned });
+  let runs = 0;
+  const forever = { claimProjectNow: async () => true, runProjectSync: async () => { runs += 1; return { runId: `x${runs}` }; }, pendingSources: async () => ['keywords'] };
+  const capped = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps: forever });
+  assert.ok(runs <= 8 && runs >= 2, `bounded passes (${runs})`);
+  assert.equal(capped.immediate, true);
+
+  let claims = 0;
+  let ran2 = 0;
+  const lost = await kickoffInitialSync('7', 'proj_1', { now: NOW, db, env: { MYSQL_HOST: 'x' }, deps: {
+    claimProjectNow: async () => { claims += 1; return claims === 1; },
+    runProjectSync: async () => { ran2 += 1; return { runId: 'a' }; },
+    pendingSources: async () => ['keywords']
+  } });
+  assert.equal(ran2, 1);
+  assert.equal(lost.immediate, true);
 });
