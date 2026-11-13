@@ -183,8 +183,7 @@ export default function StudioSettings() {
           <span className="text-xs text-white/40">{rules.filter((r) => r.enabled).length}/{rules.length} enabled</span>
         </div>
         <p className="mb-3 text-xs text-white/40">
-          Standing instructions for this website. When the Studio writes an article prompt, DeepSeek receives these rules together with the SEO analysis
-          (entities, N-grams, NLP, skip-grams, competitor gaps) and must follow them. Only enabled rules are used.
+          Standing instructions for this website. They are saved with the project now; applying them to automatic prompt and article generation will be enabled in a later update.
         </p>
         <div className="space-y-3">
           {rules.map((r, i) => (
@@ -205,7 +204,7 @@ export default function StudioSettings() {
           <button type="button" disabled={rules.length >= MAX_RULES} onClick={addSuggested}
             className="rounded-lg bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25 disabled:opacity-40">Add suggested rules</button>
         </div>
-        <p className="mt-2 text-xs text-white/30">Rules with no text are dropped on save. Changing the rules regenerates article prompts the next time they are built.</p>
+        <p className="mt-2 text-xs text-white/30">Rules with no text are dropped on save.</p>
       </section>
 
       <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
