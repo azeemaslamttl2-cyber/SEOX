@@ -183,7 +183,7 @@ export default function StudioSettings() {
           <span className="text-xs text-white/40">{rules.filter((r) => r.enabled).length}/{rules.length} enabled</span>
         </div>
         <p className="mb-3 text-xs text-white/40">
-          Standing instructions for this website. They are saved with the project now; applying them to automatic prompt and article generation will be enabled in a later update.
+          Standing instructions for this website. When the Studio writes an article prompt, DeepSeek receives these rules with the SEO analysis and must follow them. Only enabled rules are used. They apply from the next prompt that is generated, so after changing them regenerate existing prompts to pick them up.
         </p>
         <div className="space-y-3">
           {rules.map((r, i) => (

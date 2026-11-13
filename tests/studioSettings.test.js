@@ -146,3 +146,10 @@ test('promptRules: validated, trimmed, empty dropped, ids unique, defaults empty
   assert.deepEqual(r.value.promptRules.map((x) => [x.id, x.title, x.text, x.enabled]), [['rule-1', 'A', 'keep tone', false], ['x', 'one', 'one', true], ['x-x', 'two', 'two', true]]);
   assert.equal(__vs({ promptRules: 'nope' }).ok, false);
 });
+
+import { assemblePromptText as __asm } from '../functions/_lib/studio-prompts.js';
+test('project prompt rules reach the final writer prompt', () => {
+  const text = __asm({ project_prompt_rules: [{ title: 'Tone', rule: 'Write formally.' }], quality_rules: ['Original content'] });
+  assert.match(text, /PROJECT PROMPT RULES[\s\S]*1\. Tone: Write formally\./);
+  assert.doesNotMatch(__asm({ quality_rules: [] }), /PROJECT PROMPT RULES/);
+});

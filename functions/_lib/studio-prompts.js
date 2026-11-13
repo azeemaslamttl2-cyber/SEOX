@@ -332,7 +332,9 @@ export async function buildPromptData({ db, userId, projectId, topic: rawTopic, 
     // 24-25
     recommendedDepth: recommendDepth(summary),
     qualityRequirements: [...QUALITY_REQUIREMENTS],
-    geo: clean(settings.geo || profile?.geo_targeting, 120)
+    geo: clean(settings.geo || profile?.geo_targeting, 120),
+    // Project-level Prompt Rules (Studio settings): enabled rules only, so editing them regenerates the prompt (hash changes).
+    projectPromptRules: (Array.isArray(settings.promptRules) ? settings.promptRules : []).filter((r) => r && r.enabled !== false && r.text).map((r) => ({ title: clean(r.title, 120), rule: clean(r.text, 1500) }))
   };
   // Content refresh (Task 8.3): real Search Console performance, only for a topic whose article has an open refresh request.
   try {
@@ -402,6 +404,9 @@ export function assemblePromptText(structured = {}) {
     links ? `INTERNAL LINKS (use only these)\n${links}` : '',
     refs ? `EXTERNAL REFERENCES (suggestions; verify each source exists before citing)\n${refs}` : '',
     writing,
+    arr(structured.project_prompt_rules).length
+      ? `PROJECT PROMPT RULES (set by the website owner; follow every one)\n${arr(structured.project_prompt_rules).map((r, i) => `${i + 1}. ${r.title ? `${r.title}: ` : ''}${r.rule || r.text || ''}`).join('\n')}`
+      : '',
     `QUALITY RULES\n${bullets(structured.quality_rules)}`,
     'MANDATORY RULES\nWrite original content only. Keep all information accurate and make no unsupported claims. Do not stuff keywords; use them and the entities naturally. Never copy competitor content. Cover the topic comprehensively with practical value, natural language, no unnecessary repetition and appropriate readability.'
   ].filter(Boolean).join('\n\n');
@@ -425,7 +430,7 @@ export function validatePromptOutput(json) {
 export const normalizeSlug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
 
 /** Builds the stored structure: drops links outside the candidates, flags external references, rebuilds competitor rows. */
-export function normalizeStructured(json, { candidates, competitors, topic }) {
+export function normalizeStructured(json, { candidates, competitors, topic, projectRules = [] }) {
   const allowed = new Map(candidates.map((c) => [normUrl(c.url), c]));
   const links = [];
   const dropped = [];
@@ -459,7 +464,9 @@ export function normalizeStructured(json, { candidates, competitors, topic }) {
       }))
     },
     quality_rules: json.quality_rules,
-    writing_instructions: json.writing_instructions
+    writing_instructions: json.writing_instructions,
+    // The project's own rules, verbatim, so the final writer prompt always carries them (whatever the model returned).
+    ...(projectRules.length ? { project_prompt_rules: projectRules } : {})
   };
   const promptText = json.prompt_text ? strip(json.prompt_text).trim() : assemblePromptText(out);
   return { structured: out, promptText, droppedLinks: dropped, title: clean(json.seo.seo_title || json.article_structure.h1 || topic.name, 200) };
@@ -580,7 +587,7 @@ export async function runPrompt(job, ctx) {
     json = repairPromptJson(json); // cheap slips are fixed here, not retried; everything else is validated below
     const check = validatePromptOutput(json);
     if (!check.ok) { feedback = check.errors.slice(0, 12); continue; }
-    outcome = normalizeStructured(json, { candidates: built.candidates, competitors: built.data.competitorResearch.competitors, topic });
+    outcome = normalizeStructured(json, { candidates: built.candidates, competitors: built.data.competitorResearch.competitors, topic, projectRules: built.data.projectPromptRules });
     const textProblems = checkPromptText(outcome.promptText);
     if (textProblems.length) { feedback = textProblems; outcome = null; continue; }
     break;
