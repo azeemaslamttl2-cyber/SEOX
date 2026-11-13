@@ -562,6 +562,22 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (currentArticleId) saveArticleState(currentArticleId);
     }, [currentStep, mainKeyword, competitors, combinedOutline, competitorContent, content, articleTitle, headingWordCounts, masterPrompt]);
 
+    // Prefill sensible per-heading word targets when the Word Count step opens with none set
+    // (H1 = 0/skipped, H2 = 300, deeper = 200). Existing user values are never overwritten.
+    useEffect(() => {
+        if (!showWordCount || !Array.isArray(combinedOutline) || combinedOutline.length === 0) return;
+        setHeadingWordCounts((prev) => {
+            const hasAny = Object.values(prev || {}).some((v) => Number.parseInt(v, 10) > 0);
+            if (hasAny) return prev;
+            const next = {};
+            combinedOutline.forEach((h, idx) => {
+                if (h.level <= 1) return;
+                next[idx] = h.level === 2 ? 300 : 200;
+            });
+            return next;
+        });
+    }, [showWordCount, combinedOutline]);
+
     useEffect(() => {
         setManualCompetitorContent('');
     }, [currentArticleId]);
