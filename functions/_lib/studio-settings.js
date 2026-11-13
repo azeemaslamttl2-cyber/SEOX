@@ -72,6 +72,16 @@ export function cleanManualCompetitorUrls(value) {
 }
 const MAX_MODEL = 64;
 export const MAX_PROMPT_RULES = 30;
+
+/** Starter rules given to a NEW project (kickoff) so its first auto-written prompts already follow them. Editable per project. */
+export const DEFAULT_PROMPT_RULES = Object.freeze([
+  ['Prioritize semantic entities', 'Prioritize semantically relevant entities and use them naturally throughout the article.'],
+  ['Natural keyword distribution', 'Maintain natural keyword distribution. Avoid keyword stuffing and unnecessary repetition.'],
+  ['Use NLP terms and N-grams', 'Include the important NLP terms and N-grams from the analysis where they fit the context.'],
+  ['Cover competitor gaps', 'Follow competitor content gaps and topical coverage so the article is more complete than the pages that rank.'],
+  ['Structure and headings', 'Maintain the required content structure and a clean heading hierarchy (one H1, logical H2/H3 nesting).'],
+  ['Tone and writing guidelines', "Follow the website's content tone and writing guidelines: clear, professional and helpful to the reader."]
+].map(([title, text], i) => Object.freeze({ id: `default-${i + 1}`, title, text, enabled: true })));
 const MAX_RULE_TITLE = 120;
 const MAX_RULE_TEXT = 1500;
 

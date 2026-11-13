@@ -152,3 +152,20 @@ test('when the crawl completes the audit (PageSpeed) starts once, in parallel; n
   }
   assert.ok(db2.t.stages.find((s) => s.stage === 'crawl' && s.status === 'done'));
 });
+
+test('kickoff seeds starter prompt rules only for a newly created run', async () => {
+  const { maybeStartStudioRun: kick } = await import('../functions/_lib/studio-kickoff.js');
+  const saved = [];
+  const mk = (created, rules) => ({
+    getStudioSettings: async () => ({ autoStart: true, promptRules: rules }),
+    startRun: async () => ({ created, run: { id: 1 } }),
+    saveStudioSettings: async (u, p, patch) => { saved.push(patch); return { ok: true }; }
+  });
+  await kick({ userId: 1, projectId: 'p', deps: mk(true, []) });
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].promptRules.length, 6);
+  assert.ok(saved[0].promptRules.every((r) => r.enabled && r.text));
+  await kick({ userId: 1, projectId: 'p', deps: mk(false, []) });
+  await kick({ userId: 1, projectId: 'p', deps: mk(true, [{ id: 'a', text: 'x', enabled: true }]) });
+  assert.equal(saved.length, 1);
+});
