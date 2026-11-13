@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioSettings, saveStudioSettings } from "../../lib/studioApi.js";
 import { stageLabel, weightsTotal, WEIGHT_KEYS } from "../../lib/studioOverviewModel.js";
@@ -30,6 +30,17 @@ const WEIGHT_LABELS = {
   intent: "Intent match", entities: "Entities", semantic: "Semantic coverage", supporting: "Supporting topics",
   completeness: "Completeness", structure: "Structure", grammar: "Grammar", keywords: "Keywords", onpage: "On-page",
 };
+
+const MAX_RULES = 30;
+const SUGGESTED_RULES = [
+  ["Prioritize semantic entities", "Prioritize semantically relevant entities and use them naturally throughout the article."],
+  ["Natural keyword distribution", "Maintain natural keyword distribution. Avoid keyword stuffing and unnecessary repetition."],
+  ["Use NLP terms and N-grams", "Include the important NLP terms and N-grams from the analysis where they fit the context."],
+  ["Cover competitor gaps", "Follow competitor content gaps and topical coverage so the article is more complete than the pages that rank."],
+  ["Structure and headings", "Maintain the required content structure and a clean heading hierarchy (one H1, logical H2/H3 nesting)."],
+  ["Tone and writing guidelines", "Follow the website's content tone and writing guidelines: clear, professional and helpful to the reader."],
+];
+const newRuleId = () => `rule-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const input = "w-full rounded-lg border border-white/10 bg-ink-900/60 px-3 py-1.5 text-sm text-white focus:border-teal-400/50 focus:outline-none";
 
@@ -62,6 +73,14 @@ export default function StudioSettings() {
     return () => ctrl.abort();
   }, [projectId]);
 
+  const rules = form?.promptRules || [];
+  const setRule = (i, changes) => patch({ promptRules: rules.map((r, j) => (j === i ? { ...r, ...changes } : r)) });
+  const removeRule = (i) => patch({ promptRules: rules.filter((_, j) => j !== i) });
+  const addSuggested = () => {
+    const have = new Set(rules.map((r) => r.text.trim()));
+    const fresh = SUGGESTED_RULES.filter(([, text]) => !have.has(text)).map(([title, text]) => ({ id: newRuleId(), title, text, enabled: true }));
+    patch({ promptRules: [...rules, ...fresh].slice(0, MAX_RULES) });
+  };
   const patch = (changes) => { setForm((f) => ({ ...f, ...changes })); setSaved(false); };
   const total = form ? weightsTotal(form.scoreWeights) : 0;
   const weightsValid = Math.abs(total - 100) < 0.001;
@@ -156,6 +175,37 @@ export default function StudioSettings() {
             <input type="text" maxLength={64} className={`${input} mt-1`} value={form.model || ""} onChange={(e) => patch({ model: e.target.value })} />
           </label>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+        <div className="mb-1 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">Prompt rules</h2>
+          <span className="text-xs text-white/40">{rules.filter((r) => r.enabled).length}/{rules.length} enabled</span>
+        </div>
+        <p className="mb-3 text-xs text-white/40">
+          Standing instructions for this website. When the Studio writes an article prompt, DeepSeek receives these rules together with the SEO analysis
+          (entities, N-grams, NLP, skip-grams, competitor gaps) and must follow them. Only enabled rules are used.
+        </p>
+        <div className="space-y-3">
+          {rules.map((r, i) => (
+            <div key={r.id} className={`rounded-xl border p-3 ${r.enabled ? "border-teal-400/20 bg-teal-500/5" : "border-white/10 bg-white/[0.02]"}`}>
+              <div className="flex items-center gap-2">
+                <input type="checkbox" aria-label="Enable rule" checked={r.enabled} onChange={(e) => setRule(i, { enabled: e.target.checked })} />
+                <input type="text" maxLength={120} className={input} value={r.title} placeholder="Rule name" onChange={(e) => setRule(i, { title: e.target.value })} />
+                <button type="button" aria-label="Remove rule" onClick={() => removeRule(i)} className="rounded-lg p-2 text-white/40 transition hover:bg-rose-500/10 hover:text-rose-300"><Trash2 className="h-4 w-4" /></button>
+              </div>
+              <textarea rows={2} maxLength={1500} className={`${input} mt-2`} value={r.text} placeholder="What should the AI always do for this website?" onChange={(e) => setRule(i, { text: e.target.value })} />
+            </div>
+          ))}
+          {rules.length === 0 && <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-xs text-white/40">No prompt rules yet. Add your own or start from the suggested rules.</p>}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={rules.length >= MAX_RULES} onClick={() => patch({ promptRules: [...rules, { id: newRuleId(), title: "", text: "", enabled: true }] })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/[0.1] disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add rule</button>
+          <button type="button" disabled={rules.length >= MAX_RULES} onClick={addSuggested}
+            className="rounded-lg bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25 disabled:opacity-40">Add suggested rules</button>
+        </div>
+        <p className="mt-2 text-xs text-white/30">Rules with no text are dropped on save. Changing the rules regenerates article prompts the next time they are built.</p>
       </section>
 
       <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">

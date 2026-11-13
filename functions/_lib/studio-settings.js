@@ -32,6 +32,8 @@ export const STUDIO_DEFAULTS = Object.freeze({
   geo: '',
   // Competitor URLs entered by hand; used when no SERP provider is configured or it fails permanently.
   manualCompetitorUrls: Object.freeze([]),
+  // Project-specific rules DeepSeek must follow when it writes the article prompt: [{ id, title, text, enabled }].
+  promptRules: Object.freeze([]),
   syncFrequencyDays: 7,
   scoreWeights: SCORE_WEIGHTS,
   model: 'deepseek-chat'
@@ -69,12 +71,34 @@ export function cleanManualCompetitorUrls(value) {
   return out;
 }
 const MAX_MODEL = 64;
+export const MAX_PROMPT_RULES = 30;
+const MAX_RULE_TITLE = 120;
+const MAX_RULE_TEXT = 1500;
+
+/** Trim and validate prompt rules; rules with no text are dropped, ids are made unique. Null when not an array. */
+export function cleanPromptRules(value) {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const raw of value) {
+    if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const text = String(raw.text ?? '').replace(/\r\n/g, '\n').trim().slice(0, MAX_RULE_TEXT);
+    if (!text) continue;
+    const title = String(raw.title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_RULE_TITLE) || text.slice(0, 60);
+    let id = String(raw.id ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || `rule-${out.length + 1}`;
+    while (seen.has(id)) id = `${id}-x`;
+    seen.add(id);
+    out.push({ id, title, text, enabled: raw.enabled !== false });
+    if (out.length >= MAX_PROMPT_RULES) break;
+  }
+  return out;
+}
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const isPlain = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
 function freshDefaults() {
-  return { ...STUDIO_DEFAULTS, manualCompetitorUrls: [], stages: { ...STUDIO_DEFAULTS.stages }, scoreWeights: { ...STUDIO_DEFAULTS.scoreWeights } };
+  return { ...STUDIO_DEFAULTS, manualCompetitorUrls: [], promptRules: [], stages: { ...STUDIO_DEFAULTS.stages }, scoreWeights: { ...STUDIO_DEFAULTS.scoreWeights } };
 }
 
 /** Pure validation of a (partial) patch. Unknown keys are dropped. Returns { ok, value } or { ok:false, errors }. */
@@ -102,6 +126,11 @@ export function validateStudioSettings(patch) {
     const list = patch.manualCompetitorUrls == null ? [] : cleanManualCompetitorUrls(patch.manualCompetitorUrls);
     if (!list) errors.push('manualCompetitorUrls must be an array of URLs');
     else out.manualCompetitorUrls = list;
+  }
+  if ('promptRules' in patch) {
+    const rules = patch.promptRules == null ? [] : cleanPromptRules(patch.promptRules);
+    if (!rules) errors.push('promptRules must be an array of rules');
+    else out.promptRules = rules;
   }
   if ('model' in patch) {
     if (typeof patch.model !== 'string' || !patch.model.trim()) errors.push('model must be a non-empty string');
