@@ -5808,72 +5808,47 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             </button>
                         </div>
                     ) : (
-                        /* Express Mode: Two rows */
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-1.5 overflow-x-auto w-full no-scrollbar py-0.5">
-                                {STEPS.slice(0, 7).map((step, index) => (
-                                    <React.Fragment key={step.id}>
-                                        <button
-                                            onClick={() => goToStep(step.id)}
-                                            disabled={step.id > 1 && !isStepComplete(step.id - 1)}
-                                            className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${currentStep === step.id && !showWordCount
-                                                ? 'step-tab-active'
-                                                : skippedSteps.includes(step.id)
-                                                    ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
-                                                    : currentStep > step.id || (step.id === 2 && showWordCount)
-                                                        ? 'step-tab-complete'
-                                                        : 'step-tab-inactive'
-                                                } ${step.id > 1 && !isStepComplete(step.id - 1) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                        >
-                                            <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                                            <span className="inline">{step.name}</span>
-                                        </button>
-                                        {step.id === 2 && (
-                                            <>
-                                                <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                                <button
-                                                    onClick={() => { if (isStepComplete(2)) { setCurrentStep(2); setShowWordCount(true); } }}
-                                                    disabled={!isStepComplete(2)}
-                                                    className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${showWordCount
-                                                        ? 'step-tab-active'
-                                                        : (currentStep > 2 ? 'step-tab-complete' : 'step-tab-inactive')
-                                                        } ${!isStepComplete(2) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                                >
-                                                    <Gauge className="w-3.5 h-3.5 flex-shrink-0" />
-                                                    <span className="inline">Word Count</span>
-                                                </button>
-                                            </>
-                                        )}
-                                        {index < 6 && (
-                                            <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                        )}
-                                    </React.Fragment>
-                                ))}
-                            </div>
-                            <div className="flex items-center justify-between gap-1.5 overflow-x-auto w-full no-scrollbar py-0.5">
-                                {STEPS.slice(7).map((step, index) => (
-                                    <React.Fragment key={step.id}>
-                                        <button
-                                            onClick={() => goToStep(step.id)}
-                                            disabled={step.id > 1 && !isStepComplete(step.id - 1)}
-                                            className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${currentStep === step.id && !showWordCount
-                                                ? 'step-tab-active'
-                                                : skippedSteps.includes(step.id)
-                                                    ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
-                                                    : currentStep > step.id
-                                                        ? 'step-tab-complete'
-                                                        : 'step-tab-inactive'
-                                                } ${step.id > 1 && !isStepComplete(step.id - 1) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                        >
-                                            <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                                            <span className="inline">{step.name}</span>
-                                        </button>
-                                        {index < STEPS.slice(7).length - 1 && (
-                                            <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                        )}
-                                    </React.Fragment>
-                                ))}
-                            </div>
+                        /* Express Mode: responsive grid, equal-width tabs, labels wrap instead of clipping */
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2">
+                            {STEPS.flatMap((step) => {
+                                const locked = step.id > 1 && !isStepComplete(step.id - 1);
+                                const tabBase = 'flex items-center justify-center gap-2 min-w-0 min-h-[2.75rem] px-3 py-2 rounded-xl text-xs leading-tight text-center transition';
+                                const stepBtn = (
+                                    <button
+                                        key={step.id}
+                                        title={step.description || step.name}
+                                        onClick={() => goToStep(step.id)}
+                                        disabled={locked}
+                                        className={`${tabBase} ${currentStep === step.id && !showWordCount
+                                            ? 'step-tab-active'
+                                            : skippedSteps.includes(step.id)
+                                                ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
+                                                : currentStep > step.id || (step.id === 2 && showWordCount)
+                                                    ? 'step-tab-complete'
+                                                    : 'step-tab-inactive'
+                                            } ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                    >
+                                        <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
+                                        <span className="break-words">{step.name}</span>
+                                    </button>
+                                );
+                                if (step.id !== 2) return [stepBtn];
+                                return [stepBtn, (
+                                    <button
+                                        key="word-count"
+                                        title="Word count targets"
+                                        onClick={() => { if (isStepComplete(2)) { setCurrentStep(2); setShowWordCount(true); } }}
+                                        disabled={!isStepComplete(2)}
+                                        className={`${tabBase} ${showWordCount
+                                            ? 'step-tab-active'
+                                            : (currentStep > 2 ? 'step-tab-complete' : 'step-tab-inactive')
+                                            } ${!isStepComplete(2) ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                    >
+                                        <Gauge className="w-3.5 h-3.5 flex-shrink-0" />
+                                        <span className="break-words">Word Count</span>
+                                    </button>
+                                )];
+                            })}
                         </div>
                     )}
                 </div>
