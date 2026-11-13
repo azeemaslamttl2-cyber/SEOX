@@ -160,8 +160,8 @@ export default function ContentCalendar() {
                         <div className={`text-right text-[11px] ${cell.isToday ? "font-bold text-sky-300" : "text-white/40"}`}>{cell.day}</div>
                         {entry?.items.map((it) => <Card key={it.topicId} item={it} />)}
                         {entry?.events.map((ev, i) => (
-                          <Link key={`${ev.type}-${ev.topicId}-${i}`} to={ev.articleId ? `/studio/articles/${ev.articleId}` : "/studio/topics"} className="flex items-center gap-1 truncate text-[10px] text-white/60 hover:text-white">
-                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${EVENT_DOT[ev.type] || "bg-white/40"}`} />{eventLabel(ev.type)}
+                          <Link key={`${ev.type}-${ev.topicId}-${i}`} to={ev.articleId ? `/studio/articles/${ev.articleId}` : "/studio/topics"} title={ev.title ? `${eventLabel(ev.type)}: ${ev.title}` : eventLabel(ev.type)} className="flex items-center gap-1 truncate text-[10px] text-white/60 hover:text-white">
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${EVENT_DOT[ev.type] || "bg-white/40"}`} /><span className="truncate">{eventLabel(ev.type)}{ev.title ? `: ${ev.title}` : ""}</span>
                           </Link>
                         ))}
                       </div>

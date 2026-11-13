@@ -88,7 +88,7 @@ export function buildSchedule(startDate, perWeek, count) {
 }
 
 async function loadArticles(db, userId, projectId) {
-  const rows = (await db.query('SELECT id, topic_id, status, score, validation, created_at, updated_at FROM studio_articles WHERE user_id = ? AND project_id = ?', [userId, projectId])) || [];
+  const rows = (await db.query('SELECT id, topic_id, status, score, title, h1, validation, created_at, updated_at FROM studio_articles WHERE user_id = ? AND project_id = ?', [userId, projectId])) || [];
   return rows.map((r) => ({ ...r, topic_id: Number(r.topic_id), validation: jsonOf(r.validation, {}) }));
 }
 
@@ -182,9 +182,11 @@ export async function handleStudioCalendarRequest({ request, env }, deps = {}) {
       ).map(({ id, ...rest }) => rest);
 
       const events = [];
-      for (const t of all) if (inRange(t.plannedDate)) events.push({ date: t.plannedDate, type: 'planned', topicId: t.topicId, articleId: t.article?.id ?? null });
+      const topicNameById = new Map(all.map((t) => [t.topicId, t.name]));
+      for (const t of all) if (inRange(t.plannedDate)) events.push({ date: t.plannedDate, type: 'planned', topicId: t.topicId, articleId: t.article?.id ?? null, title: t.name || '' });
       for (const a of articles) {
-        const base = { topicId: a.topic_id, articleId: a.id };
+        const title = String(a.title || a.h1 || topicNameById.get(a.topic_id) || '').trim();
+        const base = { topicId: a.topic_id, articleId: a.id, title };
         const generated = GENERATED_STATUSES.includes(a.status) ? dates.firstVersion.get(String(a.id)) : null;
         if (inRange(generated)) events.push({ date: generated, type: 'generated', ...base });
         const approval = a.validation?.approval;
