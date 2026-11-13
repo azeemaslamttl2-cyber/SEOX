@@ -3393,6 +3393,18 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setAutoSuggestProgress(100);
     };
 
+    // Auto-run the A-Z suggestions the first time the Auto-Suggest step opens for a keyword
+    // (once per keyword; the button still regenerates on demand).
+    const autoSuggestAutoRunRef = useRef('');
+    useEffect(() => {
+        const kw = (mainKeyword || '').trim();
+        if (currentStep !== 8 || showWordCount || !kw || isAutoSuggestLoading) return;
+        if (Object.keys(autoSuggestKeywords || {}).length > 0) { autoSuggestAutoRunRef.current = kw; return; }
+        if (autoSuggestAutoRunRef.current === kw) return;
+        autoSuggestAutoRunRef.current = kw;
+        generateAutoSuggestKeywords();
+    }, [currentStep, showWordCount, mainKeyword, autoSuggestKeywords, isAutoSuggestLoading]);
+
     // Get all keywords as flat list
     const allAutoSuggestKeywords = Object.values(autoSuggestKeywords).flat().filter((kw, i, arr) => arr.indexOf(kw) === i).sort();
 
