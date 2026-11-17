@@ -3,7 +3,7 @@
 // Integration statuses report configuration only (never keys/credentials).
 import { defaultDb, ready, isoFromSql } from './studio-store.js';
 import { assertProjectAccess } from './studio-access.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveAiApiKey } from './ai-provider.js';
 import { getAdminSetting } from './app-settings.js';
 import { readLastSynced } from './keyword-intelligence.js';
 
@@ -36,7 +36,7 @@ async function integrations({ db, env, deps }, userId, projectId) {
   })();
   out.deepseek = await (async () => {
     try {
-      const key = await (deps.resolveDeepSeekApiKey || resolveDeepSeekApiKey)({ id: userId }, env);
+      const key = await (deps.resolveDeepSeekApiKey || resolveAiApiKey)({ id: userId }, env);
       return key ? { status: 'connected', detail: 'API key present' } : { status: 'not_configured', detail: 'AI API key is not configured for the active provider' };
     } catch { return { status: 'error', detail: 'Could not read the AI provider status' }; }
   })();

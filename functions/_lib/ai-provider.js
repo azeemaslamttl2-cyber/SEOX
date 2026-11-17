@@ -25,7 +25,8 @@ export async function getActiveProvider(env = process.env, deps = {}) {
   return value === 'claude' ? 'claude' : 'deepseek';
 }
 
-async function resolveDeepSeekKey(user, env, deps) {
+/** The DeepSeek key only (per-user row, then DEEPSEEK_API_KEY), regardless of which provider is active. */
+export async function resolveDeepSeekKeyOnly(user, env = process.env, deps = {}) {
   const run = deps.queryOne || queryOne;
   if (user?.id && user.id !== 'configured-admin') {
     try {
@@ -52,7 +53,7 @@ export async function resolveAiCredentials(user, env = process.env, deps = {}) {
     const model = String((await getSetting('claude_model', env)) || '').trim() || DEFAULT_MODELS.claude;
     return { provider, apiKey, model };
   }
-  return { provider, apiKey: await resolveDeepSeekKey(user, env, deps), model: DEFAULT_MODELS.deepseek };
+  return { provider, apiKey: await resolveDeepSeekKeyOnly(user, env, deps), model: DEFAULT_MODELS.deepseek };
 }
 
 /** The key for whichever provider is active; '' when it is not configured. */

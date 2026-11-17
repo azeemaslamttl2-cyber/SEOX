@@ -83,3 +83,18 @@ test('validateAiProviderChange', () => {
   assert.equal(validateAiProviderChange({ provider: 'deepseek', claudeKeyAvailable: false }), '');
   assert.equal(validateAiProviderChange({ provider: '', claudeKeyAvailable: false }), '');
 });
+
+import { resolveDeepSeekKeyOnly } from '../functions/_lib/ai-provider.js';
+import { resolveDeepSeekApiKey } from '../functions/_lib/deepseek-key.js';
+
+test('resolveDeepSeekKeyOnly never returns the Claude key, whatever provider is active', async () => {
+  const deps = { getSetting: settings({ ai_provider: 'claude', claude_api_key: 'sk-ant-SECRET' }), queryOne: dbWith({ api_key: 'ds-user-key' }) };
+  assert.equal(await resolveDeepSeekKeyOnly({ id: 'u1' }, {}, deps), 'ds-user-key');
+  assert.equal(await resolveDeepSeekKeyOnly({ id: 'u1' }, { DEEPSEEK_API_KEY: 'env-key' }, { ...deps, queryOne: dbWith(null) }), 'env-key');
+  assert.equal(await resolveDeepSeekKeyOnly({ id: 'configured-admin' }, {}, deps), '');
+});
+
+test('the legacy resolveDeepSeekApiKey export is DeepSeek-only (unknown consumers must never get the Claude key)', async () => {
+  // configured-admin skips the DB, so only the env fallback applies
+  assert.equal(await resolveDeepSeekApiKey({ id: 'configured-admin' }, { DEEPSEEK_API_KEY: 'e' }), 'e');
+});

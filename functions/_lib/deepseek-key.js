@@ -1,12 +1,12 @@
-import { resolveAiApiKey } from './ai-provider.js';
+import { resolveDeepSeekKeyOnly } from './ai-provider.js';
 
 /**
- * Back-compat names for the AI key lookup. The key is now resolved for whichever provider is active
- * (see ai-provider.js), so every existing caller follows the admin "Active AI provider" setting without
- * changing. Returns '' rather than throwing, so callers can degrade exactly like the pages do when the
- * provider is unavailable. The key is never logged.
+ * Back-compat names for the DeepSeek key lookup. `resolveDeepSeekApiKey` returns the DeepSeek key ONLY (per-user
+ * row, then DEEPSEEK_API_KEY), never another provider's key, so any consumer that still calls DeepSeek directly
+ * cannot be handed a Claude key. Code that should follow the admin "Active AI provider" setting uses
+ * ai-provider.js (resolveAiCredentials / resolveAiApiKey) and the central client instead.
  */
 export const DEEPSEEK_NOT_CONFIGURED =
   'DeepSeek API is not configured. Please configure it from DeepSeek Settings.';
 
-export const resolveDeepSeekApiKey = resolveAiApiKey;
+export const resolveDeepSeekApiKey = (user, env) => resolveDeepSeekKeyOnly(user, env);
