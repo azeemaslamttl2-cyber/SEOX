@@ -3,7 +3,7 @@
  *
  * Used by BOTH the /content/entities-extractor page (browser) and the
  * POST /api/content/entities-extractor endpoint (server) so the two can never
- * drift. Extraction is fully local (no AI provider, no database) - it reuses
+ * drift. Extraction is local (no AI provider, no database) by default - it reuses
  * getSourceText() and extractEntitiesFromText() from contentTools.js, exactly
  * as the page does.
  *
@@ -127,7 +127,22 @@ export async function extractContentEntities(options = {}) {
   });
 
   const joined = joinSource(source);
-  const entities = extractEntitiesFromText(joined, limit) || [];
+
+  // Optional server-side NLP engine (spaCy + BERT). Any failure or empty answer keeps the local extractor.
+  let entities = null;
+  let engine = "local";
+  if (typeof options.nlp === "function") {
+    try {
+      const smart = await options.nlp(joined, limit);
+      if (Array.isArray(smart) && smart.length) {
+        entities = smart.slice(0, limit);
+        engine = smart.engine || "nlp";
+      }
+    } catch {
+      entities = null;
+    }
+  }
+  if (!entities) entities = extractEntitiesFromText(joined, limit) || [];
 
   const types = Array.from(new Set(entities.map((item) => item.type)));
   const averageSalience = entities.length
@@ -141,6 +156,7 @@ export async function extractContentEntities(options = {}) {
     urls,
     limit,
     characters: joined.length,
+    engine,
     entities,
     entityCount: entities.length,
     types,

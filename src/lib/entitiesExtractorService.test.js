@@ -179,3 +179,39 @@ test('propagates fetch failures', async () => {
     /Failed to fetch page content/
   );
 });
+
+/* ── optional NLP engine hook ── */
+
+test('uses the injected NLP engine when it returns entities, and reports the engine', async () => {
+  let seen;
+  const nlp = async (text, limit) => {
+    seen = { text, limit };
+    const out = [
+      { entity: 'Google', type: 'Organization', mentions: 4, salience: 1 },
+      { entity: 'Mountain View', type: 'Location', mentions: 1, salience: 0.25 },
+    ];
+    out.engine = 'hybrid';
+    return out;
+  };
+  const result = await extractContentEntities({ mode: 'text', content: ARTICLE, limit: 10, nlp });
+  assert.match(seen.text, /Search Engine Optimization/);
+  assert.equal(seen.limit, 10);
+  assert.deepEqual(result.entities.map((e) => e.entity), ['Google', 'Mountain View']);
+  assert.deepEqual(result.types.sort(), ['Location', 'Organization']);
+  assert.equal(result.entityCount, 2);
+  assert.equal(result.averageSalience, 63);
+  assert.equal(result.engine, 'hybrid');
+});
+
+test('falls back to the local extractor when the NLP engine returns null, is empty, or throws', async () => {
+  for (const nlp of [async () => null, async () => [], async () => { throw new Error('service down'); }]) {
+    const result = await extractContentEntities({ mode: 'text', content: ARTICLE, nlp });
+    assert.equal(result.engine, 'local');
+    assert.ok(result.entities.some((e) => e.entity === 'Google'));
+  }
+});
+
+test('without an nlp option nothing changes except the engine label', async () => {
+  const result = await extractContentEntities({ mode: 'text', content: ARTICLE });
+  assert.equal(result.engine, 'local');
+});

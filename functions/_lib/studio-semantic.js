@@ -15,6 +15,7 @@ import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
 import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { extractContentEntities } from '../../src/lib/entitiesExtractorService.js';
+import { extractEntitiesViaNlp } from './nlp-client.js';
 import { generateEntityGroups } from '../../src/lib/entitiesGeneratorService.js';
 import { extractContentNgrams } from '../../src/lib/ngramsService.js';
 import { extractContentNlpKeywords } from '../../src/lib/nlpService.js';
@@ -103,7 +104,7 @@ export function runners(svc) {
   return {
     entities_extractor: async ({ corpus }) => {
       if (!corpus) fail('No competitor or own page text is available to analyse.');
-      const data = await svc.extractContentEntities({ mode: 'text', content: corpus, limit: 60 });
+      const data = await svc.extractContentEntities({ mode: 'text', content: corpus, limit: 60, nlp: (text, limit) => extractEntitiesViaNlp(text, { limit }) });
       if (!nonEmpty(data?.entities)) fail('Entity extraction returned no entities.');
       return { source: 'local', data };
     },
