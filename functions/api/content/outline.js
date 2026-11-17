@@ -1,6 +1,6 @@
 import { emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { adminApiHeaders, apiErrorResponse, requireAdminToken } from '../../_lib/admin-auth.js';
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from '../../_lib/deepseek-key.js';
+import { resolveContentAi } from '../../_lib/ai-provider.js';
 import { fetchPageHtml } from '../../_lib/content-fetch.js';
 import { generateContentOutline } from '../../../src/lib/outlineService.js';
 
@@ -24,7 +24,7 @@ export async function onRequest({ request, env }) {
     const body = await readJson(request);
 
     const adminUser = await requireAdminToken(body, env);
-    const apiKey = await resolveDeepSeekApiKey(adminUser, env);
+    const { credential: apiKey, notConfigured } = await resolveContentAi(adminUser, env);
 
     const result = await generateContentOutline({
       urls: body?.urls ?? body?.url,
@@ -33,7 +33,7 @@ export async function onRequest({ request, env }) {
     });
 
     if (!apiKey && !result.ai.applied && !result.message) {
-      result.ai.reason = DEEPSEEK_NOT_CONFIGURED;
+      result.ai.reason = notConfigured;
     }
 
     return jsonResponse(

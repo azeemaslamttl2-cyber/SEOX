@@ -263,9 +263,9 @@ export async function runOptimize(job, ctx) {
     res = await callRevision({ db, env, userId, projectId, deps, system, data, baseHtml: base.content_html });
   } catch (error) {
     if (!(error instanceof StudioAiError)) throw error;
-    if (error.code === 'no_key') return flag('ai_unavailable', 'DeepSeek API key is not configured; the article continues with its best existing version.');
+    if (error.code === 'no_key') return flag('ai_unavailable', 'AI API key is not configured for the active provider; the article continues with its best existing version.');
     if (error.retryable && Number(job.attempts) < Number(job.max_attempts || 3)) return { outcome: 'retry', message: `Optimisation AI call failed: ${error.message}` };
-    return flag('ai_unavailable', `DeepSeek was unavailable (${error.message}); the article continues with its best existing version.`);
+    return flag('ai_unavailable', `The AI provider was unavailable (${error.message}); the article continues with its best existing version.`);
   }
   if (res.rejected) return flag('revision_rejected', `The AI revision did not pass validation after ${AI_ATTEMPTS} attempts: ${res.rejected}`);
 

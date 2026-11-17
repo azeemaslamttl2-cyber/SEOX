@@ -1,6 +1,6 @@
 import { emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { adminApiHeaders, apiErrorResponse, requireAdminToken } from '../../_lib/admin-auth.js';
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from '../../_lib/deepseek-key.js';
+import { resolveContentAi } from '../../_lib/ai-provider.js';
 import { fetchPageHtml } from '../../_lib/content-fetch.js';
 import { extractContentNgrams } from '../../../src/lib/ngramsService.js';
 
@@ -39,7 +39,9 @@ export async function onRequest({ request, env }) {
     const adminUser = await requireAdminToken(body, env);
 
     const includeUnique = body?.includeUnique === true;
-    const apiKey = includeUnique ? await resolveDeepSeekApiKey(adminUser, env) : '';
+    const { credential: apiKey, notConfigured } = includeUnique
+      ? await resolveContentAi(adminUser, env)
+      : { credential: undefined, notConfigured: '' };
 
     const result = await extractContentNgrams({
       mode: body?.mode,
@@ -54,7 +56,7 @@ export async function onRequest({ request, env }) {
     });
 
     if (includeUnique && !apiKey && !result.unique.applied && !result.unique.reason) {
-      result.unique.reason = DEEPSEEK_NOT_CONFIGURED;
+      result.unique.reason = notConfigured;
     }
 
     const total = Object.values(result.counts).reduce((sum, count) => sum + count, 0);

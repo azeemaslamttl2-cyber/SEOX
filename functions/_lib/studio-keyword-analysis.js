@@ -17,7 +17,7 @@ import { loadTopic } from './studio-competitors.js';
 import { getStudioSettings } from './studio-settings.js';
 import { getKeywordContext } from './studio-keywords.js';
 import { relevantGsc } from './studio-prompts.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { runners, DEFAULT_SERVICES, loadSnapshotRows, pickOwnTexts, withTimeout, TOOL_TIMEOUT_MS, NO_KEY_MESSAGE, SLICE_BUDGET_MS, TEXT_CAP_TOTAL } from './studio-semantic.js';
 
 export const KEYWORDS_PER_TOPIC = 8;
@@ -129,7 +129,10 @@ export async function runKeywordAnalysis(job, ctx) {
   const keywords = selectTopicKeywords({ topic, gscRows });
   const existing = new Map((await loadKeywordAnalysisForKeywords(db, userId, projectId, keywords.map((k) => k.keywordHash))).map((r) => [`${r.keyword_hash}:${r.module}`, r]));
   const force = job.payload?.force === true;
-  const apiKey = await (deps.resolveKey || resolveDeepSeekApiKey)({ id: userId }, env || {});
+  // The AI credential is the active provider's { provider, apiKey, model } (or '' when it has no key); the
+  // src/lib services take it as their opaque `apiKey` option so the right provider is called.
+  const aiCreds = await resolveCredentialsFromDeps(deps, { id: userId }, env || {});
+  const apiKey = aiCreds.apiKey ? aiCreds : '';
   const run = runners(analysisServices(deps));
   let snapshotRows = null;
   const ownCorpus = async (keyword) => {

@@ -1,6 +1,6 @@
 import { emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { adminApiHeaders, apiErrorResponse, requireAdminToken } from '../../_lib/admin-auth.js';
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from '../../_lib/deepseek-key.js';
+import { resolveContentAi } from '../../_lib/ai-provider.js';
 import { generateEntityGroups } from '../../../src/lib/entitiesGeneratorService.js';
 
 /**
@@ -32,7 +32,7 @@ export async function onRequest({ request, env }) {
 
     // Authentication first - nothing below runs for an unauthenticated caller.
     const adminUser = await requireAdminToken(body, env);
-    const apiKey = await resolveDeepSeekApiKey(adminUser, env);
+    const { credential: apiKey, notConfigured } = await resolveContentAi(adminUser, env);
 
     const result = await generateEntityGroups({
       keywords: body?.keywords,
@@ -40,7 +40,7 @@ export async function onRequest({ request, env }) {
     });
 
     if (!apiKey && !result.ai.applied) {
-      result.ai.reason = DEEPSEEK_NOT_CONFIGURED;
+      result.ai.reason = notConfigured;
     }
 
     return jsonResponse(

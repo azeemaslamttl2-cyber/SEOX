@@ -433,7 +433,7 @@ export async function runArticle(job, ctx) {
       }
       throw error;
     });
-    if (res.noKey) return { outcome: 'awaiting', message: 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the article stage.' };
+    if (res.noKey) return { outcome: 'awaiting', message: 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the article stage.' };
     if (res.retry) {
       if (Number(job.attempts) >= Number(job.max_attempts || 3)) {
         await failArticle(db, article, partial, `Article AI call failed: ${res.retry.message}`, now);

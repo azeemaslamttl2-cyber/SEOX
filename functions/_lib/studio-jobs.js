@@ -40,15 +40,16 @@ export function serializeResultRef(ref) {
 }
 const OUTCOMES = new Set(['done', 'retry', 'blocked', 'awaiting', 'continue']);
 
-/** DeepSeek says the account/key is unusable (no credit, bad key): retrying or moving on cannot help. */
+/** The AI provider (DeepSeek or Claude) says the account/key is unusable (no credit, bad key): retrying or moving on cannot help. */
 export function providerAccountMessage(error) {
   if (error?.name !== "StudioAiError") return null;
   const status = Number(error.status);
   const text = String(error.message || "");
   if (![401, 402, 403].includes(status) && !/insufficient balance/i.test(text)) return null;
-  const detail = text.replace(/^DeepSeek API error d+:s*/i, "").trim() || "request rejected";
-  const advice = status === 401 || status === 403 ? "Check the DeepSeek API key in Settings" : "Add credit to the DeepSeek account";
-  return `DeepSeek: ${detail}. Studio is paused. ${advice}, then press Resume.`;
+  const label = /^claude\b/i.test(text) || error.provider === "claude" ? "Claude" : "DeepSeek";
+  const detail = text.replace(/^(DeepSeek|Claude) API error \d+:\s*/i, "").trim() || "request rejected";
+  const advice = status === 401 || status === 403 ? `Check the ${label} API key in Settings` : `Add credit to the ${label} account`;
+  return `${label}: ${detail}. Studio is paused. ${advice}, then press Resume.`;
 }
 
 async function failStage(db, job, message) {

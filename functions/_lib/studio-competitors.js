@@ -35,7 +35,7 @@ const SERP_DEPTH = 15;
 const KNOWN_COMPETITORS_CAP = 30;
 
 export const AWAITING_SERP_MESSAGE = 'SERP provider (DataForSEO) is not configured. Add the credentials in Settings > General, then retry the competitors stage.';
-export const NO_KEY_MESSAGE = 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the research stage.';
+export const NO_KEY_MESSAGE = 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the research stage.';
 
 const permanent = (message) => Object.assign(new Error(message), { retryable: false });
 const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');

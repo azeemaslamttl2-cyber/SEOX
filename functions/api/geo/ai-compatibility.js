@@ -2,10 +2,11 @@ import { configureMysqlConnection, queryOne, update } from '../../_lib/mysql.js'
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { fetchPublicHttpUrl, parsePublicHttpUrl } from '../../_lib/url-security.js';
 import { requireUser } from '../../_lib/auth-token.js';
+import { AiProviderError, callAi } from '../../_lib/ai-client.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../../_lib/ai-provider.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const REQUEST_TIMEOUT_MS = 15000;
-const DEEPSEEK_MODEL = 'deepseek-chat';
 
 export const AI_MODELS = [
   { id: 'chatgpt', name: 'ChatGPT' },
@@ -127,18 +128,7 @@ async function authenticate(request, body, env) {
 }
 
 async function loadApiKey(userId, env) {
-  if (userId && userId !== 'configured-admin') {
-    try {
-      const row = await queryOne(
-        'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-        [userId]
-      );
-      if (row?.api_key) return row.api_key;
-    } catch (error) {
-      if (error?.code !== 'ER_NO_SUCH_TABLE') throw error;
-    }
-  }
-  return String(env?.DEEPSEEK_API_KEY || '').trim();
+  return resolveAiCredentials({ id: userId }, env);
 }
 
 function extractTextContent(html) {
@@ -275,39 +265,22 @@ Return JSON format:
 }`;
 }
 
-async function analyzeWithAi(targetUrl, pageContent, apiKey) {
-  if (!apiKey) {
+async function analyzeWithAi(targetUrl, pageContent, creds) {
+  if (!creds?.apiKey) {
     return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: [
-          { role: 'system', content: 'You are an AI compatibility analyzer. Return valid JSON only.' },
-          { role: 'user', content: buildPrompt(targetUrl, pageContent) },
-        ],
-        temperature: 0.3,
-        response_format: { type: 'json_object' },
-      }),
-      signal: controller.signal,
+    const { text } = await callAi({
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      system: 'You are an AI compatibility analyzer.',
+      prompt: buildPrompt(targetUrl, pageContent),
+      temperature: 0.3,
+      json: true,
+      timeoutMs: 60000,
     });
-
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.warn(`AI API returned status ${response.status}:`, payload?.error?.message);
-      return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
-    }
-
-    const text = payload.choices?.[0]?.message?.content || '';
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
@@ -319,8 +292,6 @@ async function analyzeWithAi(targetUrl, pageContent, apiKey) {
   } catch (err) {
     console.warn('AI analysis failed or timed out:', err?.message);
     return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -447,8 +418,8 @@ export async function onRequest({ request, env }) {
     const target = normalizeUrl(body?.url || body?.project_url || body?.domain || body?.website);
 
     const { pageContent } = await scrapePage(target);
-    const apiKey = await loadApiKey(user?.id, env);
-    const { models, fallback } = await analyzeWithAi(target, pageContent, apiKey);
+    const creds = await loadApiKey(user?.id, env);
+    const { models, fallback } = await analyzeWithAi(target, pageContent, creds);
     const summary = summarizeModels(models);
 
     const result = {

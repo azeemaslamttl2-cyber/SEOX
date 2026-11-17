@@ -1,4 +1,4 @@
-import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban } from "lucide-react";
+import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
 
 /**
  * Catalog for the central Settings page (`/settings/general`).
@@ -7,7 +7,8 @@ import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, 
  * only place that describes how they are presented:
  *
  *   admin_settings        -> /api/settings/general  (application-wide credentials)
- *   deepseek_api_settings -> /api/deepseek-settings (per-user AI provider key)
+ *   deepseek_api_settings -> /api/deepseek-settings (per-user DeepSeek key)
+ *   admin_settings        -> ai_provider / claude_api_key / claude_model (which AI provider is active, and Claude's key)
  *   stripe_connections    -> /api/stripe-connect    (per-user payouts account)
  *   jira_connections      -> /api/jira/*            (per-user, per-project)
  *
@@ -73,6 +74,15 @@ export const CREDENTIAL_SECTIONS = [
     accent: "bg-amber-500/15 text-amber-300",
     keys: ["google_indexing_service_account"],
   },
+  {
+    id: "ai-provider",
+    title: "AI Provider",
+    description:
+      "Choose which AI provider powers every AI feature in the application, and store the Claude credentials.",
+    icon: Sparkles,
+    tone: "info",
+    keys: ["ai_provider", "claude_api_key", "claude_model"],
+  },
 ];
 
 export const SECTION_BY_ID = new Map(CREDENTIAL_SECTIONS.map((section) => [section.id, section]));
@@ -90,6 +100,9 @@ export const HINTS = {
     "Must be exactly https://your-domain/api/auth/google/callback and registered on the OAuth client.",
   google_indexing_service_account:
     "Paste the full service-account JSON key. Enable the Web Search Indexing API on its project and add its client_email as an Owner of each site in Search Console.",
+  ai_provider: "Exactly one provider is active at a time. Every AI tool in the application uses it.",
+  claude_api_key: "Anthropic API key (starts with sk-ant-). Stored on the server and never sent back to the browser.",
+  claude_model: "Leave blank to use the default, claude-sonnet-5-5.",
   google_gbp_redirect_uri:
     "Must be exactly https://your-domain/gbp/oauth-callback. Leave blank to use that automatically - do not reuse the Search Console or sign-in URI, they return to different pages.",
 };
@@ -129,8 +142,18 @@ export const SETTINGS_TABS = [
     id: "deepseek",
     label: "DeepSeek AI",
     icon: BrainCircuit,
-    description: "The DeepSeek API key used by the AI-powered SEO and content tools.",
+    description:
+      "Your DeepSeek API key. It is used by the AI tools whenever DeepSeek is the active provider (see the AI Provider tab).",
     panel: "deepseek",
+  },
+  {
+    id: "ai-provider",
+    label: "AI Provider",
+    icon: Sparkles,
+    description:
+      "One setting controls which AI provider (DeepSeek or Claude) every AI feature in the application uses. Only one is active at a time.",
+    sections: ["ai-provider"],
+    panel: "ai-provider",
   },
   {
     id: "jira",
@@ -169,7 +192,10 @@ const TAB_ALIASES = {
   gbp: "google",
   payment: "stripe",
   payments: "stripe",
-  ai: "deepseek",
+  ai: "ai-provider",
+  claude: "ai-provider",
+  "ai-provider": "ai-provider",
+  anthropic: "ai-provider",
   atlassian: "jira",
   issues: "jira",
   tickets: "jira",

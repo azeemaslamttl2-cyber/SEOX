@@ -5,7 +5,7 @@
  */
 import { defaultDb, ready, toSqlUtc } from './sync-store.js';
 import { callDeepSeekJson } from './keyword-ai/deepseek.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { ensureContext } from './kw-context.js';
 import { getKwSettings } from './kw-settings.js';
 import { RELEVANCE_VERSION, scoreByRules, categoryForScore, isVisible, normalizeKeyword } from './kw-relevance.js';
@@ -98,7 +98,7 @@ function aiError(kind, message) {
  * 'rate_limited' (429), 'bad_request' (other 4xx or unusable JSON), 'error' (network/5xx after retry).
  * Messages never contain the key. Valid items of a partially valid response are kept.
  */
-export async function classifyBatchWithAi({ apiKey, context, keywords, timeoutMs = AI_TIMEOUT_MS, deadline = null }, deps = {}) {
+export async function classifyBatchWithAi({ apiKey, provider, model, context, keywords, timeoutMs = AI_TIMEOUT_MS, deadline = null }, deps = {}) {
   const call = deps.callDeepSeekJson || callDeepSeekJson;
   const clock = deps.clock || (() => Date.now());
   const user = buildAiPrompt(context, keywords);
@@ -108,7 +108,7 @@ export async function classifyBatchWithAi({ apiKey, context, keywords, timeoutMs
     if (attempt === 1 && remaining < AI_MIN_RETRY_MS) throw aiError('error', 'AI request failed (no time left to retry)');
     const perCall = Math.max(1000, Math.min(timeoutMs, remaining));
     try {
-      text = await call({ apiKey, user, maxTokens: AI_MAX_TOKENS, timeoutMs: perCall }, deps.fetchImpl);
+      text = await call({ apiKey, provider, model, user, maxTokens: AI_MAX_TOKENS, timeoutMs: perCall }, deps.fetchImpl);
       break;
     } catch (err) {
       const status = Number(err?.status) || 0;
@@ -198,8 +198,9 @@ export async function classifyProjectKeywords({
   if (!ctxRes?.context) return result;
   const context = ctxRes.context;
 
-  let apiKey = '';
-  try { apiKey = (await (deps.resolveApiKey || resolveDeepSeekApiKey)({ id: userId }, env)) || ''; } catch { apiKey = ''; }
+  let creds = { provider: 'deepseek', apiKey: '', model: '' };
+  try { creds = await resolveCredentialsFromDeps(deps, { id: userId }, env); } catch { creds = { provider: 'deepseek', apiKey: '', model: '' }; }
+  const apiKey = creds.apiKey || '';
   const aiBatchCap = apiKey ? Math.max(0, Number(settings.aiBatchesPerRun) || 0) : 0;
   const aiFn = deps.classifyBatchWithAi || classifyBatchWithAi;
   let aiBatches = 0;
@@ -213,7 +214,7 @@ export async function classifyProjectKeywords({
   const callAi = async (rows) => {
     try {
       const results = await aiFn({
-        apiKey, context, keywords: rows.map((b) => b.keyword), timeoutMs: AI_TIMEOUT_MS, deadline
+        apiKey, provider: creds.provider, model: creds.model, context, keywords: rows.map((b) => b.keyword), timeoutMs: AI_TIMEOUT_MS, deadline
       }, deps);
       return { results: results || [] };
     } catch (err) {

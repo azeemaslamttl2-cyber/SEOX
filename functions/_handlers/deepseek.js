@@ -1,17 +1,16 @@
 import { requireAuthenticatedUser } from "../_lib/request-auth.js";
-import { queryOne } from "../_lib/mysql.js";
+import { AiProviderError, callAi } from "../_lib/ai-client.js";
+import { aiNotConfiguredMessage, resolveAiCredentials } from "../_lib/ai-provider.js";
 
 // Shared Node-style handler used by the Cloudflare Pages Function wrapper.
-// User-specific keys come from MySQL; DEEPSEEK_API_KEY remains the fallback.
+// The route name is historical: every AI tool posts here, and the request is served by the active AI provider
+// (DeepSeek or Claude, chosen in admin Settings > AI Provider). Credentials come from ai-provider.js.
 // Mirrors the old Gemini endpoint shape so existing tools can switch providers cleanly.
-
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const DEEPSEEK_MODEL = 'deepseek-chat';
 const MAX_PROMPT_CHARS = 60_000;
 const MAX_SYSTEM_CHARS = 12_000;
 const MAX_TOKENS = 8192;
 
-export default async function handler(req, res) {
+export default async function handler(req, res, deps = {}) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -26,24 +25,16 @@ export default async function handler(req, res) {
 
     let user;
     try {
-        user = await requireAuthenticatedUser(req);
+        user = await (deps.requireAuthenticatedUser || requireAuthenticatedUser)(req);
     } catch (error) {
         return res.status(error?.status || 401).json({ error: error?.message || 'Unauthorized' });
     }
 
-    let savedSettings = null;
-    try {
-        savedSettings = await queryOne(
-            'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-            [user.uid]
-        );
-    } catch (error) {
-        if (error?.code !== 'ER_NO_SUCH_TABLE') throw error;
-    }
-    const apiKey = savedSettings?.api_key || process.env.DEEPSEEK_API_KEY;
+    const creds = await (deps.resolveAiCredentials || resolveAiCredentials)({ id: user.uid }, process.env);
+    const { apiKey } = creds;
 
     if (!apiKey) {
-        return res.status(500).json({ error: 'DeepSeek API key not configured on server' });
+        return res.status(500).json({ error: aiNotConfiguredMessage(creds.provider) });
     }
 
     const {
@@ -58,7 +49,7 @@ export default async function handler(req, res) {
     } = req.body;
 
     if (action === 'analyzeBacklinkTitles') {
-        return handleBacklinkTitleAnalysis(req, res, apiKey, titles);
+        return handleBacklinkTitleAnalysis(req, res, creds, titles, deps);
     }
 
     if (!prompt) {
@@ -69,8 +60,9 @@ export default async function handler(req, res) {
     }
 
     try {
-        const result = await callDeepSeek({
-            apiKey,
+        const result = await callActiveProvider({
+            creds,
+            deps,
             prompt,
             systemInstruction,
             responseMimeType,
@@ -86,84 +78,53 @@ export default async function handler(req, res) {
             model: result.model,
         });
     } catch (error) {
-        console.error('DeepSeek API error:', error.details || error);
+        console.error('AI provider error:', error.details || error);
         return res.status(error.status || 500).json({
-            error: error.message || 'Failed to call DeepSeek API',
+            error: error.message || 'Failed to call the AI provider',
             details: error.details,
         });
     }
 }
 
-async function callDeepSeek({
-    apiKey,
+async function callActiveProvider({
+    creds,
+    deps = {},
     prompt,
     systemInstruction,
     responseMimeType,
     temperature = 0.7,
     maxTokens = 8192,
-    model = DEEPSEEK_MODEL,
+    model,
 }) {
-    const wantsJson = responseMimeType === 'application/json';
-    const systemMessages = [];
-
-    if (systemInstruction) {
-        systemMessages.push(systemInstruction);
-    }
-
-    if (wantsJson) {
-        systemMessages.push('Return valid JSON only.');
-    }
-
-    const messages = [];
-    if (systemMessages.length > 0) {
-        messages.push({ role: 'system', content: systemMessages.join('\n\n') });
-    }
-    messages.push({ role: 'user', content: prompt });
-
-    const requestBody = {
-        model: model || DEEPSEEK_MODEL,
-        messages,
-        temperature: clampNumber(temperature, 0.7, 0, 2),
-        max_tokens: clampNumber(maxTokens, 8192, 1, MAX_TOKENS),
-        stream: false,
-    };
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
-
     try {
-        const response = await fetch(DEEPSEEK_API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify(requestBody),
-            signal: controller.signal,
+        const result = await callAi({
+            provider: creds.provider,
+            apiKey: creds.apiKey,
+            // A model the client names is honored only if it belongs to the active provider;
+            // otherwise the provider's configured/default model is used.
+            model: model || creds.model,
+            configuredModel: creds.model,
+            system: systemInstruction,
+            prompt,
+            temperature: clampNumber(temperature, 0.7, 0, 2),
+            maxTokens: clampNumber(maxTokens, 8192, 1, MAX_TOKENS),
+            json: responseMimeType === 'application/json',
+            timeoutMs: 60000,
+            fetchImpl: deps.fetchImpl || fetch,
         });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            const error = new Error(errorData.error?.message || `DeepSeek API error: ${response.status}`);
-            error.status = response.status;
-            error.details = errorData;
+        return { text: result.text, usage: result.usage, model: result.model };
+    } catch (cause) {
+        if (cause instanceof AiProviderError) {
+            const error = new Error(cause.message);
+            error.status = cause.status || (cause.code === 'timeout' ? 504 : 502);
+            error.details = cause.details;
             throw error;
         }
-
-        const data = await response.json();
-        const text = data.choices?.[0]?.message?.content || '';
-
-        return {
-            text,
-            usage: data.usage,
-            model: data.model || model,
-        };
-    } finally {
-        clearTimeout(timeoutId);
+        throw cause;
     }
 }
 
-async function handleBacklinkTitleAnalysis(req, res, apiKey, titles) {
+async function handleBacklinkTitleAnalysis(req, res, creds, titles, deps = {}) {
     if (!titles || !Array.isArray(titles) || titles.length === 0) {
         return res.status(400).json({ error: 'Titles array is required' });
     }
@@ -203,8 +164,9 @@ Respond in JSON format:
 
 Only include entries that have actual spam flags (score >= 30). Skip clean entries.`;
 
-        const result = await callDeepSeek({
-            apiKey,
+        const result = await callActiveProvider({
+            creds,
+            deps,
             prompt,
             systemInstruction: 'Return valid JSON only.',
             responseMimeType: 'application/json',

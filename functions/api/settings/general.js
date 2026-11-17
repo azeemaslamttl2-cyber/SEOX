@@ -9,8 +9,10 @@ import {
 import {
   SETTING_DEFINITIONS,
   describeAppSettings,
+  getAdminSetting,
   saveAdminSettings,
 } from "../../_lib/app-settings.js";
+import { getActiveProvider, validateAiProviderChange } from "../../_lib/ai-provider.js";
 
 const DEFINITION_BY_KEY = new Map(SETTING_DEFINITIONS.map((item) => [item.key, item]));
 
@@ -88,6 +90,18 @@ export async function onRequest({ request, env }) {
 
       for (const key of cleared) {
         if (DEFINITION_BY_KEY.has(key)) values[key] = "";
+      }
+
+      // One active AI provider; Claude may only be (or stay) active while it has a key.
+      const touchesAi = "ai_provider" in values || cleared.includes("claude_api_key") || "claude_api_key" in values;
+      if (touchesAi && !errors.ai_provider) {
+        const keyCleared = cleared.includes("claude_api_key");
+        const claudeKeyAvailable = keyCleared
+          ? false
+          : Boolean(values.claude_api_key) || Boolean(await getAdminSetting("claude_api_key", env));
+        const provider = "ai_provider" in values ? values.ai_provider : await getActiveProvider(env);
+        const problem = validateAiProviderChange({ provider, claudeKeyAvailable });
+        if (problem) errors["ai_provider" in values ? "ai_provider" : "claude_api_key"] = problem;
       }
 
       if (Object.keys(errors).length) {

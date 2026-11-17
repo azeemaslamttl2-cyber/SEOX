@@ -531,7 +531,7 @@ export async function setTopicsApproval({ db = defaultDb, userId, projectId, ids
 
 // ---------------------------------------------------------------- handler
 
-const NO_KEY_MESSAGE = 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the topics stage.';
+const NO_KEY_MESSAGE = 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the topics stage.';
 const uniqNums = (a) => [...new Set(a.map(Number))];
 
 function sliceKey(job, payload, step) {

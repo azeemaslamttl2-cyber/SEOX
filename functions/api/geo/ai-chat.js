@@ -1,13 +1,14 @@
 import { configureMysqlConnection, queryOne } from '../../_lib/mysql.js';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { requireUser } from '../../_lib/auth-token.js';
+import { AiProviderError, callAi } from '../../_lib/ai-client.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../../_lib/ai-provider.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const MAX_MESSAGE_LENGTH = 12000;
 const MAX_HISTORY_ITEMS = 20;
 const MAX_HISTORY_LENGTH = 40000;
 const MAX_CONTEXT_LENGTH = 30000;
-const DEFAULT_MODEL = 'deepseek-chat';
 const SYSTEM_PROMPT = `You are an SEO and GEO Search Console analyst. Answer using only the evidence supplied in the conversation and context. Clearly distinguish observations from estimates and recommendations. Never invent metrics, rankings, connected properties, or account access. Give concise, practical answers and acknowledge when the supplied data is insufficient.`;
 
 function fail(message, status = 400) {
@@ -75,41 +76,24 @@ async function authenticate(request, body, env) {
   }
 }
 
-async function loadDeepSeekKey(userId, env) {
-  if (userId && userId !== 'configured-admin') {
-    try {
-      const settings = await queryOne('SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1', [userId]);
-      if (settings?.api_key) return settings.api_key;
-    } catch (error) {
-      if (error?.code !== 'ER_NO_SUCH_TABLE') throw error;
-    }
-  }
-  return String(env?.DEEPSEEK_API_KEY || '').trim();
-}
+async function callActiveAi({ creds, history, message, context }) {
+  const messages = [...history, { role: 'user', content: context ? `Evidence context:
+${context}
 
-async function callDeepSeek({ apiKey, history, message, context }) {
-  const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
-  messages.push(...history);
-  messages.push({ role: 'user', content: context ? `Evidence context:\n${context}\n\nUser request:\n${message}` : message });
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 60000);
+User request:
+${message}` : message }];
   try {
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: DEFAULT_MODEL, messages, temperature: 0.7, max_tokens: 4096, stream: false }),
-      signal: controller.signal,
+    const result = await callAi({
+      provider: creds.provider, apiKey: creds.apiKey, model: creds.model,
+      system: SYSTEM_PROMPT, messages, temperature: 0.7, maxTokens: 4096, timeoutMs: 60000,
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) fail(payload.error?.message || `DeepSeek API error: ${response.status}`, response.status >= 500 ? 502 : response.status);
-    const reply = payload.choices?.[0]?.message?.content;
-    if (typeof reply !== 'string' || !reply.trim()) fail('AI provider returned an invalid response.', 502);
-    return { reply: reply.trim(), model: payload.model || DEFAULT_MODEL, usage: payload.usage || null };
+    return { reply: result.text.trim(), model: result.model, usage: result.usage || null };
   } catch (error) {
-    if (error?.name === 'AbortError') fail('AI provider request timed out.', 504);
+    if (error instanceof AiProviderError) {
+      if (error.code === 'timeout') fail('AI provider request timed out.', 504);
+      fail(error.message, error.status && error.status < 500 ? error.status : 502);
+    }
     throw error;
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -125,9 +109,9 @@ export async function onRequest({ request, env }) {
     if (message.length > MAX_MESSAGE_LENGTH) fail('message is too large.', 413);
     const history = validateHistory(body?.history ?? body?.messages);
     const context = validateContext(body?.context);
-    const apiKey = await loadDeepSeekKey(user.id, env);
-    if (!apiKey) fail('AI provider is not configured on the server.', 503);
-    const result = await callDeepSeek({ apiKey, history, message, context });
+    const creds = await resolveAiCredentials({ id: user.id }, env);
+    if (!creds.apiKey) fail(aiNotConfiguredMessage(creds.provider), 503);
+    const result = await callActiveAi({ creds, history, message, context });
     return jsonResponse({ success: true, status: 'success', message: 'AI response generated successfully.', data: { reply: result.reply, model: result.model, usage: result.usage, history: [...history, { role: 'user', content: message }, { role: 'assistant', content: result.reply }] } }, 200, headers);
   } catch (error) {
     return apiError(error, headers);

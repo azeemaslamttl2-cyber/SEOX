@@ -244,8 +244,8 @@ test("the AI path reuses the existing DeepSeek infrastructure", () => {
   const jiraAi = readFileSync("functions/_lib/jira-ai.js", "utf8");
 
   // One key resolver for the whole product, not a Jira-specific copy.
-  assert.ok(jiraAi.includes("resolveDeepSeekApiKey"));
-  assert.ok(jiraAi.includes("from './deepseek-key.js'"));
+  assert.ok(jiraAi.includes("resolveAiCredentials"));
+  assert.ok(jiraAi.includes("from './ai-provider.js'"));
 
   // And it must never be able to fail a create.
   assert.ok(

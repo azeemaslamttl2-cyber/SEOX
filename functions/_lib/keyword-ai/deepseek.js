@@ -1,11 +1,9 @@
 import { tuneOutboundNetworking } from "../google-fetch.js";
+import { callAi } from "../ai-client.js";
 import { MAX_SYNTHESIS_KEYWORDS, parseAnalysisBatch, parseIdeas, parseSynthesis } from "./schema.js";
 
-// DeepSeek calls for AI keyword research. Uses the key resolved by deepseek-key.js (the same one the rest of
-// the app uses). The model only classifies and recommends: no metric is requested or accepted from it.
-
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
-const DEEPSEEK_MODEL = "deepseek-chat";
+// AI calls for keyword research, on the active provider (DeepSeek or Claude). Uses the credentials resolved by
+// ai-provider.js (the same ones the rest of the app uses). The model only classifies and recommends: no metric is requested or accepted from it.
 
 const SYSTEM = [
   "You are a senior SEO strategist. Reply with valid JSON only.",
@@ -15,31 +13,13 @@ const SYSTEM = [
   "Use only keywords that appear in the data; do not add new keywords.",
 ].join(" ");
 
-export async function callDeepSeekJson({ apiKey, user, maxTokens = 4096, timeoutMs = 60000 }, fetchImpl = fetch) {
+export async function callDeepSeekJson({ apiKey, provider = "deepseek", model, user, maxTokens = 4096, timeoutMs = 60000 }, fetchImpl = fetch) {
   await tuneOutboundNetworking();
-  const response = await fetchImpl(DEEPSEEK_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: DEEPSEEK_MODEL,
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: user },
-      ],
-      temperature: 0.3,
-      max_tokens: maxTokens,
-      response_format: { type: "json_object" },
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
+  const result = await callAi({
+    provider, apiKey, model, system: SYSTEM, prompt: user,
+    temperature: 0.3, maxTokens, json: true, timeoutMs, fetchImpl,
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data?.error?.message || `DeepSeek API error: ${response.status}`);
-    error.status = response.status;
-    throw error;
-  }
-  return data?.choices?.[0]?.message?.content;
+  return result.text;
 }
 
 const data = (value) => `DATA:\n${JSON.stringify(value)}`;
@@ -75,17 +55,17 @@ export function ideasPrompt(seed, keyword, intent) {
   ].join("\n");
 }
 
-export async function analyseBatch({ apiKey, seed, keywords }, deps = {}) {
-  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, user: batchPrompt(seed, keywords), maxTokens: 6000 });
+export async function analyseBatch({ apiKey, provider, model, seed, keywords }, deps = {}) {
+  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, provider, model, user: batchPrompt(seed, keywords), maxTokens: 6000 });
   return parseAnalysisBatch(text, keywords.map((k) => k.keyword));
 }
 
-export async function synthesise({ apiKey, seed, analysed }, deps = {}) {
-  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, user: synthesisPrompt(seed, analysed), maxTokens: 6000 });
+export async function synthesise({ apiKey, provider, model, seed, analysed }, deps = {}) {
+  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, provider, model, user: synthesisPrompt(seed, analysed), maxTokens: 6000 });
   return parseSynthesis(text, analysed.slice(0, MAX_SYNTHESIS_KEYWORDS).map((k) => k.keyword));
 }
 
-export async function contentIdeas({ apiKey, seed, keyword, intent }, deps = {}) {
-  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, user: ideasPrompt(seed, keyword, intent), maxTokens: 3000 });
+export async function contentIdeas({ apiKey, provider, model, seed, keyword, intent }, deps = {}) {
+  const text = await (deps.callDeepSeekJson || callDeepSeekJson)({ apiKey, provider, model, user: ideasPrompt(seed, keyword, intent), maxTokens: 3000 });
   return parseIdeas(text);
 }

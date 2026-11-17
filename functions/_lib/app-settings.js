@@ -118,6 +118,28 @@ export const SETTING_DEFINITIONS = [
     secret: false,
     public: true,
   },
+  {
+    // Which AI provider every AI feature uses: "deepseek" (default when unset) or "claude".
+    key: "ai_provider",
+    group: "ai",
+    label: "Active AI provider",
+    envKeys: [],
+    secret: false,
+  },
+  {
+    key: "claude_api_key",
+    group: "ai",
+    label: "Claude API Key",
+    envKeys: ["CLAUDE_API_KEY", "ANTHROPIC_API_KEY"],
+    secret: true,
+  },
+  {
+    key: "claude_model",
+    group: "ai",
+    label: "Claude model",
+    envKeys: [],
+    secret: false,
+  },
 ];
 
 export const SETTING_KEYS = SETTING_DEFINITIONS.map((item) => item.key);

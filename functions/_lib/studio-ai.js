@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { tuneOutboundNetworking } from './google-fetch.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveAiCredentials } from './ai-provider.js';
+import { AiProviderError, PROVIDER_LABELS, callAi } from './ai-client.js';
 import * as defaultDb from './mysql.js';
 
-// DeepSeek JSON client for AI Content Studio: JSON mode, schema validation, bounded retries, usage ledger.
-// All user/crawled text goes in the DATA block; the system prompt is static.
+// JSON client for AI Content Studio on the active AI provider (DeepSeek or Claude): JSON mode, schema
+// validation, bounded retries, usage ledger. All user/crawled text goes in the DATA block; the system prompt is static.
 
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEFAULT_MODEL = 'deepseek-chat';
 const MIN_REMAINING_MS = 5000;
 const BACKOFF_MS = [2000, 6000];
-// Rough USD per 1M tokens (deepseek-chat list price); an estimate only.
-const PRICE_IN_PER_M = 0.27;
-const PRICE_OUT_PER_M = 1.1;
+// Rough USD per 1M tokens (list prices); estimates only.
+const PRICES_PER_M = { deepseek: { in: 0.27, out: 1.1 }, claude: { in: 3, out: 15 } };
 
 const BASE_SYSTEM = [
   'Reply with valid JSON only.',
@@ -75,7 +74,7 @@ async function writeLedger(db, row) {
   try {
     await db.insert(
       'INSERT INTO usage_ledger (id, user_id, project_id, feature, units, provider, request_id, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [randomUUID(), String(row.userId), row.projectId == null ? null : String(row.projectId), row.feature, row.units, 'deepseek', row.requestId || null, JSON.stringify(row.metadata)]
+      [randomUUID(), String(row.userId), row.projectId == null ? null : String(row.projectId), row.feature, row.units, row.provider || 'deepseek', row.requestId || null, JSON.stringify(row.metadata)]
     );
   } catch {
     // Accounting must never fail the AI call.
@@ -88,23 +87,24 @@ export async function callStudioAi({
 } = {}) {
   const doFetch = deps.fetch || fetch;
   const sleep = deps.sleep || defaultSleep;
-  const resolveKey = deps.resolveKey || resolveDeepSeekApiKey;
+  const resolveCredentials = deps.resolveCredentials
+    || (deps.resolveKey ? async (u, e) => ({ provider: deps.provider || 'deepseek', apiKey: await deps.resolveKey(u, e), model: '' }) : resolveAiCredentials);
   const ledgerDb = deps.db || db || defaultDb;
 
-  let apiKey = '';
+  let creds = { provider: 'deepseek', apiKey: '', model: '' };
   try {
-    apiKey = await resolveKey(user, env);
+    creds = await resolveCredentials(user, env);
   } catch {
-    apiKey = '';
+    creds = { provider: 'deepseek', apiKey: '', model: '' };
   }
-  if (!apiKey) throw new StudioAiError('no_key', 'DeepSeek API key is not configured.');
+  const { provider, apiKey } = creds;
+  const label = PROVIDER_LABELS[provider] || 'AI';
+  if (!apiKey) throw new StudioAiError('no_key', `${label} API key is not configured.`);
 
   if (!deps.fetch) await tuneOutboundNetworking();
 
-  const messages = [
-    { role: 'system', content: `${system || ''}\n${BASE_SYSTEM}`.trim() },
-    { role: 'user', content: `DATA:\n${JSON.stringify(data ?? {})}` },
-  ];
+  const systemText = `${system || ''}\n${BASE_SYSTEM}`.trim();
+  const messages = [{ role: 'user', content: `DATA:\n${JSON.stringify(data ?? {})}` }];
 
   const usage = { in: 0, out: 0 };
   let truncated = false;
@@ -116,48 +116,32 @@ export async function callStudioAi({
 
   // NOTE: timeout errors are NOT retried in-client (a retry would blow the tick budget);
   // the job layer retries them (retryable: true).
+  let usedModel = model;
   const requestOnce = async () => {
     let attempt = 0;
     for (;;) {
       const remaining = remainingMs();
       if (remaining < MIN_REMAINING_MS) {
-        throw new StudioAiError('timeout', `DeepSeek total time budget of ${totalTimeoutMs}ms exhausted.`, { retryable: true });
+        throw new StudioAiError('timeout', `${label} total time budget of ${totalTimeoutMs}ms exhausted.`, { retryable: true });
       }
-      let response;
       try {
-        response = await doFetch(DEEPSEEK_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model, messages, temperature: 0.3, max_tokens: maxTokens,
-            response_format: { type: 'json_object' }, stream: false,
-          }),
-          signal: AbortSignal.timeout(Math.min(timeoutMs, remaining)),
+        const result = await callAi({
+          provider, apiKey, model, configuredModel: creds.model,
+          system: systemText, messages, temperature: 0.3, maxTokens, json: true,
+          timeoutMs: Math.min(timeoutMs, remaining), fetchImpl: doFetch,
         });
+        usage.in += Number(result.usage?.prompt_tokens) || 0;
+        usage.out += Number(result.usage?.completion_tokens) || 0;
+        truncated = result.finishReason === 'length';
+        usedModel = result.model || usedModel;
+        return result.text;
       } catch (err) {
-        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
-          throw new StudioAiError('timeout', `DeepSeek request timed out after ${Math.min(timeoutMs, remaining)}ms.`, { retryable: true });
-        }
-        if (attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
-        throw new StudioAiError('upstream', `DeepSeek network error: ${redact(err?.message, apiKey)}`, { retryable: true });
+        if (!(err instanceof AiProviderError)) throw err;
+        if (err.code === 'timeout') throw new StudioAiError('timeout', redact(err.message, apiKey), { retryable: true });
+        const transient = err.details?.network === true || err.status === 429 || err.status >= 500;
+        if (transient && attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
+        throw new StudioAiError('upstream', redact(err.message, apiKey), { retryable: err.retryable, ...(err.status !== undefined ? { status: err.status } : {}) });
       }
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        const retryable = response.status === 429 || response.status >= 500;
-        if (retryable && attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
-        throw new StudioAiError('upstream', `DeepSeek API error ${response.status}: ${redact(body?.error?.message, apiKey)}`, { retryable, status: response.status });
-      }
-      if (!body || typeof body !== 'object') {
-        throw new StudioAiError('upstream', 'DeepSeek returned an unreadable response body.', { retryable: true });
-      }
-      usage.in += Number(body?.usage?.prompt_tokens) || 0;
-      usage.out += Number(body?.usage?.completion_tokens) || 0;
-      const content = body?.choices?.[0]?.message?.content;
-      truncated = body?.choices?.[0]?.finish_reason === 'length';
-      if (typeof content !== 'string' || !content.trim()) {
-        throw new StudioAiError('upstream', 'DeepSeek returned an empty response.', { retryable: true });
-      }
-      return content;
     }
   };
 
@@ -188,12 +172,13 @@ export async function callStudioAi({
     ok = true;
   } finally {
     if (usage.in > 0 || usage.out > 0) {
-      const cost = (usage.in * PRICE_IN_PER_M + usage.out * PRICE_OUT_PER_M) / 1e6;
+      const price = PRICES_PER_M[provider] || PRICES_PER_M.deepseek;
+      const cost = (usage.in * price.in + usage.out * price.out) / 1e6;
       await writeLedger(ledgerDb, {
-        userId: user?.id, projectId, feature, units: usage.in + usage.out,
-        metadata: { in: usage.in, out: usage.out, model, cost_usd_estimate: Number(cost.toFixed(6)), ok },
+        userId: user?.id, projectId, feature, units: usage.in + usage.out, provider,
+        metadata: { in: usage.in, out: usage.out, model: usedModel, cost_usd_estimate: Number(cost.toFixed(6)), ok },
       });
     }
   }
-  return { json, usage: { in: usage.in, out: usage.out }, model };
+  return { json, usage: { in: usage.in, out: usage.out }, model: usedModel, provider };
 }

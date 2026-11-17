@@ -204,7 +204,7 @@ test('handler: no DeepSeek key -> stage awaiting with a config message, no profi
   await runProfileJob(db, deps);
   const stage = db.t.stages.find((s) => s.stage === 'profile');
   assert.equal(stage.status, 'awaiting');
-  assert.match(stage.error, /DeepSeek API key/i);
+  assert.match(stage.error, /AI API key/i);
   assert.equal(db.t.profiles.length, 0);
   assert.equal(db.t.runs[0].status, 'awaiting');
   assert.equal(db.t.jobs.filter((j) => !['studio.init', 'studio.profile'].includes(j.job_type)).length, 0);

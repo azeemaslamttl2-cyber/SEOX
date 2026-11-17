@@ -181,3 +181,45 @@ test('a reply that is still cut off on the second try fails with a clear truncat
   const { args } = setup([cut(), cut()]);
   await assert.rejects(() => callStudioAi(args), (e) => e instanceof StudioAiError && e.code === 'invalid_output' && /cut off/i.test(e.message));
 });
+
+// --- provider switch: Claude active ---------------------------------------------------------------------------
+const claudeReply = (text, extra = {}) => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ content: [{ type: 'text', text }], usage: { input_tokens: 100, output_tokens: 50 }, model: 'claude-sonnet-5-5', stop_reason: 'end_turn', ...extra }),
+});
+
+function setupClaude(responses) {
+  const ctx = setup(responses);
+  ctx.args.deps.resolveCredentials = async () => ({ provider: 'claude', apiKey: KEY, model: 'claude-sonnet-5-5' });
+  delete ctx.args.deps.resolveKey;
+  return ctx;
+}
+
+test('claude active: request goes to Anthropic with the same prompt, ledger records claude', async () => {
+  const { calls, rows, args } = setupClaude([claudeReply(good)]);
+  const out = await callStudioAi(args);
+  assert.deepEqual(out.json, { title: 't', tags: ['x'] });
+  assert.deepEqual(out.usage, { in: 100, out: 50 });
+  assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(calls[0].headers['x-api-key'], KEY);
+  assert.ok(calls[0].body.system.startsWith('SYS'));
+  assert.equal(calls[0].body.messages[0].content, 'DATA:\n{"a":1}');
+  assert.equal(calls[0].body.model, 'claude-sonnet-5-5'); // default 'deepseek-chat' is swapped for the provider's model
+  assert.ok(rows[0].params.includes('claude'));
+  assert.ok(!rows[0].params.includes('deepseek'));
+});
+
+test('claude active: max_tokens stop triggers the shorter-reply repair message', async () => {
+  const { calls, args } = setupClaude([claudeReply('{"title":"cut', { stop_reason: 'max_tokens' }), claudeReply(good)]);
+  const out = await callStudioAi(args);
+  assert.equal(out.json.title, 't');
+  assert.match(calls[1].body.messages[2].content, /cut off|too long/i);
+});
+
+test('claude active: missing key -> no_key naming Claude', async () => {
+  const { calls, args } = setupClaude([]);
+  args.deps.resolveCredentials = async () => ({ provider: 'claude', apiKey: '', model: 'claude-sonnet-5-5' });
+  await assert.rejects(callStudioAi(args), (e) => e.code === 'no_key' && /Claude/.test(e.message));
+  assert.equal(calls.length, 0);
+});

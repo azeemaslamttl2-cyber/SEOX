@@ -1,8 +1,12 @@
 import { requireAuthenticatedUser } from "../_lib/request-auth.js";
+import { AiProviderError, callAi } from "../_lib/ai-client.js";
+import { aiNotConfiguredMessage, resolveAiCredentials } from "../_lib/ai-provider.js";
 
-// Unified AI API endpoint for Content Writer - supports OpenAI, OpenRouter, Claude, DeepSeek, and Gemini.
+// Unified AI API endpoint for Content Writer - supports OpenAI, OpenRouter and Gemini with their own keys.
+// provider "deepseek" / "claude" both mean "the system's own AI": they are served by whichever provider is
+// active in admin Settings > AI Provider, using the server-side credentials (any apiKey in the body is ignored).
 
-export default async function handler(req, res) {
+export default async function handler(req, res, deps = {}) {
     // Set CORS headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -17,8 +21,9 @@ export default async function handler(req, res) {
     }
 
     try {
+        let authUser;
         try {
-            await requireAuthenticatedUser(req);
+            authUser = await (deps.requireAuthenticatedUser || requireAuthenticatedUser)(req);
         } catch (error) {
             return res.status(error?.status || 401).json({ error: error?.message || 'Unauthorized' });
         }
@@ -37,63 +42,47 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Prompt is required' });
         }
 
-        // Gemini and DeepSeek can use server-side keys, others require user-provided keys
-        if (provider !== 'gemini' && provider !== 'deepseek' && !apiKey) {
-            const providerLabel = provider === 'claude'
-                ? 'Claude'
-                : provider === 'openrouter'
-                    ? 'OpenRouter'
-                    : provider === 'deepseek'
-                        ? 'DeepSeek'
-                        : 'OpenAI';
+        const usesSystemAi = provider === 'deepseek' || provider === 'claude';
+
+        // Gemini and the system AI (deepseek/claude) use server-side keys; the others require user-provided keys
+        if (provider !== 'gemini' && !usesSystemAi && !apiKey) {
+            const providerLabel = provider === 'openrouter' ? 'OpenRouter' : 'OpenAI';
             return res.status(400).json({ error: `${providerLabel} API key is required. Please add it in Settings.` });
         }
 
         // Route to appropriate provider
-        if (provider === 'deepseek') {
-            const deepSeekKey = apiKey || process.env.DEEPSEEK_API_KEY;
-            if (!deepSeekKey) {
-                return res.status(500).json({ error: 'DeepSeek API key not configured on server' });
+        if (usesSystemAi) {
+            const creds = await (deps.resolveAiCredentials || resolveAiCredentials)({ id: authUser?.uid }, process.env);
+            if (!creds.apiKey) {
+                return res.status(500).json({ error: aiNotConfiguredMessage(creds.provider) });
             }
 
-            const messages = [];
-
-            if (systemPrompt) {
-                messages.push({ role: 'system', content: systemPrompt });
-            }
-
-            messages.push({ role: 'user', content: prompt });
-
-            const response = await fetch('https://api.deepseek.com/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${deepSeekKey}`
-                },
-                body: JSON.stringify({
-                    model: model || 'deepseek-chat',
-                    messages: messages,
-                    temperature: temperature,
-                    max_tokens: maxTokens
-                })
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `DeepSeek API error: ${response.status}`
+            try {
+                const result = await callAi({
+                    provider: creds.provider,
+                    apiKey: creds.apiKey,
+                    model: model || creds.model,
+                    configuredModel: creds.model,
+                    system: systemPrompt,
+                    prompt,
+                    temperature,
+                    maxTokens,
+                    timeoutMs: 120000,
+                    fetchImpl: deps.fetchImpl || fetch,
                 });
+                return res.status(200).json({
+                    text: result.text,
+                    usage: result.usage,
+                    model: result.model,
+                    provider: result.provider,
+                    stopReason: result.finishReason,
+                });
+            } catch (error) {
+                if (error instanceof AiProviderError) {
+                    return res.status(error.status || (error.code === 'timeout' ? 504 : 502)).json({ error: error.message });
+                }
+                throw error;
             }
-
-            const data = await response.json();
-            const text = data.choices?.[0]?.message?.content || '';
-
-            return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'deepseek'
-            });
 
         } else if (provider === 'gemini') {
             // Gemini API (Google) - uses server-side API key
@@ -149,60 +138,6 @@ export default async function handler(req, res) {
                 usage: data.usageMetadata,
                 model: geminiModel,
                 provider: 'gemini'
-            });
-
-        } else if (provider === 'claude') {
-            // Claude (Anthropic) API
-            const messages = [{ role: 'user', content: prompt }];
-
-            const requestBody = {
-                model: model || 'claude-sonnet-4-20250514',
-                max_tokens: maxTokens || 8000,
-                messages: messages
-            };
-
-            if (systemPrompt) {
-                requestBody.system = systemPrompt;
-            }
-
-            if (temperature !== undefined) {
-                requestBody.temperature = temperature;
-            }
-
-            const response = await fetch('https://api.anthropic.com/v1/messages', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01'
-                },
-                body: JSON.stringify(requestBody)
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `Claude API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-
-            // Extract text from Claude's response format
-            let text = '';
-            if (data.content && Array.isArray(data.content)) {
-                text = data.content
-                    .filter(block => block.type === 'text')
-                    .map(block => block.text)
-                    .join('');
-            }
-
-            return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'claude',
-                stopReason: data.stop_reason
             });
 
         } else if (provider === 'openrouter') {

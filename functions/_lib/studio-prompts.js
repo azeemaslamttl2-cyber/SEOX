@@ -577,7 +577,7 @@ export async function runPrompt(job, ctx) {
       }));
     } catch (error) {
       if (error instanceof StudioAiError) {
-        if (error.code === 'no_key') return { outcome: 'awaiting', message: 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the prompt stage.' };
+        if (error.code === 'no_key') return { outcome: 'awaiting', message: 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the prompt stage.' };
         if (error.code === 'invalid_output') { feedback = [error.message]; continue; }
         if (error.retryable) return { outcome: 'retry', message: `Prompt AI call failed: ${error.message}` };
         throw permanent(`Prompt AI call failed: ${error.message}`);

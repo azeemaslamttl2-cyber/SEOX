@@ -2,11 +2,11 @@ import { configureMysqlConnection, queryOne, update } from '../../../_lib/mysql.
 import { getMySqlDocument, patchMySqlDocument } from '../../../_lib/mysql-repository.js';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../../_lib/http.js';
 import { requireUser } from '../../../_lib/auth-token.js';
+import { AiProviderError, callAi } from '../../../_lib/ai-client.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../../../_lib/ai-provider.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const MAX_PROMPT_CHARS = 60_000;
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const DEEPSEEK_MODEL = 'deepseek-chat';
 
 export const SEO_RULES = [
   {
@@ -839,47 +839,26 @@ Analyze and incorporate:
 BEGIN WRITING THE ARTICLE NOW:`;
 }
 
-async function loadDeepSeekApiKey(userId, env) {
-  if (userId && userId !== 'configured-admin') {
-    try {
-      const row = await queryOne(
-        'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-        [userId]
-      );
-      if (row?.api_key) return row.api_key;
-    } catch (error) {
-      if (error?.code !== 'ER_NO_SUCH_TABLE') throw error;
-    }
-  }
-  return env?.DEEPSEEK_API_KEY || null;
-}
-
-async function callDeepSeekAi(prompt, apiKey) {
-  if (!apiKey) {
-    fail('AI API key is not configured.', 500);
+async function callWriterAi(prompt, creds) {
+  if (!creds?.apiKey) {
+    fail(aiNotConfiguredMessage(creds?.provider), 500);
   }
 
-  const response = await fetch(DEEPSEEK_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: DEEPSEEK_MODEL,
-      messages: [{ role: 'user', content: prompt }],
+  try {
+    const result = await callAi({
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      prompt,
       temperature: 0.7,
-      max_tokens: 8000,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => '');
-    fail(`DeepSeek API failed with status ${response.status}: ${errorText || response.statusText}`, 502);
+      maxTokens: 8000,
+      timeoutMs: 120000,
+    });
+    return result.text;
+  } catch (error) {
+    if (error instanceof AiProviderError) fail(error.message, 502);
+    throw error;
   }
-
-  const data = await response.json();
-  return data?.choices?.[0]?.message?.content || '';
 }
 
 export async function onRequest({ request, env }) {
@@ -1103,8 +1082,8 @@ export async function onRequest({ request, env }) {
         fail('Prompt is too large to process.', 413);
       }
 
-      const apiKey = await loadDeepSeekApiKey(userId, env);
-      const rawText = await callDeepSeekAi(prompt, apiKey);
+      const creds = await resolveAiCredentials({ id: userId }, env);
+      const rawText = await callWriterAi(prompt, creds);
 
       const htmlContent = markdownToHtml(rawText);
       const { title: extractedTitle, html: cleanedHtml } = extractTitleAndCleanHtml(htmlContent);
@@ -1201,8 +1180,8 @@ Return ONLY a valid JSON object with this exact structure:
 Do not return explanations, descriptions, social media profiles, directories, or search engines.
 Return a clean structured JSON list of competitor URLs starting with https://.`;
 
-      const apiKey = await loadDeepSeekApiKey(userId, env);
-      const rawText = await callDeepSeekAi(prompt, apiKey);
+      const creds = await resolveAiCredentials({ id: userId }, env);
+      const rawText = await callWriterAi(prompt, creds);
 
       let discoveredUrls = [];
       try {

@@ -37,8 +37,8 @@ async function integrations({ db, env, deps }, userId, projectId) {
   out.deepseek = await (async () => {
     try {
       const key = await (deps.resolveDeepSeekApiKey || resolveDeepSeekApiKey)({ id: userId }, env);
-      return key ? { status: 'connected', detail: 'API key present' } : { status: 'not_configured', detail: 'DeepSeek API key is not configured' };
-    } catch { return { status: 'error', detail: 'Could not read DeepSeek status' }; }
+      return key ? { status: 'connected', detail: 'API key present' } : { status: 'not_configured', detail: 'AI API key is not configured for the active provider' };
+    } catch { return { status: 'error', detail: 'Could not read the AI provider status' }; }
   })();
   out.serp = await (async () => {
     try {

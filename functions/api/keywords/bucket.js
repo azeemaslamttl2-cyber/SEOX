@@ -1,6 +1,6 @@
 import { configureMysqlConnection } from "../../_lib/mysql.js";
 import { requireAuthenticatedUser } from "../../_lib/request-auth.js";
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from "../../_lib/deepseek-key.js";
+import { aiNotConfiguredMessage, resolveCredentialsFromDeps } from "../../_lib/ai-provider.js";
 import { generateKeywordsWithDeepSeek } from "../../_lib/deepseek-keywords.js";
 import { loadKeywordBucket, saveKeywordBucket } from "../../_lib/keyword-bucket-store.js";
 
@@ -34,7 +34,7 @@ const bucketBody = (bucket) => ({
 });
 
 export async function onRequest({ request, env }, deps = {}) {
-  const d = { loadKeywordBucket, saveKeywordBucket, resolveDeepSeekApiKey, generateKeywordsWithDeepSeek, ...deps };
+  const d = { loadKeywordBucket, saveKeywordBucket, generateKeywordsWithDeepSeek, ...deps };
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (request.method !== "POST" && request.method !== "GET") return json({ success: false, error: "Method not allowed" }, 405);
 
@@ -59,18 +59,21 @@ export async function onRequest({ request, env }, deps = {}) {
     const domain = normalizeDomain(body?.domain);
     if (!domain) return json({ success: false, error: "The selected project has no website domain." }, 400);
 
-    let apiKey = "";
+    let creds = { provider: "deepseek", apiKey: "" };
     try {
-      apiKey = await d.resolveDeepSeekApiKey({ id: user.uid }, env);
+      creds = await resolveCredentialsFromDeps(d, { id: user.uid }, env);
     } catch (error) {
-      console.error("DeepSeek key lookup failed:", error?.message || error);
+      console.error("AI key lookup failed:", error?.message || error);
     }
-    if (!apiKey) return json({ success: false, error: DEEPSEEK_NOT_CONFIGURED, code: "DEEPSEEK_NOT_CONFIGURED" }, 503);
+    const { apiKey, provider } = creds;
+    if (!apiKey) return json({ success: false, error: aiNotConfiguredMessage(provider), code: "DEEPSEEK_NOT_CONFIGURED" }, 503);
 
     let keywords;
     try {
       keywords = await d.generateKeywordsWithDeepSeek({
         apiKey,
+        provider,
+        model: creds.model,
         mode: "domain",
         query: domain,
         countryName: "United States",

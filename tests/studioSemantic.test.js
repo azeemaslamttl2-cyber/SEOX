@@ -117,7 +117,7 @@ test('missing AI key: AI-required tools are not run and the stage is awaiting; e
   for (const t of ['entities_generator', 'grammar', 'unique_ngrams', 'skip_gram']) {
     assert.ok(!names.includes(t), t);
     assert.equal(row(db, t).status, 'pending');
-    assert.match(row(db, t).error, /DeepSeek API key/);
+    assert.match(row(db, t).error, /AI API key/);
   }
   for (const t of ['entities_extractor', 'ngrams', 'nlp']) assert.equal(row(db, t).status, 'done');
   assert.equal(stage(db).status, 'awaiting');
@@ -213,4 +213,14 @@ test('API: GET shape, ownership 404, topic must belong to project, retry enqueue
   assert.equal(r.status, 202);
   assert.equal(db.t.jobs.length, before + 1);
   assert.deepEqual(JSON.parse(db.t.jobs.at(-1).payload).tools, ['nlp']);
+});
+
+test('claude active: AI tools receive the provider with the key, never a bare string that would go to DeepSeek', async () => {
+  const { db } = await setup();
+  const { services, calls } = fakeServices();
+  const creds = { provider: 'claude', apiKey: 'sk-ant-test', model: 'claude-sonnet-5-5' };
+  await drain(db, { semanticServices: services, resolveAiCredentials: async () => creds });
+  const grammar = calls.find((c) => c.name === 'grammar');
+  assert.deepEqual(grammar.arg.apiKey, creds);
+  assert.equal(row(db, 'grammar').status, 'done');
 });

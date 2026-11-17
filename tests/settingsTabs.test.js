@@ -57,7 +57,7 @@ test("the settings categories are not collapsed back into three tabs", () => {
   // appended as an optional integration panel; further integrations belong on
   // the end too, not interleaved.
   assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "deepseek"]);
-  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek", "jira", "security"]);
+  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek", "ai-provider", "jira", "security"]);
 });
 
 test("the integration tabs render their existing panels rather than new storage", () => {
@@ -85,7 +85,9 @@ test("unknown, legacy and empty tab values resolve to a real tab", () => {
   assert.equal(resolveTabId("oauth"), "google");
   assert.equal(resolveTabId("gsc"), "google");
   assert.equal(resolveTabId("payments"), "stripe");
-  assert.equal(resolveTabId("ai"), "deepseek");
+  assert.equal(resolveTabId("ai"), "ai-provider");
+  assert.equal(resolveTabId("claude"), "ai-provider");
+  assert.equal(resolveTabId("deepseek"), "deepseek");
   assert.equal(resolveTabId("STRIPE"), "stripe");
 });
 
@@ -196,6 +198,7 @@ test("settings inputs carry a surface of their own, not an inherited one", () =>
   for (const file of [
     "../src/pages/settings/panels/AppCredentialsPanel.jsx",
     "../src/pages/settings/panels/DeepSeekPanel.jsx",
+    "../src/pages/settings/panels/AiProviderPanel.jsx",
   ]) {
     const source = fs.readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /bg-black\//, `${file} uses an unstyled input surface`);
@@ -228,4 +231,10 @@ test("the quiet actions are not painted as primary buttons", () => {
 test("Stripe onboarding returns to the Stripe tab of the settings page", () => {
   assert.match(stripeApiSource, /\/settings\/general\?tab=stripe&stripe=return/);
   assert.match(stripeApiSource, /\/settings\/general\?tab=stripe&stripe=refresh/);
+});
+
+test("the AI Provider tab owns exactly the three provider settings", () => {
+  const tab = getTab("ai-provider");
+  assert.equal(tab.panel, "ai-provider");
+  assert.deepEqual(keysForTab(tab), ["ai_provider", "claude_api_key", "claude_model"]);
 });

@@ -11,7 +11,7 @@ import { registerHandler } from './studio-jobs.js';
 import { jobKey } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
 import { getStudioSettings } from './studio-settings.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { runners, withTimeout, TOOL_TIMEOUT_MS, SLICE_BUDGET_MS, TEXT_CAP_TOTAL } from './studio-semantic.js';
 import { keywordHash, TEXT_MODULES, analysisServices, isNoDataError } from './studio-keyword-analysis.js';
 
@@ -56,7 +56,10 @@ export async function runCompetitorAnalysis(job, ctx) {
   const hash = keywordHash(keyword);
   const existing = new Map((await loadCompetitorAnalysis(db, userId, projectId, topicId)).map((r) => [`${r.competitor_page_id}:${r.module}`, r]));
   const force = job.payload?.force === true;
-  const apiKey = await (deps.resolveKey || resolveDeepSeekApiKey)({ id: userId }, env || {});
+  // The AI credential is the active provider's { provider, apiKey, model } (or '' when it has no key); the
+  // src/lib services take it as their opaque `apiKey` option so the right provider is called.
+  const aiCreds = await resolveCredentialsFromDeps(deps, { id: userId }, env || {});
+  const apiKey = aiCreds.apiKey ? aiCreds : '';
   const run = runners(analysisServices(deps));
 
   const store = (page, module, status, result, error) =>

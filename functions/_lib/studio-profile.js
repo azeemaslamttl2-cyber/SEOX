@@ -336,7 +336,7 @@ export async function buildBusinessProfile({ db = defaultDb, env = {}, userId, p
 
 const permanent = (message) => Object.assign(new Error(message), { retryable: false });
 
-export const NO_KEY_MESSAGE = 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the profile stage.';
+export const NO_KEY_MESSAGE = 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the profile stage.';
 
 function nextJobs(runId) {
   void runId;

@@ -1,4 +1,4 @@
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from "./deepseek-key.js";
+import { aiNotConfiguredMessage, resolveCredentialsFromDeps } from "./ai-provider.js";
 import { generateKeywordsWithDeepSeek } from "./deepseek-keywords.js";
 import { saveKeywordSearch, loadKeywordSearch } from "./keyword-research-store.js";
 import { DATAFORSEO_LOCATIONS } from "../../src/lib/keywordTools.js";
@@ -36,7 +36,6 @@ export function parseResearchInput(body) {
 }
 
 const defaultDeps = {
-  resolveDeepSeekApiKey,
   generateKeywordsWithDeepSeek,
   saveKeywordSearch,
   loadKeywordSearch,
@@ -56,18 +55,21 @@ function failure(error, status, code) {
 export async function runKeywordResearch({ mode, query, location, language, userId, projectId = "", env }, deps = {}) {
   const d = { ...defaultDeps, ...deps };
 
-  let apiKey = "";
+  let creds = { provider: "deepseek", apiKey: "" };
   try {
-    apiKey = await d.resolveDeepSeekApiKey({ id: userId }, env);
+    creds = await resolveCredentialsFromDeps(d, { id: userId }, env);
   } catch (error) {
-    console.error("DeepSeek key lookup failed:", error?.message || error);
+    console.error("AI key lookup failed:", error?.message || error);
   }
-  if (!apiKey) return failure(DEEPSEEK_NOT_CONFIGURED, 503, "DEEPSEEK_NOT_CONFIGURED");
+  const { apiKey, provider } = creds;
+  if (!apiKey) return failure(aiNotConfiguredMessage(provider), 503, "DEEPSEEK_NOT_CONFIGURED");
 
   let fresh;
   try {
     fresh = await d.generateKeywordsWithDeepSeek({
       apiKey,
+      provider,
+      model: creds.model,
       mode,
       query,
       countryName: location.country,

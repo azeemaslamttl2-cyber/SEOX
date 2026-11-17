@@ -1,6 +1,6 @@
 import { configureMysqlConnection } from "../../_lib/mysql.js";
 import { requireAuthenticatedUser } from "../../_lib/request-auth.js";
-import { DEEPSEEK_NOT_CONFIGURED, resolveDeepSeekApiKey } from "../../_lib/deepseek-key.js";
+import { aiNotConfiguredMessage, resolveCredentialsFromDeps } from "../../_lib/ai-provider.js";
 import { analyseBatch, contentIdeas, synthesise } from "../../_lib/keyword-ai/deepseek.js";
 import { MAX_SYNTHESIS_KEYWORDS, INTENTS, PRIORITIES, sanitizeKeywords } from "../../_lib/keyword-ai/schema.js";
 import {
@@ -27,7 +27,7 @@ const pick = (value, allowed) => allowed.find((item) => item.toLowerCase() === S
 
 export async function onRequest({ request, env }, deps = {}) {
   const d = {
-    resolveDeepSeekApiKey, analyseBatch, synthesise, contentIdeas,
+    analyseBatch, synthesise, contentIdeas,
     saveAnalysis, loadLatestAnalysis, addSavedKeywords, listSavedKeywords, removeSavedKeyword,
     ...deps,
   };
@@ -83,19 +83,20 @@ export async function onRequest({ request, env }, deps = {}) {
     if (action !== "analyze" && action !== "synthesize" && action !== "ideas") return json({ success: false, error: "Unknown action." }, 400);
     if (!seed) return json({ success: false, error: "Seed keyword is required." }, 400);
 
-    let apiKey = "";
+    let creds = { provider: "deepseek", apiKey: "" };
     try {
-      apiKey = await d.resolveDeepSeekApiKey({ id: user.uid }, env);
+      creds = await resolveCredentialsFromDeps(d, { id: user.uid }, env);
     } catch (error) {
-      console.error("DeepSeek key lookup failed:", error?.message || error);
+      console.error("AI key lookup failed:", error?.message || error);
     }
-    if (!apiKey) return json({ success: false, error: DEEPSEEK_NOT_CONFIGURED, code: "DEEPSEEK_NOT_CONFIGURED" }, 503);
+    const { apiKey, provider } = creds;
+    if (!apiKey) return json({ success: false, error: aiNotConfiguredMessage(provider), code: "DEEPSEEK_NOT_CONFIGURED" }, 503);
 
     try {
       if (action === "analyze") {
         const keywords = sanitizeKeywords(body?.keywords);
         if (!keywords.length) return json({ success: false, error: "No keywords to analyse." }, 400);
-        return json({ success: true, analysed: await d.analyseBatch({ apiKey, seed, keywords }) });
+        return json({ success: true, analysed: await d.analyseBatch({ apiKey, provider, model: creds.model, seed, keywords }) });
       }
       if (action === "synthesize") {
         const analysed = sanitizeKeywords(body?.keywords, MAX_SYNTHESIS_KEYWORDS).map((k, i) => ({
@@ -104,11 +105,11 @@ export async function onRequest({ request, env }, deps = {}) {
           priority: pick(body.keywords[i]?.priority, PRIORITIES) || "Low",
         }));
         if (!analysed.length) return json({ success: false, error: "No analysed keywords." }, 400);
-        return json({ success: true, plan: await d.synthesise({ apiKey, seed, analysed }) });
+        return json({ success: true, plan: await d.synthesise({ apiKey, provider, model: creds.model, seed, analysed }) });
       }
       const keyword = text(body?.keyword, 120);
       if (!keyword) return json({ success: false, error: "Keyword is required." }, 400);
-      return json({ success: true, ...(await d.contentIdeas({ apiKey, seed, keyword, intent: pick(body?.intent, INTENTS) })) });
+      return json({ success: true, ...(await d.contentIdeas({ apiKey, provider, model: creds.model, seed, keyword, intent: pick(body?.intent, INTENTS) })) });
     } catch (error) {
       console.error(`Keyword AI ${action} failed:`, error?.message || error);
       return json({ success: false, error: error?.message || "DeepSeek analysis failed.", code: "DEEPSEEK_FAILED" }, 502);

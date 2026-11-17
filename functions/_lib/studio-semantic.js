@@ -13,7 +13,7 @@ import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { extractContentEntities } from '../../src/lib/entitiesExtractorService.js';
 import { generateEntityGroups } from '../../src/lib/entitiesGeneratorService.js';
 import { extractContentNgrams } from '../../src/lib/ngramsService.js';
@@ -27,7 +27,7 @@ export const TOOLS = ['entities_extractor', 'entities_generator', 'ngrams', 'nlp
 export const AI_REQUIRED = new Set(['entities_generator', 'grammar', 'unique_ngrams', 'skip_gram']);
 export const TEXT_CAP_TOTAL = 80000;
 export const SLICE_BUDGET_MS = 60000;
-export const NO_KEY_MESSAGE = 'DeepSeek API key is not configured. Add it in DeepSeek Settings, then retry the semantic tools.';
+export const NO_KEY_MESSAGE = 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the semantic tools.';
 
 const permanent = (message) => Object.assign(new Error(message), { retryable: false });
 const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -208,7 +208,10 @@ export async function runSemantic(job, ctx) {
   const existing = await loadSemanticRows(db, topicId);
   const todo = TOOLS.filter((t) => (forced?.length ? forced.includes(t) : existing.get(t)?.status !== 'done'));
 
-  const apiKey = await (deps.resolveKey || resolveDeepSeekApiKey)({ id: userId }, env || {});
+  // The AI credential is the active provider's { provider, apiKey, model } (or '' when it has no key); the
+  // src/lib services take it as their opaque `apiKey` option so the right provider is called.
+  const aiCreds = await resolveCredentialsFromDeps(deps, { id: userId }, env || {});
+  const apiKey = aiCreds.apiKey ? aiCreds : '';
   const pages = await loadCompetitorPages(db, userId, projectId, topicId);
   const needsText = todo.some((t) => ['entities_extractor', 'ngrams', 'nlp'].includes(t));
   const corpus = needsText ? await buildCorpus(db, userId, projectId, topic, pages) : '';

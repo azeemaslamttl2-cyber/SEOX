@@ -47,6 +47,7 @@ import { onRequest as jiraWebhookOnRequest } from "./functions/api/jira/webhook.
 import { onRequest as jiraJobsOnRequest } from "./functions/api/jira/jobs.js";
 import { onRequest as wordpressSecurityOnRequest } from "./functions/api/tech-seo/wordpress-security.js";
 import { onRequest as deepseekSettingsOnRequest } from "./functions/api/deepseek-settings.js";
+import { onRequest as deepseekHandlerOnRequest } from "./functions/api/deepseek.js";
 import { onRequest as pagespeedOnRequest } from "./functions/api/pagespeed.js";
 import { onRequest as speedOnRequest } from "./functions/api/tech-seo/speed.js";
 import { onRequest as screamingFrogOnRequest } from "./functions/api/tech-seo/screaming-frog.js";
@@ -248,130 +249,32 @@ function proxyApiPlugin() {
   };
 }
 
-/* ── DeepSeek API middleware (for AI-powered content tools) ── */
+/* ── AI API middleware (for AI-powered content tools) ──
+   /api/deepseek and /api/connect-deepseek are served by the shared handler, which uses whichever AI provider
+   (DeepSeek or Claude) is active in admin Settings > AI Provider. No provider is called from this file. */
 function registerDeepseekMiddleware(server) {
-  const handleDeepSeekRequest = async (req, res) => {
-        // CORS headers
-        res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
-        if (req.method === "OPTIONS") {
-          res.statusCode = 200;
-          return res.end();
-        }
-
-        if (req.method !== "POST") {
-          return sendJson(res, 405, { error: "Method not allowed" });
-        }
-
-        try {
-          await verifyDevApiRequest(req);
-        } catch (error) {
-          return sendUnauthorized(res, error);
-        }
-
-        // Read env using dotenv-style loading
-        const env = loadEnv("development", process.cwd(), "");
-        const apiKey = env.DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY;
-
-        if (!apiKey) {
-          return sendJson(res, 500, {
-            error:
-              "DeepSeek API key not configured. Add DEEPSEEK_API_KEY to your .env file.",
-          });
-        }
-
-        // Parse JSON body
-        const body = await new Promise((resolve) => {
-          let data = "";
-          req.on("data", (chunk) => (data += chunk));
-          req.on("end", () => {
-            try {
-              resolve(JSON.parse(data));
-            } catch {
-              resolve({});
-            }
-          });
-        });
-
-        const {
-          prompt,
-          systemInstruction,
-          responseMimeType,
-          temperature = 0.7,
-          maxTokens = 8192,
-        } = body;
-
-        if (!prompt) {
-          return sendJson(res, 400, { error: "Prompt is required" });
-        }
-
-        try {
-          const wantsJson = responseMimeType === "application/json";
-          const systemMessages = [];
-          if (systemInstruction) systemMessages.push(systemInstruction);
-          if (wantsJson) systemMessages.push("Return valid JSON only.");
-
-          const messages = [];
-          if (systemMessages.length > 0) {
-            messages.push({
-              role: "system",
-              content: systemMessages.join("\n\n"),
-            });
-          }
-          messages.push({ role: "user", content: prompt });
-
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 60000);
-
-          const response = await fetch(
-            "https://api.deepseek.com/chat/completions",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${apiKey}`,
-              },
-              body: JSON.stringify({
-                model: "deepseek-chat",
-                messages,
-                temperature,
-                max_tokens: maxTokens,
-                stream: false,
-              }),
-              signal: controller.signal,
-            }
-          );
-          clearTimeout(timeoutId);
-
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            return sendJson(res, response.status, {
-              error:
-                errorData.error?.message ||
-                `DeepSeek API error: ${response.status}`,
-            });
-          }
-
-          const data = await response.json();
-          const text = data.choices?.[0]?.message?.content || "";
-
-          sendJson(res, 200, {
-            text,
-            usage: data.usage,
-            model: data.model,
-          });
-        } catch (error) {
-          console.error("DeepSeek API error:", error);
-          sendJson(res, 500, {
-            error: error?.message || "Failed to call DeepSeek API",
-          });
-        }
+  const handleAiRequest = (mountPath) => async (req, res) => {
+    try {
+      const rawBody = await readRawBody(req);
+      const headers = new Headers();
+      Object.entries(req.headers || {}).forEach(([key, value]) => {
+        if (Array.isArray(value)) headers.set(key, value.join(", "));
+        else if (value !== undefined) headers.set(key, String(value));
+      });
+      const request = new Request(mountedUrl(req, mountPath), {
+        method: req.method || "GET",
+        headers,
+        body: rawBody && req.method !== "GET" && req.method !== "HEAD" ? rawBody : undefined,
+      });
+      const response = await deepseekHandlerOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, { error: error?.message || "AI request failed" });
+    }
   };
 
-  server.middlewares.use("/api/deepseek", handleDeepSeekRequest);
-  server.middlewares.use("/api/connect-deepseek", handleDeepSeekRequest);
+  server.middlewares.use("/api/deepseek", handleAiRequest("/api/deepseek"));
+  server.middlewares.use("/api/connect-deepseek", handleAiRequest("/api/connect-deepseek"));
 }
 
 function deepseekApiPlugin() {

@@ -1,10 +1,9 @@
 import { tuneOutboundNetworking } from "./google-fetch.js";
+import { callAi } from "./ai-client.js";
 
-// DeepSeek fallback for keyword research. DeepSeek has no live search data, so
+// AI fallback for keyword research (runs on the active AI provider). The model has no live search data, so
 // every figure it returns is an estimate and the caller marks it as such.
 
-const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
-const DEEPSEEK_MODEL = "deepseek-chat";
 const MAX_KEYWORDS = 60;
 const COMPETITION_LEVELS = new Set(["LOW", "MEDIUM", "HIGH"]);
 
@@ -49,7 +48,7 @@ export function parseDeepSeekKeywords(text) {
   return results;
 }
 
-export async function generateKeywordsWithDeepSeek({ apiKey, mode, query, countryName, languageCode }) {
+export async function generateKeywordsWithDeepSeek({ apiKey, provider = "deepseek", model, mode, query, countryName, languageCode }) {
   const subject = mode === "domain"
     ? `the website ${query} (keywords it likely ranks for or should target)`
     : `the seed keyword(s) "${query}" (related, long-tail and question keywords)`;
@@ -60,25 +59,14 @@ export async function generateKeywordsWithDeepSeek({ apiKey, mode, query, countr
     `Order by relevance. These are estimates, not measured data.`;
 
   await tuneOutboundNetworking();
-  const response = await fetch(DEEPSEEK_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: DEEPSEEK_MODEL,
-      messages: [
-        { role: "system", content: "You are an SEO keyword research assistant. Return valid JSON only." },
-        { role: "user", content: prompt },
-      ],
-      temperature: 0.4,
-      max_tokens: 4096,
-      response_format: { type: "json_object" },
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(60000),
+  const { text } = await callAi({
+    provider, apiKey, model,
+    system: "You are an SEO keyword research assistant.",
+    prompt,
+    temperature: 0.4,
+    maxTokens: 4096,
+    json: true,
+    timeoutMs: 60000,
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `DeepSeek API error: ${response.status}`);
-  }
-  return parseDeepSeekKeywords(data?.choices?.[0]?.message?.content);
+  return parseDeepSeekKeywords(text);
 }
