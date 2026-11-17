@@ -41,7 +41,8 @@ test('claude request shape', async () => {
   assert.match(calls[0].body.system, /^sys/);
   assert.match(calls[0].body.system, /valid JSON only/i);
   assert.equal(calls[0].body.max_tokens, 4096);
-  assert.equal(calls[0].body.temperature, 1);
+  // Current Claude models reject `temperature` (400 "temperature is deprecated for this model"), so it is never sent.
+  assert.ok(!('temperature' in calls[0].body), 'temperature must not be sent to Claude');
   assert.equal(calls[0].body.response_format, undefined);
   assert.deepEqual(calls[0].body.messages, [{ role: 'user', content: 'hi' }]);
   assert.equal(calls[0].body.model, DEFAULT_MODELS.claude);

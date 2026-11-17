@@ -128,11 +128,12 @@ function buildDeepSeekRequest({ apiKey, model, system, turns, temperature, maxTo
   };
 }
 
-function buildClaudeRequest({ apiKey, model, system, turns, temperature, maxTokens, json }) {
+// `temperature` is intentionally not sent: current Claude models reject it with a 400
+// ("`temperature` is deprecated for this model"), and the API default is fine for these tasks.
+function buildClaudeRequest({ apiKey, model, system, turns, maxTokens, json }) {
   const body = {
     model,
     max_tokens: maxTokens,
-    temperature: clamp(temperature, 0.7, 0, 1),
     messages: turns,
   };
   const sys = joinSystem(system, json);
