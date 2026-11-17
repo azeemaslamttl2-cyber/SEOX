@@ -48,6 +48,7 @@ import { onRequest as jiraJobsOnRequest } from "./functions/api/jira/jobs.js";
 import { onRequest as wordpressSecurityOnRequest } from "./functions/api/tech-seo/wordpress-security.js";
 import { onRequest as deepseekSettingsOnRequest } from "./functions/api/deepseek-settings.js";
 import { onRequest as nlpEntitiesOnRequest } from "./functions/api/nlp/entities.js";
+import { onRequest as nlpKeywordsOnRequest } from "./functions/api/nlp/keywords.js";
 import { onRequest as deepseekHandlerOnRequest } from "./functions/api/deepseek.js";
 import { onRequest as pagespeedOnRequest } from "./functions/api/pagespeed.js";
 import { onRequest as speedOnRequest } from "./functions/api/tech-seo/speed.js";
@@ -1047,16 +1048,23 @@ function internalLinksApiPlugin() {
   };
 }
 
+const NLP_ROUTES = {
+  "/api/nlp/entities": nlpEntitiesOnRequest,
+  "/api/nlp/keywords": nlpKeywordsOnRequest,
+};
+
 function registerNlpEntitiesMiddleware(server) {
-  server.middlewares.use("/api/nlp/entities", async (req, res) => {
-    try {
-      const request = await createWebRequest(req, "/api/nlp/entities");
-      const response = await nlpEntitiesOnRequest({ request, env: loadDevApiEnv() });
-      await sendWebResponse(res, response);
-    } catch (error) {
-      sendJson(res, error?.status || 500, { error: "Entity extraction failed" });
-    }
-  });
+  for (const [mountPath, handler] of Object.entries(NLP_ROUTES)) {
+    server.middlewares.use(mountPath, async (req, res) => {
+      try {
+        const request = await createWebRequest(req, mountPath);
+        const response = await handler({ request, env: loadDevApiEnv() });
+        await sendWebResponse(res, response);
+      } catch (error) {
+        sendJson(res, error?.status || 500, { error: "NLP request failed" });
+      }
+    });
+  }
 }
 
 function nlpEntitiesApiPlugin() {

@@ -61,8 +61,9 @@ export function extractNgramsFromText(text) {
   };
 }
 
-export function extractNlpKeywords(text) {
-  const entities = extractEntitiesFromText(text, 20);
+// `entities` may be supplied by a smarter engine (spaCy + BERT on the server); otherwise the regex extractor runs.
+export function extractNlpKeywords(text, entities = null) {
+  entities = Array.isArray(entities) && entities.length ? entities : extractEntitiesFromText(text, 20);
   const ngrams = extractNgramsFromText(text);
   const merged = [
     ...entities.map((item) => ({

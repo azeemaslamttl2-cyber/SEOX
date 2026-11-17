@@ -40,7 +40,18 @@ export async function extractContentNlpKeywords(options = {}) {
 
   const source = await getSourceText({ mode, text, url, fetchHtml: options.fetchHtml });
   const joined = joinSource(source);
-  const keywords = extractNlpKeywords(joined) || [];
+
+  // Optional server-side NLP engine for the entity part. Any failure or empty answer keeps the local extractor.
+  let smart = null;
+  if (typeof options.nlp === "function") {
+    try {
+      const found = await options.nlp(joined, 20);
+      if (Array.isArray(found) && found.length) smart = found;
+    } catch {
+      smart = null;
+    }
+  }
+  const keywords = extractNlpKeywords(joined, smart) || [];
 
   const types = Array.from(new Set(keywords.map((item) => item.type)));
   const sentiments = Array.from(new Set(keywords.map((item) => item.sentiment)));
@@ -49,6 +60,7 @@ export async function extractContentNlpKeywords(options = {}) {
     mode,
     url,
     characters: joined.length,
+    engine: smart ? smart.engine || "nlp" : "local",
     keywords,
     keywordCount: keywords.length,
     types,

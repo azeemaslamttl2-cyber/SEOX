@@ -2,6 +2,14 @@ import { useState } from "react";
 import { Brain, Globe, Type, Zap } from "lucide-react";
 import { nlpData } from "../../data/contentData.js";
 import { extractContentNlpKeywords } from "../../lib/nlpService.js";
+import { fetchServerNlp } from "../../lib/serverNlp.js";
+
+// Server engine first (spaCy + BERT entity types); the in-browser extractor is the fallback.
+async function extractKeywords({ mode, text, url }) {
+  const data = await fetchServerNlp("/api/nlp/keywords", { mode, text, url });
+  if (Array.isArray(data?.keywords) && data.keywords.length) return data;
+  return extractContentNlpKeywords({ mode, text, url });
+}
 
 export default function NLPExtractor() {
   const d = nlpData;
@@ -14,7 +22,7 @@ export default function NLPExtractor() {
   async function handleExtract() {
     setLoading(true);
     try {
-      const result = await extractContentNlpKeywords({ mode, text, url });
+      const result = await extractKeywords({ mode, text, url });
       setResults(result.keywords);
     } catch {
       setResults([]);

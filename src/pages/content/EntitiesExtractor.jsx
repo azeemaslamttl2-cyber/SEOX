@@ -6,27 +6,13 @@ import {
 } from "lucide-react";
 import { entitiesExtractorData } from "../../data/contentData.js";
 import { extractContentEntities } from "../../lib/entitiesExtractorService.js";
-import { getSessionToken } from "../../lib/authSession.js";
+import { fetchServerNlp } from "../../lib/serverNlp.js";
 
 // Prefer the server engine (spaCy + BERT named-entity recognition); if it is unavailable for any reason the
 // page extracts in the browser exactly as it always has, so this can never make the tool fail.
 async function extractEntities({ mode, content, urls }) {
-  try {
-    const token = getSessionToken();
-    if (token) {
-      const response = await fetch("/api/nlp/entities", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, content, urls }),
-      });
-      if (response.ok) {
-        const payload = await response.json();
-        if (Array.isArray(payload?.data?.entities) && payload.data.entities.length) return payload.data;
-      }
-    }
-  } catch {
-    // fall through to the in-browser extractor
-  }
+  const data = await fetchServerNlp("/api/nlp/entities", { mode, content, urls });
+  if (Array.isArray(data?.entities) && data.entities.length) return data;
   return extractContentEntities({ mode, content, urls });
 }
 

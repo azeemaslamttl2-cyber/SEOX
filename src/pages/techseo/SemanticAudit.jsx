@@ -27,6 +27,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { csvEscape, extractEntitiesFromText, extractNgramsFromText } from "../../lib/contentTools.js";
+import { fetchServerEntities } from "../../lib/serverNlp.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
@@ -530,7 +531,8 @@ function buildCompetitorBenchmark(keyword, wordCount, relevantCount, seoScore, s
   };
 }
 
-function buildSemanticResult(targetUrl, crawlData, html) {
+// `serverEntities` (optional) are spaCy + BERT entities from the server; without them the local extractor is used.
+function buildSemanticResult(targetUrl, crawlData, html, serverEntities = null) {
   const doc = parseDocument(html);
   const finalUrl = crawlData.finalUrl || crawlData.url || targetUrl;
   const audit = crawlData.audit || {};
@@ -556,7 +558,7 @@ function buildSemanticResult(targetUrl, crawlData, html) {
     imageAlts: imageAlts.map((item) => item.alt),
   });
   const targetKeyword = relevantKeywords[0]?.keyword || pageHost(finalUrl) || "page topic";
-  const entities = extractEntitiesFromText(plainText, 12).map((item) => ({
+  const entities = (serverEntities?.length ? serverEntities.slice(0, 12) : extractEntitiesFromText(plainText, 12)).map((item) => ({
     entity: item.entity,
     correspondingTerm: item.entity.toLowerCase(),
     englishLogin: item.type,
@@ -694,7 +696,8 @@ export default function SemanticAudit() {
 
       const finalUrl = crawlData.finalUrl || crawlData.url || target;
       const html = await fetchPageHtml(finalUrl);
-      const next = buildSemanticResult(finalUrl, crawlData, html);
+      const serverEntities = await fetchServerEntities(extractVisibleText(parseDocument(html), html), 12);
+      const next = buildSemanticResult(finalUrl, crawlData, html, serverEntities);
 
       await saveResult(next);
       setLinkPage(1);

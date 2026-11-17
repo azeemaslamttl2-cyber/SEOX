@@ -122,7 +122,7 @@ export function runners(svc) {
     },
     nlp: async ({ corpus }) => {
       if (!corpus) fail('No competitor or own page text is available to analyse.');
-      const data = await svc.extractContentNlpKeywords({ mode: 'text', text: corpus });
+      const data = await svc.extractContentNlpKeywords({ mode: 'text', text: corpus, nlp: (text, limit) => extractEntitiesViaNlp(text, { limit }) });
       if (!nonEmpty(data?.keywords)) fail('NLP keyword extraction returned no keywords.');
       return { source: 'local', data };
     },
