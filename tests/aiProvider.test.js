@@ -98,3 +98,13 @@ test('the legacy resolveDeepSeekApiKey export is DeepSeek-only (unknown consumer
   // configured-admin skips the DB, so only the env fallback applies
   assert.equal(await resolveDeepSeekApiKey({ id: 'configured-admin' }, { DEEPSEEK_API_KEY: 'e' }), 'e');
 });
+
+import { validateClaudeKeyFormat } from '../functions/_lib/ai-provider.js';
+
+test('validateClaudeKeyFormat accepts sk-ant- secrets and explains the key-ID mix-up', () => {
+  assert.equal(validateClaudeKeyFormat('sk-ant-api03-abcdef'), '');
+  assert.equal(validateClaudeKeyFormat(''), ''); // blank = leave unchanged / clear, handled elsewhere
+  assert.match(validateClaudeKeyFormat('apikey_012tVNr4CETqXiqoqhQs1j23'), /key ID.*secret key.*sk-ant-/is);
+  assert.match(validateClaudeKeyFormat('sk-1234567890abcdef'), /sk-ant-/);
+  assert.match(validateClaudeKeyFormat('sk-ant-has space'), /spaces/i);
+});

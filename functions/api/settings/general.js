@@ -12,7 +12,7 @@ import {
   getAdminSetting,
   saveAdminSettings,
 } from "../../_lib/app-settings.js";
-import { getActiveProvider, validateAiProviderChange } from "../../_lib/ai-provider.js";
+import { getActiveProvider, validateAiProviderChange, validateClaudeKeyFormat } from "../../_lib/ai-provider.js";
 
 const DEFINITION_BY_KEY = new Map(SETTING_DEFINITIONS.map((item) => [item.key, item]));
 
@@ -25,6 +25,8 @@ const URI_KEYS = new Set([
 function validate(key, value) {
   if (!value) return "";
   if (value.length > 1000) return `${DEFINITION_BY_KEY.get(key).label} is too long.`;
+
+  if (key === "claude_api_key") return validateClaudeKeyFormat(value);
 
   if (URI_KEYS.has(key)) {
     try {

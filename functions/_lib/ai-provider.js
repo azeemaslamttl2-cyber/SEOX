@@ -98,3 +98,15 @@ export async function resolveContentAi(user, env, deps = {}) {
     notConfigured: aiNotConfiguredMessage(creds.provider),
   };
 }
+
+/** Catches the common paste mistake: the console shows an API key ID (apikey_...) next to the secret (sk-ant-...). */
+export function validateClaudeKeyFormat(value) {
+  const key = String(value || '').trim();
+  if (!key) return '';
+  if (/^apikey_/i.test(key)) {
+    return 'That is the API key ID, not the secret key. Paste the secret key that starts with sk-ant- (shown only once when the key is created; create a new key if you did not save it).';
+  }
+  if (/\s/.test(key)) return 'The Claude API key must not contain spaces or line breaks.';
+  if (!key.startsWith('sk-ant-')) return 'A Claude API key starts with sk-ant-.';
+  return '';
+}
