@@ -66,6 +66,11 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(expand_to_word("the Pichai", 6, 10), (4, 10))                  # start inside a word
         self.assertEqual(expand_to_word("a-b", 0, 1), (0, 1))                           # punctuation is a boundary
 
+    def test_generic_seo_jargon_is_never_an_entity_even_when_bert_is_confident(self):
+        bert = [b("SEO", "ORG", score=0.98), b("SERP", "MISC", score=0.9, start=10), b("Semrush", "ORG", start=20), b("API", "MISC", start=30)]
+        names = [e["entity"] for e in merge_entities(bert, [], limit=10)]
+        self.assertEqual(names, ["Semrush"])
+
     def test_clean_text(self):
         self.assertEqual(clean_text("  the Google   Business Profile API "), "Google Business Profile API")
         self.assertEqual(clean_text("Google's"), "Google")

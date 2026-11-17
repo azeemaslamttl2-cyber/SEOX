@@ -27,6 +27,12 @@ TYPE_MAP = {
 
 # spaCy labels kept when BERT is available (everything BERT cannot say, plus places).
 SPACY_EXTRA = {"DATE", "TIME", "MONEY", "PERCENT", "EVENT", "PRODUCT", "WORK_OF_ART", "LAW", "LANGUAGE", "NORP", "FAC", "GPE", "LOC"}
+# Generic SEO / web jargon is a topic, not an entity: models sometimes tag these as organizations.
+JARGON = {
+    "seo", "sem", "serp", "serps", "sge", "api", "apis", "url", "urls", "html", "css", "cms", "ctr", "kpi", "roi",
+    "backlink", "backlinks", "ppc", "cpc", "b2b", "b2c", "ux", "ui", "faq", "faqs",
+}
+
 # spaCy numeric labels that are noise for SEO use.
 SPACY_NOISE = {"CARDINAL", "ORDINAL", "QUANTITY"}
 
@@ -80,7 +86,7 @@ def merge_entities(bert, spacy_ents, limit=40, bert_available=True, min_score=MI
     table = OrderedDict()
     for text, label, score, _start, _end in accepted:
         name = clean_text(text)
-        if not name:
+        if not name or name.lower() in JARGON:
             continue
         key = name.lower()
         entry = table.get(key)
