@@ -222,7 +222,7 @@ test('system prompt caps recommendations and the real-call budget is raised', ()
   const sys = buildMessages(getModule('speed'), '{}', {})[0].content;
   assert.match(sys, /at most 8 recommendations, most important first/);
   assert.match(sys, /implementation_steps to at most 5 short steps/);
-  assert.equal(MAX_TOKENS, 4500);
+  assert.equal(MAX_TOKENS, 9000);
   assert.equal(TIMEOUT_MS, 110000);
 });
 
@@ -234,5 +234,5 @@ test('callDeepSeekJson sends MAX_TOKENS as max_tokens', async () => {
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) };
   };
   try { await callDeepSeekJson('k', []); } finally { globalThis.fetch = realFetch; }
-  assert.equal(sent.max_tokens, 4500);
+  assert.equal(sent.max_tokens, 9000);
 });

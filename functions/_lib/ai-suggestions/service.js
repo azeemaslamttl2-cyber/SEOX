@@ -11,7 +11,9 @@ import { loadModuleResult } from './sources.js';
 
 export const DEEPSEEK_MODEL = 'deepseek-chat';
 export const TIMEOUT_MS = 110000;
-export const MAX_TOKENS = 4500;
+// Output ceiling for one analysis. 4500 was enough for DeepSeek, but Claude's JSON (numbers, URLs, quotes) tokenises
+// at about 2 characters per token, so longer analyses were cut off mid-string and rejected as invalid output.
+export const MAX_TOKENS = 9000;
 const OPEN = '<audit_data>';
 const CLOSE = '</audit_data>';
 
