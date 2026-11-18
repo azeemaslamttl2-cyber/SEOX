@@ -179,7 +179,7 @@ async function ensureSyncSources(job, ctx) {
   if (!saved?.ok) throw new Error(`Could not enable Search Console sync: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
 }
 
-export const RETRY_FAILED_SYNC_MINUTES = 60;
+export const RETRY_FAILED_SYNC_MINUTES = 15;
 
 /**
  * Whether to try the Search Console sync again now: the Google connection was renewed after the failure, or the failure

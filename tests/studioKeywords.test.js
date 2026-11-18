@@ -284,7 +284,7 @@ test('site-not-found is a user-fixable failure, retried on a timer (no reconnect
   assert.equal(f.syncFailed, true);
   assert.match(f.syncError, /property matched/);
   const failedAt = '2026-11-18T06:11:44.000Z';
-  assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' }, new Date('2026-11-18T06:30:00Z')), false);
+  assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' }, new Date('2026-11-18T06:20:00Z')), false);
   assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' }, new Date('2026-11-18T07:12:00Z')), true);
   assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T06:20:00.000Z' }, new Date('2026-11-18T06:21:00Z')), true);
   assert.equal(shouldRetryFailedSync({}, new Date()), false);
