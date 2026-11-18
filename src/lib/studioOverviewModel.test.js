@@ -120,6 +120,11 @@ test('runProgress counts done over non-cancelled stages and never exceeds 100', 
   assert.equal(runProgress([{ status: 'done' }]).percent, 100);
 });
 
+test('runProgress never shows 100% while a step is still open (374/375 is 99%)', () => {
+  const rows = [...Array.from({ length: 374 }, () => ({ status: 'done' })), { status: 'pending' }];
+  assert.deepEqual(runProgress(rows), { done: 374, total: 375, percent: 99 });
+});
+
 test('currentStep names the running stage and its topic, else the next pending one', () => {
   const rows = [
     { stage: 'crawl', status: 'done' },

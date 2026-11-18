@@ -127,7 +127,8 @@ export function runProgress(rows) {
   const live = (Array.isArray(rows) ? rows : []).filter((r) => r && r.status !== 'cancelled');
   const done = live.filter((r) => isDone(r.status)).length;
   const total = live.length;
-  return { done, total, percent: total ? Math.min(100, Math.round((done / total) * 100)) : 0 };
+  // Floor, and only report 100% when every step is done: 374/375 must not round up to "100%".
+  return { done, total, percent: !total ? 0 : done >= total ? 100 : Math.min(99, Math.floor((done / total) * 100)) };
 }
 
 /** Plain-words description of what is being worked on now: the first running stage, else the next pending one. */
