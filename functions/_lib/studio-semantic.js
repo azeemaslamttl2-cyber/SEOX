@@ -28,6 +28,8 @@ export const TOOLS = ['entities_extractor', 'entities_generator', 'ngrams', 'nlp
 export const AI_REQUIRED = new Set(['entities_generator', 'grammar', 'unique_ngrams', 'skip_gram']);
 export const TEXT_CAP_TOTAL = 80000;
 export const SLICE_BUDGET_MS = 60000;
+const TEXT_TOOLS = new Set(['entities_extractor', 'ngrams', 'nlp']);
+export const NO_TEXT_MESSAGE = 'No competitor or own page text is available to analyse.';
 export const NO_KEY_MESSAGE = 'AI API key is not configured for the active AI provider. Add it in Settings (AI Provider / DeepSeek), then retry the semantic tools.';
 
 const permanent = (message) => Object.assign(new Error(message), { retryable: false });
@@ -79,12 +81,25 @@ export function pickOwnTexts(rows, topic) {
     .map((r) => r.text);
 }
 
+/** Pure: the (up to 3) longest own pages with any text, regardless of topic relevance. Last-resort corpus. */
+export function anyOwnTexts(rows) {
+  return rows
+    .map((r) => String(r.text || ''))
+    .filter((t) => t.trim().length >= 200)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3);
+}
+
 /** Own relevant pages + competitor texts (fetched pages, rank order), capped at ~80k chars total. */
 export async function buildCorpus(db, userId, projectId, topic, pages) {
+  const snapshots = await loadSnapshotRows(db, userId, projectId);
   const texts = [
-    ...(await ownTexts(db, userId, projectId, topic)),
+    ...pickOwnTexts(snapshots, topic),
     ...pages.filter((p) => p.status === 'fetched').map((p) => String(p.content_text || '')).filter((t) => t.trim())
   ];
+  // Nothing relevant (e.g. AI-baseline research with no competitor pages, or a topic that matches no page):
+  // fall back to the site's own richest pages so the extraction tools still have real text to analyse.
+  if (!texts.length) texts.push(...anyOwnTexts(snapshots));
   if (!texts.length) return '';
   const per = Math.max(2000, Math.floor(TEXT_CAP_TOTAL / texts.length));
   let out = '';
@@ -227,11 +242,18 @@ export async function runSemantic(job, ctx) {
   const failures = [];
   let awaiting = 0;
   let remaining = 0;
+  let noText = 0;
   for (const tool of todo) {
     if (clock() - started >= budget) { remaining += 1; continue; }
     if (AI_REQUIRED.has(tool) && !apiKey) {
       awaiting += 1;
       if (existing.get(tool)?.status !== 'done') await store(tool, 'pending', null, NO_KEY_MESSAGE);
+      continue;
+    }
+    // Deterministic missing input: retrying cannot help. Record it (visible + retryable from the UI) and move on.
+    if (TEXT_TOOLS.has(tool) && !corpus) {
+      noText += 1;
+      if (existing.get(tool)?.status !== 'done') await store(tool, 'failed', null, NO_TEXT_MESSAGE);
       continue;
     }
     try {
@@ -264,6 +286,9 @@ export async function runSemantic(job, ctx) {
   if (failures.length) return { outcome: 'retry', message: `Semantic tools failed (${failures.length}): ${failures.join('; ').slice(0, 600)}` };
 
   const next = typeof HANDLERS['studio.prompt'] === 'function' ? [{ jobType: 'studio.prompt', stage: 'prompt', topicId }] : [];
+  if (noText) {
+    return { outcome: 'done', message: `${NO_TEXT_MESSAGE} (${doneCount}/${TOOLS.length} tools done; retry them once the site has crawlable text)`, resultRef: { done: doneCount, total: TOOLS.length, noText }, next };
+  }
   return { outcome: 'done', message: `All ${TOOLS.length} semantic tools done.`, resultRef: { done: doneCount, total: TOOLS.length }, next };
 }
 

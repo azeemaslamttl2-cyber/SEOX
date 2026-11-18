@@ -224,3 +224,31 @@ test('claude active: AI tools receive the provider with the key, never a bare st
   assert.deepEqual(grammar.arg.apiKey, creds);
   assert.equal(row(db, 'grammar').status, 'done');
 });
+
+test('no competitor pages and no topic-relevant own page: falls back to own page text', async () => {
+  const { db } = await setup();
+  db.t.compPages.length = 0;
+  db.t.snapshots.length = 0;
+  db.t.snapshots.push({ user_id: 1, project_id: 'p1', url_hash: 'h', url: 'https://mysite.com/', title: 'Home', h1: 'Welcome', headings: '[]', text: 'we build software for clients all over the world. '.repeat(10), fetched_at: 'x' });
+  const { services, calls } = fakeServices();
+  await drain(db, mk(services));
+  const text = calls.find((c) => c.name === 'entities_extractor').arg.content;
+  assert.match(text, /we build software/);
+  assert.equal(stage(db).status, 'done');
+  for (const tool of TOOLS) assert.equal(row(db, tool).status, 'done', tool);
+});
+
+test('no text anywhere: text tools are recorded failed (no retry loop) and the stage still completes', async () => {
+  const { db } = await setup();
+  db.t.compPages.length = 0;
+  db.t.snapshots.length = 0;
+  const { services, calls } = fakeServices();
+  await drain(db, mk(services));
+  for (const t of ['entities_extractor', 'ngrams', 'nlp']) {
+    assert.equal(row(db, t).status, 'failed', t);
+    assert.match(row(db, t).error, /No competitor or own page text/);
+  }
+  assert.ok(!calls.some((c) => ['entities_extractor', 'ngrams', 'nlp'].includes(c.name)));
+  assert.equal(stage(db).status, 'done');
+  assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.semantic').length, 1);
+});
