@@ -574,6 +574,7 @@ export default function App() {
               <Route path="/keywords/lost" element={<LostKeywords />} />
               <Route path="/keywords/branded" element={<BrandedKeywords />} />
               <Route path="/keywords/cannibalization" element={<KeywordCannibalization />} />
+              <Route path="/keywords/ai-suggestions" element={<AiSuggestionsPage category="keywords" />} />
               <Route path="/keywords" element={<Navigate to="/keywords/research" replace />} />
               <Route path="/keywords/*" element={<Navigate to="/keywords/research" replace />} />
             </Route>

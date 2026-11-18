@@ -22,6 +22,7 @@ const nav = [
       { label: "Lost Keywords", to: "/keywords/lost", icon: TrendingDown },
       { label: "Branded Keywords", to: "/keywords/branded", icon: Tag },
       { label: "Keyword Cannibalization", to: "/keywords/cannibalization", icon: Copy },
+      { label: "AI Suggestions", to: "/keywords/ai-suggestions", icon: Sparkles },
     ],
   },
 ];

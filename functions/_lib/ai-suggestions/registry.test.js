@@ -4,15 +4,15 @@ import { MODULES, CATEGORIES, getModule, pruneForPrompt } from './registry.js';
 
 const mod = (o = {}) => ({ omitKeys: ['html'], maxItems: 5, ...o });
 
-test('registry has 13 unique modules with toolKeys', () => {
-  assert.equal(MODULES.length, 13);
-  assert.equal(new Set(MODULES.map((m) => m.id)).size, 13);
+test('registry has 19 unique modules with toolKeys', () => {
+  assert.equal(MODULES.length, 19);
+  assert.equal(new Set(MODULES.map((m) => m.id)).size, 19);
   for (const m of MODULES) assert.ok(m.toolKey && m.pagePath && m.promptFocus);
 });
 
-test('CATEGORIES groups 6/1/3/1/2 in registry order', () => {
-  assert.equal(CATEGORIES.length, 5);
-  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3, 1, 2]);
+test('CATEGORIES groups 6/1/3/1/2/6 in registry order', () => {
+  assert.equal(CATEGORIES.length, 6);
+  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3, 1, 2, 6]);
   assert.deepEqual(CATEGORIES.flatMap((c) => c.modules.map((m) => m.id)), MODULES.map((m) => m.id));
 });
 
@@ -38,6 +38,18 @@ test('Off-Page modules read the summaries the tools save, link to their own page
   assert.match(i.promptFocus, /cannot confirm that any URL was indexed/);
   assert.match(c.promptFocus, /heuristic, not proof/);
   assert.equal(getModule('expired-domains'), null); // its availability results are not real yet
+});
+
+test('Keywords modules link to their own pages and say what each tool cannot know', () => {
+  const ids = ['keyword-research', 'keyword-suggest', 'keyword-ubersuggest', 'low-hanging', 'lost-keywords', 'cannibalization'];
+  assert.deepEqual(CATEGORIES.find((c) => c.id === 'keywords').modules.map((m) => m.id), ids);
+  assert.deepEqual(ids.map((id) => getModule(id).pagePath), ['/keywords/research', '/keywords/suggest', '/keywords/ubersuggest', '/keywords/low-hanging', '/keywords/lost', '/keywords/cannibalization']);
+  assert.match(getModule('keyword-suggest').promptFocus, /no search volume or difficulty data/);
+  assert.match(getModule('keyword-ubersuggest').promptFocus, /never invent metrics/);
+  assert.match(getModule('keyword-research').promptFocus, /estimates/);
+  assert.match(getModule('lost-keywords').promptFocus, /hypotheses to verify/);
+  assert.match(getModule('low-hanging').promptFocus, /without promising/);
+  assert.match(getModule('cannibalization').promptFocus, /confirm intent/);
 });
 
 test('prune: small input unchanged', () => {

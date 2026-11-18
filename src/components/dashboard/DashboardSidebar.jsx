@@ -92,6 +92,7 @@ const nav = [
       { label: "Low Hanging", to: "/keywords/low-hanging", icon: TrendingUp },
       { label: "Lost Keywords", to: "/keywords/lost", icon: Search },
       { label: "Cannibalization", to: "/keywords/cannibalization", icon: Diff },
+      { label: "AI Suggestions", to: "/keywords/ai-suggestions", icon: Sparkles },
     ],
   },
   {

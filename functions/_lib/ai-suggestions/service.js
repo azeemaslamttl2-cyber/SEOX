@@ -6,7 +6,8 @@ import { AiProviderError, PROVIDER_LABELS, callAi, normalizeAiCredentials } from
 import { aiNotConfiguredMessage, resolveAiCredentials } from '../ai-provider.js';
 import { getModule, pruneForPrompt } from './registry.js';
 import { SEVERITIES, fingerprintResult, validateAnalysis } from './schema.js';
-import { getToolResult, saveAnalysis } from './repository.js';
+import { saveAnalysis } from './repository.js';
+import { loadModuleResult } from './sources.js';
 
 export const DEEPSEEK_MODEL = 'deepseek-chat';
 export const TIMEOUT_MS = 110000;
@@ -120,7 +121,7 @@ export async function generateSuggestions({ user, projectId, project, moduleId, 
   }
   inFlight.add(guardKey);
   try {
-    const row = await getToolResult(db, user.id, projectId, mod.toolKey);
+    const row = await loadModuleResult(db, user.id, projectId, mod);
     if (!row) return { status: 'no_data', message: `Run the ${mod.label} audit first.` };
 
     let creds;

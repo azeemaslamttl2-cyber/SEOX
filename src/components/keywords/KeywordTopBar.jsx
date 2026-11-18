@@ -12,6 +12,7 @@ const titles = {
   "/keywords/lost": "Lost Keywords",
   "/keywords/branded": "Branded Keywords",
   "/keywords/cannibalization": "Keyword Cannibalization",
+  "/keywords/ai-suggestions": "AI Suggestions",
 };
 
 export default function KeywordTopBar() {

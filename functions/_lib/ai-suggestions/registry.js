@@ -20,6 +20,7 @@ const S = ['search-console', 'Search Console'];
 const C = ['content-links', 'Content & Links'];
 const P = ['on-page', 'On-Page SEO'];
 const O = ['off-page', 'Off-Page SEO'];
+const K = ['keywords', 'Keywords'];
 
 export const MODULES = [
   row('eeat', 'eeat', ...T, 'eeat', 'EEAT', 'Experience, expertise, authority and trust signals',
@@ -63,6 +64,25 @@ export const MODULES = [
   row('backlink-indexer', 'backlinkIndexerRun', ...O, 'backlink-indexer', 'Backlink Indexer', 'How backlinks were submitted for faster discovery',
     'Assess the indexing submission: how many URLs were submitted, invalid URLs, the ping services enabled versus available, whether an IndexNow key was provided, ping links generated and opened, and Google API submissions. Recommend improvements to the submission approach (fix invalid URLs, enable and configure services, supply an IndexNow key) and the wider factors that decide indexing (quality of the linking pages, internal links, sitemaps). The tool opens ping links in new tabs and cannot confirm that any URL was indexed, and pinging never guarantees indexing: say so, and never claim a URL is or is not indexed.',
     { pagePath: '/off-page/backlink-indexer', omit: ['analyzedAt'], maxItems: 30 }),
+  // Keywords tools: data comes from their own tables / the Search Console keyword engine, read by sources.js (not tool_results).
+  row('keyword-research', 'keywordResearchSearch', ...K, 'research', 'Keyword Research', 'Search volume, CPC and competition for a saved keyword search',
+    'Assess the saved keyword research (seed or site, location, language, source). Use only the search volume, CPC and competition in the data; if volumesAreEstimates is true, say the volumes are estimates. Group the keywords into themes, point out high-volume and low-competition opportunities and keywords whose intent looks off-topic, and say which to target first and what content each needs. The keyword list is a sample of the largest by volume, so never infer totals beyond the provided counts.',
+    { pagePath: '/keywords/research', omit: ['searchedAt', 'monthly_searches'], maxItems: 60 }),
+  row('keyword-suggest', 'keywordSuggestSearch', ...K, 'suggest', 'Suggest Keywords', 'Autocomplete suggestions for a seed keyword',
+    'Assess the autocomplete suggestions for the seed keyword (base suggestions and the A-Z and 0-9 variations). Group them into search-intent clusters (questions, comparisons, long-tail, commercial) and recommend content ideas and which clusters to prioritise. These are autocomplete phrases only, with no search volume or difficulty data: say so and never invent metrics.',
+    { pagePath: '/keywords/suggest', omit: ['searchedAt'], maxItems: 40 }),
+  row('keyword-ubersuggest', 'keywordUbersuggestSearch', ...K, 'ubersuggest', 'Ubersuggest', 'Autocomplete variations grouped by category and modifier',
+    'Assess the autocomplete variations for the seed keyword, grouped by category and modifier (for example questions, prepositions, comparisons). Identify intent clusters and content opportunities and recommend which groups to act on first. These are autocomplete phrases only, with no search volume or difficulty data: say so and never invent metrics.',
+    { pagePath: '/keywords/ubersuggest', omit: ['searchedAt'], maxItems: 40 }),
+  row('low-hanging', 'lowHangingKeywords', ...K, 'low-hanging', 'Low Hanging Keywords', 'Keywords close to page one that are worth optimising',
+    'Assess the low-hanging keywords from Search Console over the last 90 days: impressions, clicks, CTR, average position, previous position and top page. Recommend which pages to improve first and how (title and meta description, content depth, internal links), and what direction of improvement to expect without promising specific numbers or rankings. The keyword list is a sample of the strongest opportunities; rely on totalKeywords for the overall count.',
+    { pagePath: '/keywords/low-hanging', omit: ['lastSeenDate', 'lostStatus', 'prevClicks', 'prevImpressions'], maxItems: 40 }),
+  row('lost-keywords', 'lostKeywords', ...K, 'lost', 'Lost Keywords', 'Keywords that stopped or declined in Search Console',
+    'Assess the lost and declining keywords from Search Console over the last 90 days: current versus previous clicks, impressions and position, last seen date and top page. Suggest likely causes to investigate (changed or removed pages, redirects, seasonality, new competitors, technical issues) as hypotheses to verify, never as conclusions, and recommend recovery steps in priority order. The list is a sample; rely on totalKeywords for the overall count.',
+    { pagePath: '/keywords/lost', omit: ['relevance'], maxItems: 40 }),
+  row('cannibalization', 'keywordCannibalization', ...K, 'cannibalization', 'Cannibalization', 'Several pages competing for the same keyword',
+    'Assess the keywords where more than one page competes in Search Console over the last 90 days (status, queries, and each competing page with its clicks, impressions and position). Recommend per keyword whether to consolidate pages, set a canonical, differentiate the search intent of each page or adjust internal links, and tell the user to confirm intent and traffic before merging or redirecting anything. The list is a sample of the most severe cases.',
+    { pagePath: '/keywords/cannibalization', omit: ['hash', 'id'], maxItems: 30 }),
 ];
 
 export const CATEGORIES = (() => {

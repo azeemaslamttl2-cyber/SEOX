@@ -5,8 +5,8 @@ import { consumeRateLimit as realConsumeRateLimit } from '../_lib/rate-limit.js'
 import { getModule } from '../_lib/ai-suggestions/registry.js';
 import { fingerprintResult, STATUSES } from '../_lib/ai-suggestions/schema.js';
 import { generateSuggestions } from '../_lib/ai-suggestions/service.js';
+import { loadModuleResult } from '../_lib/ai-suggestions/sources.js';
 import {
-  getToolResult,
   getLatestAnalysis,
   listHistory,
   getStatuses,
@@ -49,7 +49,7 @@ function requireProjectId(id) {
 }
 
 async function loadState(db, userId, projectId, mod) {
-  const toolResult = await getToolResult(db, userId, projectId, mod.toolKey);
+  const toolResult = await loadModuleResult(db, userId, projectId, mod);
   const analysis = await getLatestAnalysis(db, userId, projectId, mod.id);
   const hasResult = Boolean(toolResult);
   const statuses = analysis ? await getStatuses(db, userId, analysis.id) : {};
