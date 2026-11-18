@@ -105,6 +105,7 @@ import { onRequest as aiCompatibilityOnRequest } from "./functions/api/geo/ai-co
 import { onRequest as semanticWriterEditorOnRequest } from "./functions/api/content/semantic-writer/editor.js";
 import { onRequest as contentWriterOnRequest } from "./functions/api/content-writer.js";
 import { onRequest as auditorOnRequest } from "./functions/api/auditor.js";
+import { onRequest as aiSuggestionsOnRequest } from "./functions/api/ai-suggestions.js";
 import { onRequestGet as authOnRequestGet, onRequestPost as authOnRequestPost } from "./functions/api/auth.js";
 import fetchUrlMetaHandler from "./functions/_handlers/fetch-url-meta.js";
 import webmasterApiHandler from "./functions/_handlers/webmaster-api.js";
@@ -1151,6 +1152,18 @@ function contentWriterApiPlugin() {
   };
 }
 
+function aiSuggestionsApiPlugin() {
+  return {
+    name: "seox-ai-suggestions-api",
+    configureServer(server) {
+      registerAiSuggestionsMiddleware(server);
+    },
+    configurePreviewServer(server) {
+      registerAiSuggestionsMiddleware(server);
+    },
+  };
+}
+
 function auditorApiPlugin() {
   return {
     name: "seox-auditor-api",
@@ -2070,6 +2083,18 @@ function registerAuditorMiddleware(server) {
   });
 }
 
+function registerAiSuggestionsMiddleware(server) {
+  server.middlewares.use("/api/ai-suggestions", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/ai-suggestions");
+      const response = await aiSuggestionsOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, { success: false, status: "error", message: "AI suggestions failed.", data: null });
+    }
+  });
+}
+
 function registerWebmasterApiMiddleware(server) {
   server.middlewares.use("/api/webmaster-api", async (req, res) => {
     let decoded;
@@ -2457,7 +2482,7 @@ function sendJson(res, status, payload) {
 }
 
 export default defineConfig({
-  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin()],
+  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin(), aiSuggestionsApiPlugin()],
   server: {
     port: 3000,
     host: true,

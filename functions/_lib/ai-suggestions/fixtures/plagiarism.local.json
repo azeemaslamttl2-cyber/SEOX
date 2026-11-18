@@ -1,0 +1,445 @@
+{
+ "error": "",
+ "status": "completed_with_warning",
+ "matches": [
+  {
+   "url": "https://match1.example.net/article-1",
+   "title": "Matched page title 1",
+   "domain": "match1.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsu"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match2.example.net/article-2",
+   "title": "Matched page title 2",
+   "domain": "match2.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsu"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match3.example.net/article-3",
+   "title": "Matched page title 3",
+   "domain": "match3.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ips"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match4.example.net/article-4",
+   "title": "Matched page title 4",
+   "domain": "match4.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match5.example.net/article-5",
+   "title": "Matched page title 5",
+   "domain": "match5.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem i"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match6.example.net/article-6",
+   "title": "Matched page title 6",
+   "domain": "match6.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lo"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match7.example.net/article-7",
+   "title": "Matched page title 7",
+   "domain": "match7.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lo"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match8.example.net/article-8",
+   "title": "Matched page title 8",
+   "domain": "match8.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match9.example.net/article-9",
+   "title": "Matched page title 9",
+   "domain": "match9.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lor"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match10.example.net/article-10",
+   "title": "Matched page title 10",
+   "domain": "match10.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem i"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match11.example.net/article-11",
+   "title": "Matched page title 11",
+   "domain": "match11.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum l"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match12.example.net/article-12",
+   "title": "Matched page title 12",
+   "domain": "match12.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lore"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match13.example.net/article-13",
+   "title": "Matched page title 13",
+   "domain": "match13.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match14.example.net/article-14",
+   "title": "Matched page title 14",
+   "domain": "match14.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match15.example.net/article-15",
+   "title": "Matched page title 15",
+   "domain": "match15.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum l"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lor"
+   ]
+  },
+  {
+   "url": "https://match16.example.net/article-16",
+   "title": "Matched page title 16",
+   "domain": "match16.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum l"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem"
+   ]
+  },
+  {
+   "url": "https://match17.example.net/article-17",
+   "title": "Matched page title 17",
+   "domain": "match17.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match18.example.net/article-18",
+   "title": "Matched page title 18",
+   "domain": "match18.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match19.example.net/article-19",
+   "title": "Matched page title 19",
+   "domain": "match19.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lo"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match20.example.net/article-20",
+   "title": "Matched page title 20",
+   "domain": "match20.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match21.example.net/article-21",
+   "title": "Matched page title 21",
+   "domain": "match21.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match22.example.net/article-22",
+   "title": "Matched page title 22",
+   "domain": "match22.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match23.example.net/article-23",
+   "title": "Matched page title 23",
+   "domain": "match23.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lore"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match24.example.net/article-24",
+   "title": "Matched page title 24",
+   "domain": "match24.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lor"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match25.example.net/article-25",
+   "title": "Matched page title 25",
+   "domain": "match25.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ips"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem lorem lo"
+   ]
+  },
+  {
+   "url": "https://match26.example.net/article-26",
+   "title": "Matched page title 26",
+   "domain": "match26.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match27.example.net/article-27",
+   "title": "Matched page title 27",
+   "domain": "match27.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lore"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match28.example.net/article-28",
+   "title": "Matched page title 28",
+   "domain": "match28.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum "
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match29.example.net/article-29",
+   "title": "Matched page title 29",
+   "domain": "match29.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ip"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match30.example.net/article-30",
+   "title": "Matched page title 30",
+   "domain": "match30.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match31.example.net/article-31",
+   "title": "Matched page title 31",
+   "domain": "match31.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lor"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match32.example.net/article-32",
+   "title": "Matched page title 32",
+   "domain": "match32.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lo"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  },
+  {
+   "url": "https://match33.example.net/article-33",
+   "title": "Matched page title 33",
+   "domain": "match33.example.net",
+   "snippets": [
+    "Matched snippet text 1 lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lore"
+   ],
+   "matchScore": 14,
+   "totalMatches": 1,
+   "matchedPhrases": [
+    "matched phrase 1 lorem lorem lorem lorem lorem lorem l"
+   ]
+  }
+ ],
+ "warning": "DataforSEO request failed",
+ "scannedAt": "2026-07-31T11:23:12.120Z",
+ "sourceUrl": "https://example.com/",
+ "sourceText": "Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fixture, not real content. Sample source paragraph used for plagiarism fi",
+ "sourceTitle": "Example News | Latest News",
+ "uniqueScore": 86,
+ "totalPhrases": 7,
+ "totalWordsChecked": 3395,
+ "phrasesWithMatches": 5,
+ "internalUniqueScore": 100
+}

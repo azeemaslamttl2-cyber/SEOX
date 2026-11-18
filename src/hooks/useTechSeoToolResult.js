@@ -12,7 +12,7 @@ const MAX_STORED_STRING_LENGTH = 120000;
 // Results only change when this tab runs the tool, and that path writes through.
 const RESULT_STALE_MS = 10 * 60 * 1000;
 
-function projectIdFor(project, projectUrl) {
+export function projectIdFor(project, projectUrl) {
   if (project?.id) return project.id;
   try {
     return new URL(projectUrl).hostname.replace(/^www\./i, "").toLowerCase();

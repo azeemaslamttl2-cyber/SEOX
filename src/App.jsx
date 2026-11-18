@@ -127,6 +127,7 @@ const DuplicateChecker = lazy(() => import("./pages/techseo/DuplicateChecker.jsx
 const PlagiarismChecker = lazy(() => import("./pages/techseo/PlagiarismChecker.jsx"));
 const SemanticAudit = lazy(() => import("./pages/techseo/SemanticAudit.jsx"));
 const WordPressSecurity = lazy(() => import("./pages/techseo/WordPressSecurity.jsx"));
+const AiSuggestionsPage = lazy(() => import("./pages/techseo/AiSuggestionsPage.jsx"));
 
 /* ---- On-Page SEO ---- */
 const OnPageSeoLayout = lazy(() => import("./layouts/OnPageSeoLayout.jsx"));
@@ -519,6 +520,7 @@ export default function App() {
               <Route path="/tech-seo/plagiarism" element={<PlagiarismChecker />} />
               <Route path="/tech-seo/screaming-frog" element={<ScreamingFrogAnalyzer />} />
               <Route path="/tech-seo/wordpress-security" element={<WordPressSecurity />} />
+              <Route path="/tech-seo/ai-suggestions/:category" element={<AiSuggestionsPage />} />
               <Route path="/tech-seo" element={<Navigate to="/tech-seo/eeat" replace />} />
               <Route path="/tech-seo/*" element={<Navigate to="/tech-seo/eeat" replace />} />
             </Route>

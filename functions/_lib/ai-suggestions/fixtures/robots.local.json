@@ -1,0 +1,110 @@
+{
+ "url": "https://example.com/robots.txt",
+ "checks": [
+  {
+   "desc": "robots.txt should return a successful response",
+   "name": "Robots.txt Accessible",
+   "badge": "HTTP 301",
+   "status": "notfound"
+  },
+  {
+   "desc": "XML sitemap URL is declared in robots.txt",
+   "name": "Sitemap Declared",
+   "badge": "9 sitemap(s)",
+   "status": "pass"
+  },
+  {
+   "desc": "The default crawler group should not block the entire site",
+   "name": "All Crawling Not Blocked",
+   "badge": "Not blocked",
+   "status": "pass"
+  },
+  {
+   "desc": "Googlebot can crawl the site",
+   "name": "Googlebot Allowed",
+   "badge": "Allowed",
+   "status": "pass"
+  },
+  {
+   "desc": "Blocks internal search results from indexing",
+   "name": "Search URLs Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Prevents crawling of WordPress admin endpoints",
+   "name": "WordPress Admin Protected",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Prevents crawling of WordPress REST API endpoints",
+   "name": "WordPress JSON API Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks REST route parameter access",
+   "name": "REST Route Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Prevents crawling of common parameterized URLs",
+   "name": "URL Parameters Blocked",
+   "badge": "Found",
+   "status": "pass"
+  },
+  {
+   "desc": "Blocks Ahrefs SEO crawler",
+   "name": "Ahrefs Crawler Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks Semrush crawler",
+   "name": "Semrush Crawler Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks Moz SEO crawler",
+   "name": "Moz Crawler Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks Majestic SEO crawler",
+   "name": "Majestic Crawler Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks Archive.org crawler if that is part of your policy",
+   "name": "Wayback Machine Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  },
+  {
+   "desc": "Blocks known scrapers or aggressive crawlers",
+   "name": "Bad Bots Blocked",
+   "badge": "Not Found",
+   "status": "notfound"
+  }
+ ],
+ "passed": 4,
+ "notFound": 11,
+ "sitemaps": [
+  "https://www.example.com/sitemaps/tr/sitemap.xml",
+  "https://www.example.com/sitemaps/en/sitemap.xml",
+  "https://www.example.com/sitemaps/de/sitemap.xml",
+  "https://www.example.com/sitemaps/es/sitemap.xml",
+  "https://www.example.com/sitemaps/fr/sitemap.xml",
+  "https://www.example.com/sitemaps/it/sitemap.xml",
+  "https://www.example.com/sitemaps/ru/sitemap.xml",
+  "https://www.example.com/blog/wp-sitemap.xml",
+  "https://www.example.com/en/blog/wp-sitemap.xml"
+ ],
+ "totalChecks": 15,
+ "robotsContent": "User-agent: *\r\nAllow: /\r\nDisallow: /*.pdf$\r\nDisallow: */generalrule/pdf\r\nDisallow: /*.docx$\r\nDisallow: */Search/Detail/\r\nDisallow: /arama/\r\nDisallow: */TravelPlanner/*\r\nDisallow: */LSrVcDPgS/*\r\nDisallow: */homepage\r\nDisallow: *search_term*\r\nDisallow: */feed*\r\nDisallow: *submit=*\r\nDisallow: */search*\r\nDisallow: *blog/?s=*\r\nDisallow: */blog/?cat=*\r\nDisallow: /blog/wp-admin/\r\nDisallow: /blog*?replytocom\r\nDisallow: /blog*&replytocom\r\nDisallow: /blog*?user_action\r\nDisallow: /blog*&user_action\r\nDisallow: /blog*?wpfpaction\r\nDisallow: /blog*&wpfpaction\r\nDisallow: /blog/wp-login.php\r\nDisallow: /blog/wp-json\r\nDisallow: */blog/wp-json*\r\nDisallow: */blog/author*\r\nDisallow: *bize-yazin-arama*\r\nDisallow: *write-to-us-search*\r\nDisallow: *schreiben-sie-uns-suche*\r\nDisallow: *scrivici-ricerca*\r\nDisallow: *contáctenos-buscar*\r\nDisallow: *-nous-recherche*\r\nDisallow: /assets/js/geolocation/geolocation.min.js\r\nDisallow: /assets/js/vendors/flatpickr/flatpickr.js\r\nDisallow: /agent-script.js\r\nDisallow: /assets/js/eNewsletterPopup/eNewsletterPopup.min.js\r\nDisallow: /assets/js/footer/footer-newsletter.min.js\r\nDisallow: /assets/js/header/announcement.min.js\r\nDisallow: /assets/js/recaptcha/recaptcha.min.js\r\nDisallow: /assets/js/vendors/gtmScript/gtmScript.min.js\r\nDisallow: /assets/js/upSCroll/up-scroll.min.js\r\nDisallow: /assets/js/indipendent/cbot.min.js\r\nDisallow: /assets/js/indipendent/statisticsdatalayerv2.min.js\r\nDisallow: /assets/js/vendors/swiper/swiper.js\r\nDisallow: /assets/js/vendors/justValidate/just-validate.production.min.js\r\nDisallow: /assets/js/loader/loader.min.js\r\nDisallow: /assets/js/langCookieCheck/langCookieCheck.min.js\r\nDisallow: /assets/js/footer/footer.min.js\r\nDisallow: /assets/js/datalinkscript/datalinkscript.min.js\r\nAllow: /assets/*/search/*\r\nContent-Signal: search=yes, ai-input=yes, ai-train=no\r\nSitemap: https://www.example.com/sitemaps/tr/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/en/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/de/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/es/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/fr/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/it/sitemap.xml\r\nSitemap: https://www.example.com/sitemaps/ru/sitemap.xml\r\nSitemap: https://www.example.com/blog/wp-sitemap.xml\r\nSitemap: https://www.example.com/en/blog/wp-sitemap.xml"
+}

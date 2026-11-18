@@ -1,0 +1,188 @@
+{
+ "low": 2,
+ "url": "https://staging.example.com/",
+ "clean": 10,
+ "medium": 5,
+ "sections": [
+  {
+   "id": "metadata",
+   "title": "Unnecessary Metadata",
+   "checks": [
+    {
+     "desc": "Shortlinks add unnecessary code and potential redirect chains",
+     "name": "Shortlinks Tags",
+     "detail": "1 occurrence(s) found",
+     "status": "found",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Exposes WordPress REST API endpoint in HTML",
+     "name": "REST API Tag",
+     "detail": "1 occurrence(s) found",
+     "status": "found",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Legacy blog editing protocol links",
+     "name": "RSD / WLW Link Tags",
+     "detail": "1 occurrence(s) found",
+     "status": "found",
+     "priority": "LOW"
+    },
+    {
+     "desc": "oEmbed discovery links for embedding content",
+     "name": "oEmbed Links",
+     "detail": "2 occurrence(s) found",
+     "status": "found",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Reveals CMS/platform version information",
+     "name": "Generator Meta Tag",
+     "detail": "2 occurrence(s) found",
+     "status": "found",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Pingback URL for trackbacks",
+     "name": "Pingback Link",
+     "detail": "",
+     "status": "clean",
+     "priority": "LOW"
+    }
+   ]
+  },
+  {
+   "id": "feeds",
+   "title": "Feed Links",
+   "checks": [
+    {
+     "desc": "RSS feed auto-discovery links in page head",
+     "name": "RSS Feed Links",
+     "detail": "2 occurrence(s) found",
+     "status": "found",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Comments RSS feed links",
+     "name": "Comments Feed Links",
+     "detail": "2 occurrence(s) found",
+     "status": "found",
+     "priority": "MEDIUM"
+    }
+   ]
+  },
+  {
+   "id": "scripts",
+   "title": "Scripts & Styles",
+   "checks": [
+    {
+     "desc": "WordPress emoji scripts",
+     "name": "WordPress Emoji Scripts",
+     "detail": "4 occurrence(s) found",
+     "status": "found",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "WordPress embed functionality script",
+     "name": "WP Embed Script",
+     "detail": "",
+     "status": "clean",
+     "priority": "MEDIUM"
+    }
+   ]
+  },
+  {
+   "id": "redirects",
+   "title": "Redirect Optimizations",
+   "checks": [
+    {
+     "desc": "Search URLs should usually canonicalize to a single format",
+     "name": "Search URL Uses /search/ Format",
+     "detail": "",
+     "status": "clean",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Consider self-hosting analytics to reduce DNS lookups",
+     "name": "External Google Analytics",
+     "detail": "",
+     "status": "clean",
+     "priority": "LOW"
+    }
+   ]
+  },
+  {
+   "id": "technical",
+   "title": "Indexability & Crawlability",
+   "checks": [
+    {
+     "desc": "Page should return a crawlable 2xx status",
+     "name": "HTTP Status OK",
+     "detail": "HTTP 200",
+     "status": "clean",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Meta refresh redirects waste crawl signals",
+     "name": "No Meta Refresh Redirect",
+     "detail": "",
+     "status": "clean",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Robots meta should not block indexing",
+     "name": "Robots Indexable",
+     "detail": "noindex, nofollow",
+     "status": "found",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Canonical consolidates duplicate URLs",
+     "name": "Canonical URL Set",
+     "detail": "https://staging.example.com/",
+     "status": "clean",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Sitemaps help search engines discover URLs",
+     "name": "Sitemap Links Discovered",
+     "detail": "0 sitemap(s)",
+     "status": "found",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "Pages need crawlable internal links",
+     "name": "Internal Links Found",
+     "detail": "27 link(s)",
+     "status": "clean",
+     "priority": "MEDIUM"
+    },
+    {
+     "desc": "HTTP resources on HTTPS pages reduce quality",
+     "name": "No Mixed Content",
+     "detail": "0 mixed resources",
+     "status": "clean",
+     "priority": "HIGH"
+    },
+    {
+     "desc": "Missing alt text weakens image SEO",
+     "name": "Images Have Alt Text",
+     "detail": "3 missing alt",
+     "status": "found",
+     "priority": "LOW"
+    },
+    {
+     "desc": "Huge HTML can slow crawling",
+     "name": "Reasonable HTML Size",
+     "detail": "286.9 KB",
+     "status": "clean",
+     "priority": "LOW"
+    }
+   ]
+  }
+ ],
+ "totalChecks": 21,
+ "highPriority": 4,
+ "pageSourceSize": "286.8 KB"
+}

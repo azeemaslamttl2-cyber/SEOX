@@ -56,6 +56,7 @@ const nav = [
       { label: "Backlinks Audit", to: "/tech-seo/backlinks", icon: Link2 },
       { label: "Duplicate Checker", to: "/tech-seo/duplicate", icon: Copy },
       { label: "Plagiarism Checker", to: "/tech-seo/plagiarism", icon: FileSearch },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },
   {
@@ -63,6 +64,7 @@ const nav = [
     items: [
       { label: "GSC Insights", to: "/gsc", icon: BarChart3 },
       { label: "GSC Audit", to: "/tech-seo/gsc-audit", icon: BarChart3 },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/search-console", icon: Sparkles },
     ],
   },
   {

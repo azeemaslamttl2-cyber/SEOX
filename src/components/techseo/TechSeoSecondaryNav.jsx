@@ -11,6 +11,7 @@ import {
   FileSearch,
   Brain,
   FileStack,
+  Sparkles,
 } from "lucide-react";
 
 const nav = [
@@ -23,12 +24,14 @@ const nav = [
       { label: "Crawl Optimization", to: "/tech-seo/crawl", icon: Zap },
       { label: "Speed Optimization", to: "/tech-seo/speed", icon: Gauge },
       { label: "W3C Validation", to: "/tech-seo/w3c", icon: ShieldCheck },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },
   {
     section: "Search Console",
     items: [
       { label: "GSC Audit", to: "/tech-seo/gsc-audit", icon: BarChart3 },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/search-console", icon: Sparkles },
     ],
   },
   {
@@ -39,6 +42,7 @@ const nav = [
       { label: "Plagiarism Checker", to: "/tech-seo/plagiarism", icon: FileSearch },
       { label: "Screaming Frog", to: "/tech-seo/screaming-frog", icon: FileStack },
       { label: "WordPress Security", to: "/tech-seo/wordpress-security", icon: ShieldCheck },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/content-links", icon: Sparkles },
     ],
   },
 ];

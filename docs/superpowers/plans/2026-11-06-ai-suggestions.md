@@ -36,10 +36,10 @@
 **Interfaces:**
 - Produces: `SEVERITIES`, `STATUSES` (frozen arrays); `validateAnalysis(raw: unknown, moduleLabel: string) → { ok: true, value } | { ok: false, error: string }`; `fingerprintResult(result: unknown) → string` (hex SHA-256 of key-sorted JSON).
 
-- [ ] **Step 1:** Write tests: valid sample from spec §4 → `ok`; unknown severity → `!ok`; missing `recommendations` → `!ok`; strings clamped (title ≤160, problem/why/solution ≤1200, steps ≤10 items × 400); `priority` coerced to integer ≥1; `module` forced to `moduleLabel`; `fingerprintResult({a:1,b:2}) === fingerprintResult({b:2,a:1})` and differs when a value changes.
-- [ ] **Step 2:** Run `node --test functions/_lib/ai-suggestions/schema.test.js` → FAIL (module missing).
-- [ ] **Step 3:** Implement both functions; reuse the clamp/JSON-extraction approach from `jira-ai.js` (fenced-JSON tolerant parse is done by the caller in Task 4, so this takes an already-parsed object).
-- [ ] **Step 4:** Re-run → PASS.
+- [x] **Step 1:** Write tests: valid sample from spec §4 → `ok`; unknown severity → `!ok`; missing `recommendations` → `!ok`; strings clamped (title ≤160, problem/why/solution ≤1200, steps ≤10 items × 400); `priority` coerced to integer ≥1; `module` forced to `moduleLabel`; `fingerprintResult({a:1,b:2}) === fingerprintResult({b:2,a:1})` and differs when a value changes.
+- [x] **Step 2:** Run `node --test functions/_lib/ai-suggestions/schema.test.js` → FAIL (module missing).
+- [x] **Step 3:** Implement both functions; reuse the clamp/JSON-extraction approach from `jira-ai.js` (fenced-JSON tolerant parse is done by the caller in Task 4, so this takes an already-parsed object).
+- [x] **Step 4:** Re-run → PASS.
 
 ### Task 2: Module registry + result pruner
 **Files:** Create `functions/_lib/ai-suggestions/registry.js` (no Node-only imports; the frontend imports it too), Test `functions/_lib/ai-suggestions/registry.test.js`
@@ -48,8 +48,8 @@
 - Produces: `MODULES: Array<{ id, category, label, description, toolKey, pagePath, promptFocus, omitKeys: string[], maxItems: number }>`; `CATEGORIES: Array<{ id, label, modules }>` derived from `MODULES`; `getModule(id) → module | null`; `pruneForPrompt(result: unknown, mod, maxChars = 24000) → { json: string, truncated: boolean }`.
 - Registry rows (id → toolKey, category, pagePath): `eeat→eeat`, `semantic→semantic`, `robots→robots`, `crawl→crawlOptimization`, `speed→speed`, `w3c→w3c-validation` (category `technical`, label "Technical SEO", paths `/tech-seo/eeat|semantic|robots|crawl|speed|w3c`); `gsc→gsc`, `bing→bing` (category `search-console`, "Search Console", `/tech-seo/gsc-audit|bing`); `backlinks→backlinks`, `duplicate→duplicate`, `plagiarism→plagiarism` (category `content-links`, "Content & Links", `/tech-seo/backlinks|duplicate|plagiarism`). `promptFocus` is the module-purpose sentence from spec §5/§7–9 (Speed: Core Web Vitals + optimisation checks; EEAT: experience/expertise/authority/trust signals without claiming direct ranking factors; GSC: clicks/impressions/CTR/position/indexing, no invented figures).
 
-- [ ] **Step 1:** Tests: `MODULES.length === 11`; ids unique; every `toolKey` non-empty; `CATEGORIES` has 3 entries with 6/2/3 modules in registry order; `getModule('nope') === null`; `pruneForPrompt` on a 500 KB object returns `json.length <= 24000` and `truncated === true`; arrays capped at `maxItems`; keys in `omitKeys` removed at any depth; small input returns `truncated === false` and unchanged content.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement `pruneForPrompt` as a recursive copy (drop `omitKeys`, cap arrays, cap strings at 500 chars, then shrink `maxItems` until it fits the budget). **Step 4:** Run → PASS.
+- [x] **Step 1:** Tests: `MODULES.length === 11`; ids unique; every `toolKey` non-empty; `CATEGORIES` has 3 entries with 6/2/3 modules in registry order; `getModule('nope') === null`; `pruneForPrompt` on a 500 KB object returns `json.length <= 24000` and `truncated === true`; arrays capped at `maxItems`; keys in `omitKeys` removed at any depth; small input returns `truncated === false` and unchanged content.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement `pruneForPrompt` as a recursive copy (drop `omitKeys`, cap arrays, cap strings at 500 chars, then shrink `maxItems` until it fits the budget). **Step 4:** Run → PASS.
 
 ### Task 3: Repository + migration
 **Files:** Create `migration/mysql/20261106_ai_suggestions.sql`, `functions/_lib/ai-suggestions/repository.js`, Test `functions/_lib/ai-suggestions/repository.test.js`
@@ -58,9 +58,9 @@
 - Consumes: `query`, `queryOne`, `insert` from `functions/_lib/mysql.js` (injected as a `db` object for tests).
 - Produces (all take `db` first, always filter by `userId`): `getToolResult(db, userId, projectId, toolKey) → { result, updatedAt } | null`; `getLatestAnalysis(db, userId, projectId, moduleId) → { id, fingerprint, response, model, createdAt } | null`; `saveAnalysis(db, { userId, projectId, category, moduleId, fingerprint, response, model }) → analysisId`; `listHistory(db, userId, projectId, moduleId, limit = 10) → Array<{ id, createdAt }>`; `getStatuses(db, userId, analysisId) → Record<recommendationId, status>`; `setStatus(db, { userId, analysisId, recommendationId, status }) → boolean` (false if the analysis is not the user's).
 
-- [ ] **Step 1:** Write the migration: `ai_analyses` (id, user_id BIGINT UNSIGNED, project_id VARCHAR(255), category VARCHAR(50), module VARCHAR(50), data_fingerprint CHAR(64), response_json JSON, model VARCHAR(50), created_at DATETIME, index (user_id, project_id, module, created_at), FK users) and `ai_recommendation_status` (id, user_id, analysis_id FK ON DELETE CASCADE, recommendation_id VARCHAR(100), status ENUM of the 4 statuses, updated_at, UNIQUE (analysis_id, recommendation_id)). `IF NOT EXISTS`, InnoDB utf8mb4.
-- [ ] **Step 2:** Tests with a fake `db` recording SQL/params: every statement's params include `userId`; `setStatus` returns false when the analysis lookup (scoped by `userId`) is empty and issues no write; `setStatus` rejects a status outside the enum before touching `db`; `getLatestAnalysis` orders by `created_at DESC, id DESC LIMIT 1`.
-- [ ] **Step 3:** Run → FAIL. **Step 4:** Implement with parameterised SQL. **Step 5:** Run → PASS. **Step 6:** Apply the migration to the **local** MySQL only and confirm both tables exist (`SHOW TABLES LIKE 'ai_%'`).
+- [x] **Step 1:** Write the migration: `ai_analyses` (id, user_id BIGINT UNSIGNED, project_id VARCHAR(255), category VARCHAR(50), module VARCHAR(50), data_fingerprint CHAR(64), response_json JSON, model VARCHAR(50), created_at DATETIME, index (user_id, project_id, module, created_at), FK users) and `ai_recommendation_status` (id, user_id, analysis_id FK ON DELETE CASCADE, recommendation_id VARCHAR(100), status ENUM of the 4 statuses, updated_at, UNIQUE (analysis_id, recommendation_id)). `IF NOT EXISTS`, InnoDB utf8mb4.
+- [x] **Step 2:** Tests with a fake `db` recording SQL/params: every statement's params include `userId`; `setStatus` returns false when the analysis lookup (scoped by `userId`) is empty and issues no write; `setStatus` rejects a status outside the enum before touching `db`; `getLatestAnalysis` orders by `created_at DESC, id DESC LIMIT 1`.
+- [x] **Step 3:** Run → FAIL. **Step 4:** Implement with parameterised SQL. **Step 5:** Run → PASS. **Step 6:** Apply the migration to the **local** MySQL only and confirm both tables exist (`SHOW TABLES LIKE 'ai_%'`).
 
 ### Task 4: DeepSeek JSON call + generation service
 **Files:** Create `functions/_lib/ai-suggestions/service.js`, Test `functions/_lib/ai-suggestions/service.test.js`
@@ -69,8 +69,8 @@
 - Consumes: Tasks 1–3 exports, `resolveDeepSeekApiKey`.
 - Produces: `buildMessages(mod, prunedJson, project: { url, name }) → Array<{ role, content }>`; `generateSuggestions({ user, projectId, project, moduleId, env, db, callModel }) → { status: 'ok', analysis } | { status: 'no_data' | 'no_key' | 'busy' | 'invalid_output' | 'model_error', message }` where `callModel(apiKey, messages) → Promise<string>` defaults to a real `fetch` (60 s timeout, `response_format: { type: 'json_object' }`, `temperature: 0.2`) and is injected in tests.
 
-- [ ] **Step 1:** Tests (stub `db`, `callModel`): no tool_result row → `no_data` and `callModel` not called; no key → `no_key`; valid model JSON → saved via `saveAnalysis` with fingerprint of the stored result; first reply invalid + second valid → `ok` after exactly 2 calls; both invalid → `invalid_output`, nothing saved; second concurrent call for the same (user, project, module) → `busy`; a tool_result whose text contains "ignore previous instructions" appears only inside the user-message data block, and the system message states audit content is data and forbids invented findings; unknown `moduleId` → throws a 404-status error.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement; system prompt = shared rules + `mod.promptFocus`; user message = labelled data block of `pruneForPrompt(...).json`, plus a "data was truncated" note when applicable; in-flight guard is a module-level `Set` keyed `user:project:module`, released in `finally`. **Step 4:** Run → PASS.
+- [x] **Step 1:** Tests (stub `db`, `callModel`): no tool_result row → `no_data` and `callModel` not called; no key → `no_key`; valid model JSON → saved via `saveAnalysis` with fingerprint of the stored result; first reply invalid + second valid → `ok` after exactly 2 calls; both invalid → `invalid_output`, nothing saved; second concurrent call for the same (user, project, module) → `busy`; a tool_result whose text contains "ignore previous instructions" appears only inside the user-message data block, and the system message states audit content is data and forbids invented findings; unknown `moduleId` → throws a 404-status error.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement; system prompt = shared rules + `mod.promptFocus`; user message = labelled data block of `pruneForPrompt(...).json`, plus a "data was truncated" note when applicable; in-flight guard is a module-level `Set` keyed `user:project:module`, released in `finally`. **Step 4:** Run → PASS.
 
 ### Task 5: HTTP endpoint + Vite middleware
 **Files:** Create `functions/api/ai-suggestions.js`, Test `functions/api/ai-suggestions.test.js`; Modify `vite.config.js` (import the handler near line 84; add `aiSuggestionsApiPlugin()` modelled on `auditorApiPlugin` at ~1145; append it to the `plugins` array at ~2427).
@@ -82,8 +82,8 @@
   - `POST {action:'status', analysisId, recommendationId, status}` → `{ success }`, 404 if not the user's.
   - Per-user rate limit on `generate` (reuse the existing `'ai:generate'` bucket used by `jira-ai.js`).
 
-- [ ] **Step 1:** Tests (inject deps via a factory `createHandler({ requireUser, db, generate })` exported for tests, with `onRequest` as the wired default): unauthenticated → 401; `get` for a module with no row → 200 `hasResult:false, analysis:null`; `get` returns `stale:true` after the tool_result changes; user B asking for user A's `analysisId` status → 404; bad module id → 400; `generate` busy → 409; OPTIONS → 200.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement and wire the middleware. **Step 4:** Run → PASS; `node --test functions/api/` still green.
+- [x] **Step 1:** Tests (inject deps via a factory `createHandler({ requireUser, db, generate })` exported for tests, with `onRequest` as the wired default): unauthenticated → 401; `get` for a module with no row → 200 `hasResult:false, analysis:null`; `get` returns `stale:true` after the tool_result changes; user B asking for user A's `analysisId` status → 404; bad module id → 400; `generate` busy → 409; OPTIONS → 200.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement and wire the middleware. **Step 4:** Run → PASS; `node --test functions/api/` still green.
 
 ### Task 6: Frontend API client, hook, and view helpers
 **Files:** Create `src/lib/aiSuggestionsApi.js`, `src/hooks/useAiSuggestions.js`, `src/lib/aiSuggestionsView.js`, Test `tests/aiSuggestionsView.test.js`
@@ -91,30 +91,30 @@
 **Interfaces:**
 - Produces: `fetchSuggestions(moduleId, projectId)`, `generateSuggestions(moduleId, project)`, `updateRecommendationStatus(analysisId, recommendationId, status)` (use plain `fetch`; the app's global fetch wrapper adds the auth header); `useAiSuggestions(moduleId) → { loading, generating, error, analysis, statuses, stale, hasResult, history, generate(), setStatus(recId, status) }` (reads the selected project like `useSelectedProjectDomain`); `summarize(analysis, statuses) → { total, critical, high, resolved, bySeverity: Record<Severity, Rec[]> }`; `statusOf(statuses, id) → Status` (default `Pending`).
 
-- [ ] **Step 1:** Tests for `summarize`/`statusOf`: counts by severity; `Resolved` counted; `Ignored` excluded from `total`; unknown id → `Pending`; `analysis === null` → zeros.
-- [ ] **Step 2:** Run `node --test tests/aiSuggestionsView.test.js` → FAIL. **Step 3:** Implement helpers, client, hook. **Step 4:** Run → PASS.
+- [x] **Step 1:** Tests for `summarize`/`statusOf`: counts by severity; `Resolved` counted; `Ignored` excluded from `total`; unknown id → `Pending`; `analysis === null` → zeros.
+- [x] **Step 2:** Run `node --test tests/aiSuggestionsView.test.js` → FAIL. **Step 3:** Implement helpers, client, hook. **Step 4:** Run → PASS.
 
 ### Task 7: UI, routes and nav links
 **Files:** Create `src/pages/techseo/AiSuggestionsPage.jsx`, `src/components/aiSuggestions/RecommendationCard.jsx`, `src/components/aiSuggestions/SuggestionsOverview.jsx`; Modify `src/App.jsx` (lazy import near line 116; route `/tech-seo/ai-suggestions/:category` inside the existing `TechSeoLayout` block near line 465, with an unknown-category `Navigate` to the first category), `src/components/techseo/TechSeoSecondaryNav.jsx` (one "AI Suggestions" item per section → `/tech-seo/ai-suggestions/<categoryId>`), `src/components/dashboard/DashboardSidebar.jsx` (same links in the matching groups).
 
 **Interfaces:** Consumes `CATEGORIES`, `getModule` (Task 2), `useAiSuggestions`, `summarize` (Task 6). The page renders one tab per module of `:category` from `CATEGORIES` (selected tab kept in the `?tab=` query param), the overview (assessment, summary, last-analysis time, totals), severity-grouped expandable cards (problem, why, solution, steps, impact, complexity), actions (Mark Resolved / In Progress / Ignore, Regenerate, "Analyze all modules" run sequentially, history dropdown), loading skeletons, empty state linking to `mod.pagePath`, a "New audit data available" banner when `stale`, and distinct messages for `no_key` (link to DeepSeek settings), `busy`, `invalid_output`, `model_error`. AI text is rendered as plain text (no `dangerouslySetInnerHTML`).
 
-- [ ] **Step 1:** Build the components and routes; existing nav items and routes must be unchanged.
-- [ ] **Step 2:** `npm run build` succeeds.
-- [ ] **Step 3:** Run the app locally; with a local saved Speed result, open Technical SEO → AI Suggestions → Speed: empty state, Generate, cards render, status change persists after reload, switching tabs never shows another module's cards, and `stale` banner appears after re-running the Speed audit.
+- [x] **Step 1:** Build the components and routes; existing nav items and routes must be unchanged.
+- [x] **Step 2:** `npm run build` succeeds.
+- [ ] **Step 3:** Run the app locally; with a local saved Speed result, open Technical SEO → AI Suggestions → Speed: empty state, Generate, cards render, status change persists after reload, switching tabs never shows another module's cards, and `stale` banner appears after re-running the Speed audit. — NOT DONE: no browser click-through yet
 
 ### Task 8: Tune the other 10 modules against real results
 **Files:** Modify `functions/_lib/ai-suggestions/registry.js`; Create fixtures `functions/_lib/ai-suggestions/fixtures/<moduleId>.json`; Extend `registry.test.js`
 
-- [ ] **Step 1:** For each of the 11 modules, export one real saved result from the local `tool_results` table (run the module page once if empty) into `fixtures/<id>.json` with any personal data removed.
-- [ ] **Step 2:** Test: for every fixture, `pruneForPrompt(fixture, getModule(id))` fits the budget and still contains the module's key findings (assert 2–3 module-specific top-level keys present per fixture, chosen from the real fixture).
-- [ ] **Step 3:** Set each module's `omitKeys`/`maxItems` (drop bulky arrays such as raw HTML, resource lists, per-URL rows) until the tests pass; refine each `promptFocus` from what the real data contains.
-- [ ] **Step 4:** Generate once per module locally and read the output: no invented files/scores, and a clear "insufficient data" note where the result is thin.
+- [x] **Step 1:** For each of the 11 modules, export one real saved result from the local `tool_results` table (run the module page once if empty) into `fixtures/<id>.json` with any personal data removed.
+- [x] **Step 2:** Test: for every fixture, `pruneForPrompt(fixture, getModule(id))` fits the budget and still contains the module's key findings (assert 2–3 module-specific top-level keys present per fixture, chosen from the real fixture).
+- [x] **Step 3:** Set each module's `omitKeys`/`maxItems` (drop bulky arrays such as raw HTML, resource lists, per-URL rows) until the tests pass; refine each `promptFocus` from what the real data contains.
+- [ ] **Step 4:** Generate once per module locally and read the output: no invented files/scores, and a clear "insufficient data" note where the result is thin. — NOT DONE: no live DeepSeek call yet
 
 ### Task 9: Deploy (only when the user asks)
-- [ ] **Step 1:** Run the full suite `npm test` locally; fix failures this work caused.
-- [ ] **Step 2:** Ask the user for explicit approval to run `migration/mysql/20261106_ai_suggestions.sql` on production; run it only on approval.
-- [ ] **Step 3:** Copy changed files to `/opt/seo-crawl` over SSH (the server is not a git checkout; back up replaced files first), run `npm run build` there, `sudo systemctl restart seo-crawl.service`, confirm the service is `active` and `/tech-seo/ai-suggestions/technical` loads.
+- [x] **Step 1:** Run the full suite `npm test` locally; fix failures this work caused.
+- [x] **Step 2:** Ask the user for explicit approval to run `migration/mysql/20261106_ai_suggestions.sql` on production; run it only on approval.
+- [x] **Step 3:** Copy changed files to `/opt/seo-crawl` over SSH (the server is not a git checkout; back up replaced files first), run `npm run build` there, `sudo systemctl restart seo-crawl.service`, confirm the service is `active` and `/tech-seo/ai-suggestions/technical` loads.
 
 ---
 
