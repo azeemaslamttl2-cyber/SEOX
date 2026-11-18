@@ -198,3 +198,23 @@ test('after the 7-day cap the gsc wait stops with a resume hint; Start re-enqueu
   assert.equal(stage(db, 'gsc').status, 'done');
   assert.equal((await getKeywordContext(1, 'p1', { db })).source, 'gsc');
 });
+
+test('connected but the sync already failed on authorization: stage settles awaiting with the reason, no endless re-check', async () => {
+  const { db, deps } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes.' });
+  await tick(db, deps, 2);
+  assert.equal(stage(db, 'gsc').status, 'awaiting');
+  assert.match(stage(db, 'gsc').error, /insufficient authentication scopes/);
+  assert.match(stage(db, 'gsc').error, /Reconnect/);
+  assert.equal(stage(db, 'keywords').status, 'done');
+  assert.equal(db.t.jobs.filter((j) => j.idempotency_key.endsWith(':c1')).length, 0);
+  assert.equal(db.t.jobs.filter((j) => j.status === 'dead').length, 0);
+});
+
+test('latestGscFailure: authorization failures stop the wait, transient ones do not', async () => {
+  const { latestGscFailure } = await import('../functions/_lib/studio-keywords.js');
+  const mk = (status, error) => ({ queryOne: async () => ({ status, error }) });
+  assert.equal((await latestGscFailure(mk('failed', 'Request had insufficient authentication scopes.'), 1, 'p')).syncFailed, true);
+  assert.equal((await latestGscFailure(mk('failed', 'fetch failed ETIMEDOUT'), 1, 'p')).syncFailed, undefined);
+  assert.equal((await latestGscFailure(mk('completed', null), 1, 'p')).syncFailed, undefined);
+  assert.deepEqual(await latestGscFailure({ queryOne: async () => { throw new Error('no table'); } }, 1, 'p'), {});
+});

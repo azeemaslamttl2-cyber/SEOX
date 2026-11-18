@@ -51,7 +51,26 @@ export async function defaultGscStatus(userId, projectId, db) {
       return { connected: true, synced: true, syncRunId: row.run_id, lastSyncedAt: isoFromSql(row.finished_at) };
     }
   }
-  return { connected: true, synced: false, syncRunId: null, lastSyncedAt: null };
+  return { connected: true, synced: false, syncRunId: null, lastSyncedAt: null, ...(await latestGscFailure(db, userId, projectId)) };
+}
+
+// A failed sync whose cause only the user can fix (token lacks the Search Console scope, property not accessible,
+// token revoked). Transient failures (network, quota, 5xx) are NOT matched: those keep the normal wait.
+const AUTH_FAILURE = /insufficient authentication scopes|insufficient permission|permission|forbidden|unauthori[sz]ed|invalid_grant|token (has been )?(expired|revoked)|not (a )?verified|does not have (sufficient )?access|reconnect/i;
+
+/** { syncFailed, syncError } when the project's most recent Search Console sync failed for an authorization reason. */
+export async function latestGscFailure(db, userId, projectId) {
+  try {
+    const row = await db.queryOne(
+      `SELECT sr.status AS status, sr.error AS error
+         FROM project_sync_source_runs sr JOIN project_sync_runs r ON r.id = sr.run_id
+        WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc'
+        ORDER BY sr.id DESC LIMIT 1`, [userId, projectId]);
+    if (row?.status === 'failed' && AUTH_FAILURE.test(String(row.error || ''))) {
+      return { syncFailed: true, syncError: String(row.error).replace(/\s+/g, ' ').slice(0, 300) };
+    }
+  } catch { /* table/column missing: keep waiting as before */ }
+  return {};
 }
 
 async function owns(db, userId, projectId) {
@@ -189,6 +208,15 @@ async function gscHandler(job, ctx) {
 
   if (!status.synced) {
     if (run && !degradedSent) await enqueueStageJob({ db }, run, degradedKeywords);
+    if (status.syncFailed) {
+      // Waiting cannot help: the sync already failed for a reason only the user can fix. Stop the 15-minute chain,
+      // let the run settle (the degraded keywords stage above carries on); Start/Refresh re-checks after reconnecting.
+      return {
+        outcome: 'awaiting',
+        message: `Search Console is connected but its sync failed: ${status.syncError || 'authorization error'}. Reconnect Google Search Console (grant the Search Console permission), then click Start to re-check.`,
+        resultRef: { connected: true, synced: false, syncFailed: true }
+      };
+    }
     if (now.getTime() - since.getTime() > GSC_SYNC_WAIT_HOURS * 3600000) {
       return { outcome: 'awaiting', message: `Search Console is connected but the first sync has not finished after ${GSC_SYNC_WAIT_HOURS} h.`, resultRef: { connected: true, synced: false } };
     }
