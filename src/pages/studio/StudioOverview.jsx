@@ -11,6 +11,7 @@ import { Link } from "react-router-dom";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 import StudioIntegrationsPanel from "../../components/studio/StudioIntegrationsPanel.jsx";
 import StudioActivityPanel from "../../components/studio/StudioActivityPanel.jsx";
+import StudioKeywordSourcesPanel from "../../components/studio/StudioKeywordSourcesPanel.jsx";
 
 const COUNT_CARDS = [
   ["mainTopics", "Main topics"],
@@ -311,6 +312,12 @@ export default function StudioOverview() {
               </div>
             ))}
           </section>
+
+          <StudioKeywordSourcesPanel
+            summary={data.keywordSources}
+            projectId={projectId}
+            collecting={["running", "pending", "queued"].includes(groups.find((g) => g.stage === "keyword_sources")?.status)}
+          />
 
           <div className="grid items-start gap-6 lg:grid-cols-2">
             <StudioIntegrationsPanel integrations={data.integrations} fmt={fmt} />

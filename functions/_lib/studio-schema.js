@@ -17,7 +17,7 @@ export const STUDIO_TABLES = Object.freeze([
   'studio_business_profiles', 'studio_topics', 'studio_competitor_pages', 'studio_topic_research',
   'studio_semantic_results', 'studio_prompts', 'studio_articles', 'studio_article_versions',
   'studio_publications', 'studio_article_performance', 'studio_cms_connections', 'studio_page_snapshots', 'studio_keyword_context',
-  'studio_keyword_analysis', 'studio_competitor_analysis'
+  'studio_keyword_analysis', 'studio_competitor_analysis', 'studio_keyword_sources', 'studio_topic_keywords'
 ]);
 
 // String columns carry an explicit utf8mb4_general_ci (table default is the same; explicit so a
@@ -222,6 +222,43 @@ const STUDIO_TABLE_STATEMENTS = [
       PRIMARY KEY (id),
       UNIQUE KEY uq_studio_competitor_analysis (competitor_page_id, module),
       KEY idx_studio_competitor_analysis_topic (user_id, project_id, topic_id)`),
+  // Keyword collection for the writing step: raw suggestions per source (Ubersuggest-style modifiers, Google
+  // Autocomplete) with a freshness stamp, plus one 'finalized' marker row per topic once the collection is complete.
+  table('studio_keyword_sources', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      topic_id BIGINT NOT NULL,
+      source VARCHAR(24) NOT NULL,
+      seed VARCHAR(300) NOT NULL,
+      region VARCHAR(8) NOT NULL,
+      status ENUM('done','unavailable') NOT NULL DEFAULT 'done',
+      found INT NOT NULL DEFAULT 0,
+      suggestions JSON NULL,
+      error VARCHAR(400) NULL,
+      fetched_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_keyword_sources (topic_id, source),
+      KEY idx_studio_keyword_sources_project (user_id, project_id)`),
+  // The finalized, deduplicated keyword set per topic. One row per unique keyword; `sources` keeps every original
+  // string and its source data, the in_* flags make per-source counts cheap (never aggregate over the JSON).
+  table('studio_topic_keywords', `
+      id BIGINT NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      topic_id BIGINT NOT NULL,
+      keyword VARCHAR(300) NOT NULL,
+      keyword_key VARCHAR(200) NOT NULL,
+      primary_source VARCHAR(24) NOT NULL,
+      in_project TINYINT(1) NOT NULL DEFAULT 0,
+      in_topic TINYINT(1) NOT NULL DEFAULT 0,
+      in_ubersuggest TINYINT(1) NOT NULL DEFAULT 0,
+      in_autocomplete TINYINT(1) NOT NULL DEFAULT 0,
+      sources JSON NOT NULL,
+      created_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_studio_topic_keywords (topic_id, keyword_key),
+      KEY idx_studio_topic_keywords_project (user_id, project_id)`),
   table('studio_prompts', `
       id BIGINT NOT NULL AUTO_INCREMENT,
       user_id BIGINT UNSIGNED NOT NULL,

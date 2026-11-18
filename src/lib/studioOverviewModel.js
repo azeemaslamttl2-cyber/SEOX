@@ -1,9 +1,9 @@
 // Pure view-model helpers for the AI Content Studio overview (no React, no network).
 
-export const STAGE_ORDER = ['init', 'crawl', 'profile', 'gsc', 'keywords', 'topics', 'serp', 'competitors', 'topic_research', 'keyword_analysis', 'competitor_analysis', 'semantic', 'prompt', 'prompts', 'article', 'articles', 'score', 'optimize', 'validate'];
+export const STAGE_ORDER = ['init', 'crawl', 'profile', 'gsc', 'keywords', 'topics', 'serp', 'competitors', 'topic_research', 'keyword_sources', 'keyword_analysis', 'competitor_analysis', 'semantic', 'prompt', 'prompts', 'article', 'articles', 'score', 'optimize', 'validate'];
 
 const STAGE_LABELS = {
-  init: 'Initialise', crawl: 'Website crawl', profile: 'Business profile', gsc: 'Search Console keywords', keywords: 'Keyword selection', topic_research: 'Topic research', topics: 'Topic discovery',
+  init: 'Initialise', crawl: 'Website crawl', profile: 'Business profile', gsc: 'Search Console keywords', keywords: 'Keyword selection', topic_research: 'Topic research', keyword_sources: 'Keyword sources', topics: 'Topic discovery',
   serp: 'SERP research', competitors: 'Competitor analysis', keyword_analysis: 'Website keyword analysis', competitor_analysis: 'Competitor page analysis', semantic: 'Semantic analysis',
   prompts: 'Prompt generation', articles: 'Article generation', optimize: 'Optimization',
   prompt: 'Prompt generation', article: 'Article generation', score: 'Content scoring', validate: 'Quality validation'
@@ -246,3 +246,40 @@ export function relativeTime(iso, now = Date.now()) {
 }
 
 export const activityTone = (level) => (level === 'error' ? 'danger' : level === 'warn' || level === 'warning' ? 'warning' : 'info');
+
+// ---- keyword sources (Search Console / topic / Ubersuggest / Google Autocomplete) ---------------------------------
+
+export const KEYWORD_SOURCES = [
+  { key: 'project', label: 'Search Console', hint: 'Relevant keywords your site already gets impressions for', fetched: false },
+  { key: 'topic', label: 'Topic', hint: "The topic's own primary, secondary and related keywords", fetched: false },
+  { key: 'ubersuggest', label: 'Ubersuggest', hint: 'Question, preposition and comparison variations', fetched: true },
+  { key: 'autocomplete', label: 'Google Autocomplete', hint: 'Live Google suggestions for the topic', fetched: true },
+];
+export const keywordSourceLabel = (key) => KEYWORD_SOURCES.find((s) => s.key === key)?.label || String(key || '');
+
+/** One card per source: how many keywords it contributed and, for the fetched sources, whether it was reachable. */
+export function keywordSourceCards(summary) {
+  const by = summary?.bySource || {};
+  const status = summary?.sourceStatus || {};
+  return KEYWORD_SOURCES.map((s) => {
+    const st = s.fetched ? status[s.key] || { done: 0, unavailable: 0 } : null;
+    const state = !st ? 'ok' : st.unavailable && !st.done ? 'unavailable' : st.unavailable ? 'partial' : st.done ? 'ok' : 'pending';
+    return { ...s, count: Number(by[s.key]) || 0, done: st?.done || 0, unavailable: st?.unavailable || 0, state };
+  });
+}
+
+/** Share of each source in one topic's collection, for the mini bar (retrieved counts, sums to 100 when anything exists). */
+export function sourceShares(perSource) {
+  const parts = KEYWORD_SOURCES.map((s) => ({ key: s.key, count: Number(perSource?.[s.key]) || 0 }));
+  const total = parts.reduce((a, p) => a + p.count, 0);
+  return parts.map((p) => ({ ...p, percent: total ? Math.round((p.count / total) * 100) : 0 }));
+}
+
+/** Short status text for a topic's collection, and whether a fetched source was unavailable. */
+export function describeCollection(entry) {
+  const unavailable = ['ubersuggest', 'autocomplete'].filter((k) => entry?.status?.[k]?.status === 'unavailable');
+  const dup = Number(entry?.duplicatesRemoved) || 0;
+  const parts = [`${Number(entry?.total) || 0} unique`];
+  if (dup) parts.push(`${dup} duplicate${dup === 1 ? '' : 's'} merged`);
+  return { text: parts.join(' · '), unavailable: unavailable.map(keywordSourceLabel), degraded: unavailable.length > 0 };
+}

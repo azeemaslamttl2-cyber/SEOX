@@ -13,6 +13,7 @@ import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
+import { keywordCollectionPending } from './studio-keyword-gate.js';
 import { resolveCredentialsFromDeps } from './ai-provider.js';
 import { extractContentEntities } from '../../src/lib/entitiesExtractorService.js';
 import { extractEntitiesViaNlp } from './nlp-client.js';
@@ -285,7 +286,8 @@ export async function runSemantic(job, ctx) {
   if (awaiting) return { outcome: 'awaiting', message: `${NO_KEY_MESSAGE} (${doneCount}/${TOOLS.length} tools done)`, resultRef: { done: doneCount, total: TOOLS.length } };
   if (failures.length) return { outcome: 'retry', message: `Semantic tools failed (${failures.length}): ${failures.join('; ').slice(0, 600)}` };
 
-  const next = typeof HANDLERS['studio.prompt'] === 'function' ? [{ jobType: 'studio.prompt', stage: 'prompt', topicId }] : [];
+  // The prompt (the writing step) waits for the keyword collection: while it is pending, the keyword_sources stage hands over instead.
+  const next = typeof HANDLERS['studio.prompt'] === 'function' && !(await keywordCollectionPending(db, topicId)) ? [{ jobType: 'studio.prompt', stage: 'prompt', topicId }] : [];
   if (noText) {
     return { outcome: 'done', message: `${NO_TEXT_MESSAGE} (${doneCount}/${TOOLS.length} tools done; retry them once the site has crawlable text)`, resultRef: { done: doneCount, total: TOOLS.length, noText }, next };
   }

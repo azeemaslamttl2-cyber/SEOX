@@ -1,7 +1,7 @@
 // In-memory simulation of the studio_* tables, dispatching on the exact SQL the Studio job/workflow
 // modules issue. Enforces the unique keys (idempotency_key, active_key, run/stage/topic_key).
 export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
-  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], kwAnalysis: [], compAnalysis: [], compPages: [], prompts: [], articles: [], publications: [] };
+  const t = { jobs: [], runs: [], stages: [], logs: [], snapshots: [], profiles: [], kwctx: [], topics: [], research: [], semantic: [], kwAnalysis: [], compAnalysis: [], compPages: [], prompts: [], articles: [], publications: [], kwSources: [], topicKeywords: [] };
   let seq = { jobs: 0, runs: 0, stages: 0, logs: 0, topics: 0 };
   const owned = new Set(projects.map(([u, p]) => `${u}:${p}`));
   const dup = () => Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY', errno: 1062 });
@@ -133,6 +133,44 @@ export function createFakeStudioDb({ projects = [[1, 'p1']] } = {}) {
     }
     if (kind === 'query' && sql.startsWith('SELECT id, topic_id, prompt_id, status FROM studio_articles WHERE')) {
       return t.articles.filter((r) => String(r.user_id) === String(p[0]) && r.project_id === p[1]).map((r) => ({ ...r }));
+    }
+    // ---------- keyword collection: studio_keyword_sources (upsert on topic_id + source) / studio_topic_keywords ----------
+    if (kind === 'queryOne' && sql === "SELECT id FROM studio_run_stages WHERE topic_id = ? AND stage = 'keyword_sources' LIMIT 1") {
+      const s = t.stages.find((x) => String(x.topic_id) === String(p[0]) && x.stage === 'keyword_sources');
+      return s ? { id: s.id } : null;
+    }
+    if (kind === 'queryOne' && sql === "SELECT id FROM studio_keyword_sources WHERE topic_id = ? AND source = 'finalized' LIMIT 1") {
+      const r = t.kwSources.find((x) => String(x.topic_id) === String(p[0]) && x.source === 'finalized');
+      return r ? { id: r.id } : null;
+    }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_keyword_sources')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'source', 'seed', 'region', 'status', 'found', 'suggestions', 'error', 'fetched_at'];
+      const row = Object.fromEntries(cols.map((c, i) => [c, p[i]]));
+      const i = t.kwSources.findIndex((x) => String(x.topic_id) === String(row.topic_id) && x.source === row.source);
+      if (i >= 0) t.kwSources[i] = { ...t.kwSources[i], seed: row.seed, region: row.region, status: row.status, found: row.found, suggestions: row.suggestions, error: row.error, fetched_at: row.fetched_at };
+      else t.kwSources.push({ ...row, id: t.kwSources.length + 1 });
+      return { affectedRows: 1 };
+    }
+    if (kind === 'query' && sql === 'SELECT * FROM studio_keyword_sources WHERE topic_id = ?') {
+      return t.kwSources.filter((x) => String(x.topic_id) === String(p[0])).map((x) => ({ ...x }));
+    }
+    if (kind === 'update' && sql === 'DELETE FROM studio_topic_keywords WHERE topic_id = ?') {
+      const before = t.topicKeywords.length;
+      t.topicKeywords = t.topicKeywords.filter((x) => String(x.topic_id) !== String(p[0]));
+      return { affectedRows: before - t.topicKeywords.length };
+    }
+    if (kind === 'insert' && sql.startsWith('INSERT INTO studio_topic_keywords')) {
+      const cols = ['user_id', 'project_id', 'topic_id', 'keyword', 'keyword_key', 'primary_source', 'in_project', 'in_topic', 'in_ubersuggest', 'in_autocomplete', 'sources', 'created_at'];
+      for (let i = 0; i < p.length; i += cols.length) {
+        const row = Object.fromEntries(cols.map((c, j) => [c, p[i + j]]));
+        if (t.topicKeywords.some((x) => String(x.topic_id) === String(row.topic_id) && x.keyword_key === row.keyword_key)) throw dup();
+        t.topicKeywords.push({ ...row, id: t.topicKeywords.length + 1 });
+      }
+      return { affectedRows: p.length / cols.length };
+    }
+    if (kind === 'query' && sql.startsWith('SELECT keyword, primary_source, in_project, in_topic, in_ubersuggest, in_autocomplete FROM studio_topic_keywords WHERE topic_id = ?')) {
+      const lim = Number((sql.match(/LIMIT (\d+)$/) || [])[1]) || 1000;
+      return t.topicKeywords.filter((x) => String(x.topic_id) === String(p[0])).slice(0, lim).map((x) => ({ ...x }));
     }
     const derived = { studio_topic_research: 'research', studio_semantic_results: 'semantic', studio_prompts: 'prompts', studio_articles: 'articles', studio_publications: 'publications' };
     if (kind === 'query' && (m = sql.match(/^SELECT .+ FROM (studio_\w+) WHERE (topic_id|article_id) IN \(([?, ]+)\)/))) {

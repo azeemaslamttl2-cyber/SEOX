@@ -1022,6 +1022,45 @@ CREATE TABLE IF NOT EXISTS `studio_competitor_analysis` (
   KEY idx_studio_competitor_analysis_topic (user_id, project_id, topic_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Dumping structure for table code-step-mysql.studio_keyword_sources
+CREATE TABLE IF NOT EXISTS `studio_keyword_sources` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  source VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL,
+  seed VARCHAR(300) COLLATE utf8mb4_general_ci NOT NULL,
+  region VARCHAR(8) COLLATE utf8mb4_general_ci NOT NULL,
+  status ENUM('done','unavailable') NOT NULL DEFAULT 'done',
+  found INT NOT NULL DEFAULT 0,
+  suggestions JSON NULL,
+  error VARCHAR(400) COLLATE utf8mb4_general_ci NULL,
+  fetched_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_keyword_sources (topic_id, source),
+  KEY idx_studio_keyword_sources_project (user_id, project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Dumping structure for table code-step-mysql.studio_topic_keywords
+CREATE TABLE IF NOT EXISTS `studio_topic_keywords` (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  project_id VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+  topic_id BIGINT NOT NULL,
+  keyword VARCHAR(300) COLLATE utf8mb4_general_ci NOT NULL,
+  keyword_key VARCHAR(200) COLLATE utf8mb4_general_ci NOT NULL,
+  primary_source VARCHAR(24) COLLATE utf8mb4_general_ci NOT NULL,
+  in_project TINYINT(1) NOT NULL DEFAULT 0,
+  in_topic TINYINT(1) NOT NULL DEFAULT 0,
+  in_ubersuggest TINYINT(1) NOT NULL DEFAULT 0,
+  in_autocomplete TINYINT(1) NOT NULL DEFAULT 0,
+  sources JSON NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_studio_topic_keywords (topic_id, keyword_key),
+  KEY idx_studio_topic_keywords_project (user_id, project_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Dumping structure for table code-step-mysql.studio_prompts
 CREATE TABLE IF NOT EXISTS `studio_prompts` (
   id BIGINT NOT NULL AUTO_INCREMENT,

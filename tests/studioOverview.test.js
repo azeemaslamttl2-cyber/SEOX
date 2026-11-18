@@ -5,7 +5,7 @@ import { handleStudioOverviewRequest } from '../functions/api/studio/overview.js
 
 // Tiny fake that evaluates the aggregate queries over seeded rows (scoped by user_id/project_id).
 function makeDb(seed = {}) {
-  const d = { topics: [], prompts: [], articles: [], runs: [], stages: [], logs: [], pages: [], research: [], semantic: [], cms: [], gsc: [], owned: [[1, 'p1']], ...seed };
+  const d = { topics: [], prompts: [], articles: [], runs: [], stages: [], logs: [], pages: [], research: [], semantic: [], cms: [], gsc: [], topicKeywords: [], kwSources: [], owned: [[1, 'p1']], ...seed };
   const mine = (rows, [u, p]) => rows.filter((r) => String(r.user_id) === String(u) && r.project_id === p);
   const group = (rows, keys) => {
     const m = new Map();
@@ -16,6 +16,24 @@ function makeDb(seed = {}) {
     const sql = sqlRaw.replace(/\s+/g, ' ').trim();
     const has = (re) => re.test(sql);
     if (has(/FROM user_projects/)) return d.owned.some(([u, pr]) => u === p[0] && pr === p[1]) ? [{ project_id: p[1] }] : [];
+    // keyword collection (summary + lazily loaded detail)
+    if (has(/^SELECT COUNT\(\*\) AS total, COUNT\(DISTINCT topic_id\) AS topics/)) {
+      const rows = mine(d.topicKeywords, p);
+      const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+      return [{ total: rows.length, topics: new Set(rows.map((r) => r.topic_id)).size, project: sum('in_project'), topic: sum('in_topic'), ubersuggest: sum('in_ubersuggest'), autocomplete: sum('in_autocomplete') }];
+    }
+    if (has(/FROM studio_topic_keywords WHERE user_id = \? AND project_id = \? GROUP BY topic_id/)) {
+      const rows = mine(d.topicKeywords, p);
+      const byTopic = new Map();
+      rows.forEach((r) => { const e = byTopic.get(r.topic_id) || { topic_id: r.topic_id, total: 0, maxId: 0 }; e.total += 1; e.maxId = Math.max(e.maxId, r.id); byTopic.set(r.topic_id, e); });
+      return [...byTopic.values()].sort((a, b) => b.maxId - a.maxId).slice(0, 6).map(({ topic_id, total }) => ({ topic_id, total }));
+    }
+    if (has(/FROM studio_keyword_sources WHERE user_id = \? AND project_id = \? AND source IN/)) return mine(d.kwSources, p).filter((r) => ['ubersuggest', 'autocomplete'].includes(r.source));
+    if (has(/FROM studio_keyword_sources WHERE user_id = \? AND project_id = \? AND source = 'finalized'/)) return mine(d.kwSources, p).filter((r) => r.source === 'finalized');
+    if (has(/^SELECT id, name FROM studio_topics WHERE id = \?/)) return d.topics.filter((x) => String(x.id) === String(p[0]) && String(x.user_id) === String(p[1]) && x.project_id === p[2]).map((x) => ({ id: x.id, name: x.name }));
+    if (has(/^SELECT id FROM studio_topic_keywords WHERE topic_id = \?/)) return d.topicKeywords.filter((r) => String(r.topic_id) === String(p[0]) && String(r.user_id) === String(p[1]) && r.project_id === p[2]).sort((a, b) => a.id - b.id).slice(0, 200).map((r) => ({ id: r.id }));
+    if (has(/^SELECT id, keyword, primary_source, sources FROM studio_topic_keywords WHERE id IN/)) return d.topicKeywords.filter((r) => p.map(String).includes(String(r.id))).sort((a, b) => b.id - a.id); // deliberately unordered: the code must re-order by id
+    if (has(/^SELECT source, status, found, error FROM studio_keyword_sources WHERE topic_id = \?/)) return d.kwSources.filter((r) => String(r.topic_id) === String(p[0]) && ['ubersuggest', 'autocomplete'].includes(r.source));
     if (has(/^SELECT id, name FROM studio_topics/)) return mine(d.topics, p).filter((x) => x.id != null).map((x) => ({ id: x.id, name: x.name }));
     if (has(/FROM studio_topics WHERE/)) return group(mine(d.topics, p), ['kind', 'approval']);
     if (has(/FROM studio_prompts/)) return [{ total: mine(d.prompts, p).filter((x) => x.status !== 'superseded').length }];
@@ -157,4 +175,83 @@ test('both AI providers are reported separately; the active one is flagged; only
   // Claude active but its key missing: reported honestly (no silent fallback)
   o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: { ...NONE, resolveDeepSeekApiKey: async () => 'sk-ds', getAdminSetting: settings({ ai_provider: 'claude' }) } });
   assert.deepEqual([o.integrations.activeAi.provider, o.integrations.activeAi.status, o.integrations.deepseek.status], ['claude', 'not_configured', 'connected']);
+});
+
+// ------------------------------------------------------------------ keyword sources in the overview
+
+const kwSeed = () => {
+  const row = (id, topic_id, keyword, flags, sources, over = {}) => ({ id, user_id: 1, project_id: 'p1', topic_id, keyword, primary_source: Object.keys(flags)[0].replace('in_', ''), in_project: 0, in_topic: 0, in_ubersuggest: 0, in_autocomplete: 0, ...flags, sources: JSON.stringify(sources), ...over });
+  return {
+    topics: [{ id: 5, user_id: 1, project_id: 'p1', kind: 'main', approval: 'approved', name: 'Solar panels' }, { id: 6, user_id: 1, project_id: 'p1', kind: 'main', approval: 'approved', name: 'Inverters' }],
+    topicKeywords: [
+      row(1, 5, 'solar panel price', { in_topic: 1, in_ubersuggest: 1 }, [{ source: 'topic', original: 'solar panel price', role: 'secondary' }, { source: 'ubersuggest', original: 'price solar panel', category: 'prepositions', modifier: 'for' }]),
+      row(2, 5, 'how solar works', { in_autocomplete: 1 }, [{ source: 'autocomplete', original: 'how solar works', query: 'how solar' }]),
+      row(3, 5, 'solar panel lahore', { in_project: 1 }, [{ source: 'project', original: 'solar panel lahore', data: { clicks: 4, impressions: 80 } }]),
+      row(4, 6, 'best inverter', { in_topic: 1 }, [{ source: 'topic', original: 'best inverter', role: 'primary' }]),
+    ],
+    kwSources: [
+      { id: 1, user_id: 1, project_id: 'p1', topic_id: 5, source: 'ubersuggest', status: 'done', found: 20, error: null },
+      { id: 2, user_id: 1, project_id: 'p1', topic_id: 5, source: 'autocomplete', status: 'done', found: 14, error: '2 of 29 requests failed' },
+      { id: 3, user_id: 1, project_id: 'p1', topic_id: 5, source: 'finalized', status: 'done', found: 3, suggestions: JSON.stringify({ total: 3, duplicatesRemoved: 4, perSource: { project: { retrieved: 1 }, topic: { retrieved: 2 }, ubersuggest: { retrieved: 3 }, autocomplete: { retrieved: 2 } }, notes: [] }) },
+      { id: 4, user_id: 1, project_id: 'p1', topic_id: 6, source: 'ubersuggest', status: 'unavailable', found: 0, error: 'Ubersuggest endpoint down' },
+      { id: 5, user_id: 1, project_id: 'p1', topic_id: 6, source: 'autocomplete', status: 'done', found: 9, error: null },
+      { id: 6, user_id: 1, project_id: 'p1', topic_id: 6, source: 'finalized', status: 'done', found: 1, suggestions: JSON.stringify({ total: 1, duplicatesRemoved: 0, perSource: { topic: { retrieved: 1 } }, notes: ['Ubersuggest unavailable: Ubersuggest endpoint down'] }) },
+    ],
+  };
+};
+
+test('overview: keyword sources are summarised per source and per topic (no keyword lists in the polled payload)', async () => {
+  const o = await getOverview(1, 'p1', { db: makeDb(kwSeed()), env: {}, deps: NONE });
+  const ks = o.keywordSources;
+  assert.deepEqual([ks.topics, ks.total], [2, 4]);
+  assert.deepEqual(ks.bySource, { project: 1, topic: 2, ubersuggest: 1, autocomplete: 1 });
+  assert.deepEqual(ks.sourceStatus, { ubersuggest: { done: 1, unavailable: 1 }, autocomplete: { done: 2, unavailable: 0 } });
+  assert.deepEqual(ks.recent.map((r) => r.topicId), [6, 5], 'latest collection first');
+  const solar = ks.recent.find((r) => r.topicId === 5);
+  assert.equal(solar.topicName, 'Solar panels');
+  assert.equal(solar.total, 3);
+  assert.equal(solar.duplicatesRemoved, 4);
+  assert.deepEqual(solar.perSource, { project: 1, topic: 2, ubersuggest: 3, autocomplete: 2 });
+  assert.deepEqual(solar.status.autocomplete, { status: 'done', found: 14, error: '2 of 29 requests failed' });
+  const inv = ks.recent.find((r) => r.topicId === 6);
+  assert.equal(inv.status.ubersuggest.status, 'unavailable');
+  assert.match(inv.notes[0], /Ubersuggest unavailable/);
+  assert.ok(!JSON.stringify(ks).includes('sources":'), 'raw per-keyword source JSON stays out of the summary');
+  assert.ok(!('keywords' in solar));
+});
+
+test('overview: no keyword collection yet gives an honest empty summary', async () => {
+  const o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: NONE });
+  assert.deepEqual(o.keywordSources.total, 0);
+  assert.deepEqual(o.keywordSources.recent, []);
+  assert.deepEqual(o.keywordSources.bySource, { project: 0, topic: 0, ubersuggest: 0, autocomplete: 0 });
+});
+
+test('keyword detail: finalized list in collection order with every original and its source data; ownership enforced', async () => {
+  const { getKeywordSourcesDetail } = await import('../functions/_lib/studio-overview.js');
+  const db = makeDb(kwSeed());
+  const d = await getKeywordSourcesDetail(1, 'p1', '5', { db, deps: {} });
+  assert.equal(d.topicName, 'Solar panels');
+  assert.deepEqual(d.keywords.map((k) => k.keyword), ['solar panel price', 'how solar works', 'solar panel lahore'], 'ordered by collection order even if rows come back unordered');
+  assert.deepEqual(d.keywords[0].sources.map((s) => s.source), ['topic', 'ubersuggest']);
+  assert.equal(d.keywords[0].sources[1].original, 'price solar panel');
+  assert.equal(d.keywords[0].sources[1].category, 'prepositions');
+  assert.deepEqual(d.keywords[2].sources[0].data, { clicks: 4, impressions: 80 });
+  assert.equal(d.status.ubersuggest.found, 20);
+  await assert.rejects(getKeywordSourcesDetail(2, 'p1', '5', { db, deps: {} }), (e) => e.status === 404); // not the owner of the project
+  await assert.rejects(getKeywordSourcesDetail(1, 'p1', '999', { db, deps: {} }), (e) => e.status === 404);
+  await assert.rejects(getKeywordSourcesDetail(1, 'p1', 'abc', { db, deps: {} }), (e) => e.status === 400);
+});
+
+test('overview endpoint: ?keywordTopic= returns the topic detail, otherwise the normal overview', async () => {
+  const calls = [];
+  const deps = {
+    db: {}, requireUser: async () => ({ uid: 1 }),
+    getOverview: async () => { calls.push('overview'); return { ok: 'overview' }; },
+    getKeywordSourcesDetail: async (u, p, topic) => { calls.push(['detail', u, p, topic]); return { topicId: Number(topic), keywords: [] }; },
+  };
+  const get = (qs) => handleStudioOverviewRequest({ request: new Request(`http://x/api/studio/overview?projectId=p1${qs}`), env: {} }, deps);
+  assert.deepEqual(await (await get('')).json(), { ok: 'overview' });
+  assert.deepEqual(await (await get('&keywordTopic=7')).json(), { topicId: 7, keywords: [] });
+  assert.deepEqual(calls, ['overview', ['detail', 1, 'p1', '7']]);
 });

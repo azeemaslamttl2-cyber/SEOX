@@ -14,7 +14,7 @@ async function collect() {
 test('ensureStudioTables creates every studio table, additive and idempotent', async () => {
   const calls = await collect();
   assert.equal(calls.length, STUDIO_TABLES.length);
-  assert.equal(STUDIO_TABLES.length, 20);
+  assert.equal(STUDIO_TABLES.length, 22);
   for (const sql of calls) {
     assert.match(sql, /CREATE TABLE IF NOT EXISTS studio_\w+/);
     assert.match(sql, /\) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci/);

@@ -526,7 +526,7 @@ export async function runTopicResearch(job, ctx) {
   // (website keywords, competitor pages). None of them waits for, or blocks, another. Handlers skip when the
   // project turned `stages.intelligence` off.
   const next = [
-    ['studio.semantic', 'semantic'], ['studio.keyword_analysis', 'keyword_analysis'], ['studio.competitor_analysis', 'competitor_analysis']
+    ['studio.keyword_sources', 'keyword_sources'], ['studio.semantic', 'semantic'], ['studio.keyword_analysis', 'keyword_analysis'], ['studio.competitor_analysis', 'competitor_analysis']
   ].filter(([jobType]) => typeof HANDLERS[jobType] === 'function').map(([jobType, stage]) => ({ jobType, stage, topicId }));
   return {
     outcome: 'done',

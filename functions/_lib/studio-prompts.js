@@ -18,6 +18,7 @@ import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
 import { loadSemanticRows, presentTools, TOOLS } from './studio-semantic.js';
+import { keywordCollectionPending, loadCollectedKeywords, KEYWORD_PENDING_MESSAGE } from './studio-keyword-gate.js';
 import { loadTopicRows, keywordTokens } from './studio-topics.js';
 import { getProfile } from './studio-profile.js';
 import { getKeywordContext } from './studio-keywords.js';
@@ -176,6 +177,7 @@ export const PROMPT_SYSTEM = [
   'plus comprehensive coverage, practical value, natural language and entity usage, no unnecessary repetition, appropriate readability.',
   'If DATA.competitorResearch.basis is "ai_baseline", NO competitor pages were observed: state in competitor_intelligence that this is an AI baseline without competitor data,',
   'never claim what competitors do, name competitors or cite their headings or word counts, and base the outline on the baseline subtopics, the semantic results and the content gaps.',
+  'If DATA.keywordOpportunities is present, work the relevant ones naturally into seo.secondary_keywords, seo.related_queries, the outline headings and the FAQs (questions suit FAQs and H2s); skip any that do not fit the topic and intent, and never stuff them.',
   'If DATA.retryFeedback is present, fix every listed problem.'
 ].join(' ');
 
@@ -336,6 +338,18 @@ export async function buildPromptData({ db, userId, projectId, topic: rawTopic, 
     // Project-level Prompt Rules (Studio settings): enabled rules only, so editing them regenerates the prompt (hash changes).
     projectPromptRules: (Array.isArray(settings.promptRules) ? settings.promptRules : []).filter((r) => r && r.enabled !== false && r.text).map((r) => ({ title: clean(r.title, 120), rule: clean(r.text, 1500) }))
   };
+  // Finalized keyword collection (Search Console + topic + Ubersuggest + Google Autocomplete, deduplicated). Added only
+  // when the topic has one, so topics without it keep exactly the data (and hash) they had before.
+  try {
+    const collected = await loadCollectedKeywords(db, topic.id, 60);
+    if (collected.length) {
+      const label = { project: 'Search Console', topic: 'topic', ubersuggest: 'Ubersuggest', autocomplete: 'Google Autocomplete' };
+      data.keywordOpportunities = {
+        note: 'Deduplicated keyword ideas from Search Console, the topic, Ubersuggest and Google Autocomplete. Not ranked by volume.',
+        keywords: collected.map((k) => ({ keyword: clean(k.keyword, 120), sources: k.sources.map((s) => label[s] || s) }))
+      };
+    }
+  } catch { /* optional input */ }
   // Content refresh (Task 8.3): real Search Console performance, only for a topic whose article has an open refresh request.
   try {
     const performance = await (deps.performanceContext || performanceContext)({ db, userId, projectId, topicId: topic.id });
@@ -483,6 +497,8 @@ export async function promptBlockReason(db, topic) {
   const rows = await loadSemanticRows(db, topic.id);
   const notDone = TOOLS.filter((t) => rows.get(t)?.status !== 'done');
   if (notDone.length) return `Semantic analysis is incomplete (${notDone.join(', ')}), so no prompt can be generated yet.`;
+  // The keyword collection (extra Ubersuggest + Google Autocomplete sources) must be finalized before any writing starts.
+  if (await keywordCollectionPending(db, topic.id)) return KEYWORD_PENDING_MESSAGE;
   return null;
 }
 

@@ -248,3 +248,28 @@ test('relativeTime and activityTone', async () => {
   assert.equal(relativeTime('2026-11-18T10:05:00Z', now), 'just now'); // clock skew never shows a negative time
   assert.deepEqual(['error', 'warn', 'info', undefined].map(activityTone), ['danger', 'warning', 'info', 'info']);
 });
+
+test('keyword_sources stage has a label and runs after topic research, before the analyses', async () => {
+  const { stageLabel, STAGE_ORDER, groupStages } = await import('./studioOverviewModel.js');
+  assert.equal(stageLabel('keyword_sources'), 'Keyword sources');
+  assert.ok(STAGE_ORDER.indexOf('keyword_sources') > STAGE_ORDER.indexOf('topic_research'));
+  assert.ok(STAGE_ORDER.indexOf('keyword_sources') < STAGE_ORDER.indexOf('keyword_analysis'));
+  assert.deepEqual(groupStages(['semantic', 'keyword_sources', 'topic_research'].map((stage) => ({ stage, status: 'done' }))).map((g) => g.stage), ['topic_research', 'keyword_sources', 'semantic']);
+});
+
+test('keyword source cards: counts per source and availability of the two fetched sources', async () => {
+  const { keywordSourceCards, sourceShares, describeCollection, keywordSourceLabel } = await import('./studioOverviewModel.js');
+  const cards = keywordSourceCards({ bySource: { project: 5, topic: 9, ubersuggest: 40, autocomplete: 22 }, sourceStatus: { ubersuggest: { done: 3, unavailable: 1 }, autocomplete: { done: 4, unavailable: 0 } } });
+  assert.deepEqual(cards.map((c) => [c.key, c.count, c.state]), [['project', 5, 'ok'], ['topic', 9, 'ok'], ['ubersuggest', 40, 'partial'], ['autocomplete', 22, 'ok']]);
+  assert.equal(keywordSourceCards({ sourceStatus: { ubersuggest: { done: 0, unavailable: 2 }, autocomplete: { done: 0, unavailable: 0 } } }).find((c) => c.key === 'ubersuggest').state, 'unavailable');
+  assert.equal(keywordSourceCards(undefined).find((c) => c.key === 'autocomplete').state, 'pending');
+  assert.deepEqual(keywordSourceCards(undefined).map((c) => c.count), [0, 0, 0, 0]);
+  const shares = sourceShares({ project: 1, topic: 1, ubersuggest: 2, autocomplete: 0 });
+  assert.deepEqual(shares.map((s) => s.percent), [25, 25, 50, 0]);
+  assert.deepEqual(sourceShares({}).map((s) => s.percent), [0, 0, 0, 0]);
+  assert.deepEqual(describeCollection({ total: 31, duplicatesRemoved: 4, status: { ubersuggest: { status: 'unavailable' }, autocomplete: { status: 'done' } } }),
+    { text: '31 unique · 4 duplicates merged', unavailable: ['Ubersuggest'], degraded: true });
+  assert.equal(describeCollection({ total: 5, duplicatesRemoved: 1 }).text, '5 unique · 1 duplicate merged');
+  assert.equal(describeCollection({ total: 5 }).degraded, false);
+  assert.equal(keywordSourceLabel('autocomplete'), 'Google Autocomplete');
+});

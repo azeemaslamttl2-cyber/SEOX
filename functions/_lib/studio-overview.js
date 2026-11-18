@@ -76,6 +76,77 @@ async function integrations({ db, env, deps }, userId, projectId) {
   return out;
 }
 
+const SOURCE_KEYS = ['project', 'topic', 'ubersuggest', 'autocomplete'];
+const FETCHED = ['ubersuggest', 'autocomplete'];
+const EMPTY_KEYWORD_SOURCES = Object.freeze({
+  topics: 0, total: 0, bySource: { project: 0, topic: 0, ubersuggest: 0, autocomplete: 0 },
+  sourceStatus: { ubersuggest: { done: 0, unavailable: 0 }, autocomplete: { done: 0, unavailable: 0 } }, recent: []
+});
+const parseJson = (v, fallback) => {
+  if (v && typeof v === 'object') return v;
+  try { return JSON.parse(v) ?? fallback; } catch { return fallback; }
+};
+
+/** Counts per source, per-source availability, and the latest topics' collection summaries (no keyword lists here). */
+async function keywordSourcesSummary(db, S) {
+  const totals = await db.queryOne(
+    'SELECT COUNT(*) AS total, COUNT(DISTINCT topic_id) AS topics, SUM(in_project) AS project, SUM(in_topic) AS topic, SUM(in_ubersuggest) AS ubersuggest, SUM(in_autocomplete) AS autocomplete FROM studio_topic_keywords WHERE user_id = ? AND project_id = ?', S);
+  const statuses = (await db.query("SELECT topic_id, source, status, found, error FROM studio_keyword_sources WHERE user_id = ? AND project_id = ? AND source IN ('ubersuggest', 'autocomplete')", S)) || [];
+  const sourceStatus = { ubersuggest: { done: 0, unavailable: 0 }, autocomplete: { done: 0, unavailable: 0 } };
+  for (const r of statuses) if (sourceStatus[r.source] && (r.status === 'done' || r.status === 'unavailable')) sourceStatus[r.source][r.status] += 1;
+  const total = Number(totals?.total || 0);
+  if (!total && !statuses.length) return { ...EMPTY_KEYWORD_SOURCES };
+
+  const recentRows = (await db.query('SELECT topic_id, COUNT(*) AS total FROM studio_topic_keywords WHERE user_id = ? AND project_id = ? GROUP BY topic_id ORDER BY MAX(id) DESC LIMIT 6', S)) || [];
+  const markers = new Map(((await db.query("SELECT topic_id, suggestions FROM studio_keyword_sources WHERE user_id = ? AND project_id = ? AND source = 'finalized'", S)) || [])
+    .map((m) => [Number(m.topic_id), parseJson(m.suggestions, {})]));
+  const names = new Map(((await safe(() => db.query('SELECT id, name FROM studio_topics WHERE user_id = ? AND project_id = ?', S), [])) || []).map((t) => [Number(t.id), String(t.name || '').slice(0, 120)]));
+  const recent = recentRows.map((r) => {
+    const id = Number(r.topic_id);
+    const stats = markers.get(id) || {};
+    const status = Object.fromEntries(FETCHED.map((s) => {
+      const row = statuses.find((x) => Number(x.topic_id) === id && x.source === s);
+      return [s, row ? { status: row.status, found: Number(row.found || 0), error: row.error || null } : null];
+    }));
+    return {
+      topicId: id, topicName: names.get(id) || null, total: Number(r.total || 0), duplicatesRemoved: Number(stats.duplicatesRemoved || 0),
+      perSource: Object.fromEntries(SOURCE_KEYS.map((s) => [s, Number(stats.perSource?.[s]?.retrieved || 0)])), status,
+      notes: Array.isArray(stats.notes) ? stats.notes.slice(0, 4).map((n) => String(n).slice(0, 240)) : []
+    };
+  });
+  return {
+    topics: Number(totals?.topics || 0), total,
+    bySource: Object.fromEntries(SOURCE_KEYS.map((s) => [s, Number(totals?.[s] || 0)])),
+    sourceStatus, recent
+  };
+}
+
+/**
+ * The finalized keywords of one topic with every original string and source data (for the Studio overview's expandable
+ * list). Ids are sorted first and the JSON rows are fetched without ORDER BY: the production sort buffer is small.
+ */
+export async function getKeywordSourcesDetail(userId, projectId, topicId, { db = defaultDb, deps = {} } = {}) {
+  await ready(db);
+  await (deps.assertProjectAccess || assertProjectAccess)(db, userId, projectId);
+  const id = Number(topicId);
+  if (!Number.isInteger(id) || id <= 0) { const e = new Error('keywordTopic must be a topic id'); e.status = 400; throw e; }
+  const topic = await db.queryOne('SELECT id, name FROM studio_topics WHERE id = ? AND user_id = ? AND project_id = ? LIMIT 1', [id, userId, projectId]);
+  if (!topic) { const e = new Error('Topic not found'); e.status = 404; throw e; }
+  const ids = ((await db.query('SELECT id FROM studio_topic_keywords WHERE topic_id = ? AND user_id = ? AND project_id = ? ORDER BY id ASC LIMIT 200', [id, userId, projectId])) || []).map((r) => Number(r.id));
+  const rows = ids.length ? (await db.query(`SELECT id, keyword, primary_source, sources FROM studio_topic_keywords WHERE id IN (${ids.map(() => '?').join(', ')})`, ids)) || [] : [];
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  const keywords = ids.map((i) => byId.get(i)).filter(Boolean).map((r) => ({
+    keyword: r.keyword, primarySource: r.primary_source,
+    sources: (Array.isArray(parseJson(r.sources, [])) ? parseJson(r.sources, []) : []).slice(0, 8).map((s) => ({
+      source: s.source, original: String(s.original || '').slice(0, 300),
+      ...(s.category ? { category: s.category, modifier: s.modifier } : {}), ...(s.data ? { data: s.data } : {}), ...(s.role ? { role: s.role } : {})
+    }))
+  }));
+  const statuses = (await db.query("SELECT source, status, found, error FROM studio_keyword_sources WHERE topic_id = ? AND source IN ('ubersuggest', 'autocomplete')", [id])) || [];
+  return { topicId: id, topicName: String(topic.name || '').slice(0, 120), total: keywords.length, keywords,
+    status: Object.fromEntries(FETCHED.map((s) => { const r = statuses.find((x) => x.source === s); return [s, r ? { status: r.status, found: Number(r.found || 0), error: r.error || null } : null]; })) };
+}
+
 export async function getOverview(userId, projectId, { db = defaultDb, env = process.env, deps = {} } = {}) {
   await ready(db);
   await (deps.assertProjectAccess || assertProjectAccess)(db, userId, projectId);
@@ -156,8 +227,10 @@ export async function getOverview(userId, projectId, { db = defaultDb, env = pro
     return [...byTool.values()];
   }, []);
 
+  const keywordSources = await safe(() => keywordSourcesSummary(db, S), EMPTY_KEYWORD_SOURCES);
+
   return {
-    counts, run, stageSummary, recentActivity, lastProcessedAt,
+    counts, run, stageSummary, recentActivity, lastProcessedAt, keywordSources,
     integrations: await integrations({ db, env, deps }, userId, projectId),
     research: { competitor, semantic: { results: semantic, tools } }
   };

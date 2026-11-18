@@ -45,6 +45,10 @@ export async function studioRequest(method, path, { body, query, signal } = {}) 
 export const fetchStudioOverview = (projectId, { signal } = {}) =>
   studioRequest('GET', 'overview', { query: { projectId }, signal });
 
+/** The finalized keyword list (with every source) of one topic; loaded when its row is expanded on the overview. */
+export const fetchKeywordSources = (projectId, topicId, { signal } = {}) =>
+  studioRequest('GET', 'overview', { query: { projectId, keywordTopic: topicId }, signal });
+
 export const fetchStudioRun = (projectId, { signal } = {}) =>
   studioRequest('GET', 'runs', { query: { projectId }, signal });
 

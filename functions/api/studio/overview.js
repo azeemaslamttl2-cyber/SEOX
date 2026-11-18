@@ -4,7 +4,7 @@
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { requireUser as realRequireUser } from '../../_lib/auth-token.js';
 import { StudioError } from '../../_lib/studio-access.js';
-import { getOverview as realGetOverview } from '../../_lib/studio-overview.js';
+import { getOverview as realGetOverview, getKeywordSourcesDetail as realGetKeywordSourcesDetail } from '../../_lib/studio-overview.js';
 import { defaultDb } from '../../_lib/studio-store.js';
 
 export async function handleStudioOverviewRequest({ request, env }, deps = {}) {
@@ -20,6 +20,12 @@ export async function handleStudioOverviewRequest({ request, env }, deps = {}) {
     if (!userId) return fail(401, 'Unauthorized');
     const projectId = new URL(request.url).searchParams.get('projectId');
     if (!projectId || projectId.length > 255) return fail(400, 'projectId is required');
+    // ?keywordTopic=<id>: the finalized keyword list of one topic (loaded on demand by the overview's keyword panel).
+    const keywordTopic = new URL(request.url).searchParams.get('keywordTopic');
+    if (keywordTopic) {
+      const detail = await (deps.getKeywordSourcesDetail || realGetKeywordSourcesDetail)(userId, projectId, keywordTopic, { db, deps: deps.overviewDeps || {} });
+      return jsonResponse(detail, 200, headers);
+    }
     const data = await (deps.getOverview || realGetOverview)(userId, projectId, { db, env, deps: deps.overviewDeps || {} });
     return jsonResponse(data, 200, headers);
   } catch (error) {
