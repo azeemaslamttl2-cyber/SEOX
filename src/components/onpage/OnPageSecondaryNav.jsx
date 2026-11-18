@@ -1,11 +1,12 @@
 import { NavLink } from "react-router-dom";
-import { Search, FileSearch, Wrench } from "lucide-react";
+import { Search, Sparkles, Wrench } from "lucide-react";
 
 const nav = [
   {
     section: "On-Page SEO",
     items: [
       { label: "On-Page Analyzer", to: "/on-page/analyzer", icon: Search },
+      { label: "AI Suggestions", to: "/on-page/ai-suggestions", icon: Sparkles },
     ],
   },
 ];

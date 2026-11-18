@@ -22102,7 +22102,7 @@ input.settings-input[readonly] {
 .kb-btn-tab[aria-selected="true"] { border-bottom-color: var(--brand-red); color: var(--brand-red); }
 .kb-tab-count { margin-left: 4px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--text-secondary); font-size: 10px; font-weight: 700; }
 
-/* ===========================================================
+/* ==================================================================
    AI KEYWORD RECOMMENDATIONS (Keyword Research page)
    Scoped to .kai-*; built from the shared design tokens. Class names that contain "btn-" opt out of the
    global default-primary button rule.
@@ -22309,7 +22309,7 @@ input.settings-input[readonly] {
 .profile-modal .profile-modal-skip {
   margin-top: 0;
 }
-=======
+
 /* ==================================================================
    AI SUGGESTIONS (/tech-seo/ai-suggestions/*)
    Scoped to .ais-*; built only from the shared design tokens. Class

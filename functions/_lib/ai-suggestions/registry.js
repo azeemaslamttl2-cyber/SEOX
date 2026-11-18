@@ -8,7 +8,7 @@ const BASE_OMIT = ['html', 'rawHtml', 'body'];
 
 const row = (id, toolKey, category, categoryLabel, slug, label, description, promptFocus, tune = {}) => ({
   id, category, categoryLabel, label, description, toolKey,
-  pagePath: `/tech-seo/${slug}`,
+  pagePath: tune.pagePath || `/tech-seo/${slug}`,
   promptFocus,
   omitKeys: [...BASE_OMIT, ...(tune.omit || [])],
   maxItems: tune.maxItems ?? 25,
@@ -18,6 +18,7 @@ const row = (id, toolKey, category, categoryLabel, slug, label, description, pro
 const T = ['technical', 'Technical SEO'];
 const S = ['search-console', 'Search Console'];
 const C = ['content-links', 'Content & Links'];
+const P = ['on-page', 'On-Page SEO'];
 
 export const MODULES = [
   row('eeat', 'eeat', ...T, 'eeat', 'EEAT', 'Experience, expertise, authority and trust signals',
@@ -49,6 +50,10 @@ export const MODULES = [
   row('plagiarism', 'plagiarism', ...C, 'plagiarism', 'Plagiarism', 'Copied content detection',
     'Assess the unique score, phrases checked versus phrases with matches, and the matching sources (domain, match score, snippets), then recommend rewriting or attribution where needed. Any scan warning means the check may be incomplete.',
     { omit: ['sourceText'], maxItems: 15 }),
+  // The On-Page Analyzer saves its result as project_data.onPageAnalysis (read through the legacy project_data fallback).
+  row('onpage', 'onPageAnalysis', ...P, 'analyzer', 'On-Page Analyzer', 'Keyword, title, headings, URL, images, schema and content depth of one page',
+    'Assess the on-page score and the pass/fail checks per section (primary keyword placement, title tag, H1, URL structure, core SEO factors, image SEO, advanced on-page, schema markup, content depth) for the single analysed URL and its primary keyword. Prioritise the failed checks by likely SEO impact and give concrete fixes (target lengths, tags to add, wording direction). The result covers one page only, so do not generalise to the whole site, and never promise ranking changes.',
+    { pagePath: '/on-page/analyzer', omit: ['icon', 'hasDetails', 'detailTitle', 'metaTags', 'pageSource', 'manual', 'analyzedAt'], maxItems: 30 }),
 ];
 
 export const CATEGORIES = (() => {

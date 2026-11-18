@@ -534,6 +534,7 @@ export default function App() {
               }
             >
               <Route path="/on-page/analyzer" element={<OnPageAnalyzer />} />
+              <Route path="/on-page/ai-suggestions" element={<AiSuggestionsPage category="on-page" />} />
               <Route path="/on-page" element={<Navigate to="/on-page/analyzer" replace />} />
               <Route path="/on-page/*" element={<Navigate to="/on-page/analyzer" replace />} />
             </Route>

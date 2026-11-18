@@ -1,0 +1,668 @@
+{
+ "url": "https://example.com/sample-product-guide/",
+ "pagePath": "/sample-product-guide/",
+ "keyword": "sample product guide",
+ "pageSource": "84.2 KB",
+ "score": 52,
+ "totalChecks": 25,
+ "passed": 13,
+ "failed": 12,
+ "manual": 0,
+ "sections": [
+  {
+   "id": "keyword",
+   "title": "Primary Keyword Optimization",
+   "icon": "target",
+   "passed": 2,
+   "total": 4,
+   "checks": [
+    {
+     "name": "Keyword in H1 Tag",
+     "desc": "Primary keyword should appear in the main H1 heading",
+     "detail": "H1: \"Sample Product Guide\"",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "Keyword in Title Tag",
+     "desc": "Primary keyword should be present in the page title",
+     "detail": "Title: \"Welcome | Example Store\"",
+     "status": "fail",
+     "hasDetails": true
+    },
+    {
+     "name": "Keyword in Meta Description",
+     "desc": "Meta description should include the primary keyword",
+     "detail": "No meta description found",
+     "status": "fail",
+     "hasDetails": true,
+     "detailTitle": "Extracted description meta tag(s)",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      },
+      {
+       "name": "meta-8",
+       "content": "Example meta value number 8 for the sample page",
+       "raw": "<meta name=\"meta-8\" content=\"Example meta value number 8 for the sample page\" />"
+      },
+      {
+       "name": "meta-9",
+       "content": "Example meta value number 9 for the sample page",
+       "raw": "<meta name=\"meta-9\" content=\"Example meta value number 9 for the sample page\" />"
+      },
+      {
+       "name": "meta-10",
+       "content": "Example meta value number 10 for the sample page",
+       "raw": "<meta name=\"meta-10\" content=\"Example meta value number 10 for the sample page\" />"
+      },
+      {
+       "name": "meta-11",
+       "content": "Example meta value number 11 for the sample page",
+       "raw": "<meta name=\"meta-11\" content=\"Example meta value number 11 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "Keyword in URL",
+     "desc": "URL slug should contain the primary keyword",
+     "detail": "Path: /sample-product-guide/",
+     "status": "pass",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "title",
+   "title": "Title Tag Optimization",
+   "icon": "type",
+   "passed": 1,
+   "total": 4,
+   "checks": [
+    {
+     "name": "Has Title Tag",
+     "desc": "Page should have a title tag",
+     "detail": "Found 1 title tag(s)",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "Title 50-60 Characters",
+     "desc": "Optimal title length for search display",
+     "detail": "Title length: 28",
+     "status": "fail",
+     "hasDetails": true
+    },
+    {
+     "name": "Title Has Numbers",
+     "desc": "Numbers can improve search-result clarity",
+     "detail": "No number in title",
+     "status": "fail",
+     "hasDetails": true
+    },
+    {
+     "name": "Title Has Current Year",
+     "desc": "Freshness signals can help time-sensitive pages",
+     "detail": "No recent year in title",
+     "status": "fail",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "h1",
+   "title": "H1 Tag Optimization",
+   "icon": "heading",
+   "passed": 2,
+   "total": 2,
+   "checks": [
+    {
+     "name": "Only One H1 Tag",
+     "desc": "Page should have exactly one H1 heading",
+     "detail": "Found 1 H1 tag(s)",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "H1 Length 20-70 Characters",
+     "desc": "H1 should be descriptive but not too long",
+     "detail": "H1 length: 24",
+     "status": "pass",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "url",
+   "title": "URL Structure",
+   "icon": "link",
+   "passed": 2,
+   "total": 2,
+   "checks": [
+    {
+     "name": "Uses Hyphens",
+     "desc": "URLs should use hyphens as word separators",
+     "detail": "Path: /sample-product-guide/",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "URL Max 4 Words",
+     "desc": "Keep URLs short and focused",
+     "detail": "URL slug has 3 word(s)",
+     "status": "pass",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "core",
+   "title": "Core SEO Factors",
+   "icon": "zap",
+   "passed": 2,
+   "total": 3,
+   "checks": [
+    {
+     "name": "Has Internal Links",
+     "desc": "Include links to other pages on your site",
+     "detail": "41 link(s) discovered",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "Page is Indexable",
+     "desc": "No noindex meta tag or robots blocking",
+     "detail": "Page appears indexable",
+     "status": "pass",
+     "hasDetails": true,
+     "detailTitle": "Extracted robots meta tag(s)",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      },
+      {
+       "name": "meta-8",
+       "content": "Example meta value number 8 for the sample page",
+       "raw": "<meta name=\"meta-8\" content=\"Example meta value number 8 for the sample page\" />"
+      },
+      {
+       "name": "meta-9",
+       "content": "Example meta value number 9 for the sample page",
+       "raw": "<meta name=\"meta-9\" content=\"Example meta value number 9 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "Canonical URL Set",
+     "desc": "Page has a canonical link element",
+     "detail": "No canonical URL found",
+     "status": "fail",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "image",
+   "title": "Image SEO",
+   "icon": "image",
+   "passed": 0,
+   "total": 2,
+   "checks": [
+    {
+     "name": "Images Have ALT Text",
+     "desc": "All images should have descriptive alt attributes",
+     "detail": "18 images, 7 missing alt",
+     "status": "fail",
+     "hasDetails": true
+    },
+    {
+     "name": "Low Missing ALT Ratio",
+     "desc": "At least 80% of images should have alt text",
+     "detail": "11/18 images have alt text",
+     "status": "fail",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced On-Page",
+   "icon": "settings",
+   "passed": 2,
+   "total": 4,
+   "checks": [
+    {
+     "name": "Meta Description 120-160 Chars",
+     "desc": "Meta descriptions should be descriptive without being truncated",
+     "detail": "Meta description length: 0",
+     "status": "fail",
+     "hasDetails": true,
+     "detailTitle": "Extracted description meta tag(s)",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      },
+      {
+       "name": "meta-8",
+       "content": "Example meta value number 8 for the sample page",
+       "raw": "<meta name=\"meta-8\" content=\"Example meta value number 8 for the sample page\" />"
+      },
+      {
+       "name": "meta-9",
+       "content": "Example meta value number 9 for the sample page",
+       "raw": "<meta name=\"meta-9\" content=\"Example meta value number 9 for the sample page\" />"
+      },
+      {
+       "name": "meta-10",
+       "content": "Example meta value number 10 for the sample page",
+       "raw": "<meta name=\"meta-10\" content=\"Example meta value number 10 for the sample page\" />"
+      },
+      {
+       "name": "meta-11",
+       "content": "Example meta value number 11 for the sample page",
+       "raw": "<meta name=\"meta-11\" content=\"Example meta value number 11 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "Open Graph Tags",
+     "desc": "Social platforms need Open Graph metadata",
+     "detail": "5/5 key OG tags found",
+     "status": "pass",
+     "hasDetails": true,
+     "detailTitle": "Extracted Open Graph meta tag(s)",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      },
+      {
+       "name": "meta-8",
+       "content": "Example meta value number 8 for the sample page",
+       "raw": "<meta name=\"meta-8\" content=\"Example meta value number 8 for the sample page\" />"
+      },
+      {
+       "name": "meta-9",
+       "content": "Example meta value number 9 for the sample page",
+       "raw": "<meta name=\"meta-9\" content=\"Example meta value number 9 for the sample page\" />"
+      },
+      {
+       "name": "meta-10",
+       "content": "Example meta value number 10 for the sample page",
+       "raw": "<meta name=\"meta-10\" content=\"Example meta value number 10 for the sample page\" />"
+      },
+      {
+       "name": "meta-11",
+       "content": "Example meta value number 11 for the sample page",
+       "raw": "<meta name=\"meta-11\" content=\"Example meta value number 11 for the sample page\" />"
+      },
+      {
+       "name": "meta-12",
+       "content": "Example meta value number 12 for the sample page",
+       "raw": "<meta name=\"meta-12\" content=\"Example meta value number 12 for the sample page\" />"
+      },
+      {
+       "name": "meta-13",
+       "content": "Example meta value number 13 for the sample page",
+       "raw": "<meta name=\"meta-13\" content=\"Example meta value number 13 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "Twitter Tags",
+     "desc": "Twitter/X previews need card metadata",
+     "detail": "1/4 key Twitter tags found",
+     "status": "fail",
+     "hasDetails": true,
+     "detailTitle": "Extracted Twitter/X meta tag(s)",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "No Mixed Content",
+     "desc": "HTTPS pages should not load HTTP resources",
+     "detail": "0 mixed-content resources",
+     "status": "pass",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "schema",
+   "title": "Schema Markup Detection",
+   "icon": "code",
+   "passed": 1,
+   "total": 2,
+   "checks": [
+    {
+     "name": "Has Structured Data Signals",
+     "desc": "Page should expose schema or rich social metadata",
+     "detail": "Using social metadata fallback",
+     "status": "fail",
+     "hasDetails": true,
+     "detailTitle": "Extracted meta tags",
+     "metaTags": [
+      {
+       "name": "meta-0",
+       "content": "Example meta value number 0 for the sample page",
+       "raw": "<meta name=\"meta-0\" content=\"Example meta value number 0 for the sample page\" />"
+      },
+      {
+       "name": "meta-1",
+       "content": "Example meta value number 1 for the sample page",
+       "raw": "<meta name=\"meta-1\" content=\"Example meta value number 1 for the sample page\" />"
+      },
+      {
+       "name": "meta-2",
+       "content": "Example meta value number 2 for the sample page",
+       "raw": "<meta name=\"meta-2\" content=\"Example meta value number 2 for the sample page\" />"
+      },
+      {
+       "name": "meta-3",
+       "content": "Example meta value number 3 for the sample page",
+       "raw": "<meta name=\"meta-3\" content=\"Example meta value number 3 for the sample page\" />"
+      },
+      {
+       "name": "meta-4",
+       "content": "Example meta value number 4 for the sample page",
+       "raw": "<meta name=\"meta-4\" content=\"Example meta value number 4 for the sample page\" />"
+      },
+      {
+       "name": "meta-5",
+       "content": "Example meta value number 5 for the sample page",
+       "raw": "<meta name=\"meta-5\" content=\"Example meta value number 5 for the sample page\" />"
+      },
+      {
+       "name": "meta-6",
+       "content": "Example meta value number 6 for the sample page",
+       "raw": "<meta name=\"meta-6\" content=\"Example meta value number 6 for the sample page\" />"
+      },
+      {
+       "name": "meta-7",
+       "content": "Example meta value number 7 for the sample page",
+       "raw": "<meta name=\"meta-7\" content=\"Example meta value number 7 for the sample page\" />"
+      },
+      {
+       "name": "meta-8",
+       "content": "Example meta value number 8 for the sample page",
+       "raw": "<meta name=\"meta-8\" content=\"Example meta value number 8 for the sample page\" />"
+      },
+      {
+       "name": "meta-9",
+       "content": "Example meta value number 9 for the sample page",
+       "raw": "<meta name=\"meta-9\" content=\"Example meta value number 9 for the sample page\" />"
+      },
+      {
+       "name": "meta-10",
+       "content": "Example meta value number 10 for the sample page",
+       "raw": "<meta name=\"meta-10\" content=\"Example meta value number 10 for the sample page\" />"
+      },
+      {
+       "name": "meta-11",
+       "content": "Example meta value number 11 for the sample page",
+       "raw": "<meta name=\"meta-11\" content=\"Example meta value number 11 for the sample page\" />"
+      },
+      {
+       "name": "meta-12",
+       "content": "Example meta value number 12 for the sample page",
+       "raw": "<meta name=\"meta-12\" content=\"Example meta value number 12 for the sample page\" />"
+      },
+      {
+       "name": "meta-13",
+       "content": "Example meta value number 13 for the sample page",
+       "raw": "<meta name=\"meta-13\" content=\"Example meta value number 13 for the sample page\" />"
+      },
+      {
+       "name": "meta-14",
+       "content": "Example meta value number 14 for the sample page",
+       "raw": "<meta name=\"meta-14\" content=\"Example meta value number 14 for the sample page\" />"
+      },
+      {
+       "name": "meta-15",
+       "content": "Example meta value number 15 for the sample page",
+       "raw": "<meta name=\"meta-15\" content=\"Example meta value number 15 for the sample page\" />"
+      },
+      {
+       "name": "meta-16",
+       "content": "Example meta value number 16 for the sample page",
+       "raw": "<meta name=\"meta-16\" content=\"Example meta value number 16 for the sample page\" />"
+      },
+      {
+       "name": "meta-17",
+       "content": "Example meta value number 17 for the sample page",
+       "raw": "<meta name=\"meta-17\" content=\"Example meta value number 17 for the sample page\" />"
+      },
+      {
+       "name": "meta-18",
+       "content": "Example meta value number 18 for the sample page",
+       "raw": "<meta name=\"meta-18\" content=\"Example meta value number 18 for the sample page\" />"
+      },
+      {
+       "name": "meta-19",
+       "content": "Example meta value number 19 for the sample page",
+       "raw": "<meta name=\"meta-19\" content=\"Example meta value number 19 for the sample page\" />"
+      }
+     ]
+    },
+    {
+     "name": "Open Graph Complete",
+     "desc": "Core Open Graph tags improve sharing",
+     "detail": "0 key OG tag(s) missing",
+     "status": "pass",
+     "hasDetails": true
+    }
+   ]
+  },
+  {
+   "id": "content",
+   "title": "Content Depth",
+   "icon": "file",
+   "passed": 1,
+   "total": 2,
+   "checks": [
+    {
+     "name": "Visible Content 300+ Words",
+     "desc": "Thin pages usually underperform",
+     "detail": "612 visible word(s)",
+     "status": "pass",
+     "hasDetails": true
+    },
+    {
+     "name": "Visible Content 800+ Words",
+     "desc": "Deep pages usually cover intent better",
+     "detail": "612 visible word(s)",
+     "status": "fail",
+     "hasDetails": true
+    }
+   ]
+  }
+ ],
+ "analyzedAt": "2026-11-18T08:00:00.000Z"
+}

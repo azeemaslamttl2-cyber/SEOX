@@ -147,8 +147,11 @@ function ModulePanel({ moduleId }) {
   );
 }
 
-export default function AiSuggestionsPage() {
-  const { category: categoryId } = useParams();
+// `category` is passed by routes that live outside /tech-seo (e.g. /on-page/ai-suggestions); the Technical SEO
+// routes keep reading it from the URL.
+export default function AiSuggestionsPage({ category: fixedCategory } = {}) {
+  const { category: paramCategory } = useParams();
+  const categoryId = fixedCategory || paramCategory;
   const [params, setParams] = useSearchParams();
   const { project, projectUrl } = useSelectedProjectDomain();
   const [run, setRun] = useState(null); // { index, total, notes, done }
