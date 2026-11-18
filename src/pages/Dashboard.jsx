@@ -4,7 +4,6 @@ import {
   Zap,
   ShieldCheck,
   FileSearch,
-  Link2,
   Bot,
   Activity,
   TrendingUp,
@@ -439,28 +438,6 @@ export default function Dashboard() {
           color="#10b981"
           iconBg="rgba(16,185,129,0.15)"
           to="/tech-seo/w3c"
-        />
-        <ScoreCard
-          icon={Link2}
-          label="Backlinks"
-          subtitle="Needs backlink export"
-          score={tool("backlinks").score}
-          status={tool("backlinks").status}
-          summary={tool("backlinks").summary}
-          color="#60a5fa"
-          iconBg="rgba(96,165,250,0.15)"
-          to="/tech-seo/backlinks"
-        />
-        <ScoreCard
-          icon={FileSearch}
-          label="Plagiarism"
-          subtitle="Needs DataForSEO"
-          score={tool("plagiarism").score}
-          status={tool("plagiarism").status}
-          summary={tool("plagiarism").summary}
-          color="#a78bfa"
-          iconBg="rgba(167,139,250,0.15)"
-          to="/tech-seo/plagiarism"
         />
       </div>
 
