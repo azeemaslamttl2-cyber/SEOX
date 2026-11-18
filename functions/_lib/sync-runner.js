@@ -327,6 +327,12 @@ export async function runSyncTick(env, _opts = {}, deps = {}) {
     }
   }
 
+  // Finish sync work that stopped early (time budget) but was started outside the scheduled chain (manual run, Studio retry).
+  // One project, one pass per tick; fire-and-forget so it never holds up the tick.
+  if (deps.continueSyncs || (!deps.store && env?.MYSQL_HOST)) {
+    void Promise.resolve((deps.continueSyncs || (async () => (await import('./sync-continue.js')).continueIncompleteSyncs({ env })))())
+      .catch((error) => console.error('[sync-runner] continue incomplete failed:', safeError(error)));
+  }
   // Background self-heal for the Speed / W3C audit of recent projects (one project per tick, hourly per project).
   // Fire-and-forget: it must never hold up or fail the sync tick.
   if (deps.auditBackfill || (!deps.store && env?.MYSQL_HOST)) {
