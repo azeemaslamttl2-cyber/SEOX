@@ -5,7 +5,7 @@ export function describeSegments(segments) {
   if (!total) return { tone: "neutral", text: "No data for this chart yet." };
   const n = (v) => Number(v).toLocaleString();
   const find = (re) => segs.find((s) => re.test(String(s.label)));
-  const bad = find(/^(?!.*b(without|no)b).*(broken|error|fail)/i);
+  const bad = find(/^(?!.*\b(without|no)\b).*(broken|error|fail)/i);
   const http = find(/^http$/i);
   const https = find(/^https$/i);
   const redirect = find(/redirect/i);
