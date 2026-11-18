@@ -1,3 +1,30 @@
+/** Plain-language reading of a donut when the page does not supply its own message. */
+export function describeSegments(segments) {
+  const segs = (segments || []).filter((s) => s && Number.isFinite(Number(s.value)));
+  const total = segs.reduce((a, s) => a + Number(s.value), 0);
+  if (!total) return { tone: "neutral", text: "No data for this chart yet." };
+  const n = (v) => Number(v).toLocaleString();
+  const find = (re) => segs.find((s) => re.test(String(s.label)));
+  const bad = find(/^(?!.*b(without|no)b).*(broken|error|fail)/i);
+  const http = find(/^http$/i);
+  const https = find(/^https$/i);
+  const redirect = find(/redirect/i);
+  const parts = [];
+  let tone = "ok";
+  if (http || https) {
+    if (http && http.value > 0) { tone = "warn"; parts.push(`${n(http.value)} of ${n(total)} URLs still use insecure HTTP. Move them to HTTPS.`); }
+    else parts.push(`All ${n(total)} URLs use secure HTTPS.`);
+  } else {
+    const top = segs.reduce((a, s) => (s.value > a.value ? s : a), segs[0]);
+    const share = Math.round((top.value / total) * 1000) / 10;
+    parts.push(`${top.label}: ${n(top.value)} of ${n(total)} (${share}%).`);
+  }
+  if (bad && bad.value > 0) { tone = "warn"; parts.push(`${n(bad.value)} ${String(bad.label).toLowerCase()} need fixing first.`); }
+  else if (redirect && redirect.value > 0) { parts.push(`${n(redirect.value)} redirect${redirect.value === 1 ? "" : "s"}; keep redirect chains short.`); }
+  else if (!http && !https && /status|success|2xx/i.test(segs.map((s) => s.label).join(" "))) parts.push("No broken links.");
+  return { tone, text: parts.join(" ") };
+}
+
 /**
  * Animated SVG donut chart.
  *
@@ -7,6 +34,10 @@
  *   thickness: stroke width
  */
 export default function DonutChart({ segments, size = 150, thickness = 18, center, centerLabel, message }) {
+  const auto = message === undefined && segments.length > 0;
+  const note = auto ? describeSegments(segments) : message;
+  const hasTotal = segments.reduce((sum, s) => sum + s.value, 0) > 0;
+  if (auto && center === undefined && hasTotal) { center = segments.reduce((sum, s) => sum + s.value, 0); centerLabel = centerLabel || "total"; }
   const total = segments.reduce((sum, s) => sum + s.value, 0) || 1;
   const radius = (size - thickness) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -77,9 +108,9 @@ export default function DonutChart({ segments, size = 150, thickness = 18, cente
             </li>
           ))}
         </ul>
-        {message && (
-          <p className={`mt-3 rounded-lg border px-3 py-2 text-xs leading-snug ${message.tone === "warn" ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"}`}>
-            {message.text}
+        {note && (
+          <p className={`mt-3 rounded-lg border px-3 py-2 text-xs leading-snug ${note.tone === "warn" ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : note.tone === "neutral" ? "border-white/10 bg-white/[0.03] text-white/55" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"}`}>
+            {note.text}
           </p>
         )}
       </div>
