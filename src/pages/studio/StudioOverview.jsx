@@ -5,7 +5,7 @@ import { fetchStudioOverview, runStudioAction, saveStudioSettings } from "../../
 import {
   groupStages, runActions, retryableStages, overviewEmptyState,
   stageTone, runTone, integrationTone, integrationLabel,
-  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix, actionsNeeded,
+  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix, actionsNeeded, semanticToolRows,
 } from "../../lib/studioOverviewModel.js";
 import { Link } from "react-router-dom";
 import StudioChip from "../../components/studio/StudioChip.jsx";
@@ -274,6 +274,20 @@ export default function StudioOverview() {
                       {(g.counts.running || 0) > 0 && g.total > 1 && <span className="ml-2 text-xs text-sky-300/80">{g.counts.running} running</span>}
                       {g.status === "queued" && <span className="ml-2 text-xs text-white/40">{g.counts.pending || 0} waiting</span>}
                       {g.errors[0] && <p className="mt-0.5 truncate text-xs text-rose-300" title={g.errors[0]}>{g.errors[0]}</p>}
+                      {g.stage === "semantic" && (
+                        <ul className="mt-2 space-y-1 border-l border-white/10 pl-3" aria-label="Semantic tools">
+                          {semanticToolRows(data?.research?.semantic?.tools, g.total).map((t) => (
+                            <li key={t.tool} className="flex items-start justify-between gap-3 text-xs">
+                              <div className="min-w-0">
+                                <span className="text-white/70">{t.label}</span>
+                                {t.total > 0 && <span className="ml-2 text-white/40">{t.done}/{t.total} done</span>}
+                                {t.error && <p className="truncate text-rose-300" title={t.error}>{t.error}</p>}
+                              </div>
+                              <StudioChip tone={stageTone(t.status)}>{t.status}</StudioChip>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       {limitFix && g.stage === "article" && (
                         <button type="button" className={`${btn} mt-2 border-amber-500/40 text-amber-100`} disabled={!!busy || !can.retry} onClick={() => retryFailed(limitFix.suggested)}>
                           <RotateCcw className="h-3.5 w-3.5" /> Raise limit to {limitFix.suggested} and continue

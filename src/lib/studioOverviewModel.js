@@ -1,11 +1,12 @@
 // Pure view-model helpers for the AI Content Studio overview (no React, no network).
 
-export const STAGE_ORDER = ['init', 'crawl', 'profile', 'gsc', 'keywords', 'topics', 'serp', 'competitors', 'topic_research', 'keyword_analysis', 'competitor_analysis', 'semantic', 'prompts', 'articles', 'optimize'];
+export const STAGE_ORDER = ['init', 'crawl', 'profile', 'gsc', 'keywords', 'topics', 'serp', 'competitors', 'topic_research', 'keyword_analysis', 'competitor_analysis', 'semantic', 'prompt', 'prompts', 'article', 'articles', 'score', 'optimize', 'validate'];
 
 const STAGE_LABELS = {
   init: 'Initialise', crawl: 'Website crawl', profile: 'Business profile', gsc: 'Search Console keywords', keywords: 'Keyword selection', topic_research: 'Topic research', topics: 'Topic discovery',
   serp: 'SERP research', competitors: 'Competitor analysis', keyword_analysis: 'Website keyword analysis', competitor_analysis: 'Competitor page analysis', semantic: 'Semantic analysis',
-  prompts: 'Prompt generation', articles: 'Article generation', optimize: 'Optimization'
+  prompts: 'Prompt generation', articles: 'Article generation', optimize: 'Optimization',
+  prompt: 'Prompt generation', article: 'Article generation', score: 'Content scoring', validate: 'Quality validation'
 };
 
 export const stageLabel = (stage) => STAGE_LABELS[stage] || String(stage);
@@ -171,4 +172,31 @@ export function actionsNeeded(rows) {
     });
   }
   return [...out.values()];
+}
+
+// The seven semantic tools in the order they are shown under "Semantic analysis".
+export const SEMANTIC_TOOLS = [
+  ['entities_extractor', 'Entities Extractor'],
+  ['ngrams', 'N-Grams Extractor'],
+  ['nlp', 'NLP Extractor'],
+  ['unique_ngrams', 'Unique N-Grams'],
+  ['skip_gram', 'Skip Gram Words'],
+  ['entities_generator', 'Entities Generator'],
+  ['grammar', 'Grammar Generator'],
+];
+
+/**
+ * One row per semantic tool: { tool, label, done, total, status, error }. `tools` is the API's per-tool tally
+ * ({ tool, done, failed, awaiting, error }); `total` is the number of topics the semantic stage runs for.
+ * status: done (all topics) | failed | awaiting (needs the user) | queued (some done) | pending.
+ */
+export function semanticToolRows(tools, total) {
+  const by = new Map((Array.isArray(tools) ? tools : []).map((t) => [t.tool, t]));
+  const n = Math.max(0, Number(total) || 0);
+  return SEMANTIC_TOOLS.map(([tool, label]) => {
+    const t = by.get(tool) || {};
+    const done = Math.min(Number(t.done) || 0, n || Number(t.done) || 0);
+    const status = n > 0 && done >= n ? 'done' : t.failed ? 'failed' : t.awaiting ? 'awaiting' : done > 0 ? 'queued' : 'pending';
+    return { tool, label, done, total: n, status, error: status === 'failed' || status === 'awaiting' ? (t.error || null) : null };
+  });
 }

@@ -196,3 +196,20 @@ test('actionsNeeded lists awaiting stages that carry a message, once each, with 
   assert.equal(a[1].link, null);
   assert.deepEqual(actionsNeeded(undefined), []);
 });
+
+test('semanticToolRows: one row per tool in display order with done/failed/awaiting/queued/pending status', async () => {
+  const { semanticToolRows, stageLabel, groupStages } = await import('./studioOverviewModel.js');
+  const rows = semanticToolRows([
+    { tool: 'entities_extractor', done: 41, failed: 0, awaiting: 0 },
+    { tool: 'ngrams', done: 10, failed: 0, awaiting: 0 },
+    { tool: 'nlp', done: 0, failed: 3, awaiting: 0, error: 'No competitor or own page text is available to analyse.' },
+    { tool: 'skip_gram', done: 0, failed: 0, awaiting: 41, error: 'AI API key is not configured' },
+  ], 41);
+  assert.deepEqual(rows.map((r) => r.label), ['Entities Extractor', 'N-Grams Extractor', 'NLP Extractor', 'Unique N-Grams', 'Skip Gram Words', 'Entities Generator', 'Grammar Generator']);
+  assert.deepEqual(rows.map((r) => r.status), ['done', 'queued', 'failed', 'pending', 'awaiting', 'pending', 'pending']);
+  assert.equal(rows[0].done, 41);
+  assert.match(rows[2].error, /No competitor or own page text/);
+  assert.equal(semanticToolRows(undefined, 0).every((r) => r.status === 'pending'), true);
+  assert.equal(stageLabel('article'), 'Article generation');
+  assert.deepEqual(groupStages(['prompt', 'article', 'score', 'optimize', 'validate', 'semantic'].map((stage) => ({ stage, status: 'done' }))).map((g) => g.stage), ['semantic', 'prompt', 'article', 'score', 'optimize', 'validate']);
+});

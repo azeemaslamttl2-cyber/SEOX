@@ -124,9 +124,27 @@ export async function getOverview(userId, projectId, { db = defaultDb, env = pro
   const semantic = await safe(async () => tally(await db.query(
     'SELECT r.status AS status, COUNT(*) AS total FROM studio_semantic_results r JOIN studio_topics t ON t.id = r.topic_id WHERE t.user_id = ? AND t.project_id = ? GROUP BY r.status', S)), {});
 
+  // Per semantic tool (Entities Extractor, N-Grams, NLP, ...): how many topics are done / failed / waiting on the user.
+  const tools = await safe(async () => {
+    const rows = await db.query(
+      `SELECT r.tool AS tool, r.status AS status, (r.status = 'pending' AND r.error IS NOT NULL) AS awaiting, MAX(r.error) AS error, COUNT(*) AS total
+         FROM studio_semantic_results r JOIN studio_topics t ON t.id = r.topic_id
+        WHERE t.user_id = ? AND t.project_id = ? GROUP BY r.tool, r.status, awaiting`, S);
+    const byTool = new Map();
+    for (const r of rows || []) {
+      const t = byTool.get(r.tool) || { tool: r.tool, done: 0, failed: 0, awaiting: 0, error: null };
+      const n = Number(r.total || 0);
+      if (r.status === 'done') t.done += n;
+      else if (r.status === 'failed') { t.failed += n; t.error = t.error || r.error || null; }
+      else if (Number(r.awaiting)) { t.awaiting += n; t.error = t.error || r.error || null; }
+      byTool.set(r.tool, t);
+    }
+    return [...byTool.values()];
+  }, []);
+
   return {
     counts, run, stageSummary, recentActivity, lastProcessedAt,
     integrations: await integrations({ db, env, deps }, userId, projectId),
-    research: { competitor, semantic: { results: semantic } }
+    research: { competitor, semantic: { results: semantic, tools } }
   };
 }
