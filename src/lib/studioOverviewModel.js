@@ -154,3 +154,21 @@ export function bumpedCounts(prev, next) {
   if (!prev || !next) return [];
   return Object.keys(next).filter((k) => Number(next[k]) > Number(prev[k] || 0));
 }
+
+/**
+ * Stages that are waiting for the user to do something (status 'awaiting' with a message), one entry per stage.
+ * `link` is the in-app page where the user can fix it (only known for Search Console).
+ */
+export function actionsNeeded(rows) {
+  const out = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || r.status !== 'awaiting' || !r.error || out.has(r.stage)) continue;
+    out.set(r.stage, {
+      stage: r.stage,
+      label: stageLabel(r.stage),
+      message: String(r.error),
+      link: r.stage === 'gsc' ? { to: '/gsc', label: 'Reconnect Google Search Console' } : null,
+    });
+  }
+  return [...out.values()];
+}

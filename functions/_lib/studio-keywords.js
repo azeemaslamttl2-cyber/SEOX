@@ -13,7 +13,8 @@ import { defaultDb, ready, toSqlUtc, isoFromSql } from './studio-store.js';
 import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, enqueueStageJob } from './studio-workflow.js';
 import { getProfile } from './studio-profile.js';
-import { getSyncSettings, saveSyncSettings } from './sync-store.js';
+import { randomUUID } from 'node:crypto';
+import { getSyncSettings, saveSyncSettings, claimProjectNow } from './sync-store.js';
 import * as intel from './keyword-intelligence.js';
 import { listCannibalization } from './kw-cannibalization.js';
 
@@ -38,8 +39,9 @@ const defaultKeywordService = {
 
 /** { connected, synced, syncRunId, lastSyncedAt } from gsc_connections + the existing sync run tables. */
 export async function defaultGscStatus(userId, projectId, db) {
+  // Newest connection first: a reconnect inserts a new user-wide row (project_id NULL never conflicts in a unique key).
   const conn = await db.queryOne(
-    'SELECT id FROM gsc_connections WHERE user_id = ? AND (project_id = ? OR project_id IS NULL) LIMIT 1', [userId, projectId]);
+    'SELECT id, google_email, updated_at FROM gsc_connections WHERE user_id = ? AND (project_id = ? OR project_id IS NULL) ORDER BY project_id IS NULL, updated_at DESC, id DESC LIMIT 1', [userId, projectId]);
   if (!conn) return { connected: false, synced: false, syncRunId: null, lastSyncedAt: null };
   const rows = await db.query(
     `SELECT sr.run_id AS run_id, sr.finished_at AS finished_at, sr.summary AS summary
@@ -51,7 +53,11 @@ export async function defaultGscStatus(userId, projectId, db) {
       return { connected: true, synced: true, syncRunId: row.run_id, lastSyncedAt: isoFromSql(row.finished_at) };
     }
   }
-  return { connected: true, synced: false, syncRunId: null, lastSyncedAt: null, ...(await latestGscFailure(db, userId, projectId)) };
+  return {
+    connected: true, synced: false, syncRunId: null, lastSyncedAt: null,
+    email: conn.google_email || null, connectionUpdatedAt: isoFromSql(conn.updated_at),
+    ...(await latestGscFailure(db, userId, projectId))
+  };
 }
 
 // A failed sync whose cause only the user can fix (token lacks the Search Console scope, property not accessible,
@@ -62,12 +68,12 @@ const AUTH_FAILURE = /insufficient authentication scopes|insufficient permission
 export async function latestGscFailure(db, userId, projectId) {
   try {
     const row = await db.queryOne(
-      `SELECT sr.status AS status, sr.error AS error
+      `SELECT sr.status AS status, sr.error AS error, sr.finished_at AS finished_at
          FROM project_sync_source_runs sr JOIN project_sync_runs r ON r.id = sr.run_id
         WHERE r.user_id = ? AND r.project_id = ? AND sr.source = 'gsc'
         ORDER BY sr.id DESC LIMIT 1`, [userId, projectId]);
     if (row?.status === 'failed' && AUTH_FAILURE.test(String(row.error || ''))) {
-      return { syncFailed: true, syncError: String(row.error).replace(/\s+/g, ' ').slice(0, 300) };
+      return { syncFailed: true, syncError: String(row.error).replace(/\s+/g, ' ').replace(/\.+$/, '').slice(0, 300), syncFailedAt: isoFromSql(row.finished_at) };
     }
   } catch { /* table/column missing: keep waiting as before */ }
   return {};
@@ -173,7 +179,28 @@ async function ensureSyncSources(job, ctx) {
   if (!saved?.ok) throw new Error(`Could not enable Search Console sync: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
 }
 
-const GSC_RECHECK_STOPPED = 'GSC re-check stopped; click Start/Refresh to resume.';
+/** True when the Google connection was (re)written after the last failed sync, so a retry can now succeed. */
+export function reconnectedSinceFailure(status) {
+  const conn = Date.parse(status?.connectionUpdatedAt || '');
+  const failed = Date.parse(status?.syncFailedAt || '');
+  return Number.isFinite(conn) && Number.isFinite(failed) && conn > failed;
+}
+
+/** Runs one Search Console sync for the project right now (same lease + runner as the manual / first sync). Never throws. */
+async function defaultRunGscSync(job, ctx) {
+  try {
+    const token = randomUUID();
+    if (!(await claimProjectNow(job.user_id, job.project_id, token, new Date(), ctx.db))) return false; // a sync is already running
+    const { runProjectSync } = await import('./sync-runner.js');
+    await runProjectSync(ctx.env, { userId: job.user_id, projectId: job.project_id, trigger: 'manual', scope: 'gsc', token });
+    return true;
+  } catch (error) {
+    console.error('[studio-gsc] sync retry failed:', String(error?.code || error?.message || 'error').slice(0, 160));
+    return false;
+  }
+}
+
+const GSC_RECHECK_STOPPED ='GSC re-check stopped; click Start/Refresh to resume.';
 
 async function gscHandler(job, ctx) {
   const deps = ctx.deps || {};
@@ -184,7 +211,8 @@ async function gscHandler(job, ctx) {
   const since = job.payload?.since ? new Date(job.payload.since) : now;
   const degradedSent = !!job.payload?.degradedSent;
   const run = await runRow(db, job);
-  const status = await (deps.getGscStatus || ((u, p) => defaultGscStatus(u, p, db)))(job.user_id, job.project_id);
+  const getStatus = () => (deps.getGscStatus || ((u, p) => defaultGscStatus(u, p, db)))(job.user_id, job.project_id);
+  let status = await getStatus();
   const recheck = () => ({
     jobType: 'studio.gsc', stage: 'gsc', runAfter: new Date(now.getTime() + GSC_RECHECK_MINUTES * 60000),
     idempotencyKey: `${jobKey(job.run_id, 'gsc', 0)}:c${n + 1}`,
@@ -206,15 +234,24 @@ async function gscHandler(job, ctx) {
 
   await ensureSyncSources(job, ctx);
 
+  // The last sync failed on authorization and the user has since reconnected: retry the sync now (no Start needed).
+  if (!status.synced && status.syncFailed && reconnectedSinceFailure(status)) {
+    await (deps.runGscSync || defaultRunGscSync)(job, ctx);
+    status = await getStatus();
+  }
+
   if (!status.synced) {
     if (run && !degradedSent) await enqueueStageJob({ db }, run, degradedKeywords);
     if (status.syncFailed) {
-      // Waiting cannot help: the sync already failed for a reason only the user can fix. Stop the 15-minute chain,
-      // let the run settle (the degraded keywords stage above carries on); Start/Refresh re-checks after reconnecting.
+      // Only the user can fix this (reconnect with the right Google account / grant the permission). Show what to do
+      // and keep checking slowly: the moment the connection is renewed the sync is retried and the stage completes.
+      const tooLong = now.getTime() - since.getTime() > GSC_NOT_CONNECTED_MAX_DAYS * 86400000;
+      if (run && !tooLong) await enqueueStageJob({ db }, run, recheck());
+      const as = status.email ? ` (connected as ${status.email})` : '';
       return {
         outcome: 'awaiting',
-        message: `Search Console is connected but its sync failed: ${status.syncError || 'authorization error'}. Reconnect Google Search Console (grant the Search Console permission), then click Start to re-check.`,
-        resultRef: { connected: true, synced: false, syncFailed: true }
+        message: `Action needed: Search Console sync failed${as}: ${status.syncError || 'authorization error'}. Reconnect Google Search Console with a Google account that has access to this site and grant the Search Console permission. Studio continues automatically after you reconnect.${tooLong ? ' Automatic re-check stopped; click Start after reconnecting.' : ''}`,
+        resultRef: { connected: true, synced: false, syncFailed: true, actionRequired: 'reconnect_gsc' }
       };
     }
     if (now.getTime() - since.getTime() > GSC_SYNC_WAIT_HOURS * 3600000) {

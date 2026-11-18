@@ -199,15 +199,46 @@ test('after the 7-day cap the gsc wait stops with a resume hint; Start re-enqueu
   assert.equal((await getKeywordContext(1, 'p1', { db })).source, 'gsc');
 });
 
-test('connected but the sync already failed on authorization: stage settles awaiting with the reason, no endless re-check', async () => {
-  const { db, deps } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes.' });
+test('connected but the sync failed on authorization: action-needed message, keeps re-checking, nothing dead', async () => {
+  const { db, deps } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes', email: 'a@b.com',
+    syncFailedAt: '2026-11-17T10:00:00.000Z', connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
+  let syncs = 0;
+  deps.runGscSync = async () => { syncs += 1; };
   await tick(db, deps, 2);
   assert.equal(stage(db, 'gsc').status, 'awaiting');
+  assert.match(stage(db, 'gsc').error, /Action needed/);
   assert.match(stage(db, 'gsc').error, /insufficient authentication scopes/);
-  assert.match(stage(db, 'gsc').error, /Reconnect/);
+  assert.match(stage(db, 'gsc').error, /connected as a@b.com/);
+  assert.match(stage(db, 'gsc').error, /continues automatically/);
   assert.equal(stage(db, 'keywords').status, 'done');
-  assert.equal(db.t.jobs.filter((j) => j.idempotency_key.endsWith(':c1')).length, 0);
+  assert.ok(db.t.jobs.some((j) => j.idempotency_key.endsWith(':c1') && j.status === 'pending'));
+  assert.equal(syncs, 0, 'no reconnect yet: no sync is attempted');
   assert.equal(db.t.jobs.filter((j) => j.status === 'dead').length, 0);
+});
+
+test('after the user reconnects, the next re-check retries the sync and the stage completes by itself', async () => {
+  const { db, deps, state } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes', email: 'a@b.com',
+    syncFailedAt: '2026-11-17T10:00:00.000Z', connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
+  await tick(db, deps, 2);
+  assert.equal(stage(db, 'gsc').status, 'awaiting');
+  let syncs = 0;
+  deps.runGscSync = async () => {
+    syncs += 1;
+    state.status = { connected: true, synced: true, syncRunId: 99, lastSyncedAt: '2026-11-18T06:00:00.000Z' };
+  };
+  state.status = { ...state.status, connectionUpdatedAt: '2026-11-18T05:33:00.000Z' }; // reconnected after the failure
+  dueAll(db);
+  await tick(db, deps, 3);
+  assert.equal(syncs, 1);
+  assert.equal(stage(db, 'gsc').status, 'done');
+  assert.equal((await getKeywordContext(1, 'p1', { db })).source, 'gsc');
+});
+
+test('reconnectedSinceFailure compares connection time with the failed sync time', async () => {
+  const { reconnectedSinceFailure: r } = await import('../functions/_lib/studio-keywords.js');
+  assert.equal(r({ connectionUpdatedAt: '2026-11-18T05:00:00Z', syncFailedAt: '2026-11-17T10:00:00Z' }), true);
+  assert.equal(r({ connectionUpdatedAt: '2026-11-17T09:00:00Z', syncFailedAt: '2026-11-17T10:00:00Z' }), false);
+  assert.equal(r({ connectionUpdatedAt: null, syncFailedAt: '2026-11-17T10:00:00Z' }), false);
 });
 
 test('latestGscFailure: authorization failures stop the wait, transient ones do not', async () => {

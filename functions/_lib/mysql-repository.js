@@ -386,8 +386,8 @@ export async function listMySqlCollection(env, collection, pageSize = 500) {
       params = [target.userId, pageSize];
     } else if (collectionKey === 'users/{uid}/gscConnection' || collectionKey === 'users/{uid}/projects/{projectId}/gscConnection') {
       query = target.projectId
-        ? 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? AND `project_id` = ? LIMIT 1'
-        : 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? LIMIT 1';
+        ? 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? AND `project_id` = ? ORDER BY `updated_at` DESC, `id` DESC LIMIT 1'
+        : 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? ORDER BY `updated_at` DESC, `id` DESC LIMIT 1';
       params = target.projectId ? [target.userId, target.projectId] : [target.userId];
     } else if (collectionKey === 'users/{uid}/yandexConnection') {
       query = 'SELECT * FROM `yandex_connections` WHERE `user_id` = ? LIMIT 1';
@@ -440,8 +440,8 @@ export async function getMySqlDocument(env, collection, documentId) {
       params = [target.userId, target.projectId || documentId?.projectId, target.toolKey || documentId?.toolKey];
     } else if (collectionKey === 'users/{uid}/gscConnection' || collectionKey === 'users/{uid}/projects/{projectId}/gscConnection') {
       query = target.projectId
-        ? 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? AND `project_id` = ? LIMIT 1'
-        : 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? LIMIT 1';
+        ? 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? AND `project_id` = ? ORDER BY `updated_at` DESC, `id` DESC LIMIT 1'
+        : 'SELECT * FROM `gsc_connections` WHERE `user_id` = ? ORDER BY `updated_at` DESC, `id` DESC LIMIT 1';
       params = target.projectId ? [target.userId, target.projectId] : [target.userId];
     } else if (collectionKey === 'users/{uid}/yandexConnection') {
       query = 'SELECT * FROM `yandex_connections` WHERE `user_id` = ? LIMIT 1';

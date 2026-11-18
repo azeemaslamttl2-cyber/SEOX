@@ -5,8 +5,9 @@ import { fetchStudioOverview, runStudioAction, saveStudioSettings } from "../../
 import {
   groupStages, runActions, retryableStages, overviewEmptyState,
   stageTone, runTone, integrationTone, integrationLabel,
-  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix,
+  isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix, actionsNeeded,
 } from "../../lib/studioOverviewModel.js";
+import { Link } from "react-router-dom";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 
 const COUNT_CARDS = [
@@ -139,6 +140,7 @@ export default function StudioOverview() {
   const can = runActions(run, stages);
   const progress = runProgress(stages);
   const limitFix = articleLimitFix(stages);
+  const needs = actionsNeeded(stages);
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
@@ -208,6 +210,20 @@ export default function StudioOverview() {
                   </div>
                   <span className="shrink-0 text-xs tabular-nums text-sky-100/70">{progress.done}/{progress.total} steps · {progress.percent}%</span>
                 </div>
+              </div>
+            )}
+            {needs.length > 0 && (
+              <div role="alert" className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <p className="font-semibold">Action required to finish</p>
+                <ul className="mt-1 space-y-2">
+                  {needs.map((n) => (
+                    <li key={n.stage}>
+                      <p className="text-amber-100/90"><span className="font-semibold">{n.label}:</span> {n.message}</p>
+                      {n.link && <Link to={n.link.to} className={`${btn} mt-1.5 border-amber-500/40 text-amber-100`}>{n.link.label}</Link>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-amber-100/60">The rest of the workflow has already run. This page updates on its own once the step above is fixed.</p>
               </div>
             )}
             {limitFix && (

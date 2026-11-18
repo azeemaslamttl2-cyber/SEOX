@@ -161,7 +161,7 @@ test('every pipeline stage has a readable label and sits in pipeline order', () 
   assert.deepEqual(g.map((x) => x.stage), ['profile', 'gsc', 'keywords', 'topics']);
 });
 
-import { retryableStages } from './studioOverviewModel.js';
+import { retryableStages, actionsNeeded } from './studioOverviewModel.js';
 test('blocked stages (for example maxArticlesPerRun reached) can be retried after the setting is fixed; awaiting and done cannot', () => {
   const rows = [{ stage: 'a', status: 'failed' }, { stage: 'b', status: 'blocked' }, { stage: 'c', status: 'awaiting' }, { stage: 'd', status: 'done' }, { stage: 'e', status: 'pending' }];
   assert.deepEqual(retryableStages(rows).map((r) => r.stage), ['a', 'b']);
@@ -180,4 +180,19 @@ test('articleLimitFix detects the maxArticlesPerRun block and suggests a limit t
   assert.equal(articleLimitFix([{ stage: 'article', status: 'failed', error: 'timeout' }]), null);
   assert.equal(articleLimitFix([{ stage: 'article', status: 'done' }]), null);
   assert.equal(articleLimitFix(null), null);
+});
+
+test('actionsNeeded lists awaiting stages that carry a message, once each, with a fix link for Search Console', () => {
+  const rows = [
+    { stage: 'gsc', status: 'awaiting', error: 'Action needed: reconnect' },
+    { stage: 'gsc', status: 'awaiting', error: 'dup' },
+    { stage: 'semantic', status: 'awaiting', error: 'AI API key is not configured' },
+    { stage: 'crawl', status: 'done', error: null },
+    { stage: 'topics', status: 'awaiting', error: null },
+  ];
+  const a = actionsNeeded(rows);
+  assert.deepEqual(a.map((x) => x.stage), ['gsc', 'semantic']);
+  assert.equal(a[0].link.to, '/gsc');
+  assert.equal(a[1].link, null);
+  assert.deepEqual(actionsNeeded(undefined), []);
 });

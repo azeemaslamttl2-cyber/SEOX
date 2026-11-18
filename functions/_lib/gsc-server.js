@@ -44,7 +44,7 @@ async function loadConnection(userId, projectId) {
     `SELECT id, access_token, refresh_token, expires_at
        FROM gsc_connections
       WHERE user_id = ? AND (project_id = ? OR project_id IS NULL)
-      ORDER BY project_id IS NULL
+      ORDER BY project_id IS NULL, updated_at DESC, id DESC
       LIMIT 1`,
     [userId, projectId]
   );
