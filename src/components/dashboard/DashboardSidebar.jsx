@@ -80,6 +80,7 @@ const nav = [
       { label: "Expired Domains", to: "/off-page/expired-domains", icon: ExternalLink },
       { label: "Backlink Cleaner", to: "/off-page/backlink-cleaner", icon: Eraser },
       { label: "Backlink Indexer", to: "/off-page/backlink-indexer", icon: FolderSearch },
+      { label: "AI Suggestions", to: "/off-page/ai-suggestions", icon: Sparkles },
     ],
   },
   {

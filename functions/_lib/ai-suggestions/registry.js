@@ -19,6 +19,7 @@ const T = ['technical', 'Technical SEO'];
 const S = ['search-console', 'Search Console'];
 const C = ['content-links', 'Content & Links'];
 const P = ['on-page', 'On-Page SEO'];
+const O = ['off-page', 'Off-Page SEO'];
 
 export const MODULES = [
   row('eeat', 'eeat', ...T, 'eeat', 'EEAT', 'Experience, expertise, authority and trust signals',
@@ -54,6 +55,14 @@ export const MODULES = [
   row('onpage', 'onPageAnalysis', ...P, 'analyzer', 'On-Page Analyzer', 'Keyword, title, headings, URL, images, schema and content depth of one page',
     'Assess the on-page score and the pass/fail checks per section (primary keyword placement, title tag, H1, URL structure, core SEO factors, image SEO, advanced on-page, schema markup, content depth) for the single analysed URL and its primary keyword. Prioritise the failed checks by likely SEO impact and give concrete fixes (target lengths, tags to add, wording direction). The result covers one page only, so do not generalise to the whole site, and never promise ranking changes.',
     { pagePath: '/on-page/analyzer', omit: ['icon', 'hasDetails', 'detailTitle', 'metaTags', 'pageSource', 'manual', 'analyzedAt'], maxItems: 30 }),
+  // Off-Page tools keep no result of their own; they save a compact summary of the last run (src/lib/offPageSnapshots.js).
+  // Expired Domain Finder is deliberately not registered: its availability results are not real yet.
+  row('backlink-cleaner', 'backlinkCleanerAnalysis', ...O, 'backlink-cleaner', 'Backlink Cleaner', 'Toxic, low-authority and broken backlinks in an uploaded list',
+    'Assess the backlink-cleaning summary: total, clean and flagged links, average DR, the issue breakdown (spammy TLDs, adult or gambling, low authority, HTTP errors), the TLD and DR distributions and the flagged sample rows. Recommend which kinds of links to remove or disavow, which to keep, and what to verify by hand first. The flagged rows are a sample, so rely on the provided counts and never infer totals. A flag is a heuristic, not proof that a link is harmful: advise manual review before any disavow.',
+    { pagePath: '/off-page/backlink-cleaner', omit: ['analyzedAt'], maxItems: 40 }),
+  row('backlink-indexer', 'backlinkIndexerRun', ...O, 'backlink-indexer', 'Backlink Indexer', 'How backlinks were submitted for faster discovery',
+    'Assess the indexing submission: how many URLs were submitted, invalid URLs, the ping services enabled versus available, whether an IndexNow key was provided, ping links generated and opened, and Google API submissions. Recommend improvements to the submission approach (fix invalid URLs, enable and configure services, supply an IndexNow key) and the wider factors that decide indexing (quality of the linking pages, internal links, sitemaps). The tool opens ping links in new tabs and cannot confirm that any URL was indexed, and pinging never guarantees indexing: say so, and never claim a URL is or is not indexed.',
+    { pagePath: '/off-page/backlink-indexer', omit: ['analyzedAt'], maxItems: 30 }),
 ];
 
 export const CATEGORIES = (() => {

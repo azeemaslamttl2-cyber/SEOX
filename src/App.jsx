@@ -550,6 +550,7 @@ export default function App() {
               <Route path="/off-page/expired-domains" element={<ExpiredDomainFinder />} />
               <Route path="/off-page/backlink-cleaner" element={<BacklinkCleaner />} />
               <Route path="/off-page/backlink-indexer" element={<BacklinkIndexer />} />
+              <Route path="/off-page/ai-suggestions" element={<AiSuggestionsPage category="off-page" />} />
               <Route path="/off-page/backlink-directory" element={<BacklinkDirectory />} />
               <Route path="/off-page/ai-link-builder" element={<AIBacklinkGenerator />} />
               <Route path="/off-page/csv-generator" element={<CsvGenerator />} />

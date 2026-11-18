@@ -4,6 +4,7 @@ import {
   RefreshCw,
   Zap,
   Wrench,
+  Sparkles,
 } from "lucide-react";
 
 const nav = [
@@ -13,6 +14,7 @@ const nav = [
       { label: "Expired Domain Finder", to: "/off-page/expired-domains", icon: Globe },
       { label: "Backlink Cleaner", to: "/off-page/backlink-cleaner", icon: RefreshCw },
       { label: "Backlink Indexer", to: "/off-page/backlink-indexer", icon: Zap },
+      { label: "AI Suggestions", to: "/off-page/ai-suggestions", icon: Sparkles },
     ],
   },
 ];

@@ -4,15 +4,15 @@ import { MODULES, CATEGORIES, getModule, pruneForPrompt } from './registry.js';
 
 const mod = (o = {}) => ({ omitKeys: ['html'], maxItems: 5, ...o });
 
-test('registry has 11 unique modules with toolKeys', () => {
-  assert.equal(MODULES.length, 11);
-  assert.equal(new Set(MODULES.map((m) => m.id)).size, 11);
+test('registry has 13 unique modules with toolKeys', () => {
+  assert.equal(MODULES.length, 13);
+  assert.equal(new Set(MODULES.map((m) => m.id)).size, 13);
   for (const m of MODULES) assert.ok(m.toolKey && m.pagePath && m.promptFocus);
 });
 
-test('CATEGORIES groups 6/1/3/1 in registry order', () => {
-  assert.equal(CATEGORIES.length, 4);
-  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3, 1]);
+test('CATEGORIES groups 6/1/3/1/2 in registry order', () => {
+  assert.equal(CATEGORIES.length, 5);
+  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3, 1, 2]);
   assert.deepEqual(CATEGORIES.flatMap((c) => c.modules.map((m) => m.id)), MODULES.map((m) => m.id));
 });
 
@@ -28,6 +28,16 @@ test("On-Page Analyzer module reads the analyzer's saved key and links to the on
   assert.equal(m.categoryLabel, 'On-Page SEO');
   assert.equal(m.pagePath, '/on-page/analyzer');
   assert.equal(getModule('speed').pagePath, '/tech-seo/speed'); // other modules keep the tech-seo default
+});
+
+test('Off-Page modules read the summaries the tools save, link to their own pages, and Expired Domains is not registered', () => {
+  const c = getModule('backlink-cleaner');
+  const i = getModule('backlink-indexer');
+  assert.deepEqual([c.toolKey, c.category, c.categoryLabel, c.pagePath], ['backlinkCleanerAnalysis', 'off-page', 'Off-Page SEO', '/off-page/backlink-cleaner']);
+  assert.deepEqual([i.toolKey, i.category, i.pagePath], ['backlinkIndexerRun', 'off-page', '/off-page/backlink-indexer']);
+  assert.match(i.promptFocus, /cannot confirm that any URL was indexed/);
+  assert.match(c.promptFocus, /heuristic, not proof/);
+  assert.equal(getModule('expired-domains'), null); // its availability results are not real yet
 });
 
 test('prune: small input unchanged', () => {
@@ -155,6 +165,8 @@ const FIXTURES = [
   { id: 'backlinks', file: 'backlinks.synthetic.json', keep: ['backlinks', 'enabledChecks', 'nicheKeywords'], omitted: ['pasteInput', 'sourceUrl'], bulky: true },
   { id: 'duplicate', file: 'duplicate.local.json', keep: ['summary', 'duplicatePages', 'status'], omitted: ['rawHtml', 'text', 'discoveredUrls'], bulky: true },
   { id: 'onpage', file: 'onpage.synthetic.json', keep: ['score', 'totalChecks', 'passed', 'failed', 'keyword', 'sections'], omitted: ['metaTags', 'detailTitle', 'hasDetails', 'icon', 'pageSource'], bulky: true },
+  { id: 'backlink-cleaner', file: 'backlink-cleaner.synthetic.json', keep: ['totalLinks', 'flagged', 'issueBreakdown', 'flaggedSample'], omitted: ['analyzedAt'], bulky: false },
+  { id: 'backlink-indexer', file: 'backlink-indexer.synthetic.json', keep: ['urlsSubmitted', 'servicesEnabled', 'pingLinksGenerated', 'note'], omitted: ['analyzedAt'], bulky: false },
   { id: 'plagiarism', file: 'plagiarism.local.json', keep: ['uniqueScore', 'matches', 'totalPhrases', 'phrasesWithMatches'], omitted: ['sourceText'], bulky: true },
 ];
 
@@ -217,7 +229,7 @@ test('fixtures contain no identifying strings from their source sites', async ()
   // File names / slugs in URL-like strings must not carry news, people or programme wording.
   const bannedInUrl = /(qs-ranking|senior-leadership|art-jam|pharmacys|achievement|women-in|cnn|mianamer|oric\b)/;
   const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 13);
   for (const f of files) {
     const text = readFileSync(new URL(f, dir), 'utf8').toLowerCase();
     for (const b of banned) assert.ok(!text.includes(b), `${f} contains ${b}`);
