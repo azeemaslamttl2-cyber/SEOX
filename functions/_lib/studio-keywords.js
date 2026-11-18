@@ -189,10 +189,13 @@ export function reconnectedSinceFailure(status) {
 /** Runs one Search Console sync for the project right now (same lease + runner as the manual / first sync). Never throws. */
 async function defaultRunGscSync(job, ctx) {
   try {
-    const token = randomUUID();
-    if (!(await claimProjectNow(job.user_id, job.project_id, token, new Date(), ctx.db))) return false; // a sync is already running
     const { runProjectSync } = await import('./sync-runner.js');
-    await runProjectSync(ctx.env, { userId: job.user_id, projectId: job.project_id, trigger: 'manual', scope: 'gsc', token });
+    // gsc fetches the raw rows; keywords turns them into the per-keyword rollups Studio reads (same order as the first sync).
+    for (const scope of ['gsc', 'keywords']) {
+      const token = randomUUID();
+      if (!(await claimProjectNow(job.user_id, job.project_id, token, new Date(), ctx.db))) return false; // a sync is already running
+      await runProjectSync(ctx.env, { userId: job.user_id, projectId: job.project_id, trigger: 'manual', scope, token });
+    }
     return true;
   } catch (error) {
     console.error('[studio-gsc] sync retry failed:', String(error?.code || error?.message || 'error').slice(0, 160));
