@@ -249,3 +249,28 @@ test('latestGscFailure: authorization failures stop the wait, transient ones do 
   assert.equal((await latestGscFailure(mk('completed', null), 1, 'p')).syncFailed, undefined);
   assert.deepEqual(await latestGscFailure({ queryOne: async () => { throw new Error('no table'); } }, 1, 'p'), {});
 });
+
+test('a gsc context that was still empty (rollups not built yet) triggers the topics refresh once keywords appear', async () => {
+  const empty = { listKeywords: async () => ({ rows: [], total: 0 }), keywordCounts: async () => ({ counts: {} }), listCannibalization: async () => ({ rows: [] }) };
+  const { db, deps } = await setup({ connected: true, synced: true, syncRunId: 7 }, { keywordService: empty });
+  const saved = HANDLERS['studio.topics'];
+  HANDLERS['studio.topics'] = async () => ({ outcome: 'done' });
+  try {
+    await tick(db, deps, 2); // gsc done -> keywords builds an EMPTY gsc context
+    assert.equal((await getKeywordContext(1, 'p1', { db })).source, 'gsc');
+    assert.equal((await getKeywordContext(1, 'p1', { db })).context.keywords.length, 0);
+    const before = db.t.jobs.filter((j) => j.job_type === 'studio.topics' && /:k\d+/.test(j.idempotency_key)).length;
+    deps.keywordService = fakeService(); // rollups built: real keywords now
+    await enqueueStageJob({ db }, db.t.runs[0], { jobType: 'studio.keywords', stage: 'keywords', idempotencyKey: 'rebuilt' });
+    dueAll(db);
+    await tick(db, deps, 3);
+    assert.equal((await getKeywordContext(1, 'p1', { db })).context.keywords.length, 2);
+    assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.topics' && /:k7:s0$/.test(j.idempotency_key)).length, 1);
+    assert.equal(before, 0);
+    // same data again: no second refresh
+    await enqueueStageJob({ db }, db.t.runs[0], { jobType: 'studio.keywords', stage: 'keywords', idempotencyKey: 'rebuilt2' });
+    dueAll(db);
+    await tick(db, deps, 2);
+    assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.topics' && /:k7:s0$/.test(j.idempotency_key)).length, 1);
+  } finally { if (saved) HANDLERS['studio.topics'] = saved; else delete HANDLERS['studio.topics']; }
+});

@@ -302,7 +302,9 @@ async function keywordsHandler(job, ctx) {
   // topics keep their idempotency keys, so nothing is re-researched.
   let next = topicsNext();
   const run = job.run_id ? await runRow(db, job) : null;
-  if (run && existing && existing.source !== 'gsc' && context.source === 'gsc' && typeof HANDLERS['studio.topics'] === 'function') {
+  // "Gained real keywords": profile_only -> gsc, or a gsc context that was still empty (sync done, rollups not built yet).
+  const hadRealKeywords = existing?.source === 'gsc' && (existing.context?.keywords?.length || 0) > 0;
+  if (run && existing && !hadRealKeywords && context.source === 'gsc' && (context.keywords?.length || 0) > 0 && typeof HANDLERS['studio.topics'] === 'function') {
     const gen = `k${status.syncRunId ?? 'x'}`;
     await enqueueStageJob({ db }, run, {
       jobType: 'studio.topics', stage: 'topics', payload: { gen },
