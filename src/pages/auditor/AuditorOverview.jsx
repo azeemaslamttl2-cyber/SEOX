@@ -75,6 +75,34 @@ export default function AuditorOverview() {
   const hasAuditData = crawledUrls.total > 0;
   const displayName = project?.name || project?.domain || "this website";
 
+  const segValue = (segs, re) => (segs || []).find((s) => re.test(String(s.label)))?.value || 0;
+  const pct = (part, whole) => (whole > 0 ? Math.min(100, Math.round((part / whole) * 1000) / 10) : 0);
+  const crawledN = segValue(crawlStatus.segments, /^crawled/i);
+  const uncrawledN = segValue(crawlStatus.segments, /uncrawled/i);
+  const crawlStatusSummary = (() => {
+    const all = crawledN + uncrawledN;
+    if (!all) return { center: "–", message: null };
+    const p = pct(crawledN, all);
+    return {
+      center: `${p}%`,
+      message: uncrawledN
+        ? { tone: "warn", text: `${crawledN.toLocaleString()} of ${all.toLocaleString()} links found were crawled; ${uncrawledN.toLocaleString()} still waiting. Run a new crawl to finish them.` }
+        : { tone: "ok", text: `All ${all.toLocaleString()} links found were crawled. Nothing is waiting.` },
+    };
+  })();
+  const okN = segValue(errorDistribution.segments, /without/i);
+  const errN = segValue(errorDistribution.segments, /with errors/i);
+  const errorSummary = (() => {
+    const all = okN + errN;
+    if (!all) return { center: "–", message: null };
+    return {
+      center: `${pct(okN, all)}%`,
+      message: errN
+        ? { tone: "warn", text: `${errN.toLocaleString()} of ${all.toLocaleString()} URLs have errors (404, 4XX or similar). Check "Top issues" below to fix them.` }
+        : { tone: "ok", text: `No errors found. All ${all.toLocaleString()} URLs are healthy.` },
+    };
+  })();
+
   const rows = tab === "whatsnew" ? whatsNew : topIssues;
   const exportSummaryRow = (row) => {
     const latestUrls = stats?.latestUrls || [];
@@ -218,11 +246,11 @@ export default function AuditorOverview() {
       {/* Second row: 2 donuts */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Crawl status of links found" hint total={crawlStatus.total}>
-          <DonutChart segments={crawlStatus.segments} />
+          <DonutChart segments={crawlStatus.segments} center={crawlStatusSummary.center} centerLabel="crawled" message={crawlStatusSummary.message} />
         </Card>
 
         <Card title="Error distribution" hint total={errorDistribution.total}>
-          <DonutChart segments={errorDistribution.segments} />
+          <DonutChart segments={errorDistribution.segments} center={errorSummary.center} centerLabel="error-free" message={errorSummary.message} />
         </Card>
       </div>
 
