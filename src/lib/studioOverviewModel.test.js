@@ -213,3 +213,38 @@ test('semanticToolRows: one row per tool in display order with done/failed/await
   assert.equal(stageLabel('article'), 'Article generation');
   assert.deepEqual(groupStages(['prompt', 'article', 'score', 'optimize', 'validate', 'semantic'].map((stage) => ({ stage, status: 'done' }))).map((g) => g.stage), ['semantic', 'prompt', 'article', 'score', 'optimize', 'validate']);
 });
+
+test('integrationRows lists Claude beside DeepSeek and flags the provider in use; the standby one is not required', async () => {
+  const { integrationRows, integrationSummary } = await import('./studioOverviewModel.js');
+  const rows = integrationRows({
+    gsc: { status: 'connected', lastSyncedAt: '2026-11-18T06:00:00Z' },
+    deepseek: { status: 'connected', model: 'deepseek-chat', active: false },
+    claude: { status: 'connected', model: 'claude-sonnet-5-5', active: true },
+    serp: { status: 'connected' },
+  });
+  assert.deepEqual(rows.map((r) => r.key), ['gsc', 'deepseek', 'claude', 'serp', 'cms']);
+  assert.equal(rows.find((r) => r.key === 'claude').active, true);
+  assert.equal(rows.find((r) => r.key === 'claude').model, 'claude-sonnet-5-5');
+  assert.equal(rows.find((r) => r.key === 'cms').status, 'not_configured'); // missing entry is honest, not "connected"
+  // DeepSeek is standby, so it does not count as required; cms is missing
+  assert.deepEqual(integrationSummary(rows), { connected: 3, total: 4, allReady: false });
+  const ready = integrationRows({ gsc: { status: 'connected' }, deepseek: { status: 'not_configured', active: false }, claude: { status: 'connected', active: true }, serp: { status: 'connected' }, cms: { status: 'connected' } });
+  assert.deepEqual(integrationSummary(ready), { connected: 4, total: 4, allReady: true });
+  // the ACTIVE provider without a key is a real gap
+  const gap = integrationRows({ gsc: { status: 'connected' }, deepseek: { status: 'not_configured', active: false }, claude: { status: 'not_configured', active: true }, serp: { status: 'connected' }, cms: { status: 'connected' } });
+  assert.equal(integrationSummary(gap).allReady, false);
+  assert.deepEqual(integrationSummary(undefined), { connected: 0, total: 0, allReady: false });
+});
+
+test('relativeTime and activityTone', async () => {
+  const { relativeTime, activityTone } = await import('./studioOverviewModel.js');
+  const now = Date.parse('2026-11-18T10:00:00Z');
+  assert.equal(relativeTime('2026-11-18T09:59:40Z', now), 'just now');
+  assert.equal(relativeTime('2026-11-18T09:55:00Z', now), '5 min ago');
+  assert.equal(relativeTime('2026-11-18T07:00:00Z', now), '3 h ago');
+  assert.equal(relativeTime('2026-11-16T10:00:00Z', now), '2 d ago');
+  assert.equal(relativeTime('2026-10-01T10:00:00Z', now), null);
+  assert.equal(relativeTime('', now), null);
+  assert.equal(relativeTime('2026-11-18T10:05:00Z', now), 'just now'); // clock skew never shows a negative time
+  assert.deepEqual(['error', 'warn', 'info', undefined].map(activityTone), ['danger', 'warning', 'info', 'info']);
+});

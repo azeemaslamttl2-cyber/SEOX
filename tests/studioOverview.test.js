@@ -67,12 +67,12 @@ test('foreign project is a 404', async () => {
 
 test('integrations report not_configured honestly', async () => {
   const o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: NONE });
-  for (const k of ['gsc', 'serp', 'deepseek', 'cms']) assert.equal(o.integrations[k].status, 'not_configured', k);
+  for (const k of ['gsc', 'serp', 'deepseek', 'claude', 'cms']) assert.equal(o.integrations[k].status, 'not_configured', k);
 });
 
 test('integrations report connected, without leaking secrets', async () => {
   const db = makeDb({ gsc: [{ id: 1 }], cms: [{ user_id: 1, project_id: 'p1', cms: 'wordpress', status: 'connected', last_error: null }] });
-  const deps = { resolveDeepSeekApiKey: async () => 'sk-secret', getAdminSetting: async (k) => (k === 'dataforseo_login' ? 'login' : 'pw-secret'), readLastSynced: async () => '2026-11-01T00:00:00.000Z' };
+  const deps = { resolveDeepSeekApiKey: async () => 'sk-secret', getAdminSetting: async (k) => (k === 'dataforseo_login' ? 'login' : k === 'dataforseo_password' ? 'pw-secret' : ''), readLastSynced: async () => '2026-11-01T00:00:00.000Z' };
   const o = await getOverview(1, 'p1', { db, env: {}, deps });
   assert.equal(o.integrations.gsc.status, 'connected');
   assert.equal(o.integrations.gsc.lastSyncedAt, '2026-11-01T00:00:00.000Z');
@@ -138,4 +138,23 @@ test("run exposes startedAt and each stage carries its topic name for the live \
   assert.equal(o.run.startedAt, "2026-11-12T10:00:00.000Z");
   assert.equal(o.run.stages.find((x) => x.stage === "competitors").topicName, "seo company lahore");
   assert.equal(o.run.stages.find((x) => x.stage === "crawl").topicName, null);
+});
+
+test('both AI providers are reported separately; the active one is flagged; only presence is returned', async () => {
+  const settings = (over) => async (k) => ({ dataforseo_login: '', ...over })[k] || '';
+  // Claude active with its own key and a chosen model; DeepSeek has no key
+  let o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: { ...NONE, getAdminSetting: settings({ ai_provider: 'claude', claude_api_key: 'sk-ant-secret', claude_model: 'claude-opus-5-5' }) } });
+  assert.deepEqual(o.integrations.claude, { status: 'connected', detail: 'API key present', model: 'claude-opus-5-5', active: true });
+  assert.equal(o.integrations.deepseek.status, 'not_configured');
+  assert.equal(o.integrations.deepseek.active, false);
+  assert.deepEqual(o.integrations.activeAi, { provider: 'claude', label: 'Claude', model: 'claude-opus-5-5', status: 'connected' });
+  assert.doesNotMatch(JSON.stringify(o), /sk-ant-secret/);
+  // nothing set: DeepSeek is the default provider, Claude is not configured and uses its default model
+  o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: NONE });
+  assert.equal(o.integrations.activeAi.provider, 'deepseek');
+  assert.equal(o.integrations.deepseek.active, true);
+  assert.deepEqual([o.integrations.claude.status, o.integrations.claude.active, o.integrations.claude.model], ['not_configured', false, 'claude-sonnet-5-5']);
+  // Claude active but its key missing: reported honestly (no silent fallback)
+  o = await getOverview(1, 'p1', { db: makeDb(), env: {}, deps: { ...NONE, resolveDeepSeekApiKey: async () => 'sk-ds', getAdminSetting: settings({ ai_provider: 'claude' }) } });
+  assert.deepEqual([o.integrations.activeAi.provider, o.integrations.activeAi.status, o.integrations.deepseek.status], ['claude', 'not_configured', 'connected']);
 });

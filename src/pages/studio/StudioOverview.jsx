@@ -4,11 +4,13 @@ import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioOverview, runStudioAction, saveStudioSettings } from "../../lib/studioApi.js";
 import {
   groupStages, runActions, retryableStages, overviewEmptyState,
-  stageTone, runTone, integrationTone, integrationLabel,
+  stageTone, runTone,
   isRunActive, runProgress, currentStep, elapsedText, bumpedCounts, articleLimitFix, actionsNeeded, semanticToolRows,
 } from "../../lib/studioOverviewModel.js";
 import { Link } from "react-router-dom";
 import StudioChip from "../../components/studio/StudioChip.jsx";
+import StudioIntegrationsPanel from "../../components/studio/StudioIntegrationsPanel.jsx";
+import StudioActivityPanel from "../../components/studio/StudioActivityPanel.jsx";
 
 const COUNT_CARDS = [
   ["mainTopics", "Main topics"],
@@ -22,13 +24,6 @@ const COUNT_CARDS = [
   ["readyToPublish", "Ready to publish"],
   ["published", "Published"],
   ["failed", "Failed"],
-];
-
-const INTEGRATIONS = [
-  ["gsc", "Google Search Console"],
-  ["deepseek", "DeepSeek AI"],
-  ["serp", "SERP provider"],
-  ["cms", "CMS / WordPress"],
 ];
 
 const POLL_MS = 3000; // refresh cadence while a run is active
@@ -317,45 +312,9 @@ export default function StudioOverview() {
             ))}
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-              <h2 className="mb-3 text-sm font-semibold text-white">Integrations</h2>
-              <ul className="space-y-2">
-                {INTEGRATIONS.map(([key, label]) => {
-                  const i = data.integrations?.[key] || { status: "not_configured" };
-                  return (
-                    <li key={key} className="flex items-start justify-between gap-3 text-sm">
-                      <div>
-                        <span className="text-white/80">{label}</span>
-                        {i.detail && <p className="text-xs text-white/40">{i.detail}</p>}
-                        {i.lastSyncedAt && <p className="text-xs text-white/40">Last synced {fmt(i.lastSyncedAt)}</p>}
-                      </div>
-                      <StudioChip tone={integrationTone(i.status)}>{integrationLabel(i.status)}</StudioChip>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-              <h2 className="mb-3 text-sm font-semibold text-white">Recent activity</h2>
-              {(data.recentActivity || []).length === 0 ? (
-                <p className="text-sm text-white/40">No activity yet.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {data.recentActivity.map((a, idx) => (
-                    <li key={idx} className="text-sm">
-                      <div className="flex items-center gap-2">
-                        <StudioChip tone={a.level === "error" ? "danger" : a.level === "warn" ? "warning" : "neutral"}>{a.level}</StudioChip>
-                        {a.stage && <span className="text-xs text-white/40">{a.stage}</span>}
-                        <span className="ml-auto text-xs text-white/30">{fmt(a.at)}</span>
-                      </div>
-                      <p className="mt-0.5 text-white/70">{a.message}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <StudioIntegrationsPanel integrations={data.integrations} fmt={fmt} />
+            <StudioActivityPanel items={data.recentActivity} live={active} now={now} fmt={fmt} />
           </div>
         </>
       )}

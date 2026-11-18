@@ -200,3 +200,49 @@ export function semanticToolRows(tools, total) {
     return { tool, label, done, total: n, status, error: status === 'failed' || status === 'awaiting' ? (t.error || null) : null };
   });
 }
+
+// ---- integrations & activity (presentation helpers) ---------------------------------------------------------
+
+/** Integration rows in display order. `ai` rows are the two AI providers; only the active one is required. */
+export const INTEGRATION_META = [
+  { key: 'gsc', label: 'Google Search Console', icon: 'search', blurb: 'Keyword and ranking data' },
+  { key: 'deepseek', label: 'DeepSeek AI', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
+  { key: 'claude', label: 'Claude AI', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
+  { key: 'serp', label: 'SERP provider', icon: 'serp', blurb: 'Competitor rankings' },
+  { key: 'cms', label: 'CMS / WordPress', icon: 'cms', blurb: 'Publishing' },
+];
+
+export function integrationRows(integrations) {
+  return INTEGRATION_META.map((m) => {
+    const i = (integrations && integrations[m.key]) || { status: 'not_configured' };
+    return {
+      key: m.key, label: m.label, icon: m.icon, blurb: m.blurb, ai: Boolean(m.ai),
+      status: i.status || 'not_configured', detail: i.detail || '', model: i.model || null,
+      active: Boolean(i.active), lastSyncedAt: i.lastSyncedAt || null,
+    };
+  });
+}
+
+/** Ready count over the integrations the workflow actually uses (the standby AI provider is not required). */
+export function integrationSummary(rows) {
+  const needed = (Array.isArray(rows) ? rows : []).filter((r) => !r.ai || r.active);
+  const connected = needed.filter((r) => r.status === 'connected').length;
+  const total = needed.length;
+  return { connected, total, allReady: total > 0 && connected === total };
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago"; older than a week returns null so the caller shows the date. */
+export function relativeTime(iso, now = Date.now()) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return null;
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d <= 7 ? `${d} d ago` : null;
+}
+
+export const activityTone = (level) => (level === 'error' ? 'danger' : level === 'warn' || level === 'warning' ? 'warning' : 'info');
