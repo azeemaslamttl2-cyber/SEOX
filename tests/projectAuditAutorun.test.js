@@ -102,3 +102,18 @@ test('a throttled validator is waited out: the Retry-After the service sends is 
   assert.equal(c2.sleeps.length, 3);
   assert.ok(c2.sleeps.every((ms) => ms <= 120000));
 });
+
+test('backfill: audits one recent project that still lacks a result, at most once an hour, and never throws', async () => {
+  const { backfillMissingAuditChecks, _resetBackfillForTests, BACKFILL_RETRY_MS } = await import('../functions/_lib/project-audit-autorun.js');
+  _resetBackfillForTests();
+  const ran = [];
+  const deps = { listCandidates: async () => [{ user_id: 2, project_id: 'a' }, { user_id: 2, project_id: 'b' }], run: async (a) => { ran.push(a.projectId); return { speed: 'saved', w3c: 'saved' }; } };
+  const t0 = 1_000_000_000;
+  assert.deepEqual(await backfillMissingAuditChecks({ env: {}, deps, now: t0 }), { projectId: 'a', speed: 'saved', w3c: 'saved' });
+  assert.equal((await backfillMissingAuditChecks({ env: {}, deps, now: t0 + 1000 })).projectId, 'b'); // next tick takes the next project
+  assert.deepEqual(await backfillMissingAuditChecks({ env: {}, deps, now: t0 + 2000 }), { skipped: 'recently_tried' });
+  assert.equal((await backfillMissingAuditChecks({ env: {}, deps, now: t0 + BACKFILL_RETRY_MS + 5000 })).projectId, 'a'); // an hour later: retried
+  assert.deepEqual(ran, ['a', 'b', 'a']);
+  assert.deepEqual(await backfillMissingAuditChecks({ env: {}, deps: { listCandidates: async () => [] }, now: t0 }), { skipped: 'nothing_missing' });
+  assert.deepEqual(await backfillMissingAuditChecks({ env: {}, deps: { listCandidates: async () => { throw new Error('db down'); } }, now: t0 }), { error: 'unexpected' });
+});

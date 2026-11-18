@@ -327,6 +327,13 @@ export async function runSyncTick(env, _opts = {}, deps = {}) {
     }
   }
 
+  // Background self-heal for the Speed / W3C audit of recent projects (one project per tick, hourly per project).
+  // Fire-and-forget: it must never hold up or fail the sync tick.
+  if (deps.auditBackfill || (!deps.store && env?.MYSQL_HOST)) {
+    void Promise.resolve((deps.auditBackfill || (async () => (await import('./project-audit-autorun.js')).backfillMissingAuditChecks({ env })))())
+      .catch((error) => console.error('[sync-runner] audit backfill failed:', safeError(error)));
+  }
+
   const hadError = results.some((r) => r.status === 'failed' || r.status === 'error');
   try {
     await heartbeat('sync', {

@@ -118,3 +118,36 @@ export async function runProjectAuditChecks({ userId, projectId, env, db = defau
     inFlight.delete(key);
   }
 }
+
+// ---------------------------------------------------------------- background self-heal (called from the 5-minute sync tick)
+
+export const BACKFILL_RETRY_MS = 60 * 60000; // one attempt per project per hour (in-process)
+export const BACKFILL_MAX_AGE_DAYS = 14;     // only recent projects: an old project without a key must not be retried forever
+const lastTry = new Map();
+
+/**
+ * Finds ONE recent project that still lacks a real speed result or a W3C result and audits it, at most once an hour per
+ * project. Covers the cases the creation-time run could not finish (validator throttling, PageSpeed outage, restart).
+ * Fire-and-forget from the tick: never throws and never delays it.
+ */
+export async function backfillMissingAuditChecks({ env, db = defaultDb, deps = {}, now = Date.now() } = {}) {
+  try {
+    if (!deps.listCandidates) await ready(db);
+    const rows = (await (deps.listCandidates
+      ? deps.listCandidates()
+      : db.query(
+        `SELECT user_id, project_id FROM user_projects
+          WHERE created_at > NOW() - INTERVAL ${BACKFILL_MAX_AGE_DAYS} DAY
+            AND (JSON_EXTRACT(project_data, '$."w3c-validation".status') IS NULL OR JSON_EXTRACT(project_data, '$.speed.mobile.score') IS NULL)
+          LIMIT 20`))) || [];
+    const pick = rows.find((r) => now - (lastTry.get(`${r.user_id}:${r.project_id}`) || 0) >= BACKFILL_RETRY_MS && !inFlight.has(`${r.user_id}:${r.project_id}`));
+    if (!pick) return { skipped: rows.length ? 'recently_tried' : 'nothing_missing' };
+    lastTry.set(`${pick.user_id}:${pick.project_id}`, now);
+    return { projectId: pick.project_id, ...(await (deps.run || runProjectAuditChecks)({ userId: pick.user_id, projectId: pick.project_id, env, db })) };
+  } catch (error) {
+    console.error('[audit-backfill] failed:', String(error?.message || error).slice(0, 160));
+    return { error: 'unexpected' };
+  }
+}
+
+export const _resetBackfillForTests = () => lastTry.clear();
