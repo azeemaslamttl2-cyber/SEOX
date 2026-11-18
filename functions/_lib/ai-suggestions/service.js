@@ -1,13 +1,13 @@
-// Generation service for AI suggestions: load saved audit -> prune -> DeepSeek
+// Generation service for AI suggestions: load saved audit -> prune -> AI (active provider: DeepSeek or Claude)
 // JSON call -> validate (retry once) -> save. Pure of HTTP; db and callModel
 // are injected. Rate limiting belongs to the endpoint, not here.
 
-import { resolveDeepSeekApiKey } from '../deepseek-key.js';
+import { AiProviderError, PROVIDER_LABELS, callAi, normalizeAiCredentials } from '../ai-client.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../ai-provider.js';
 import { getModule, pruneForPrompt } from './registry.js';
 import { SEVERITIES, fingerprintResult, validateAnalysis } from './schema.js';
 import { getToolResult, saveAnalysis } from './repository.js';
 
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_MODEL = 'deepseek-chat';
 export const TIMEOUT_MS = 110000;
 export const MAX_TOKENS = 4500;
@@ -57,39 +57,32 @@ export function buildMessages(mod, prunedJson, project, truncated = false) {
   ];
 }
 
-export async function callDeepSeekJson(apiKey, messages) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+// `credential` is the active provider's { provider, apiKey, model } (a plain DeepSeek key string also works).
+// The name is historical: the call goes to whichever provider is active, through the central AI client.
+export async function callDeepSeekJson(credential, messages) {
+  const creds = normalizeAiCredentials(credential);
+  const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   try {
-    const response = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages,
-        temperature: 0.2,
-        max_tokens: MAX_TOKENS,
-        response_format: { type: 'json_object' },
-        stream: false,
-      }),
-      signal: controller.signal,
+    const result = await callAi({
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model || DEEPSEEK_MODEL,
+      configuredModel: creds.model,
+      system,
+      messages: messages.filter((m) => m.role !== 'system'),
+      temperature: 0.2,
+      maxTokens: MAX_TOKENS,
+      json: true,
+      timeoutMs: TIMEOUT_MS,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(`DeepSeek returned ${response.status}`);
-      error.status = response.status === 401 ? 401 : 502;
-      throw error;
-    }
-    return data.choices?.[0]?.message?.content || '';
+    return result.text || '';
   } catch (cause) {
-    if (cause?.name === 'AbortError') {
-      const error = new Error('AI generation timed out.');
-      error.status = 504;
+    if (cause instanceof AiProviderError) {
+      const error = new Error(cause.code === 'timeout' ? 'AI generation timed out.' : `${PROVIDER_LABELS[creds.provider] || 'AI'} returned ${cause.status || 'an error'}`);
+      error.status = cause.code === 'timeout' ? 504 : cause.status === 401 ? 401 : 502;
       throw error;
     }
     throw cause;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -130,15 +123,17 @@ export async function generateSuggestions({ user, projectId, project, moduleId, 
     const row = await getToolResult(db, user.id, projectId, mod.toolKey);
     if (!row) return { status: 'no_data', message: `Run the ${mod.label} audit first.` };
 
-    let apiKey = '';
+    let creds;
     try {
-      apiKey = await resolveDeepSeekApiKey(user, env);
+      creds = await resolveAiCredentials(user, env);
     } catch {
-      return { status: 'no_key', message: 'The DeepSeek key could not be read.' };
+      return { status: 'no_key', message: 'The AI key could not be read.' };
     }
-    if (!apiKey) {
-      return { status: 'no_key', message: 'DeepSeek API is not configured. Please configure it from DeepSeek Settings.' };
+    if (!creds.apiKey) {
+      return { status: 'no_key', message: aiNotConfiguredMessage(creds.provider) };
     }
+    const apiKey = creds; // the opaque credential handed to callModel
+    const modelName = creds.model || DEEPSEEK_MODEL;
 
     const pruned = pruneForPrompt(row.result, mod);
     const messages = buildMessages(mod, pruned.json, project, pruned.truncated);
@@ -152,7 +147,7 @@ export async function generateSuggestions({ user, projectId, project, moduleId, 
         // Log status and error name only: upstream text can echo key fragments.
         console.warn('AI suggestions model call failed:', error?.status ?? error?.name ?? 'error');
         if (error?.status === 401) {
-          return { status: 'no_key', message: 'DeepSeek rejected the saved API key. Check DeepSeek Settings.' };
+          return { status: 'no_key', message: `${PROVIDER_LABELS[creds.provider] || 'The AI provider'} rejected the saved API key. Check the AI settings.` };
         }
         return { status: 'model_error', message: 'The AI service was unavailable. Please try again.' };
       }
@@ -167,11 +162,11 @@ export async function generateSuggestions({ user, projectId, project, moduleId, 
 
     const fingerprint = fingerprintResult(row.result);
     const id = await saveAnalysis(db, {
-      userId: user.id, projectId, category: mod.category, moduleId, fingerprint, response: validated, model: DEEPSEEK_MODEL,
+      userId: user.id, projectId, category: mod.category, moduleId, fingerprint, response: validated, model: modelName,
     });
     return {
       status: 'ok',
-      analysis: { id, fingerprint, response: validated, model: DEEPSEEK_MODEL, createdAt: new Date().toISOString() },
+      analysis: { id, fingerprint, response: validated, model: modelName, createdAt: new Date().toISOString() },
     };
   } finally {
     inFlight.delete(guardKey);
