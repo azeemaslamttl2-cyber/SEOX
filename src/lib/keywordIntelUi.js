@@ -120,6 +120,10 @@ export function describeSyncState(state, { syncing = false, lastSyncedAt = null,
     return { kind: 'no_gsc', tone: 'warning', title: 'Search Console is not connected for this project',
       body: 'Connect Google Search Console in the project settings to see keyword intelligence.' };
   }
+  if (state === 'no_property') {
+    return { kind: 'no_property', tone: 'warning', title: 'This site was not found in your Search Console',
+      body: 'Add and verify this website as a property in Google Search Console (or connect the Google account that owns it). Keywords load automatically once it is found.' };
+  }
   if (state === 'syncing' || (syncing && state !== 'ready')) {
     return { kind: 'syncing', tone: 'info', title: 'Syncing Search Console data…',
       body: `Keywords will appear here as soon as the sync finishes.${last}` };

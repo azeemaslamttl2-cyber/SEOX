@@ -120,7 +120,7 @@ export default function GscKeywordsPanel({ projectId, title = "Your Search Conso
             <div className="px-4 py-3 text-xs text-white/45">
               <p className="font-medium text-white/60">{view.title}</p>
               {view.body ? <p className="mt-0.5">{view.body}</p> : null}
-              {view.kind === "no_gsc" && <Link to="/gsc" className="mt-1 inline-block text-sky-300 hover:underline">Connect Search Console</Link>}
+              {(view.kind === "no_gsc" || view.kind === "no_property") && <Link to="/gsc" className="mt-1 inline-block text-sky-300 hover:underline">{view.kind === "no_property" ? "Open Search Console" : "Connect Search Console"}</Link>}
             </div>
           )}
         </div>

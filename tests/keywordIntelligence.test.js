@@ -597,3 +597,30 @@ test('M7: both window shapes expose windowDays, days and capped', async () => {
   assert.equal(res.window.capped, false);
   assert.equal(res.window.days, 10);
 });
+
+test('syncState: a site missing from Search Console is "no_property"; a just-added project with no sync attempt yet is "syncing"', async () => {
+  const mk = ({ lastRun = null, age = null, settings = { enabled: 0, last_run_at: '2026-11-10 00:00:00' } } = {}) => {
+    const db = fakeDb([
+      [/FROM gsc_connections/, { id: 1 }],
+      [/ORDER BY sr\.id DESC LIMIT 1$/, lastRun],
+      [/FROM project_sync_runs WHERE/, null],
+      [/FROM project_sync_settings/, settings],
+      [/FROM gsc_history/, null]
+    ]);
+    const base = db.queryOne;
+    db.queryOne = (sql, params) => (/TIMESTAMPDIFF/.test(String(sql)) ? Promise.resolve(age === null ? null : { age }) : base(sql, params));
+    return db;
+  };
+  const stats = { rollupRows: 0, visibleRows: 0 };
+  const noProperty = { summary: JSON.stringify({ code: 'GSC_SITE_NOT_FOUND' }) };
+  assert.deepEqual(await deriveSyncState(mk({ lastRun: noProperty }), 7, 'p1', stats, NOW), { syncState: 'no_property', syncing: false });
+  // another kind of earlier failure stays the plain empty state
+  assert.equal((await deriveSyncState(mk({ lastRun: { summary: JSON.stringify({ code: 'GSC_API_ERROR' }) } }), 7, 'p1', stats, NOW)).syncState, 'no_data');
+  // created 3 minutes ago, nothing attempted yet (settings row not seeded yet): loading, so the page keeps polling
+  assert.deepEqual(await deriveSyncState(mk({ age: 3, settings: null }), 7, 'p1', stats, NOW), { syncState: 'syncing', syncing: true });
+  // an old project with no sync attempt keeps the plain empty state; so does an unknown age
+  assert.equal((await deriveSyncState(mk({ age: 600, settings: null }), 7, 'p1', stats, NOW)).syncState, 'no_data');
+  assert.equal((await deriveSyncState(mk({ settings: null }), 7, 'p1', stats, NOW)).syncState, 'no_data');
+  // a running sync always wins over "no property" is covered above; real data wins over everything
+  assert.equal((await deriveSyncState(mk({ lastRun: noProperty }), 7, 'p1', { rollupRows: 5, visibleRows: 3 }, NOW)).syncState, 'ready');
+});

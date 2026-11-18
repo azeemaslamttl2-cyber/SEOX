@@ -21,7 +21,7 @@ export function tabCountText(data, tab) {
   if (!data || !COUNTED_STATES.includes(data.syncState) || !data.counts) return '--';
   return Number(data.counts[COUNT_KEYS[tab]]) || 0;
 }
-const NO_LINK_STATES = ['no_gsc', 'no_data'];
+const NO_LINK_STATES = ['no_gsc', 'no_data', 'no_property'];
 
 // Module links are visible on every tab whenever a project is selected, except when there is nothing to link to.
 export const shouldShowModuleLinks = (syncState, hasProject) => Boolean(hasProject) && !NO_LINK_STATES.includes(syncState);

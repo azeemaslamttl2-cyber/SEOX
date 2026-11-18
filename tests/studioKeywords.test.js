@@ -200,8 +200,9 @@ test('after the 7-day cap the gsc wait stops with a resume hint; Start re-enqueu
 });
 
 test('connected but the sync failed on authorization: action-needed message, keeps re-checking, nothing dead', async () => {
+  const recent = new Date(Date.now() - 5 * 60000).toISOString(); // failed 5 minutes ago: too early for a timed retry
   const { db, deps } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes', email: 'a@b.com',
-    syncFailedAt: '2026-11-17T10:00:00.000Z', connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
+    syncFailedAt: recent, connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
   let syncs = 0;
   deps.runGscSync = async () => { syncs += 1; };
   await tick(db, deps, 2);
@@ -218,7 +219,8 @@ test('connected but the sync failed on authorization: action-needed message, kee
 
 test('after the user reconnects, the next re-check retries the sync and the stage completes by itself', async () => {
   const { db, deps, state } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'Request had insufficient authentication scopes', email: 'a@b.com',
-    syncFailedAt: '2026-11-17T10:00:00.000Z', connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
+    syncFailedAt: new Date(Date.now() - 5 * 60000).toISOString(), connectionUpdatedAt: '2026-11-17T09:00:00.000Z' });
+  deps.runGscSync = async () => {};
   await tick(db, deps, 2);
   assert.equal(stage(db, 'gsc').status, 'awaiting');
   let syncs = 0;
@@ -226,7 +228,7 @@ test('after the user reconnects, the next re-check retries the sync and the stag
     syncs += 1;
     state.status = { connected: true, synced: true, syncRunId: 99, lastSyncedAt: '2026-11-18T06:00:00.000Z' };
   };
-  state.status = { ...state.status, connectionUpdatedAt: '2026-11-18T05:33:00.000Z' }; // reconnected after the failure
+  state.status = { ...state.status, connectionUpdatedAt: new Date().toISOString() }; // reconnected after the failure
   dueAll(db);
   await tick(db, deps, 3);
   assert.equal(syncs, 1);
@@ -273,4 +275,31 @@ test('a gsc context that was still empty (rollups not built yet) triggers the to
     await tick(db, deps, 2);
     assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.topics' && /:k7:s0$/.test(j.idempotency_key)).length, 1);
   } finally { if (saved) HANDLERS['studio.topics'] = saved; else delete HANDLERS['studio.topics']; }
+});
+
+test('site-not-found is a user-fixable failure, retried on a timer (no reconnect needed) and completes once the property exists', async () => {
+  const { latestGscFailure, shouldRetryFailedSync } = await import('../functions/_lib/studio-keywords.js');
+  const mk = (status, error) => ({ queryOne: async () => ({ status, error, finished_at: '2026-11-18 06:11:44' }) });
+  const f = await latestGscFailure(mk('failed', 'No Google Search Console property matched zerocarbon.com.pk.'), 1, 'p');
+  assert.equal(f.syncFailed, true);
+  assert.match(f.syncError, /property matched/);
+  const failedAt = '2026-11-18T06:11:44.000Z';
+  assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' }, new Date('2026-11-18T06:30:00Z')), false);
+  assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' }, new Date('2026-11-18T07:12:00Z')), true);
+  assert.equal(shouldRetryFailedSync({ syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T06:20:00.000Z' }, new Date('2026-11-18T06:21:00Z')), true);
+  assert.equal(shouldRetryFailedSync({}, new Date()), false);
+
+  const { db, deps, state } = await setup({ connected: true, synced: false, syncFailed: true, syncError: 'No Google Search Console property matched zerocarbon.com.pk', syncFailedAt: failedAt, connectionUpdatedAt: '2026-11-18T05:00:00.000Z' });
+  let syncs = 0;
+  deps.runGscSync = async () => { syncs += 1; state.status = { connected: true, synced: true, syncRunId: 5 }; };
+  deps.now = () => new Date('2026-11-18T06:20:00Z'); // 8 minutes after the failure: too early, keeps waiting
+  await tick(db, deps, 2);
+  assert.equal(syncs, 0);
+  assert.equal(stage(db, 'gsc').status, 'awaiting');
+  assert.match(stage(db, 'gsc').error, /Add this site as a property/);
+  deps.now = () => new Date('2026-11-18T07:20:00Z'); // more than an hour later: retried, property exists now
+  dueAll(db);
+  await tick(db, deps, 3);
+  assert.equal(syncs, 1);
+  assert.equal(stage(db, 'gsc').status, 'done');
 });

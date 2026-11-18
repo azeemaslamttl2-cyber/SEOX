@@ -62,7 +62,7 @@ export async function defaultGscStatus(userId, projectId, db) {
 
 // A failed sync whose cause only the user can fix (token lacks the Search Console scope, property not accessible,
 // token revoked). Transient failures (network, quota, 5xx) are NOT matched: those keep the normal wait.
-const AUTH_FAILURE = /insufficient authentication scopes|insufficient permission|permission|forbidden|unauthori[sz]ed|invalid_grant|token (has been )?(expired|revoked)|not (a )?verified|does not have (sufficient )?access|reconnect/i;
+const AUTH_FAILURE = /no google search console property|property matched|site[_ ]not[_ ]found|insufficient authentication scopes|insufficient permission|permission|forbidden|unauthori[sz]ed|invalid_grant|token (has been )?(expired|revoked)|not (a )?verified|does not have (sufficient )?access|reconnect/i;
 
 /** { syncFailed, syncError } when the project's most recent Search Console sync failed for an authorization reason. */
 export async function latestGscFailure(db, userId, projectId) {
@@ -179,6 +179,18 @@ async function ensureSyncSources(job, ctx) {
   if (!saved?.ok) throw new Error(`Could not enable Search Console sync: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
 }
 
+export const RETRY_FAILED_SYNC_MINUTES = 60;
+
+/**
+ * Whether to try the Search Console sync again now: the Google connection was renewed after the failure, or the failure
+ * is old enough (the user may have added the site as a property without reconnecting, which changes no timestamp).
+ */
+export function shouldRetryFailedSync(status, now = new Date()) {
+  if (reconnectedSinceFailure(status)) return true;
+  const failed = Date.parse(status?.syncFailedAt || '');
+  return Number.isFinite(failed) && now.getTime() - failed >= RETRY_FAILED_SYNC_MINUTES * 60000;
+}
+
 /** True when the Google connection was (re)written after the last failed sync, so a retry can now succeed. */
 export function reconnectedSinceFailure(status) {
   const conn = Date.parse(status?.connectionUpdatedAt || '');
@@ -238,7 +250,7 @@ async function gscHandler(job, ctx) {
   await ensureSyncSources(job, ctx);
 
   // The last sync failed on authorization and the user has since reconnected: retry the sync now (no Start needed).
-  if (!status.synced && status.syncFailed && reconnectedSinceFailure(status)) {
+  if (!status.synced && status.syncFailed && shouldRetryFailedSync(status, now)) {
     await (deps.runGscSync || defaultRunGscSync)(job, ctx);
     status = await getStatus();
   }
@@ -253,7 +265,7 @@ async function gscHandler(job, ctx) {
       const as = status.email ? ` (connected as ${status.email})` : '';
       return {
         outcome: 'awaiting',
-        message: `Action needed: Search Console sync failed${as}: ${status.syncError || 'authorization error'}. Reconnect Google Search Console with a Google account that has access to this site and grant the Search Console permission. Studio continues automatically after you reconnect.${tooLong ? ' Automatic re-check stopped; click Start after reconnecting.' : ''}`,
+        message: `Action needed: Search Console sync failed${as}: ${status.syncError || 'authorization error'}. Add this site as a property in Google Search Console, or reconnect with the Google account that owns it and grant the Search Console permission. Studio continues automatically once this is fixed.${tooLong ? ' Automatic re-check stopped; click Start after reconnecting.' : ''}`,
         resultRef: { connected: true, synced: false, syncFailed: true, actionRequired: 'reconnect_gsc' }
       };
     }

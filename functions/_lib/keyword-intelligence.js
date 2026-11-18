@@ -34,6 +34,7 @@ export const KINDS = Object.freeze(['new', 'low-hanging', 'lost', 'all']);
 export const BRANDS = Object.freeze(['all', 'branded', 'non-branded']);
 export const HIDDEN_RELEVANCE = Object.freeze(['all', 'highly_relevant', 'relevant', 'partially_relevant', 'irrelevant', 'needs_review', 'overridden']);
 const STALE_RUN_MINUTES = 30;
+const NEW_PROJECT_SYNC_GRACE_MINUTES = 30;
 const DAY_MS = 86400000;
 
 function httpError(status, message) {
@@ -341,7 +342,7 @@ export async function readLastSynced(db, userId, projectId) {
 
 /**
  * stats: { rollupRows, visibleRows } for the non-stale rollup rows of the window in use.
- * Order: rollups exist -> data wins (visible rows -> ready). No rollups -> no_gsc | syncing | no_data.
+ * Order: rollups exist -> data wins (visible rows -> ready). No rollups -> no_gsc | syncing | no_property | no_data.
  * Rollups but nothing visible -> syncing | pending_classification | no_relevant. `syncing` (boolean)
  * is reported separately so a populated dashboard can still show a "syncing" hint.
  */
@@ -380,6 +381,16 @@ export async function deriveSyncState(db, userId, projectId, stats, now = new Da
     // A new project's first sync is queued (enabled schedule that has never run): still "syncing", not "no data".
     const sched = await db.queryOne('SELECT enabled, last_run_at FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]);
     if (sched && Number(sched.enabled) === 1 && !sched.last_run_at) return { syncState: 'syncing', syncing: true };
+    // The last Search Console sync could not find this site among the connected account's properties: say so
+    // (an actionable state) instead of the vague "no data". Polling is not needed; Studio re-checks on its own.
+    if (parseSummary(lastRun?.summary).code === 'GSC_SITE_NOT_FOUND') return { syncState: 'no_property', syncing: false };
+    // A project that was just added and has not had any sync attempt yet: its first sync is being started right now
+    // (the settings row is seeded asynchronously), so show "syncing" rather than a misleading "no data".
+    if (!lastRun) {
+      const age = await db.queryOne('SELECT TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [uid(userId), projectId]).catch(() => null);
+      const minutes = Number(age?.age);
+      if (Number.isFinite(minutes) && minutes >= 0 && minutes < NEW_PROJECT_SYNC_GRACE_MINUTES) return { syncState: 'syncing', syncing: true };
+    }
     return { syncState: 'no_data', syncing: false };
   }
   if (stats.visibleRows > 0) return { syncState: 'ready', syncing: await running() };

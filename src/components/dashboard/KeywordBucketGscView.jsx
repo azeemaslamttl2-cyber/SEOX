@@ -195,7 +195,7 @@ export default function KeywordBucketGscView({ gsc, tab }) {
       <>
         {header}
         <Panel title={state.title} body={state.body}>
-          {state.kind === "no_gsc" && <Link to="/gsc" className={ACTION}>Connect Search Console</Link>}
+          {(state.kind === "no_gsc" || state.kind === "no_property") && <Link to="/gsc" className={ACTION}>{state.kind === "no_property" ? "Open Search Console" : "Connect Search Console"}</Link>}
           {(state.kind === "syncing" || state.kind === "pending_classification") && (
             <Loader2 className="mt-4 h-4 w-4 animate-spin text-white/30" aria-hidden="true" />
           )}

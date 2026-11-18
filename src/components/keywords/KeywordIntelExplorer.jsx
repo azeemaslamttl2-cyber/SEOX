@@ -261,7 +261,7 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
         ) : !data ? (
           <Skeleton />
         ) : empty ? (
-          <Message title={empty.title} body={empty.body} link={empty.kind === "no_gsc" ? { to: "/gsc", label: "Connect Search Console" } : null} />
+          <Message title={empty.title} body={empty.body} link={empty.kind === "no_gsc" || empty.kind === "no_property" ? { to: "/gsc", label: empty.kind === "no_property" ? "Open Search Console" : "Connect Search Console" } : null} />
         ) : (
           <div className={loading ? "opacity-60 transition" : "transition"}>
             <KeywordIntelTable

@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { defaultDb, ready, toSqlUtc, seedFromProject, claimProjectNow as realClaimProjectNow } from './sync-store.js';
 import { DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
+import { runProjectAuditChecks } from './project-audit-autorun.js';
 
 export async function kickoffInitialSync(userId, projectId, { now = new Date(), db = defaultDb, env = null, deps = {} } = {}) {
   try {
@@ -123,6 +124,8 @@ export async function runPostCrawlPagespeed({ userId, projectId, env, db = defau
     const claim = deps.claimProjectNow || ((u, p, t) => realClaimProjectNow(u, p, t, new Date(), db));
     const sleep = deps.sleep || defaultSleep;
     const pendingOf = deps.pendingSources || ((runId) => pendingSourcesOf(db, runId, ['pagespeed']));
+    // Second chance for the Speed / W3C audit (skips what is already saved; the first attempt ran at project creation).
+    if (deps.runAuditChecks || !deps.runProjectSync) void Promise.resolve((deps.runAuditChecks || runProjectAuditChecks)({ userId, projectId, env, db })).catch(() => {});
     const run = deps.runProjectSync || (await import('./sync-runner.js')).runProjectSync;
     const started = Date.now();
     let passes = 0;

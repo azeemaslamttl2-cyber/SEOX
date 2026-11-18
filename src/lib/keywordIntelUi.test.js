@@ -152,3 +152,11 @@ test('safeHttpUrl allows only http(s) URLs', () => {
     assert.equal(safeHttpUrl(bad), null, String(bad));
   }
 });
+
+test('describeSyncState: no_property explains what to do', async () => {
+  const { describeSyncState } = await import('./keywordIntelUi.js');
+  const s = describeSyncState('no_property');
+  assert.equal(s.kind, 'no_property');
+  assert.match(s.title, /not found in your Search Console/i);
+  assert.match(s.body, /Add and verify/i);
+});

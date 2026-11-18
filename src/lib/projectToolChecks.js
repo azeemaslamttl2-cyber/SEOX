@@ -12,15 +12,17 @@ import {
 import { fetchCrawlTarget } from "./siteCrawler.js";
 import { fetchProjectGscPerformance } from "./gscPerformance.js";
 import { loadToolResult } from "./projectsApi.js";
+import { getSessionToken } from "./authSession.js";
 
 const STORAGE_PREFIX = "seox.projectToolChecks.";
-const CHECK_VERSION = 1;
+const CHECK_VERSION = 2; // 2: W3C validation added to the automatic checks
 const CHECK_TTL_MS = 1000 * 60 * 60 * 12;
 
 export const PROJECT_TOOL_DEFS = [
   { key: "speed", label: "Speed Optimization", href: "/tech-seo/speed", group: "Technical SEO" },
   { key: "eeat", label: "E-E-A-T Audit", href: "/tech-seo/eeat", group: "Technical SEO" },
   { key: "semantic", label: "Semantic Audit", href: "/tech-seo/semantic", group: "Technical SEO" },
+  { key: "w3c", label: "W3C Validation", href: "/tech-seo/w3c", group: "Technical SEO" },
   { key: "crawlOptimization", label: "Crawl Optimization", href: "/tech-seo/crawl", group: "Technical SEO" },
   { key: "robots", label: "Robots.txt Analyzer", href: "/tech-seo/robots", group: "Technical SEO" },
   { key: "duplicate", label: "Duplicate Checker", href: "/tech-seo/duplicate", group: "Content & Links" },
@@ -283,10 +285,21 @@ function runCrawlOptimization(snapshot) {
 // The Speed Optimization page saves its result per project (tool key "speed"). The dashboard card
 // shows that same result so the two never disagree; only when nothing is saved does it try a live
 // PageSpeed call. It never invents a score from crawler timing: without real data it is "skipped".
-async function runSpeed(project, projectUrl, userId) {
-  const saved = await loadToolResult(userId, { projectId: projectId(project), toolKey: "speed" }).catch(() => null);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const loadSavedSpeed = (project, userId) => loadToolResult(userId, { projectId: projectId(project), toolKey: "speed" }).catch(() => null);
+const hasSavedSpeed = (saved) => Number.isFinite(saved?.mobile?.score) && !saved?.error;
+
+async function runSpeed(project, projectUrl, userId, { wait = sleep } = {}) {
+  let saved = await loadSavedSpeed(project, userId);
+  if (!hasSavedSpeed(saved)) {
+    // The server runs the real PageSpeed test right after the project is added; give it a moment before testing live.
+    for (let i = 0; i < 3 && !hasSavedSpeed(saved); i += 1) {
+      await wait(8000);
+      saved = await loadSavedSpeed(project, userId);
+    }
+  }
   const savedMobile = saved?.mobile?.score;
-  if (Number.isFinite(savedMobile)) {
+  if (hasSavedSpeed(saved)) {
     const savedDesktop = saved?.desktop?.score;
     const lcp = saved?.metrics?.find?.((item) => item?.metric === "LCP")?.value;
     return toolResult(
@@ -305,10 +318,39 @@ async function runSpeed(project, projectUrl, userId) {
   }
   const lighthouseScore = lighthouse?.lighthouseResult?.categories?.performance?.score;
   if (!Number.isFinite(lighthouseScore)) {
-    return skippedTool("speed", "Run a Speed test", "No saved Speed Optimization result yet and PageSpeed did not respond. Open Speed Optimization and run a test.");
+    return skippedTool("speed", "Speed test pending", "The PageSpeed test has not produced a result yet (it is retried automatically). You can also open Speed Optimization and run it now.");
   }
   const lcp = lighthouse?.lighthouseResult?.audits?.["largest-contentful-paint"]?.displayValue;
   return toolResult(lighthouseScore * 100, lcp ? `LCP ${lcp}` : "PageSpeed mobile score", "Live PageSpeed result (mobile).");
+}
+
+/** 100 for a clean page; each error costs 3 points (max 60), each warning 1 point (max 20). */
+export function w3cScore(errors, warnings) {
+  return Math.max(10, Math.round(100 - Math.min(60, (Number(errors) || 0) * 3) - Math.min(20, Number(warnings) || 0)));
+}
+
+function w3cTool(report) {
+  const errors = Number(report?.totalErrors ?? report?.errors ?? 0) || 0;
+  const warnings = Number(report?.totalWarnings ?? report?.warnings ?? 0) || 0;
+  return toolResult(
+    w3cScore(errors, warnings),
+    errors || warnings ? `${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}` : "No HTML validation issues",
+    "W3C Nu Html Checker result for the homepage."
+  );
+}
+
+async function runW3c(project, projectUrl, userId) {
+  const saved = await loadToolResult(userId, { projectId: projectId(project), toolKey: "w3c-validation" }).catch(() => null);
+  if (saved?.status) return w3cTool(saved);
+  const url = new URL("/api/tech-seo/w3c/validate", window.location.origin);
+  url.searchParams.set("url", projectUrl);
+  if (project?.id) url.searchParams.set("projectId", project.id);
+  const response = await fetch(url.toString(), { headers: { Accept: "application/json", Authorization: `Bearer ${getSessionToken()}` } });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.success === false || !payload?.data?.status) {
+    return skippedTool("w3c", "W3C validation pending", payload?.error || payload?.message || "The W3C validator did not respond; it is retried automatically.");
+  }
+  return w3cTool(payload.data);
 }
 
 async function runDuplicate(projectUrl) {
@@ -398,6 +440,7 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     runTool("duplicate", () => runDuplicate(projectUrl)),
     runTool("gsc", () => runGsc(projectUrl, userId)),
     runTool("speed", () => runSpeed(project, projectUrl, userId)),
+    runTool("w3c", () => runW3c(project, projectUrl, userId)),
   ]);
 
   setTool("backlinks", skippedTool("backlinks", "Upload backlink export", "Backlinks Audit needs an Ahrefs, Semrush, CSV, or TSV export."));

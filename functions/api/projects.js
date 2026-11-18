@@ -10,6 +10,7 @@ import {
 import { processModulesSequentially, acquireProcessingLock, releaseProcessingLock } from "../_lib/module-processor.js";
 import { maybeStartStudioRun } from "../_lib/studio-kickoff.js";
 import { kickoffInitialSync } from "../_lib/sync-kickoff.js";
+import { runProjectAuditChecks } from "../_lib/project-audit-autorun.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
 import {
   applyProjectDataWrites,
@@ -637,6 +638,8 @@ export async function saveProjectWithMeta(project, userId, { selectedProjectId, 
     void maybeStartStudioRun({ userId, projectId: sanitized.project_id });
     // First Search Console + keyword sync starts right now (fire-and-forget, never throws), so the dashboard bucket fills on its own.
     void kickoffInitialSync(userId, sanitized.project_id, { env });
+    // Real Speed test + W3C validation on the server (the old dashboard checks only ran when a browser had the page open).
+    void runProjectAuditChecks({ userId, projectId: sanitized.project_id, env });
   }
 
   return {

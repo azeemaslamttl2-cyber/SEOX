@@ -430,6 +430,17 @@ export default function Dashboard() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ScoreCard
+          icon={Globe}
+          label="W3C Validation"
+          subtitle="HTML validity"
+          score={tool("w3c").score}
+          status={tool("w3c").status}
+          summary={tool("w3c").summary}
+          color="#10b981"
+          iconBg="rgba(16,185,129,0.15)"
+          to="/tech-seo/w3c"
+        />
+        <ScoreCard
           icon={Link2}
           label="Backlinks"
           subtitle="Needs backlink export"
