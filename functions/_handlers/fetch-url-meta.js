@@ -15,7 +15,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    await requireAuthenticatedUser(req);
+    // `req.env` is supplied by the Vite dev/preview middleware, where the server's
+    // .env values are not in process.env; without it the JWT secret is missing and
+    // every request fails with 401 "AUTH_JWT_SECRET must be at least 32 characters".
+    await requireAuthenticatedUser(req, req.env || process.env);
   } catch (error) {
     return res.status(error?.status || 401).json({ error: error?.message || "Unauthorized" });
   }

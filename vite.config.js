@@ -1199,7 +1199,7 @@ function registerFetchUrlMetaMiddleware(server) {
       : {};
 
     await fetchUrlMetaHandler(
-      { method: req.method || "GET", headers: req.headers, query, body },
+      { method: req.method || "GET", headers: req.headers, query, body, env: loadDevApiEnv() },
       createNodeJsonResponse(res)
     );
   });
