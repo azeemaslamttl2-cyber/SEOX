@@ -23,6 +23,7 @@ import {
   UserCircle,
   Home,
   Settings2,
+  Loader2,
 } from "lucide-react";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils.js";
@@ -252,7 +253,7 @@ function getEeatDetail(checkItem) {
 }
 
 /* ── Large hero score gauge (brand-orange theme) ── */
-function HeroGauge({ score, size = 140 }) {
+function HeroGauge({ score, size = 140, loading = false }) {
   const r = (size - 12) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (score / 100) * circ;
@@ -282,8 +283,14 @@ function HeroGauge({ score, size = 140 }) {
         </defs>
       </svg>
       <div className="absolute inset-0 z-20 flex flex-col items-center justify-center">
-        <span className="font-display text-4xl font-black text-white">{score}</span>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-brand-300">/ 100</span>
+        {loading ? (
+          <Loader2 className="h-10 w-10 animate-spin text-white" aria-label="Loading" />
+        ) : (
+          <>
+            <span className="font-display text-4xl font-black text-white">{score}</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-300">/ 100</span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -687,6 +694,9 @@ export default function EeatAudit() {
   const d = isLoadingSaved && !normalized.sections.length
     ? { ...normalized, rating: "Loading", cachedAgo: "Loading saved result…" }
     : normalized;
+  // Prominent loading state only while there is nothing to show yet; if a
+  // cached/saved copy is already on screen it stays visible and is refreshed.
+  const showLoading = isLoadingSaved && !normalized.sections.length;
   const activeProjectUrlRef = useRef(projectUrl);
   activeProjectUrlRef.current = projectUrl;
   const [tab, setTab] = useState("automated");
@@ -836,7 +846,7 @@ export default function EeatAudit() {
 
           {/* Right column — Score gauge */}
           <div className="flex flex-col items-center gap-2 lg:pr-4">
-            <HeroGauge score={d.score} />
+            <HeroGauge score={d.score} loading={showLoading} />
             <span className="eeat-rating rounded-full bg-brand-500/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-brand-300">
               {d.rating}
             </span>
@@ -844,8 +854,24 @@ export default function EeatAudit() {
         </div>
       </div>
 
+      {showLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 flex items-center gap-3 rounded-2xl border border-brand-500/40 bg-brand-500/10 px-5 py-4"
+        >
+          <Loader2 className="h-6 w-6 flex-shrink-0 animate-spin text-brand-500" />
+          <div>
+            <div className="text-sm font-bold text-brand-600">Loading saved EEAT audit…</div>
+            <div className="text-xs text-brand-600/70">
+              Fetching the latest saved results for this website from the database. Please wait.
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ─────────── Metric Strip ─────────── */}
-      <div className="mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+      <div className={`mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] transition-opacity ${showLoading ? "animate-pulse opacity-40" : ""}`}>
         <MetricTile
           value={d.passedChecks}
           label="Passed"
@@ -899,7 +925,15 @@ export default function EeatAudit() {
       </div>
 
       {/* ─────────── Sections ─────────── */}
-      {tab === "automated" && (
+      {showLoading && (
+        <div className="mt-4 space-y-3" aria-hidden="true">
+          {[0, 1, 2, 3].map((n) => (
+            <div key={n} className="h-16 animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.04]" />
+          ))}
+        </div>
+      )}
+
+      {tab === "automated" && !showLoading && (
         <div className="mt-4 space-y-3">
           {d.sections.map((section) => (
             <div
@@ -998,7 +1032,7 @@ export default function EeatAudit() {
         </div>
       )}
 
-      {tab === "manual" && (
+      {tab === "manual" && !showLoading && (
         <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-white/[0.05] bg-white/[0.01] py-20 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-500/10">
             <ClipboardCheck className="h-8 w-8 text-brand-400/40" />
