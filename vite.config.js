@@ -211,7 +211,18 @@ function proxyApiPlugin() {
   return {
     name: "seox-proxy-api",
     configureServer(server) {
-      server.middlewares.use("/api/proxy", async (req, res) => {
+      registerProxyMiddleware(server);
+    },
+    // Production runs `vite preview`; without this hook /api/proxy returned 404
+    // there and every tool that fetches a page through it had no fallback.
+    configurePreviewServer(server) {
+      registerProxyMiddleware(server);
+    },
+  };
+}
+
+function registerProxyMiddleware(server) {
+  server.middlewares.use("/api/proxy", async (req, res) => {
         try {
           try {
             await verifyDevApiRequest(req);
@@ -247,9 +258,7 @@ function proxyApiPlugin() {
             message: error?.message || "Unknown error",
           });
         }
-      });
-    },
-  };
+  });
 }
 
 /* ── AI API middleware (for AI-powered content tools) ──
