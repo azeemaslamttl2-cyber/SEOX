@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   Search,
@@ -676,13 +676,19 @@ function buildEeatResult(targetUrl, crawlData, robotsData, html) {
 
 export default function EeatAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result, saveResult, persistenceError, isLoadingSaved } = useTechSeoToolResult({
     toolKey: "eeat",
     project,
     projectUrl,
     emptyResult: EMPTY_EEAT_RESULT,
   });
-  const d = normalizeEeatResult(result, projectUrl);
+  const normalized = normalizeEeatResult(result, projectUrl);
+  // While the saved copy is still being read, say so instead of "Not run".
+  const d = isLoadingSaved && !normalized.sections.length
+    ? { ...normalized, rating: "Loading", cachedAgo: "Loading saved result…" }
+    : normalized;
+  const activeProjectUrlRef = useRef(projectUrl);
+  activeProjectUrlRef.current = projectUrl;
   const [tab, setTab] = useState("automated");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -705,6 +711,7 @@ export default function EeatAudit() {
   }
 
   async function analyze() {
+    const startedFor = projectUrl;
     setLoading(true);
     setError("");
 
@@ -726,12 +733,20 @@ export default function EeatAudit() {
       ]);
       const next = buildEeatResult(finalUrl, crawlData, robotsData, html);
 
+      // The previous result stays on screen until this point: it is only
+      // replaced once the new audit has fully completed.
       await saveResult(next);
-      setOpenSections(Object.fromEntries(next.sections.map((sectionItem) => [sectionItem.id, true])));
-      setOpenCheckDetails({});
-      setTab("automated");
+      // Skip UI updates if the user switched projects while this ran; the
+      // result was still saved for the project that started it.
+      if (activeProjectUrlRef.current === startedFor) {
+        setOpenSections(Object.fromEntries(next.sections.map((sectionItem) => [sectionItem.id, true])));
+        setOpenCheckDetails({});
+        setTab("automated");
+      }
     } catch (err) {
-      setError(err?.message || "Could not run the EEAT audit.");
+      if (activeProjectUrlRef.current === startedFor) {
+        setError(err?.message || "Could not run the EEAT audit.");
+      }
     } finally {
       setLoading(false);
     }

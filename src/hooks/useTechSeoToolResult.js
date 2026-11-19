@@ -99,6 +99,13 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     defaultResult(emptyResult, projectUrl)
   );
   const [persistenceError, setPersistenceError] = useState("");
+  // True while the saved copy for the current project is still being read from
+  // MySQL, so pages can show "Loading" instead of a misleading "Not run".
+  const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+  // Identifies the project currently on screen. A slow load/save that finishes
+  // after the user switched projects must not touch the new project's view.
+  const activeKeyRef = useRef("");
+  activeKeyRef.current = `${projectId}|${projectUrl}`;
 
   // `emptyResult` is deliberately not a dependency. Every current caller passes
   // a module-level constant so it is stable today, but an inline object at any
@@ -118,13 +125,20 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
         : defaultResult(emptyResultRef.current, projectUrl)
     );
 
+    setIsLoadingSaved(false);
     if (!userId || !projectId) return;
     // A fresh session copy is authoritative - skip the database round-trip.
     if (cached?.fresh) return;
 
-    loadToolResult(userId, { projectId, toolKey })
+    setIsLoadingSaved(true);
+    // One retry: a transient network/DB hiccup must not leave a project with
+    // saved data looking like it was never analysed.
+    const attempt = () => loadToolResult(userId, { projectId, toolKey });
+    attempt()
+      .catch(() => attempt())
       .then((storedResult) => {
         if (loadIdRef.current !== loadId) return;
+        setIsLoadingSaved(false);
         if (storedResult) {
           // Older releases and the crawler wrote differently shaped objects
           // under the same key; merging onto the empty shape keeps every
@@ -136,6 +150,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
       })
       .catch((error) => {
         if (loadIdRef.current !== loadId) return;
+        setIsLoadingSaved(false);
         setPersistenceError(error?.message || "Could not load saved tool result.");
       });
   }, [projectId, projectUrl, toolKey, userId]);
@@ -143,22 +158,34 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
   const saveResult = useCallback(
     async (nextResult) => {
       const storableResult = trimLargeStrings(nextResult);
-      setResultState(storableResult);
-      setPersistenceError("");
+      const saveKey = `${projectId}|${projectUrl}`;
+      // The run may finish after the user switched to another project. The
+      // result still belongs to (and is saved for) the project that started it,
+      // but it must not replace what the current project is showing.
+      const stillActive = () => activeKeyRef.current === saveKey;
+      if (stillActive()) {
+        setResultState(storableResult);
+        setPersistenceError("");
+      }
       writeLocalResult(toolKey, projectId, projectUrl, storableResult);
 
       if (!userId || !projectId) return storableResult;
 
       try {
-        await saveToolResult(userId, {
-          projectId,
-          projectUrl,
-          toolKey,
-          result: storableResult,
-        });
+        const payload = { projectId, projectUrl, toolKey, result: storableResult };
+        try {
+          await saveToolResult(userId, payload);
+        } catch {
+          await saveToolResult(userId, payload); // one retry before reporting failure
+        }
       } catch (error) {
         const message = error?.message || "Could not save tool result.";
-        setPersistenceError(message);
+        if (stillActive()) {
+          setPersistenceError(`Not saved to the database: ${message}. Re-run the audit to retry.`);
+        }
+        // Drop the session copy so a failed save is not mistaken for saved data
+        // after the tab's cache is trusted on the next visit.
+        try { sessionStorage.removeItem(storageKey(toolKey, projectId)); } catch { /* ignore */ }
         // The local session copy is already updated, so a database outage
         // should not interrupt the tool workflow or create an unhandled
         // rejection from fire-and-forget persistence calls.
@@ -174,5 +201,6 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     result,
     saveResult,
     persistenceError,
+    isLoadingSaved,
   };
 }
