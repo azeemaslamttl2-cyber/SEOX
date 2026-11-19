@@ -120,7 +120,7 @@ function buildCrawlAudit(target, crawlData, html) {
 
 export default function CrawlOptimization() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError, savedStatus } = useTechSeoToolResult({
+  const { result: d, saveResult, persistenceError, savedStatus, isLoadingSaved } = useTechSeoToolResult({
     toolKey: "crawlOptimization",
     project,
     projectUrl,
@@ -169,19 +169,25 @@ export default function CrawlOptimization() {
     }
   }
 
-  // First visit for a project: nothing is saved, so run the audit once on its
-  // own and store it. Never runs when a saved result exists (the user re-runs
-  // with Analyze / Re-analyze), never when the lookup merely failed, and at most
-  // once per project per visit so a failing site cannot loop.
+  // First visit for a project: there is no real saved audit, so run it once on
+  // its own and store it. "No real audit" means no sections: the database can
+  // hold a dashboard stub under this key ({ error, score: null, issues: [] }),
+  // which is not audit data and must not block the first run. Never runs when a
+  // saved audit exists (the user re-runs with Analyze / Re-analyze), never when
+  // the lookup merely failed, and at most once per project per visit so a
+  // failing site cannot loop.
   const autoRanRef = useRef(new Set());
   const hasSavedAudit = Array.isArray(d.sections) && d.sections.length > 0;
   useEffect(() => {
-    if (savedStatus !== "empty" || hasSavedAudit || !hasProject || loading) return;
+    // Wait for the database lookup: a stale session stub must not trigger a run
+    // that would overwrite a real audit the lookup is about to return.
+    const lookupDone = !isLoadingSaved && (savedStatus === "empty" || savedStatus === "saved");
+    if (!lookupDone || hasSavedAudit || !hasProject || loading) return;
     if (autoRanRef.current.has(projectUrl)) return;
     autoRanRef.current.add(projectUrl);
     analyze();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedStatus, hasSavedAudit, hasProject, projectUrl]);
+  }, [savedStatus, isLoadingSaved, hasSavedAudit, hasProject, projectUrl]);
 
   const loadingSaved = savedStatus === "loading" && !hasSavedAudit;
   const autoRunning = loading && !hasSavedAudit;
