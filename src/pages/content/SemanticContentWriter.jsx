@@ -4934,10 +4934,27 @@ BEGIN WRITING THE ARTICLE NOW:`;
         const setTermFilter = setStep12TermFilter;
 
         // Calculate content metrics
-        const wordCount = content.split(/\s+/).filter(w => w).length;
-        const headingCount = (content.match(/^#{1, 6}\s/gm) || []).length;
-        const paragraphCount = content.split(/\n\n+/).filter(p => p.trim()).length;
-        const imageCount = (content.match(/!\[.*?\]\(.*?\)/g) || []).length;
+        // Content is HTML from the editor; fall back to Markdown rules for plain-markdown content.
+        const { wordCount, headingCount, paragraphCount, imageCount } = (() => {
+            const raw = content || '';
+            if (/<\/?[a-z][\s\S]*?>/i.test(raw) && typeof document !== 'undefined') {
+                const doc = document.createElement('div');
+                // Pad block boundaries with a space so textContent doesn't glue words across </p><p>, </li><li>, </td><td>.
+                doc.innerHTML = raw.replace(/<\/?(p|h[1-6]|li|ul|ol|div|br|table|thead|tbody|tr|td|th|blockquote)\b[^>]*>/gi, ' $& ');
+                return {
+                    wordCount: countWords(doc.textContent || ''),
+                    headingCount: doc.querySelectorAll('h1,h2,h3,h4,h5,h6').length,
+                    paragraphCount: Array.from(doc.querySelectorAll('p')).filter(p => (p.textContent || '').trim()).length,
+                    imageCount: doc.querySelectorAll('img').length,
+                };
+            }
+            return {
+                wordCount: countWords(raw),
+                headingCount: (raw.match(/^#{1,6}\s/gm) || []).length,
+                paragraphCount: raw.split(/\n\n+/).filter(p => p.trim() && !/^#{1,6}\s/.test(p.trim())).length,
+                imageCount: (raw.match(/!\[.*?\]\(.*?\)/g) || []).length,
+            };
+        })();
 
         // Calculate keyword usage in content
         const getKeywordUsage = (keyword) => {
