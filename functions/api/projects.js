@@ -10,6 +10,7 @@ import {
 import { processModulesSequentially, acquireProcessingLock, releaseProcessingLock } from "../_lib/module-processor.js";
 import { maybeStartStudioRun } from "../_lib/studio-kickoff.js";
 import { kickoffInitialSync } from "../_lib/sync-kickoff.js";
+import { autoGenerateSuggestions } from "../_lib/ai-suggestions/autorun.js";
 import { runProjectAuditChecks } from "../_lib/project-audit-autorun.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
 import {
@@ -928,6 +929,18 @@ export async function onRequest({ request, env }) {
       if (action === "saveToolResult") {
         const { projectId, toolKey, data } = sanitizeToolResult(body, decoded);
         const result = await saveToolResult(userId, projectId, toolKey, data);
+        // First Search Console snapshot for a project: produce its AI suggestions in the background. Skipped
+        // once any analysis exists, so later saves never overwrite what the user is looking at.
+        if (toolKey === "gsc" && !result?.ignored) {
+          void autoGenerateSuggestions({
+            user: decoded,
+            projectId,
+            project: { url: String(data.project_url || "").slice(0, 500), name: "" },
+            moduleId: "gsc",
+            env,
+            db: { query, queryOne, insert },
+          });
+        }
         return jsonResponse(result, 200, headers);
       }
 
