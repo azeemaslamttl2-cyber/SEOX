@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Zap,
   Search,
@@ -13,6 +13,7 @@ import {
   ExternalLink,
   AlertTriangle,
   Info,
+  Loader2,
 } from "lucide-react";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { downloadTextFile, fetchPageHtml, normalizeToolUrl, csvEscape } from "../../lib/techSeoTools.js";
@@ -119,7 +120,7 @@ function buildCrawlAudit(target, crawlData, html) {
 
 export default function CrawlOptimization() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: d, saveResult, persistenceError, savedStatus } = useTechSeoToolResult({
     toolKey: "crawlOptimization",
     project,
     projectUrl,
@@ -142,7 +143,11 @@ export default function CrawlOptimization() {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
+  const activeProjectUrlRef = useRef(projectUrl);
+  activeProjectUrlRef.current = projectUrl;
+
   async function analyze() {
+    const startedFor = projectUrl;
     setLoading(true);
     setError("");
     try {
@@ -151,14 +156,35 @@ export default function CrawlOptimization() {
       const [crawlData, htmlData] = await Promise.all([fetchCrawlTarget(target), fetchPageHtml(target)]);
       const next = buildCrawlAudit(target, crawlData, htmlData.html || "");
       await saveResult(next);
-      setSource(htmlData.html || "");
-      setOpenSections(Object.fromEntries(next.sections.map((s) => [s.id, true])));
+      // The result is saved for the project that started the run; only touch
+      // the page if that project is still the one on screen.
+      if (activeProjectUrlRef.current === startedFor) {
+        setSource(htmlData.html || "");
+        setOpenSections(Object.fromEntries(next.sections.map((s) => [s.id, true])));
+      }
     } catch (err) {
-      setError(err?.message || "Could not analyze URL");
+      if (activeProjectUrlRef.current === startedFor) setError(err?.message || "Could not analyze URL");
     } finally {
       setLoading(false);
     }
   }
+
+  // First visit for a project: nothing is saved, so run the audit once on its
+  // own and store it. Never runs when a saved result exists (the user re-runs
+  // with Analyze / Re-analyze), never when the lookup merely failed, and at most
+  // once per project per visit so a failing site cannot loop.
+  const autoRanRef = useRef(new Set());
+  const hasSavedAudit = Array.isArray(d.sections) && d.sections.length > 0;
+  useEffect(() => {
+    if (savedStatus !== "empty" || hasSavedAudit || !hasProject || loading) return;
+    if (autoRanRef.current.has(projectUrl)) return;
+    autoRanRef.current.add(projectUrl);
+    analyze();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedStatus, hasSavedAudit, hasProject, projectUrl]);
+
+  const loadingSaved = savedStatus === "loading" && !hasSavedAudit;
+  const autoRunning = loading && !hasSavedAudit;
 
   function downloadReport() {
     const rows = [["Section", "Check", "Priority", "Status", "Detail"]];
@@ -234,8 +260,21 @@ export default function CrawlOptimization() {
         <div className="flex items-center gap-2">
           <Info className="h-5 w-5 text-violet-400" />
           <span className="font-display text-base font-bold">Analysis Summary</span>
-          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">{d.totalChecks ? "Complete" : "Not run"}</span>
+          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+            {d.totalChecks ? "Complete" : loadingSaved ? "Loading" : autoRunning ? "Analyzing" : "Not run"}
+          </span>
         </div>
+        {(loadingSaved || autoRunning) && (
+          <div role="status" aria-live="polite" className="mt-4 flex items-center gap-3 rounded-xl border border-brand-500/40 bg-brand-500/10 px-4 py-3">
+            <Loader2 className="h-5 w-5 flex-shrink-0 animate-spin text-brand-500" />
+            <div>
+              <div className="text-sm font-bold">{loadingSaved ? "Loading saved crawl audit…" : "Running the first crawl audit for this website…"}</div>
+              <div className="text-xs opacity-70">
+                {loadingSaved ? "Fetching the saved results from the database." : "No saved result was found, so it is being analyzed and saved automatically."}
+              </div>
+            </div>
+          </div>
+        )}
         <div className="mt-4 grid grid-cols-5 gap-3">
           <SummaryCard value={d.totalChecks} label="Total Checks" />
           <SummaryCard value={d.clean} label="Clean" color="text-emerald-400" />

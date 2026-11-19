@@ -102,6 +102,14 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
   // True while the saved copy for the current project is still being read from
   // MySQL, so pages can show "Loading" instead of a misleading "Not run".
   const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+  // Where the saved copy for the current project stands, for pages that want to
+  // run themselves when nothing is saved:
+  //   idle    - not looked up yet / no signed-in user or project
+  //   loading - reading MySQL
+  //   saved   - a stored (or fresh session) copy was found
+  //   empty   - MySQL answered and nothing is stored (a first run is needed)
+  //   error   - the lookup failed, so "nothing saved" is NOT known
+  const [savedStatus, setSavedStatus] = useState("idle");
   // Identifies the project currently on screen. A slow load/save that finishes
   // after the user switched projects must not touch the new project's view.
   const activeKeyRef = useRef("");
@@ -126,11 +134,13 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     );
 
     setIsLoadingSaved(false);
+    setSavedStatus(cached?.result ? "saved" : "idle");
     if (!userId || !projectId) return;
     // A fresh session copy is authoritative - skip the database round-trip.
     if (cached?.fresh) return;
 
     setIsLoadingSaved(true);
+    if (!cached?.result) setSavedStatus("loading");
     // One retry: a transient network/DB hiccup must not leave a project with
     // saved data looking like it was never analysed.
     const attempt = () => loadToolResult(userId, { projectId, toolKey });
@@ -139,6 +149,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
       .then((storedResult) => {
         if (loadIdRef.current !== loadId) return;
         setIsLoadingSaved(false);
+        setSavedStatus(storedResult || cached?.result ? "saved" : "empty");
         if (storedResult) {
           // Older releases and the crawler wrote differently shaped objects
           // under the same key; merging onto the empty shape keeps every
@@ -151,6 +162,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
       .catch((error) => {
         if (loadIdRef.current !== loadId) return;
         setIsLoadingSaved(false);
+        setSavedStatus(cached?.result ? "saved" : "error");
         setPersistenceError(error?.message || "Could not load saved tool result.");
       });
   }, [projectId, projectUrl, toolKey, userId]);
@@ -165,6 +177,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
       const stillActive = () => activeKeyRef.current === saveKey;
       if (stillActive()) {
         setResultState(storableResult);
+        setSavedStatus("saved");
         setPersistenceError("");
       }
       writeLocalResult(toolKey, projectId, projectUrl, storableResult);
@@ -202,5 +215,6 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     saveResult,
     persistenceError,
     isLoadingSaved,
+    savedStatus,
   };
 }
