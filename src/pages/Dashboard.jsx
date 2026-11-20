@@ -414,9 +414,6 @@ export default function Dashboard() {
           iconBg="rgba(20,184,166,0.15)"
           to="/tech-seo/gsc-audit"
         />
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ScoreCard
           icon={Globe}
           label="W3C Validation"
