@@ -52,9 +52,13 @@ export function useGtmetrix(projectId) {
         const { test: next } = await gtmetrixApi.poll(test.id);
         if (epoch.current !== myEpoch) return;
         if (TERMINAL.has(next.state)) {
-          setRunning(null);
-          if (next.state !== "completed") setError(next.error || "GTmetrix could not complete this test.");
-          await loadDashboard(myEpoch);
+          if (next.state === "completed") {
+            setRunning({ ...next, state: "saving" }); // progress stays on screen until the saved report is loaded
+          } else {
+            setRunning(null);
+            setError(next.error || "GTmetrix could not complete this test.");
+          }
+          try { await loadDashboard(myEpoch); } finally { if (epoch.current === myEpoch) setRunning(null); }
           return;
         }
         setRunning(next);

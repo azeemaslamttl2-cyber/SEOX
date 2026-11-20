@@ -150,3 +150,20 @@ test("xlsx: a valid OOXML package with every sheet, escaped text and numeric cel
   const metricsIdx = model.sheets.findIndex((s) => s.name === "Metrics") + 1;
   assert.match(strFromU8(files[`xl/worksheets/sheet${metricsIdx}.xml`]), /<c r="B2"><v>3100<\/v><\/c>/);
 });
+
+import { progressFor, formatElapsed, PROGRESS_STEPS } from "./gtmetrixProgress.js";
+
+test("progress: bounded, increases within a step, never exceeds the next step, steps cover every state", () => {
+  assert.equal(progressFor("pending", 0), 6);
+  assert.ok(progressFor("queued", 0) >= 10 && progressFor("queued", 1000) < 25);
+  assert.ok(progressFor("started", 0) >= 28 && progressFor("started", 1000) < 87);
+  assert.ok(progressFor("started", 10) < progressFor("started", 30), "fills over time");
+  assert.ok(progressFor("started", 5) > progressFor("queued", 1000), "analysing is always ahead of queued");
+  assert.ok(progressFor("saving", 0) > progressFor("started", 100000));
+  assert.equal(progressFor("saving", 0), progressFor("completed", 0));
+  assert.equal(progressFor("weird", 5), 6);
+  assert.ok(progressFor("started", -5) >= 28, "negative elapsed (clock skew) is clamped");
+  for (const s of ["pending", "queued", "started", "saving", "completed"]) assert.ok(PROGRESS_STEPS.some((st) => st.states.includes(s)), s);
+  assert.equal(formatElapsed(5), "5s");
+  assert.equal(formatElapsed(65), "1m 05s");
+});

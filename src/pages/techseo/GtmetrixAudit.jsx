@@ -11,8 +11,9 @@ import GtmetrixRecommendations from "../../components/gtmetrix/GtmetrixRecommend
 import GtmetrixWaterfall from "../../components/gtmetrix/GtmetrixWaterfall.jsx";
 import GtmetrixHistory from "../../components/gtmetrix/GtmetrixHistory.jsx";
 import GtmetrixReportDetails from "../../components/gtmetrix/GtmetrixReportDetails.jsx";
+import GtmetrixTestProgress from "../../components/gtmetrix/GtmetrixTestProgress.jsx";
 
-const STATE_LABEL = { pending: "Submitting", queued: "Queued at GTmetrix", started: "Analysing your page", completed: "Completed", error: "Failed", failed: "Failed" };
+const STATE_LABEL = { pending: "Submitting", queued: "Queued at GTmetrix", started: "Analysing your page", saving: "Saving the report", completed: "Completed", error: "Failed", failed: "Failed" };
 
 export default function GtmetrixAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
@@ -145,15 +146,7 @@ export default function GtmetrixAudit() {
           </div>
         )}
 
-        {running && (
-          <div role="status" aria-live="polite" className="mt-4 flex items-center gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-5 py-3.5">
-            <Loader2 className="h-5 w-5 flex-shrink-0 animate-spin text-sky-400" />
-            <div>
-              <div className="text-sm font-bold text-sky-300">{STATE_LABEL[running.state] || "Working"}…</div>
-              <div className="text-xs text-white/55">GTmetrix is testing {running.url || projectUrl}. This usually takes up to a minute. You can leave this page; the result is saved automatically.</div>
-            </div>
-          </div>
-        )}
+        {running && <GtmetrixTestProgress test={running} fallbackUrl={projectUrl} />}
         {error && <div className="app-alert app-alert-error mt-4" role="alert">{error}</div>}
         {g.fromCache && !error && <p className="mt-3 text-[11px] text-white/35">Showing the copy saved in this browser while the latest report loads from the database…</p>}
       </section>

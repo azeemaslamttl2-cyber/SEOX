@@ -70,21 +70,30 @@ export function Empty({ icon: Icon, title, children }) {
 
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.08]" role="tablist">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={`-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${value === t.id ? "border-brand-500 text-white" : "border-transparent text-white/45 hover:text-white/80"}`}
-        >
-          {t.icon}
-          {t.label}
-          {t.badge !== undefined && t.badge !== null && <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] tabular-nums">{t.badge}</span>}
-        </button>
-      ))}
+    <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+      {tabs.map((t) => {
+        const active = value === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`gtmetrix-tab-${t.id}`}
+            aria-selected={active}
+            aria-current={active ? "page" : undefined}
+            onClick={() => onChange(t.id)}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition ${active
+              ? "bg-brand-500/15 text-brand-300 ring-1 ring-brand-500/30"
+              : "text-white/40 hover:bg-white/[0.04] hover:text-white/70"}`}
+          >
+            {t.icon}
+            {t.label}
+            {t.badge !== undefined && t.badge !== null && (
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? "bg-brand-500/20" : "bg-white/10"}`}>{t.badge}</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
