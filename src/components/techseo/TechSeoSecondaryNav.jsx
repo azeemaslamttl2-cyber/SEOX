@@ -12,6 +12,7 @@ import {
   Brain,
   FileStack,
   Sparkles,
+  Activity,
 } from "lucide-react";
 
 const nav = [
@@ -24,6 +25,7 @@ const nav = [
       { label: "Crawl Optimization", to: "/tech-seo/crawl", icon: Zap },
       { label: "Speed Optimization", to: "/tech-seo/speed", icon: Gauge },
       { label: "W3C Validation", to: "/tech-seo/w3c", icon: ShieldCheck },
+      { label: "GTmetrix", to: "/tech-seo/gtmetrix", icon: Activity },
       { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },

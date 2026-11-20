@@ -120,6 +120,7 @@ const RobotsAnalyzer = lazy(() => import("./pages/techseo/RobotsAnalyzer.jsx"));
 const CrawlOptimization = lazy(() => import("./pages/techseo/CrawlOptimization.jsx"));
 const SpeedOptimization = lazy(() => import("./pages/techseo/SpeedOptimization.jsx"));
 const W3CValidator = lazy(() => import("./pages/techseo/W3CValidator.jsx"));
+const GtmetrixAudit = lazy(() => import("./pages/techseo/GtmetrixAudit.jsx"));
 const GscAudit = lazy(() => import("./pages/techseo/GscAudit.jsx"));
 const BingWebmaster = lazy(() => import("./pages/techseo/BingWebmaster.jsx"));
 const BacklinksAudit = lazy(() => import("./pages/techseo/BacklinksAudit.jsx"));
@@ -513,6 +514,7 @@ export default function App() {
               <Route path="/tech-seo/crawl" element={<CrawlOptimization />} />
               <Route path="/tech-seo/speed" element={<SpeedOptimization />} />
               <Route path="/tech-seo/w3c" element={<W3CValidator />} />
+              <Route path="/tech-seo/gtmetrix" element={<GtmetrixAudit />} />
               <Route path="/tech-seo/gsc-audit" element={<GscAudit />} />
               <Route path="/tech-seo/bing" element={<BingWebmaster />} />
               <Route path="/tech-seo/backlinks" element={<BacklinksAudit />} />

@@ -7,6 +7,7 @@ import StripePanel from "./panels/StripePanel.jsx";
 import DeepSeekPanel from "./panels/DeepSeekPanel.jsx";
 import AiProviderPanel from "./panels/AiProviderPanel.jsx";
 import JiraPanel from "./panels/JiraPanel.jsx";
+import GtmetrixPanel from "./panels/GtmetrixPanel.jsx";
 import PasskeyPanel from "./panels/PasskeyPanel.jsx";
 
 const PANELS = {
@@ -14,6 +15,7 @@ const PANELS = {
   deepseek: DeepSeekPanel,
   "ai-provider": AiProviderPanel,
   jira: JiraPanel,
+  gtmetrix: GtmetrixPanel,
   security: PasskeyPanel,
 };
 

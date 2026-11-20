@@ -164,6 +164,14 @@ export const SETTINGS_TABS = [
     panel: "jira",
   },
   {
+    id: "gtmetrix",
+    label: "GTmetrix",
+    icon: Gauge,
+    description:
+      "Your GTmetrix API key for website performance tests. It is verified with GTmetrix, stored encrypted on the server and never shown again.",
+    panel: "gtmetrix",
+  },
+  {
     id: "security",
     label: "Security",
     icon: ShieldCheck,
@@ -196,6 +204,7 @@ const TAB_ALIASES = {
   claude: "ai-provider",
   "ai-provider": "ai-provider",
   anthropic: "ai-provider",
+  gtmetrix: "gtmetrix",
   atlassian: "jira",
   issues: "jira",
   tickets: "jira",
