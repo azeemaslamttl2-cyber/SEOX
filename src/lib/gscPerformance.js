@@ -128,7 +128,9 @@ function deltas(current, previous) {
   };
 }
 
-export async function fetchProjectGscPerformance(project, { userId, accessToken, days = 28 } = {}) {
+// `skipSaved` bypasses the saved copy on the project so a background refresh
+// really asks Google instead of handing the same snapshot back.
+export async function fetchProjectGscPerformance(project, { userId, accessToken, days = 28, skipSaved = false } = {}) {
   const projectUrl = normalizeProjectUrl(project);
   if (!projectUrl) {
     return {
@@ -139,10 +141,10 @@ export async function fetchProjectGscPerformance(project, { userId, accessToken,
     };
   }
 
-  let cached = project?.project_data?.gsc || project?.projectData?.gsc;
+  let cached = skipSaved ? null : project?.project_data?.gsc || project?.projectData?.gsc;
   // The project list omits large keys; fetch the saved result on its own so the
   // cached-result path keeps working for big GSC payloads.
-  if (!cached && !accessToken && userId && typeof project === "object" && isKeyOmitted(project, "gsc")) {
+  if (!skipSaved && !cached && !accessToken && userId && typeof project === "object" && isKeyOmitted(project, "gsc")) {
     cached = await ensureProjectDataKey(project, "gsc", (projectId, key) =>
       loadProjectDataKey(userId, { projectId, key })
     ).catch(() => null);
