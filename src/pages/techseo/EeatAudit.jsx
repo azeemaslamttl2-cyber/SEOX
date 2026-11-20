@@ -24,6 +24,7 @@ import {
   Home,
   Settings2,
   Loader2,
+  Info,
 } from "lucide-react";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils.js";
@@ -883,6 +884,21 @@ export default function EeatAudit() {
               {loading
                 ? "Crawling the site and evaluating every check. This can take a little while."
                 : "Fetching the latest saved results for this website from the database. Please wait."}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEmpty && !error && (
+        <div
+          role="status"
+          className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4"
+        >
+          <Info className="h-5 w-5 flex-shrink-0 text-brand-500" />
+          <div>
+            <div className="text-sm font-bold">No EEAT audit has been run for this website yet</div>
+            <div className="text-xs opacity-70">
+              Nothing is saved for {projectUrl ? projectUrl.replace(/^https?:\/\//, "") : "this project"}. Click Analyze to run the first audit.
             </div>
           </div>
         </div>

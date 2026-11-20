@@ -11,6 +11,10 @@ const MAX_STORED_STRING_LENGTH = 120000;
 // How long a session-cached tool result is trusted without re-reading MySQL.
 // Results only change when this tab runs the tool, and that path writes through.
 const RESULT_STALE_MS = 10 * 60 * 1000;
+// A lookup answered from cache can finish in a few milliseconds, so the loading
+// state would flash past unseen on a project switch and the page would look like
+// it silently showed nothing. Hold it for at least this long.
+const MIN_LOADING_MS = 450;
 
 export function projectIdFor(project, projectUrl) {
   if (project?.id) return project.id;
@@ -141,11 +145,18 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
 
     setIsLoadingSaved(true);
     if (!cached?.result) setSavedStatus("loading");
+    const startedAt = Date.now();
     // One retry: a transient network/DB hiccup must not leave a project with
     // saved data looking like it was never analysed.
     const attempt = () => loadToolResult(userId, { projectId, toolKey });
     attempt()
       .catch(() => attempt())
+      .then(
+        (storedResult) =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve(storedResult), Math.max(0, MIN_LOADING_MS - (Date.now() - startedAt)))
+          )
+      )
       .then((storedResult) => {
         if (loadIdRef.current !== loadId) return;
         setIsLoadingSaved(false);
