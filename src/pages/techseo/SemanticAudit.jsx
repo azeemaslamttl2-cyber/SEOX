@@ -30,6 +30,7 @@ import { csvEscape, extractEntitiesFromText, extractNgramsFromText } from "../..
 import { fetchServerEntities } from "../../lib/serverNlp.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 
 const EMPTY_SEMANTIC_RESULT = {
@@ -658,7 +659,7 @@ function rowsToCsv(headers, rows) {
 
 export default function SemanticAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "semantic",
     project,
     projectUrl,
@@ -729,6 +730,7 @@ export default function SemanticAudit() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
 
       {/* ─────────── HERO ─────────── */}
       <div className="semantic-hero relative overflow-hidden rounded-3xl border border-brand-600 bg-brand-500">

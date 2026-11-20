@@ -8,6 +8,7 @@ import {
   Info,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { getSessionToken } from "../../lib/authSession.js";
 
@@ -37,7 +38,7 @@ function formatTimestamp(value) {
 
 export default function W3CValidator() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: savedResult, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedResult, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "w3c-validation",
     project,
     projectUrl,
@@ -128,6 +129,7 @@ export default function W3CValidator() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="w3c-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -185,7 +187,7 @@ export default function W3CValidator() {
           </div>
         )}
 
-        {hasProject && projectUrl && !hasSavedResult && !isValidating && !localResult && (
+        {hasProject && projectUrl && !hasSavedResult && !isValidating && !localResult && !isPending && (
           <div className="app-empty-state mt-4">
             <Info className="h-6 w-6" />
             <p>No W3C validation results are available for this project.</p>

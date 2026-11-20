@@ -91,7 +91,7 @@ function writeLocalResult(toolKey, projectId, projectUrl, result) {
 }
 
 export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const userId = user?.uid || "";
   const projectId = projectIdFor(project, projectUrl);
   const loadIdRef = useRef(0);
@@ -210,11 +210,20 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     [projectId, projectUrl, toolKey, userId]
   );
 
+  // A saved copy is on its way: auth still resolving, the database read in
+  // flight, or the single render before that read starts. Pages use it to show a
+  // loading notice instead of an empty-looking "not run" screen.
+  const isPending =
+    isLoadingSaved ||
+    savedStatus === "loading" ||
+    (savedStatus === "idle" && (authLoading || Boolean(userId && projectId)));
+
   return {
     result,
     saveResult,
     persistenceError,
     isLoadingSaved,
+    isPending,
     savedStatus,
   };
 }

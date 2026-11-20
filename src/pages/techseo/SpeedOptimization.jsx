@@ -19,6 +19,7 @@ import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { csvEscape, downloadTextFile } from "../../lib/techSeoTools.js";
 import { buildSpeedResult, normalizeSpeedUrl } from "../../lib/speedTestResult.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 
 const EMPTY_SPEED_RESULT = {
@@ -96,7 +97,7 @@ function SectionProgressBar({ passed, total }) {
 
 export default function SpeedOptimization() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: d, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "speed",
     project,
     projectUrl,
@@ -216,6 +217,7 @@ export default function SpeedOptimization() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
         <div className="speed-hero rounded-3xl border border-brand-600 bg-brand-500 p-6 sm:p-8">
         <div className="speed-title-row flex items-center justify-start">

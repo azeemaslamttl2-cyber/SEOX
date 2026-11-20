@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { restoreGscSession } from "../../lib/gscSession.js";
 import { csvEscape, downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
@@ -111,7 +112,7 @@ export default function GscAudit() {
   const { user } = useAuth();
   const { project, projectUrl, projectDomain, hasProject, displayUrl } = useSelectedProjectDomain();
   const userId = getUserId(user);
-  const { result: savedGscResult, saveResult: saveGscResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedGscResult, saveResult: saveGscResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "gsc",
     project,
     projectUrl,
@@ -297,6 +298,7 @@ export default function GscAudit() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="gsc-audit-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

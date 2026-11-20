@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { csvEscape, downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
 import { getSessionToken } from "../../lib/authSession.js";
@@ -150,7 +151,7 @@ function buildBingData(selectedSite, rawQueries, rawPages) {
 export default function BingWebmaster() {
   const authContext = useAuth();
   const { projectUrl, projectDomain, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: savedBingResult, saveResult: saveBingResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedBingResult, saveResult: saveBingResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "bing",
     project: authContext?.project || null,
     projectUrl,
@@ -305,6 +306,7 @@ export default function BingWebmaster() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="bing-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
