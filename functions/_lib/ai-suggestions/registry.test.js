@@ -4,16 +4,27 @@ import { MODULES, CATEGORIES, getModule, pruneForPrompt } from './registry.js';
 
 const mod = (o = {}) => ({ omitKeys: ['html'], maxItems: 5, ...o });
 
-test('registry has 19 unique modules with toolKeys', () => {
-  assert.equal(MODULES.length, 19);
-  assert.equal(new Set(MODULES.map((m) => m.id)).size, 19);
+test('registry has 20 unique modules with toolKeys', () => {
+  assert.equal(MODULES.length, 20);
+  assert.equal(new Set(MODULES.map((m) => m.id)).size, 20);
   for (const m of MODULES) assert.ok(m.toolKey && m.pagePath && m.promptFocus);
 });
 
-test('CATEGORIES groups 6/1/3/1/2/6 in registry order', () => {
+test('CATEGORIES groups 7/1/3/1/2/6 in registry order', () => {
   assert.equal(CATEGORIES.length, 6);
-  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [6, 1, 3, 1, 2, 6]);
+  assert.deepEqual(CATEGORIES.map((c) => c.modules.length), [7, 1, 3, 1, 2, 6]);
   assert.deepEqual(CATEGORIES.flatMap((c) => c.modules.map((m) => m.id)), MODULES.map((m) => m.id));
+});
+
+test('GTmetrix module is a Technical SEO tab next to Speed, links to the GTmetrix page and forbids INP / ranking claims', () => {
+  const m = getModule('gtmetrix');
+  assert.deepEqual([m.toolKey, m.category, m.categoryLabel, m.pagePath], ['gtmetrix', 'technical', 'Technical SEO', '/tech-seo/gtmetrix']);
+  const tech = CATEGORIES.find((c) => c.id === 'technical').modules.map((x) => x.id);
+  assert.equal(tech[tech.indexOf('speed') + 1], 'gtmetrix');
+  assert.match(m.promptFocus, /does not report INP/);
+  assert.match(m.promptFocus, /never treat TBT as INP/);
+  assert.match(m.promptFocus, /never promise ranking or traffic gains/);
+  assert.match(m.promptFocus, /Use only figures present in the data/);
 });
 
 test('getModule', () => {

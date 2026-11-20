@@ -12,6 +12,7 @@ import { loadLatestKeywordSuggestSearch } from '../keyword-suggest-store.js';
 import { loadLatestKeywordUbersuggestSearch } from '../keyword-ubersuggest-store.js';
 import { listKeywords } from '../keyword-intelligence.js';
 import { listCannibalization } from '../kw-cannibalization.js';
+import * as gtmetrixStore from '../gtmetrix-store.js';
 
 export const GSC_RANGE = '3m'; // 90 days, the window the Studio keyword context also uses
 const ROWS = 40;
@@ -119,6 +120,74 @@ async function cannibalization({ db, userId, projectId, deps }) {
   };
 }
 
+// ---------------------------------------------------------------- GTmetrix (own tables, not tool_results)
+
+const GTMETRIX_METRICS = [
+  ['largestContentfulPaint', 'lcp', 'ms'], ['totalBlockingTime', 'tbt', 'ms'], ['cumulativeLayoutShift', 'cls', ''],
+  ['firstContentfulPaint', 'fcp', 'ms'], ['speedIndex', 'speedIndex', 'ms'], ['timeToInteractive', 'tti', 'ms'],
+  ['timeToFirstByte', 'ttfb', 'ms'], ['onload', 'onload', 'ms'], ['fullyLoaded', 'fullyLoaded', 'ms'],
+  ['pageSizeBytes', 'pageBytes', 'bytes'], ['totalRequests', 'pageRequests', 'count'], ['htmlSizeBytes', 'htmlBytes', 'bytes'],
+];
+const COMPARED = ['performanceScore', 'structureScore', 'lcp', 'tbt', 'cls', 'pageBytes', 'pageRequests'];
+
+/**
+ * The latest saved GTmetrix report for the project, shaped for the model: only values GTmetrix returned (a missing metric
+ * is listed under notProvided, never guessed), the failing audits with their reported savings, the slowest requests, and
+ * the change since the previous test. Reads the same store the GTmetrix page reads. Returns null until a test has run.
+ */
+async function gtmetrix({ db, userId, projectId, deps }) {
+  const store = deps.gtmetrixStore || gtmetrixStore;
+  let rows;
+  try {
+    rows = await store.listReports(db, userId, projectId, 2);
+  } catch (error) {
+    if (error?.code === 'ER_NO_SUCH_TABLE') return null; // GTmetrix has never been used on this install
+    throw error;
+  }
+  if (!rows?.length) return null;
+  const latest = store.presentReport(rows[0]);
+  const previous = rows[1] ? store.presentReport(rows[1]) : null;
+  const reportId = Number(rows[0].id);
+  const testedAt = latest.reportCreated || latest.createdAt;
+
+  const metrics = [];
+  const notProvided = [];
+  for (const [name, key, unit] of GTMETRIX_METRICS) {
+    const value = latest.metrics?.[key];
+    if (value === null || value === undefined) { notProvided.push(name); continue; }
+    metrics.push({ metric: name, value: num(value), ...(unit ? { unit } : {}), ...(latest.summary?.metrics?.[key]?.status ? { status: latest.summary.metrics[key].status } : {}) });
+  }
+
+  const recs = await store.listRecommendations(db, reportId);
+  const failing = recs.filter((r) => r.severity !== 'info');
+  const slow = await store.listWaterfall(db, reportId, { sort: 'duration', pageSize: 10 });
+
+  const delta = (key) => {
+    const now = key.endsWith('Score') ? latest[key] : latest.metrics?.[key];
+    const before = key.endsWith('Score') ? previous[key] : previous.metrics?.[key];
+    return now === null || now === undefined || before === null || before === undefined ? null : { metric: key, before: num(before), after: num(now), change: Math.round((num(now) - num(before)) * 1000) / 1000 };
+  };
+
+  return {
+    result: {
+      website: latest.url, testedAt: iso(testedAt), gtReportId: latest.gtReportId,
+      grade: latest.grade, scores: { gtmetrix: latest.gtmetrixScore, performance: latest.performanceScore, structure: latest.structureScore },
+      testConfig: { location: latest.config?.location ?? null, browser: latest.config?.browser ?? null },
+      metrics, notProvided,
+      pageResources: (latest.resources?.rows || []).map((r) => ({ type: r.label || r.type, requests: r.count ?? null, transferredBytes: r.transferred ?? null })),
+      failingAudits: cap(failing, 25).map((r) => ({
+        audit: r.title, category: r.category, severity: r.severity, detail: r.displayValue || undefined, resource: r.resourceUrl || undefined,
+        savingsMs: r.savingsMs ?? undefined, savingsBytes: r.savingsBytes ?? undefined,
+      })),
+      totalFailingAudits: failing.length, sampleIsPartial: failing.length > 25,
+      slowestRequests: cap(slow?.rows, 8).map((w) => ({ url: w.url, type: w.resourceType, status: w.status, durationMs: w.durationMs, transferredBytes: w.transferBytes })),
+      ...(previous ? { previousTest: { testedAt: iso(previous.reportCreated || previous.createdAt), changes: COMPARED.map(delta).filter(Boolean) } } : {}),
+      note: 'Lab measurements from one GTmetrix test (Lighthouse). GTmetrix does not report INP. Severity is derived from the score of each audit.',
+    },
+    updatedAt: iso(testedAt),
+  };
+}
+
 // ---------------------------------------------------------------- registry of sources
 
 export const SOURCES = {
@@ -128,6 +197,7 @@ export const SOURCES = {
   'low-hanging': gscLoader('low-hanging', 'lowHangingKeywords'),
   'lost-keywords': gscLoader('lost', 'lostKeywords'),
   cannibalization,
+  gtmetrix,
 };
 
 /**

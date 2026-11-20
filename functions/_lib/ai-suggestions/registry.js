@@ -37,6 +37,10 @@ export const MODULES = [
   row('speed', 'speed', ...T, 'speed', 'Speed', 'Core Web Vitals and performance',
     'Assess Core Web Vitals (LCP, FCP, CLS, TBT, Speed Index, TTFB), mobile and desktop scores, the optimisation checks per section and the problematic resources, prioritising fixes by impact.',
     { omit: ['problems', 'resourceDetails', 'cdnExamples'], maxItems: 15 }),
+  // GTmetrix keeps its reports in its own tables (gtmetrix_*), read by sources.js, not in tool_results.
+  row('gtmetrix', 'gtmetrix', ...T, 'gtmetrix', 'GTmetrix', 'Lab performance report: grades, Core Web Vitals, page weight and failing audits',
+    'Assess the latest saved GTmetrix report: the GTmetrix grade with its Performance and Structure scores, the lab metrics (LCP, TBT, CLS, FCP, Speed Index, TTI, TTFB, fully loaded time) with the status band given for each, the page weight and request count by resource type, the failing audits with the savings reported for each, and the slowest requests. Prioritise fixes by the reported savings and severity, and say what changed since the previous test when previousTest is provided. Use only figures present in the data. GTmetrix does not report INP, so never state an INP value and never treat TBT as INP. These are lab measurements from a single test, not field data, so do not generalise them to real users, and never promise ranking or traffic gains.',
+    { pagePath: '/tech-seo/gtmetrix', omit: ['gtReportId'], maxItems: 25 }),
   row('w3c', 'w3c-validation', ...T, 'w3c', 'W3C Validation', 'HTML/CSS validation errors',
     'Assess the validation error and warning totals and the reported messages (type, message, line), grouping repeated messages and prioritising those that affect SEO or rendering. The message list may be a sample.',
     { omit: ['source', 'extract', 'location', 'validator'], maxItems: 60 }),

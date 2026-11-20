@@ -82,7 +82,7 @@ test('every keyword module has a source; modules that existed before keep the ol
   const keywordModules = MODULES.filter((m) => m.category === 'keywords').map((m) => m.id);
   assert.equal(keywordModules.length, 6);
   for (const id of keywordModules) assert.equal(typeof SOURCES[id], 'function', id);
-  const older = MODULES.filter((m) => m.category !== 'keywords');
+  const older = MODULES.filter((m) => m.category !== 'keywords' && m.id !== 'gtmetrix'); // GTmetrix is new and has its own source
   for (const m of older) assert.equal(SOURCES[m.id], undefined, `${m.id} must not get a custom source`);
   const db = { queryOne: async (sql, params) => (/FROM tool_results/.test(sql) && params.includes('w3c-validation') ? { result: JSON.stringify({ totalErrors: 3 }), updated_at: 'u' } : null) };
   const got = await loadModuleResult(db, 1, 'p', getModule('w3c'));
@@ -102,4 +102,82 @@ test('loader output survives the same pruner the service uses: valid JSON inside
     assert.ok(pruned.json.length <= 24000, `${id} pruned size ${pruned.json.length}`);
     assert.ok(Array.isArray(out[headline]) && out[headline].length > 0, `${id} keeps ${headline}`);
   }
+});
+
+// ---------------------------------------------------------------- GTmetrix module
+
+const gtLatest = {
+  id: 9, url: 'https://example.com/', gtReportId: 'rep9', grade: 'B', gtmetrixScore: 85, performanceScore: 78, structureScore: 91,
+  reportCreated: '2026-11-19T10:00:00Z', createdAt: '2026-11-19T10:01:00Z', config: { location: 2, browser: 3 },
+  metrics: { lcp: 3100, tbt: 700, cls: 0.05, fcp: 1200, speedIndex: 2000, tti: null, ttfb: 400, onload: 3000, fullyLoaded: 5200, pageBytes: 2048000, pageRequests: 64, htmlBytes: null },
+  summary: { metrics: { lcp: { status: 'needs-improvement' }, tbt: { status: 'poor' }, cls: { status: 'good' } } },
+  resources: { source: 'gtmetrix', rows: [{ type: 'image', label: 'Images', count: 20, transferred: 1000000 }, { type: 'script', label: 'JavaScript', count: 8, transferred: 400000 }] },
+};
+const gtPrevious = { ...gtLatest, id: 8, gtReportId: 'rep8', performanceScore: 65, structureScore: 85, reportCreated: '2026-11-01T10:00:00Z', metrics: { ...gtLatest.metrics, lcp: 4000, pageBytes: 3000000 } };
+const gtRecs = [
+  { id: 1, title: 'Efficiently encode images', category: 'load-opportunities', severity: 'high', displayValue: 'Potential savings of 300 KiB', resourceUrl: 'https://example.com/a.png', savingsMs: 450, savingsBytes: 307200 },
+  { id: 2, title: 'Reduce unused JavaScript', category: 'diagnostics', severity: 'info', displayValue: null, resourceUrl: null, savingsMs: null, savingsBytes: 90000 },
+];
+const gtSlow = { rows: [{ url: 'https://example.com/a.png', resourceType: 'image', status: 200, durationMs: 1500, transferBytes: 390000 }] };
+const gtStore = (over = {}) => ({
+  listReports: async () => [{ id: 9, p: gtLatest }, { id: 8, p: gtPrevious }],
+  presentReport: (r) => r.p,
+  listRecommendations: async () => gtRecs,
+  listWaterfall: async () => gtSlow,
+  ...over,
+});
+
+test('gtmetrix source: grade, scores, bands, resources, failing audits (not info), slowest requests, change since the previous test', async () => {
+  const r = await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: gtStore() } });
+  assert.equal(r.updatedAt, '2026-11-19T10:00:00.000Z');
+  const x = r.result;
+  assert.equal(x.grade, 'B');
+  assert.deepEqual(x.scores, { gtmetrix: 85, performance: 78, structure: 91 });
+  const lcp = x.metrics.find((m) => m.metric === 'largestContentfulPaint');
+  assert.deepEqual(lcp, { metric: 'largestContentfulPaint', value: 3100, unit: 'ms', status: 'needs-improvement' });
+  assert.equal(x.metrics.find((m) => m.metric === 'cumulativeLayoutShift').unit, undefined);
+  assert.deepEqual([...x.notProvided].sort(), ['htmlSizeBytes', 'timeToInteractive']);
+  assert.ok(!x.metrics.some((m) => /inp|interactionToNextPaint/i.test(m.metric)), 'INP is never invented');
+  assert.equal(x.failingAudits.length, 1);
+  assert.equal(x.failingAudits[0].audit, 'Efficiently encode images');
+  assert.equal(x.totalFailingAudits, 1);
+  assert.deepEqual(x.pageResources[0], { type: 'Images', requests: 20, transferredBytes: 1000000 });
+  assert.equal(x.slowestRequests[0].durationMs, 1500);
+  const perf = x.previousTest.changes.find((c) => c.metric === 'performanceScore');
+  assert.deepEqual(perf, { metric: 'performanceScore', before: 65, after: 78, change: 13 });
+  assert.equal(x.previousTest.changes.find((c) => c.metric === 'lcp').change, -900);
+  assert.equal(x.previousTest.changes.find((c) => c.metric === 'pageBytes').change, -952000);
+  assert.match(x.note, /does not report INP/);
+});
+
+test('gtmetrix source: one report means no previousTest; no report, or no tables yet, means nothing to analyse; real errors surface', async () => {
+  const one = await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: gtStore({ listReports: async () => [{ id: 9, p: gtLatest }] }) } });
+  assert.equal('previousTest' in one.result, false);
+  assert.equal(await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: gtStore({ listReports: async () => [] }) } }), null);
+  const noTable = gtStore({ listReports: async () => { throw Object.assign(new Error('no table'), { code: 'ER_NO_SUCH_TABLE' }); } });
+  assert.equal(await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: noTable } }), null);
+  const broken = gtStore({ listReports: async () => { throw Object.assign(new Error('db down'), { code: 'ECONNREFUSED' }); } });
+  await assert.rejects(SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: broken } }), /db down/);
+});
+
+test('gtmetrix source: reads only this user and project, and survives the prompt pruner with its headline keys', async () => {
+  const seen = [];
+  const store = gtStore({ listReports: async (db, userId, projectId, n) => { seen.push([userId, projectId, n]); return [{ id: 9, p: gtLatest }, { id: 8, p: gtPrevious }]; } });
+  const many = Array.from({ length: 80 }, (_, i) => ({ ...gtRecs[0], id: i, title: `Audit ${i} ${'x'.repeat(200)}` }));
+  const r = await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p1', deps: { gtmetrixStore: { ...store, listRecommendations: async () => many } } });
+  assert.deepEqual(seen, [[7, 'p1', 2]]);
+  assert.equal(r.result.failingAudits.length, 25);
+  assert.equal(r.result.totalFailingAudits, 80);
+  assert.equal(r.result.sampleIsPartial, true);
+  const pruned = pruneForPrompt(r.result, getModule('gtmetrix'));
+  assert.ok(pruned.json.length <= 24000, `pruned size ${pruned.json.length}`);
+  const out = JSON.parse(pruned.json);
+  assert.ok(out.grade === 'B' && out.metrics.length > 0 && out.failingAudits.length > 0);
+  assert.ok(!('gtReportId' in out), 'internal report id is not sent to the model');
+});
+
+test('loadModuleResult dispatches the GTmetrix module to its own source, not tool_results', async () => {
+  const db = { queryOne: async () => { throw new Error('must not read tool_results'); }, query: async () => [] };
+  const got = await loadModuleResult(db, 1, 'p', getModule('gtmetrix'), { gtmetrixStore: gtStore() });
+  assert.equal(got.result.grade, 'B');
 });
