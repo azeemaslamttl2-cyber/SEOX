@@ -310,3 +310,79 @@ test('toSqlDate accepts ISO strings, epoch seconds and epoch milliseconds; junk 
   assert.equal(toSqlDate(null), null);
   assert.equal(toSqlDate('not a date'), null);
 });
+
+// ------------------------------------------------------------------ recovery from an interrupted submission
+
+// A tiny in-memory gtmetrix_tests table: applies `UPDATE gtmetrix_tests SET a = ?, b = ? WHERE id = ?`.
+function testsDb(initial, { settings } = {}) {
+  const row = { id: 4, user_id: 7, project_id: 'p1', url: 'https://example.com/', gt_test_id: null, state: 'pending', report_id: null, error: null, attempts: 0, last_polled_at: null, ...initial };
+  const calls = { updates: [], queries: [] };
+  return {
+    row, calls,
+    query: async () => [],
+    queryOne: async (sql, params) => {
+      calls.queries.push({ sql, params });
+      if (/FROM gtmetrix_tests WHERE id = \?/.test(sql)) return { ...row };
+      if (/FROM gtmetrix_settings/.test(sql)) return settings || null;
+      return null;
+    },
+    insert: async () => ({ insertId: 99 }),
+    update: async (sql, params) => {
+      calls.updates.push({ sql, params });
+      const m = sql.match(/UPDATE gtmetrix_tests SET (.*) WHERE id = \?/);
+      if (m) m[1].split(', ').filter((p) => p.includes('= ?')).forEach((part, i) => { row[part.split(' = ')[0]] = params[i] instanceof Date ? params[i].toISOString() : params[i]; });
+      return {};
+    },
+  };
+}
+// DATETIME columns hold UTC wall-clock text; the app's isoFromSql reads them as UTC, so the fixture uses that same form.
+const agoSql = (ms) => new Date(Date.now() - ms).toISOString().slice(0, 19).replace('T', ' ');
+
+test('a test that never reached GTmetrix (server restarted mid-submit) is closed with a clear message and NO GTmetrix call', async () => {
+  const db = testsDb({ created_at: agoSql(5 * 60 * 1000) });
+  let calls = 0;
+  const out = await service.advanceTest({ db, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: async () => { calls += 1; return res(200, {}); } });
+  assert.equal(calls, 0, 'nothing is sent to GTmetrix, so no credit can be spent twice');
+  assert.equal(db.row.state, 'failed');
+  assert.match(db.row.error, /interrupted before GTmetrix accepted it/);
+  assert.match(db.row.error, /No credits were used/);
+  assert.equal(out.state, 'failed');
+  // and polling it again is a no-op (terminal)
+  const again = await service.advanceTest({ db, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: async () => { calls += 1; return res(200, {}); } });
+  assert.equal(again.state, 'failed');
+  assert.equal(calls, 0);
+});
+
+test('a submission still inside the grace period is left alone (it may be mid-flight)', async () => {
+  const db = testsDb({ created_at: agoSql(10 * 1000) });
+  const out = await service.advanceTest({ db, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: async () => { throw new Error('must not call GTmetrix'); } });
+  assert.equal(out.state, 'pending');
+  assert.equal(db.calls.updates.length, 0);
+});
+
+test('findInflightTest no longer reuses an orphaned pending row, but still reuses a real running test', async () => {
+  const { findInflightTest, SUBMIT_GRACE_MS } = await import('../functions/_lib/gtmetrix-store.js');
+  const db = testsDb({});
+  await findInflightTest(db, { userId: 7, projectId: 'p1', url: 'https://example.com/' });
+  const q = db.calls.queries.find((c) => /state IN/.test(c.sql));
+  assert.match(q.sql, /\(gt_test_id IS NOT NULL OR created_at >= \?\)/);
+  assert.equal(q.params.length, 8); // user, project, hash, 3 states, window, submit grace
+  assert.equal(SUBMIT_GRACE_MS, 60000);
+});
+
+test('a test that GTmetrix still reports as running after 30 minutes is closed; a young one keeps waiting', async () => {
+  const enc = await encryptWithKey(ENV, 'GTMETRIX_ENCRYPTION_KEY', KEY, 'GTmetrix API key');
+  const settings = { user_id: 7, api_key_enc: enc, status: 'connected' };
+  const started = async () => res(200, { data: { attributes: { state: 'started' } } }, { 'retry-after': '3' });
+
+  const old = testsDb({ gt_test_id: 'tstOld', state: 'started', created_at: agoSql(45 * 60 * 1000) }, { settings });
+  const out = await service.advanceTest({ db: old, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: started });
+  assert.equal(old.row.state, 'failed');
+  assert.match(old.row.error, /within 30 minutes/);
+  assert.equal(out.state, 'failed');
+
+  const young = testsDb({ gt_test_id: 'tstNew', state: 'queued', created_at: agoSql(60 * 1000) }, { settings });
+  const still = await service.advanceTest({ db: young, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: started });
+  assert.equal(young.row.state, 'started');
+  assert.equal(still.state, 'started');
+});

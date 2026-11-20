@@ -17,6 +17,7 @@ const LABEL = 'GTmetrix API key';
 const TERMINAL = new Set(['completed', 'error', 'failed']);
 const POLL_MIN_GAP_MS = 2500;
 const BACKGROUND_MAX_MS = 12 * 60 * 1000;
+const MAX_TEST_AGE_MS = 30 * 60 * 1000; // GTmetrix tests take about a minute; past this we stop waiting
 
 export class GtmetrixServiceError extends Error {
   constructor(message, status = 400, code = 'bad_request', extra = {}) {
@@ -209,7 +210,16 @@ export async function advanceTest({ db = defaultDb, env, userId, testRowId, fetc
   } else if (TERMINAL.has(row.state)) {
     return test;
   }
-  if (!row.gt_test_id) return test;
+  if (!row.gt_test_id) {
+    // Never accepted by GTmetrix. Within the grace period the submission may still be in flight; after it, the request was
+    // lost (server restart / crash). We cannot know whether GTmetrix received it, so we do NOT resubmit automatically (that
+    // could spend a second credit): the test is closed with a clear message and the user can run it again.
+    if (Date.now() - (Date.parse(test.createdAt) || Date.now()) > store.SUBMIT_GRACE_MS) {
+      await store.updateTest(db, testRowId, { state: 'failed', error: 'The test request was interrupted before GTmetrix accepted it (the server restarted). No credits were used. Run the test again.', finishedAt: new Date() });
+      return store.presentTest(await store.getTestRow(db, userId, testRowId));
+    }
+    return test;
+  }
 
   const last = row.last_polled_at ? new Date(row.last_polled_at).getTime() : 0;
   if (!force && Date.now() - last < POLL_MIN_GAP_MS) return test;
@@ -237,6 +247,10 @@ export async function advanceTest({ db = defaultDb, env, userId, testRowId, fetc
     return store.presentTest(await store.getTestRow(db, userId, testRowId));
   }
   if (remote.state !== 'completed') {
+    if (Date.now() - (Date.parse(test.createdAt) || Date.now()) > MAX_TEST_AGE_MS) {
+      await store.updateTest(db, testRowId, { state: 'failed', error: 'GTmetrix did not finish this test within 30 minutes. Run the test again.', finishedAt: new Date(), lastPolledAt: new Date() });
+      return store.presentTest(await store.getTestRow(db, userId, testRowId));
+    }
     await store.updateTest(db, testRowId, { state: remote.state, lastPolledAt: new Date() });
     return { ...store.presentTest(await store.getTestRow(db, userId, testRowId)), retryAfterMs: remote.retryAfterMs };
   }

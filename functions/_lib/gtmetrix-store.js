@@ -225,13 +225,19 @@ export function presentSettings(row) {
 
 const IN_FLIGHT = ['pending', 'queued', 'started'];
 const IN_FLIGHT_WINDOW_MS = 30 * 60 * 1000;
+// A test row is written BEFORE GTmetrix is called. If the server stops in between (a restart, a crash) the row has no
+// GTmetrix test id and never will. Submitting takes seconds (30 s request timeout), so past this grace period such a row
+// is an orphan: it must neither be reused as "already running" nor polled forever.
+export const SUBMIT_GRACE_MS = 60 * 1000;
 
 export async function findInflightTest(db, { userId, projectId, url }) {
   await ensureGtmetrixTables(db);
   const since = toSqlUtc(new Date(Date.now() - IN_FLIGHT_WINDOW_MS));
+  const submitSince = toSqlUtc(new Date(Date.now() - SUBMIT_GRACE_MS));
   return (await db.queryOne(
-    `SELECT * FROM gtmetrix_tests WHERE user_id = ? AND project_id = ? AND url_hash = ? AND state IN (${IN_FLIGHT.map(() => '?').join(',')}) AND created_at >= ? LIMIT 1`,
-    [userId, projectId, urlHash(url), ...IN_FLIGHT, since]
+    `SELECT * FROM gtmetrix_tests WHERE user_id = ? AND project_id = ? AND url_hash = ? AND state IN (${IN_FLIGHT.map(() => '?').join(',')}) AND created_at >= ?
+       AND (gt_test_id IS NOT NULL OR created_at >= ?) LIMIT 1`,
+    [userId, projectId, urlHash(url), ...IN_FLIGHT, since, submitSince]
   )) || null;
 }
 
