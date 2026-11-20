@@ -404,17 +404,6 @@ export default function Dashboard() {
           to="/tech-seo/robots"
         />
         <ScoreCard
-          icon={FileSearch}
-          label="Duplicate"
-          subtitle="Repeated content"
-          score={tool("duplicate").score}
-          status={tool("duplicate").status}
-          summary={tool("duplicate").summary}
-          color="#22c55e"
-          iconBg="rgba(34,197,94,0.15)"
-          to="/tech-seo/duplicate"
-        />
-        <ScoreCard
           icon={BarChart3}
           label="GSC Audit"
           subtitle="Search Console"
