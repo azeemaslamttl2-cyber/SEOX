@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  startTransition,
   useRef,
   useState,
 } from "react";
@@ -76,6 +77,8 @@ const LS_PROJECT_STATES = "seox.crawl.projectStates";
 const LS_SELECTED_PROJECT = "seox.crawl.selectedProjectId";
 const LS_DELETED_PROJECTS = "seox.crawl.deletedProjectIds";
 const STATE_FLUSH_MS = 750;
+const PERSIST_THROTTLE_MS = 4000;
+const ROW_BATCH_MS = 500;
 const MOCK_PROJECT_IDS = new Set([
   "crawlus",
   "crawlus-com",
@@ -401,6 +404,8 @@ export function CrawlProvider({ children }) {
   const observedProjectStatesRef = useRef(initial.projectStates);
   const dirtyProjectStatesRef = useRef(new Map());
   const stateFlushTimerRef = useRef(null);
+  const persistTimerRef = useRef(null);
+  const persistLatestRef = useRef(null);
   const stateWriteChainRef = useRef(Promise.resolve());
   // States READ rather than produced by a crawl in this session (server list,
   // lazily loaded full crawl, IndexedDB, localStorage). They are never flushed
@@ -665,13 +670,31 @@ export function CrawlProvider({ children }) {
   useEffect(() => {
     if (!storageReady) return;
 
-    writeJson(LS_PROJECT_STATES, projectStates);
-
-    const entries = Object.entries(projectStates).filter(
-      ([, state]) => state?.stats?.crawledCount > 0 || state?.status === "crawling"
-    );
-    if (entries.length) {
-      saveCrawlProjectStates(entries).catch(() => {});
+    // Serialising every crawled row after each page froze the page during a
+    // crawl (clicks and navigation stalled). While crawling, persist at most
+    // every PERSIST_THROTTLE_MS; any other change is written immediately.
+    const persist = (states) => {
+      writeJson(LS_PROJECT_STATES, states);
+      const entries = Object.entries(states).filter(
+        ([, state]) => state?.stats?.crawledCount > 0 || state?.status === "crawling"
+      );
+      if (entries.length) {
+        saveCrawlProjectStates(entries).catch(() => {});
+      }
+    };
+    const anyCrawling = Object.values(projectStates).some((state) => state?.status === "crawling");
+    persistLatestRef.current = projectStates;
+    if (anyCrawling) {
+      if (!persistTimerRef.current) {
+        persistTimerRef.current = setTimeout(() => {
+          persistTimerRef.current = null;
+          persist(persistLatestRef.current);
+        }, PERSIST_THROTTLE_MS);
+      }
+    } else {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+      persist(projectStates);
     }
 
     const uid = uidRef.current;
@@ -755,44 +778,58 @@ export function CrawlProvider({ children }) {
     const updateScheduled = (session) => {
       if (cancelled) return;
 
-      setProjectStates((states) => {
-        const current = getProjectState(states, projectId);
-        return {
-          ...states,
-          [projectId]: {
-            ...current,
-            stats: {
-              ...current.stats,
-              scheduled: Math.max(0, session.queue.length + session.inFlight),
+      const scheduled = Math.max(0, session.queue.length + session.inFlight);
+      startTransition(() => {
+        setProjectStates((states) => {
+          const current = getProjectState(states, projectId);
+          if (current.stats.scheduled === scheduled) return states;
+          return {
+            ...states,
+            [projectId]: {
+              ...current,
+              stats: { ...current.stats, scheduled },
             },
-          },
-        };
+          };
+        });
       });
+    };
+
+    // Rows are buffered and merged in one state update per ROW_BATCH_MS rather
+    // than one render + full-state write per crawled URL.
+    const pendingRows = [];
+    let rowFlushTimer = null;
+    const flushRows = (urgent = false) => {
+      clearTimeout(rowFlushTimer);
+      rowFlushTimer = null;
+      if (!pendingRows.length) return;
+      const batch = pendingRows.splice(0);
+      const apply = () =>
+        setProjectStates((states) => {
+          const current = getProjectState(states, projectId);
+          let stats = current.stats;
+          batch.forEach(({ row, scheduled, findings }) => {
+            stats = mergeCrawlRow(stats, row, scheduled, findings);
+          });
+          return { ...states, [projectId]: { ...current, stats } };
+        });
+      if (urgent) apply();
+      else startTransition(apply);
     };
 
     const recordRow = (row, session, findings = []) => {
       if (cancelled) return;
-
-      setProjectStates((states) => {
-        const current = getProjectState(states, projectId);
-        return {
-          ...states,
-          [projectId]: {
-            ...current,
-            stats: mergeCrawlRow(
-              current.stats,
-              row,
-              Math.max(0, session.queue.length + session.inFlight),
-              findings
-            ),
-          },
-        };
+      pendingRows.push({
+        row,
+        scheduled: Math.max(0, session.queue.length + session.inFlight),
+        findings,
       });
+      if (!rowFlushTimer) rowFlushTimer = setTimeout(() => flushRows(), ROW_BATCH_MS);
     };
 
     const finishIfDrained = (session) => {
       if (cancelled) return true;
       if (session.queue.length > 0 || session.inFlight > 0) return false;
+      flushRows(true); // buffered rows must land before the crawl is marked complete
       setProjectStates((states) => {
         const current = getProjectState(states, projectId);
         if (current.status !== "crawling") return states;
@@ -875,6 +912,7 @@ export function CrawlProvider({ children }) {
     pump();
 
     return () => {
+      flushRows(true); // keep rows buffered when the crawl was stopped or switched
       cancelled = true;
     };
   }, [status, project]);
