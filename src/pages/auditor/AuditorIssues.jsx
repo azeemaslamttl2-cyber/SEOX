@@ -1,16 +1,29 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, Code2, Download, Filter, Loader2, RefreshCw } from "lucide-react";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { useAuditData } from "../../hooks/useAuditData.js";
-import { useCrawl } from "../../context/CrawlContext.jsx";
+import { useCrawl, formatDuration } from "../../context/CrawlContext.jsx";
 
 export default function AuditorIssues() {
   const [tab, setTab] = useState("actual");
   const [searchParams, setSearchParams] = useSearchParams();
   const { issueCategories } = useAuditData();
-  const { project, status: crawlStatus, startCrawl } = useCrawl();
+  const { project, status: crawlStatus, stats, startCrawl } = useCrawl();
   const isCrawling = crawlStatus === "crawling";
+
+  // Total grows as links are discovered, so the share crawled can dip; keep the
+  // bar monotonic within a run and reset it when a new crawl starts.
+  const crawled = stats?.crawledCount || 0;
+  const scheduled = stats?.scheduled || 0;
+  const limit = project?.urlLimit > 0 ? project.urlLimit : Infinity;
+  const total = Math.min(limit, crawled + scheduled);
+  const rawPct = total > 0 ? Math.min(99, Math.round((crawled / total) * 100)) : 0;
+  const runKey = stats?.startedAt ? String(new Date(stats.startedAt).getTime()) : "";
+  const peak = useRef({ key: "", pct: 0 });
+  if (peak.current.key !== runKey) peak.current = { key: runKey, pct: 0 };
+  peak.current.pct = Math.max(peak.current.pct, rawPct);
+  const pct = peak.current.pct;
   const searchQuery = searchParams.get("q")?.trim() || "";
 
   const tabs = useMemo(() => {
@@ -130,6 +143,43 @@ export default function AuditorIssues() {
           </button>
         </div>
       </div>
+
+      {/* Crawl progress - only while a crawl is running */}
+      {isCrawling && (
+        <div
+          className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Loader2 className="h-4 w-4 animate-spin text-brand-400" />
+              Crawling {project?.domain || project?.name || "site"}
+            </div>
+            <span className="font-display text-sm font-bold tabular-nums text-white">
+              {total > 0 ? `${pct}%` : "Starting…"}
+            </span>
+          </div>
+          <div
+            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-label="Crawl progress"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-brand-500 to-amber-400 transition-[width] duration-500 ease-out"
+              style={{ width: `${Math.max(pct, total > 0 ? 2 : 0)}%` }}
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/50">
+            <span><strong className="font-semibold tabular-nums text-white/80">{crawled.toLocaleString()}</strong> crawled</span>
+            <span><strong className="font-semibold tabular-nums text-white/80">{scheduled.toLocaleString()}</strong> queued</span>
+            <span>Elapsed <strong className="font-semibold tabular-nums text-white/80">{formatDuration(stats?.duration || 0)}</strong></span>
+          </div>
+        </div>
+      )}
 
       {/* Categories */}
       <div className="space-y-6">
