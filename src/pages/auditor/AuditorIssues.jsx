@@ -1,13 +1,16 @@
 import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, ChevronDown, Code2, Download, Filter } from "lucide-react";
+import { AlertTriangle, ChevronDown, Code2, Download, Filter, Loader2, RefreshCw } from "lucide-react";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { useAuditData } from "../../hooks/useAuditData.js";
+import { useCrawl } from "../../context/CrawlContext.jsx";
 
 export default function AuditorIssues() {
   const [tab, setTab] = useState("actual");
   const [searchParams, setSearchParams] = useSearchParams();
   const { issueCategories } = useAuditData();
+  const { project, status: crawlStatus, startCrawl } = useCrawl();
+  const isCrawling = crawlStatus === "crawling";
   const searchQuery = searchParams.get("q")?.trim() || "";
 
   const tabs = useMemo(() => {
@@ -109,6 +112,16 @@ export default function AuditorIssues() {
           </button>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => startCrawl(project)}
+            disabled={isCrawling || !project}
+            title={isCrawling ? "A crawl is already running" : "Restart the crawl from scratch and refresh all issues"}
+            className="flex items-center gap-1.5 rounded-lg border border-brand-500/40 bg-brand-500/10 px-2.5 py-1.5 text-xs font-semibold text-brand-200 hover:bg-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isCrawling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {isCrawling ? "Crawling…" : "Resync"}
+          </button>
           <button className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/[0.08]">
             <Code2 className="h-3.5 w-3.5" /> AI · API
           </button>
