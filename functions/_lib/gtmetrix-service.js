@@ -278,7 +278,8 @@ export async function ingestReport({ db, userId, apiKey, test, fetchImpl }) {
   const [lighthouse, har, resourceSummary] = await Promise.all([
     grab('lighthouse', report.links?.lighthouse),
     grab('har', report.links?.har),
-    grab('resourceSummary', `reports/${encodeURIComponent(report.id)}/resources/resource-summary`),
+    // GTmetrix lists the exact link in the report (it ends in .json); guessing the path without it returns HTTP 400.
+    grab('resourceSummary', report.links?.resource_summary || `reports/${encodeURIComponent(report.id)}/resources/resource-summary.json`),
   ]);
   const normalized = normalizeReport({ report, resourceSummary, lighthouse, har });
   Object.assign(normalized.notes, { fetch: notes });

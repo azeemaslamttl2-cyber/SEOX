@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Card, Empty, SeverityChip } from "./ui.jsx";
 import { formatBytes, formatMs, shortUrl } from "../../lib/gtmetrixFormat.js";
 
@@ -12,7 +12,7 @@ function impact(r) {
   return parts.join(" · ") || null;
 }
 
-export default function GtmetrixRecommendations({ recommendations }) {
+export default function GtmetrixRecommendations({ recommendations, report }) {
   const [q, setQ] = useState("");
   const [severity, setSeverity] = useState("all");
   const [category, setCategory] = useState("all");
@@ -28,9 +28,26 @@ export default function GtmetrixRecommendations({ recommendations }) {
   }, [recommendations, q, severity, category]);
 
   if (!recommendations.length) {
+    const notes = report?.notes || {};
+    // The two reasons are different and the data tells them apart: Lighthouse audit data missing vs. every audit passed.
+    const missing = notes.lighthouse === "not available" || Boolean(notes.fetch?.lighthouse);
+    const counts = notes.lighthouseAudits;
+    if (missing) {
+      return (
+        <Card title="Performance recommendations">
+          <Empty icon={AlertCircle} title="Audit data is not available for this report">
+            GTmetrix did not provide the Lighthouse audit data for this test{notes.fetch?.lighthouse ? ` (${notes.fetch.lighthouse})` : ""}, so individual recommendations cannot be listed. The scores and metrics on the Overview tab are unaffected. Running a new test usually fixes this.
+          </Empty>
+        </Card>
+      );
+    }
     return (
       <Card title="Performance recommendations">
-        <Empty icon={CheckCircle2} title="No failing audits in this report">GTmetrix did not flag any audits that need attention, or the Lighthouse audit data was not available for this test.</Empty>
+        <Empty icon={CheckCircle2} title="All audits passed - nothing to fix">
+          {counts?.evaluated ? `GTmetrix checked ${counts.evaluated} audits for this report and none failed. ` : "GTmetrix returned the full audit results for this report and none failed. "}
+          {report?.performanceScore !== null && report?.performanceScore !== undefined && report.performanceScore >= 90 ? "That matches the strong performance score. " : ""}
+          Informational diagnostics (such as long tasks or third-party usage) are not recommendations and are listed only when they carry measurable savings.
+        </Empty>
       </Card>
     );
   }

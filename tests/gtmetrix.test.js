@@ -172,6 +172,19 @@ test('normalizeReport: resource breakdown from GTmetrix when present, derived fr
   assert.equal(c.notes.resourceSummary, 'not available');
 });
 
+test('normalizeReport records how many Lighthouse audits were evaluated, so "no recommendations" can be explained', () => {
+  const withLh = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: LIGHTHOUSE, har: HAR });
+  // scored audits: uses-optimized-images (0.2), render-blocking-resources (0.7), is-on-https (1); viewport is notApplicable, manual/informative have no score
+  assert.deepEqual(withLh.notes.lighthouseAudits, { evaluated: 3, passed: 1, total: 6 });
+  const perfect = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: { audits: { a: { score: 1, scoreDisplayMode: 'binary' }, b: { score: 1, scoreDisplayMode: 'numeric' }, c: { score: null, scoreDisplayMode: 'notApplicable' }, d: { score: null, scoreDisplayMode: 'informative' } } }, har: null });
+  assert.deepEqual(perfect.recommendations, []);
+  assert.deepEqual(perfect.notes.lighthouseAudits, { evaluated: 2, passed: 2, total: 4 });
+  assert.equal(perfect.notes.lighthouse, undefined, 'not flagged as missing');
+  const none = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: null, har: null });
+  assert.equal(none.notes.lighthouse, 'not available');
+  assert.equal('lighthouseAudits' in none.notes, false);
+});
+
 // ------------------------------------------------------------------ service
 
 const ENV = { GTMETRIX_ENCRYPTION_KEY: randomBytes(32).toString('base64') };

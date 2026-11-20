@@ -190,7 +190,7 @@ export default function GtmetrixAudit() {
                 </div>
               )}
               {tab === "overview" && <GtmetrixOverview latest={report} previous={previous} insights={insights} recommendations={recommendations} aiSummary={aiSummary} onAiSummary={explain} aiBusy={ai.busy} aiError={ai.reportId === viewingId ? ai.error : ""} />}
-              {tab === "recommendations" && <GtmetrixRecommendations recommendations={recommendations} />}
+              {tab === "recommendations" && <GtmetrixRecommendations recommendations={recommendations} report={report} />}
               {tab === "waterfall" && <GtmetrixWaterfall reportId={report.id} />}
               {tab === "history" && <GtmetrixHistory history={history} selectedId={viewingId} onSelect={(id) => { setSelectedId(id); setTab("overview"); }} />}
               {tab === "details" && (detailReady ? <GtmetrixReportDetails report={report} history={history} test={dashboard?.tests?.find((t) => t.reportId === report.gtReportId)} rawKinds={detail.rawKinds} /> : <div className="flex justify-center py-10"><Spinner label="Loading report details…" /></div>)}

@@ -243,6 +243,13 @@ export function resourceSummaryFromWaterfall(rows) {
   return Object.values(acc);
 }
 
+/** How many audits Lighthouse actually scored, and how many passed, so "no recommendations" can be explained honestly. */
+export function auditCounts(lighthouse) {
+  const audits = lighthouse?.audits && typeof lighthouse.audits === 'object' ? Object.values(lighthouse.audits) : [];
+  const scored = audits.filter((a) => a && typeof a === 'object' && a.scoreDisplayMode !== 'notApplicable' && a.scoreDisplayMode !== 'manual' && a.scoreDisplayMode !== 'error' && num(a.score) !== null);
+  return { evaluated: scored.length, passed: scored.filter((a) => num(a.score) >= 0.9).length, total: audits.length };
+}
+
 /** Everything the service persists for one report. */
 export function normalizeReport({ report, resourceSummary, lighthouse, har }) {
   const { summary, missing } = normalizeSummary(report);
@@ -251,6 +258,7 @@ export function normalizeReport({ report, resourceSummary, lighthouse, har }) {
   const resources = fromGtmetrix || resourceSummaryFromWaterfall(waterfall);
   const notes = { missingAttributes: missing };
   if (!lighthouse) notes.lighthouse = 'not available';
+  else notes.lighthouseAudits = auditCounts(lighthouse);
   if (!har) notes.har = 'not available';
   if (!fromGtmetrix) notes.resourceSummary = resources ? 'derived from the HAR' : 'not available';
   return {
