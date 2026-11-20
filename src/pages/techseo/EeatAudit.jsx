@@ -29,6 +29,7 @@ import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const EEAT_DETAIL_LIBRARY = {
   "SSL Certificate (HTTPS)": {
@@ -253,10 +254,10 @@ function getEeatDetail(checkItem) {
 }
 
 /* ── Large hero score gauge (brand-orange theme) ── */
-function HeroGauge({ score, size = 140, loading = false }) {
+function HeroGauge({ score, size = 140, loading = false, empty = false }) {
   const r = (size - 12) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ - (score / 100) * circ;
+  const offset = circ - ((loading || empty ? 0 : score) / 100) * circ;
   return (
     <div className="relative" style={{ width: size, height: size }}>
       {/* Glow */}
@@ -285,6 +286,8 @@ function HeroGauge({ score, size = 140, loading = false }) {
       <div className="absolute inset-0 z-20 flex flex-col items-center justify-center">
         {loading ? (
           <Loader2 className="h-10 w-10 animate-spin text-white" aria-label="Loading" />
+        ) : empty ? (
+          <span className="font-display text-4xl font-black text-white/70" aria-label="No score yet">&mdash;</span>
         ) : (
           <>
             <span className="font-display text-4xl font-black text-white">{score}</span>
@@ -683,24 +686,35 @@ function buildEeatResult(targetUrl, crawlData, robotsData, html) {
 
 export default function EeatAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError, isLoadingSaved } = useTechSeoToolResult({
+  const { result, saveResult, persistenceError, isLoadingSaved, savedStatus } = useTechSeoToolResult({
     toolKey: "eeat",
     project,
     projectUrl,
     emptyResult: EMPTY_EEAT_RESULT,
   });
   const normalized = normalizeEeatResult(result, projectUrl);
-  // While the saved copy is still being read, say so instead of "Not run".
-  const d = isLoadingSaved && !normalized.sections.length
-    ? { ...normalized, rating: "Loading", cachedAgo: "Loading saved result…" }
+  const { user, loading: authLoading } = useAuth();
+  const [loading, setLoading] = useState(false);
+  // No audit on screen yet. A stored object without any checks (older releases
+  // wrote partial results) counts as "no data" rather than a real score.
+  const hasData = normalized.sections.length > 0;
+  // Something is on its way: the signed-in user is still resolving, the saved
+  // copy is being read from the database, or an audit is running from scratch.
+  // Never claim "Not run" or show a score while any of those is true.
+  const lookupPending =
+    isLoadingSaved ||
+    savedStatus === "loading" ||
+    (savedStatus === "idle" && (authLoading || Boolean(hasProject && user?.uid)));
+  const showLoading = !hasData && (lookupPending || loading);
+  const showEmpty = !hasData && !showLoading;
+  const d = showLoading
+    ? { ...normalized, score: 0, rating: "Loading", cachedAgo: loading ? "Running audit…" : "Loading saved result…" }
+    : showEmpty
+    ? { ...normalized, score: 0, rating: "Not run", cachedAgo: "Not run" }
     : normalized;
-  // Prominent loading state only while there is nothing to show yet; if a
-  // cached/saved copy is already on screen it stays visible and is refreshed.
-  const showLoading = isLoadingSaved && !normalized.sections.length;
   const activeProjectUrlRef = useRef(projectUrl);
   activeProjectUrlRef.current = projectUrl;
   const [tab, setTab] = useState("automated");
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [openSections, setOpenSections] = useState({});
   const [openCheckDetails, setOpenCheckDetails] = useState({});
@@ -846,7 +860,7 @@ export default function EeatAudit() {
 
           {/* Right column — Score gauge */}
           <div className="flex flex-col items-center gap-2 lg:pr-4">
-            <HeroGauge score={d.score} loading={showLoading} />
+            <HeroGauge score={d.score} loading={showLoading} empty={showEmpty} />
             <span className="eeat-rating rounded-full bg-brand-500/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-brand-300">
               {d.rating}
             </span>
@@ -862,9 +876,13 @@ export default function EeatAudit() {
         >
           <Loader2 className="h-6 w-6 flex-shrink-0 animate-spin text-brand-500" />
           <div>
-            <div className="text-sm font-bold text-brand-600">Loading saved EEAT audit…</div>
+            <div className="text-sm font-bold text-brand-600">
+              {loading ? "Running EEAT audit…" : "Loading saved EEAT audit…"}
+            </div>
             <div className="text-xs text-brand-600/70">
-              Fetching the latest saved results for this website from the database. Please wait.
+              {loading
+                ? "Crawling the site and evaluating every check. This can take a little while."
+                : "Fetching the latest saved results for this website from the database. Please wait."}
             </div>
           </div>
         </div>
@@ -873,21 +891,21 @@ export default function EeatAudit() {
       {/* ─────────── Metric Strip ─────────── */}
       <div className={`mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] transition-opacity ${showLoading ? "animate-pulse opacity-40" : ""}`}>
         <MetricTile
-          value={d.passedChecks}
+          value={hasData ? d.passedChecks : "—"}
           label="Passed"
-          sub={`of ${d.totalAutomated}`}
+          sub={hasData ? `of ${d.totalAutomated}` : "no data yet"}
           accent="text-emerald-400"
           dotColor="bg-emerald-400"
         />
         <MetricTile
-          value={d.failedChecks}
+          value={hasData ? d.failedChecks : "—"}
           label="Failed"
           sub="need attention"
           accent="text-rose-400"
           dotColor="bg-rose-400"
         />
         <MetricTile
-          value={d.totalAutomated}
+          value={hasData ? d.totalAutomated : "—"}
           label="Automated"
           sub="total checks"
           accent="text-brand-300"
