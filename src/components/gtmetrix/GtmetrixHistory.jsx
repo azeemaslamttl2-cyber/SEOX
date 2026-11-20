@@ -7,7 +7,7 @@ import { formatBytes, formatDate, formatDelta, formatMs, gradeTone } from "../..
 
 const shortDate = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
 
-function Trend({ title, data, lines, formatter }) {
+function Trend({ title, data, lines, formatter, domain = [0, "auto"] }) {
   const hasData = data.some((row) => lines.some((l) => row[l.key] !== null && row[l.key] !== undefined));
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
@@ -18,15 +18,41 @@ function Trend({ title, data, lines, formatter }) {
             <LineChart data={data} margin={{ left: 0, right: 8, top: 4, bottom: 0 }}>
               <CartesianGrid strokeOpacity={0.08} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={46} tickFormatter={formatter} />
+              <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={46} tickFormatter={formatter} domain={domain} allowDecimals />
               <Tooltip formatter={(v, name) => [formatter ? formatter(v) : v, name]} labelFormatter={(_, p) => formatDate(p?.[0]?.payload?.date)} />
               {lines.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
-              {lines.map((l) => <Line key={l.key} type="monotone" dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={2} dot={{ r: 2.5 }} connectNulls />)}
+              {lines.map((l) => <Line key={l.key} type="monotone" dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls />)}
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
     </div>
+  );
+}
+
+const TILES = [
+  ["performanceScore", "Performance score", (v) => `${Math.round(v)}%`],
+  ["structureScore", "Structure score", (v) => `${Math.round(v)}%`],
+  ["lcp", "Largest Contentful Paint", (v) => formatMs(v)],
+  ["tbt", "Total Blocking Time", (v) => formatMs(v)],
+  ["cls", "Cumulative Layout Shift", (v) => String(Math.round(v * 10000) / 10000)],
+  ["pageBytes", "Page size", (v) => formatBytes(v)],
+  ["pageRequests", "HTTP requests", (v) => String(v)],
+];
+
+/** With one saved report a trend line cannot be drawn, so show the real values instead of an empty-looking chart. */
+function LatestValues({ report }) {
+  return (
+    <Card title="Latest result" subtitle={`From ${formatDate(report.date)}. Trend charts appear once there are at least two saved reports: run another test later to start one.`}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {TILES.map(([key, label, fmt]) => (
+          <div key={key} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-white/40">{label}</div>
+            <div className="mt-1 font-display text-xl font-black tabular-nums">{report[key] === null || report[key] === undefined ? <span className="text-sm font-semibold text-white/35">Not provided</span> : fmt(report[key])}</div>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -56,15 +82,15 @@ export default function GtmetrixHistory({ history, selectedId, onSelect }) {
 
   return (
     <div className="space-y-5">
-      {history.length < 2 && <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-xs text-white/50">Trends appear once there are at least two saved reports.</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Trend title="Scores" data={chart} formatter={(v) => `${v}%`} lines={[{ key: "performanceScore", name: "Performance", color: "#10b981" }, { key: "structureScore", name: "Structure", color: "#6366f1" }]} />
+      {history.length < 2 && <LatestValues report={history[0]} />}
+      {history.length >= 2 && <div className="grid gap-4 lg:grid-cols-2">
+        <Trend title="Scores" data={chart} formatter={(v) => `${v}%`} domain={[0, 100]} lines={[{ key: "performanceScore", name: "Performance", color: "#10b981" }, { key: "structureScore", name: "Structure", color: "#6366f1" }]} />
         <Trend title="Largest Contentful Paint" data={chart} formatter={(v) => formatMs(v)} lines={[{ key: "lcp", name: "LCP", color: "#f59e0b" }]} />
         <Trend title="Total Blocking Time" data={chart} formatter={(v) => formatMs(v)} lines={[{ key: "tbt", name: "TBT", color: "#f43f5e" }]} />
         <Trend title="Cumulative Layout Shift" data={chart} formatter={(v) => String(v)} lines={[{ key: "cls", name: "CLS", color: "#8b5cf6" }]} />
         <Trend title="Page size (MB)" data={chart} formatter={(v) => `${v} MB`} lines={[{ key: "sizeMb", name: "Page size", color: "#06b6d4" }]} />
         <Trend title="HTTP requests" data={chart} formatter={(v) => String(v)} lines={[{ key: "pageRequests", name: "Requests", color: "#ec4899" }]} />
-      </div>
+      </div>}
 
       <Card
         title="Saved reports"
