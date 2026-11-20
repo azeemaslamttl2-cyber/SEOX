@@ -158,14 +158,15 @@ test('normalizeReport: resource breakdown from GTmetrix when present, derived fr
   const a = normalizeReport({ report: REPORT, resourceSummary: summary, lighthouse: LIGHTHOUSE, har: HAR });
   assert.equal(a.resourcesSource, 'gtmetrix');
   assert.equal(a.resources.find((r) => r.type === 'image').transferred, 1000);
-  assert.equal(a.recommendations.length, 3);
+  assert.equal(a.recommendations.filter((r) => r.category !== 'security').length, 3, 'Lighthouse audits');
+  assert.ok(a.recommendations.some((r) => r.category === 'security'), 'security findings from the HAR are listed too');
   assert.equal(a.waterfall.length, 3);
 
   const b = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: null, har: HAR });
   assert.equal(b.resourcesSource, 'har');
   assert.equal(b.notes.resourceSummary, 'derived from the HAR');
   assert.equal(b.notes.lighthouse, 'not available');
-  assert.deepEqual(b.recommendations, []);
+  assert.ok(b.recommendations.every((r) => r.category === 'security'), 'no Lighthouse data: only security findings');
 
   const c = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: null, har: null });
   assert.equal(c.resources, null);
@@ -398,4 +399,139 @@ test('a test that GTmetrix still reports as running after 30 minutes is closed; 
   const still = await service.advanceTest({ db: young, env: ENV, userId: 7, testRowId: 4, force: true, fetchImpl: started });
   assert.equal(young.row.state, 'started');
   assert.equal(still.state, 'started');
+});
+
+// ------------------------------------------------------------------ security observations (from the HAR)
+
+import { normalizeSecurity, securityRecommendations } from '../functions/_lib/gtmetrix-security.js';
+
+const entry = (url, { status = 200, mime = 'text/html', headers = {}, type = 'document', version = 'HTTP/2.0' } = {}) => ({
+  startedDateTime: '2025-01-01T00:00:00.000Z', time: 100, _resourceType: type,
+  request: { method: 'GET', url },
+  response: { status, httpVersion: version, content: { mimeType: mime, size: 1000 }, headers: Object.entries(headers).flatMap(([name, v]) => (Array.isArray(v) ? v : [v]).map((value) => ({ name, value }))) },
+});
+const har = (...entries) => ({ log: { entries } });
+const byId = (sec) => Object.fromEntries(sec.checks.map((c) => [c.id, c]));
+const HARDENED = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Content-Security-Policy': "default-src 'self'; frame-ancestors 'self'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=()',
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-site', Server: 'cloudflare',
+};
+
+test('security: a hardened HTTPS page passes every check and recommends nothing', () => {
+  const s = normalizeSecurity(har(entry('https://example.com/', { headers: HARDENED }), entry('https://example.com/a.js', { mime: 'text/javascript', type: 'script' })));
+  const c = byId(s);
+  for (const id of ['https', 'mixed-content', 'hsts', 'csp', 'nosniff', 'clickjacking', 'referrer-policy', 'disclosure']) assert.equal(c[id].status, 'pass', id);
+  assert.equal(c['optional-headers'].status, 'info');
+  assert.equal(s.counts.fail + s.counts.warn, 0);
+  assert.deepEqual(securityRecommendations(s), []);
+  assert.equal(s.source, 'har');
+  assert.match(s.note, /not a vulnerability, certificate or malware scan/);
+});
+
+test('security: missing headers are warnings with a fix, not failures; each is named', () => {
+  const s = normalizeSecurity(har(entry('https://example.com/', { headers: { Server: 'cloudflare', 'X-Content-Type-Options': 'nosniff' } })));
+  const c = byId(s);
+  assert.equal(c.https.status, 'pass');
+  for (const id of ['hsts', 'csp', 'clickjacking', 'referrer-policy']) { assert.equal(c[id].status, 'warn', id); assert.ok(c[id].fix, id + ' has a fix'); }
+  assert.equal(c.nosniff.status, 'pass');
+  const recs = securityRecommendations(s);
+  assert.deepEqual(recs.map((r) => r.auditId).sort(), ['security-clickjacking', 'security-csp', 'security-hsts', 'security-referrer-policy']);
+  assert.ok(recs.every((r) => r.category === 'security' && r.severity === 'medium'));
+  assert.match(recs.find((r) => r.auditId === 'security-hsts').description, /How to fix: Send Strict-Transport-Security/);
+});
+
+test('security: plain HTTP page and mixed content are failures (high); the list of insecure URLs is kept and capped', () => {
+  const http = normalizeSecurity(har(entry('http://example.com/', { headers: HARDENED })));
+  assert.equal(byId(http).https.status, 'fail');
+  assert.equal(byId(http)['mixed-content'].status, 'info');
+  assert.equal(byId(http).hsts.status, 'info');
+
+  const many = Array.from({ length: 14 }, (_, i) => entry(`http://cdn.example.com/${i}.png`, { mime: 'image/png', type: 'image' }));
+  const mixed = normalizeSecurity(har(entry('https://example.com/', { headers: HARDENED }), ...many));
+  const m = byId(mixed)['mixed-content'];
+  assert.equal(m.status, 'fail');
+  assert.equal(m.evidence.total, 14);
+  assert.equal(m.evidence.urls.length, 10);
+  const rec = securityRecommendations(mixed).find((r) => r.auditId === 'security-mixed-content');
+  assert.equal(rec.severity, 'high');
+  assert.equal(rec.resourceUrl, 'http://cdn.example.com/0.png');
+});
+
+test('security: redirect to HTTPS is recognised and the main document is the first successful HTML entry', () => {
+  const s = normalizeSecurity(har(entry('http://example.com/', { status: 301, mime: 'text/html', headers: { Location: 'https://example.com/' } }), entry('https://example.com/', { headers: HARDENED })));
+  assert.equal(byId(s).https.status, 'pass');
+  assert.match(byId(s).https.detail, /redirected to HTTPS/);
+  assert.equal(s.pageUrl, 'https://example.com/');
+});
+
+test('security: weak HSTS / CSP / referrer policy and software version disclosure are flagged', () => {
+  const s = normalizeSecurity(har(entry('https://example.com/', { headers: {
+    'Strict-Transport-Security': 'max-age=300', 'Content-Security-Policy': "script-src 'self' 'unsafe-inline'", 'X-Content-Type-Options': 'sniff', 'Referrer-Policy': 'unsafe-url', Server: 'Apache/2.4.41 (Ubuntu)', 'X-Powered-By': 'PHP/8.1',
+  } })));
+  const c = byId(s);
+  assert.equal(c.hsts.status, 'warn'); assert.match(c.hsts.detail, /short \(300 s\)/);
+  assert.equal(c.csp.status, 'warn'); assert.match(c.csp.detail, /unsafe-inline/);
+  assert.equal(c.nosniff.status, 'warn');
+  assert.equal(c['referrer-policy'].status, 'warn');
+  assert.equal(c.disclosure.status, 'warn');
+  assert.equal(c.disclosure.evidence.server, 'Apache/2.4.41 (Ubuntu)');
+  assert.equal(byId(normalizeSecurity(har(entry('https://example.com/', { headers: { Server: 'nginx' } }))))['disclosure'].status, 'pass', 'a server name without a version is fine');
+});
+
+test('security: cookies without Secure on an HTTPS page are flagged; header values are not invented', () => {
+  const s = normalizeSecurity(har(
+    entry('https://example.com/', { headers: { ...HARDENED, 'Set-Cookie': ['sid=abc; Path=/; HttpOnly; Secure; SameSite=Lax', 'tracker=1; Path=/'] } }),
+    entry('https://example.com/p.gif', { mime: 'image/gif', type: 'image', headers: { 'Set-Cookie': 'pref=2; Path=/' } })));
+  const ck = byId(s).cookies;
+  assert.equal(ck.status, 'warn');
+  assert.deepEqual([...ck.evidence.cookies].sort(), ['pref', 'tracker']);
+  assert.equal(ck.evidence.total, 3);
+  assert.equal(s.cookies.find((c) => c.name === 'sid').secure, true);
+  assert.equal(s.headers.find((h) => h.name === 'content-security-policy').value, "default-src 'self'; frame-ancestors 'self'");
+  assert.equal(s.headers.find((h) => h.name === 'x-powered-by').value, null);
+  assert.equal(byId(normalizeSecurity(har(entry('https://example.com/', { headers: HARDENED }))))['cookies'].status, 'info');
+});
+
+test('security: third-party hosts are context only; no HAR or empty HAR means no analysis (never a fabricated pass)', () => {
+  const s = normalizeSecurity(har(entry('https://www.example.com/', { headers: HARDENED }), entry('https://cdn.example.com/a.js', { type: 'script', mime: 'text/javascript' }), entry('https://analytics.other.net/t.js', { type: 'script', mime: 'text/javascript' })));
+  assert.deepEqual(s.thirdPartyHosts, ['analytics.other.net']);
+  assert.equal(byId(s)['third-parties'].status, 'info');
+  assert.equal(normalizeSecurity(null), null);
+  assert.equal(normalizeSecurity({ log: { entries: [] } }), null);
+  assert.deepEqual(securityRecommendations(null), []);
+  const none = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: LIGHTHOUSE, har: null });
+  assert.equal(none.summary.security, null);
+  assert.match(none.notes.security, /needs the HAR/);
+});
+
+test('normalizeReport stores the security analysis in the summary and merges its findings into the recommendations, worst first', () => {
+  const r = normalizeReport({ report: REPORT, resourceSummary: null, lighthouse: LIGHTHOUSE, har: har(entry('https://example.com/', { headers: {} }), entry('http://old.example.com/x.png', { mime: 'image/png', type: 'image' })) });
+  assert.equal(r.summary.security.counts.fail, 1);
+  assert.ok(r.recommendations.some((x) => x.auditId === 'security-mixed-content'));
+  const rank = { high: 0, medium: 1, low: 2, info: 3 };
+  const order = r.recommendations.map((x) => x.severity);
+  assert.deepEqual(order, [...order].sort((a, b) => rank[a] - rank[b]));
+  assert.ok(r.recommendations.some((x) => x.auditId === 'uses-optimized-images'), 'Lighthouse findings are kept');
+});
+
+test('buildInsights: security findings appear (high when something failed), with the not-a-scan caveat; clean reports add nothing', () => {
+  const { summary } = normalizeSummary(REPORT);
+  const bad = normalizeSecurity({ log: { entries: [
+    { request: { url: 'https://example.com/' }, response: { status: 200, headers: [], content: { mimeType: 'text/html' } }, _resourceType: 'document' },
+    { request: { url: 'http://old.example.com/x.png' }, response: { status: 200, headers: [], content: { mimeType: 'image/png' } }, _resourceType: 'image' },
+  ] } });
+  const insights = service.buildInsights({ report: { summary: { ...summary, security: bad }, resources: null }, recommendations: [] });
+  const sec = insights.find((i) => i.id === 'security');
+  assert.equal(sec.severity, 'high');
+  assert.match(sec.title, /security checks need attention/);
+  assert.match(sec.detail, /Page served over HTTPS|No insecure requests on the page|Content Security Policy/);
+  assert.match(sec.detail, /not a security scan/);
+  assert.ok(sec.evidence.some((e) => e.check === 'mixed-content' && e.status === 'fail'));
+
+  const clean = normalizeSecurity({ log: { entries: [{ request: { url: 'https://example.com/' }, response: { status: 200, content: { mimeType: 'text/html' }, headers: [
+    { name: 'Strict-Transport-Security', value: 'max-age=31536000' }, { name: 'Content-Security-Policy', value: "default-src 'self'; frame-ancestors 'self'" },
+    { name: 'X-Content-Type-Options', value: 'nosniff' }, { name: 'Referrer-Policy', value: 'no-referrer' }, { name: 'Server', value: 'cloudflare' }] }, _resourceType: 'document' }] } });
+  assert.equal(service.buildInsights({ report: { summary: { ...summary, security: clean }, resources: null }, recommendations: [] }).some((i) => i.id === 'security'), false);
+  assert.equal(service.buildInsights({ report: { summary: { ...summary, security: null }, resources: null }, recommendations: [] }).some((i) => i.id === 'security'), false);
 });

@@ -1,6 +1,7 @@
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDownRight, ArrowUpRight, Info, Lightbulb, Minus, Sparkles, Loader2 } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Info, Lightbulb, Minus, ShieldAlert, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
 import { Card, GradeRing, StatusChip } from "./ui.jsx";
+import { SecurityChip, securityAttention } from "./GtmetrixSecurity.jsx";
 import { metricByKey, metricBand } from "../../lib/gtmetrixMetrics.js";
 import { RESOURCE_COLORS, STATUS_STYLE, SEVERITY_STYLE, formatBytes, formatMetric, scoreTone } from "../../lib/gtmetrixFormat.js";
 
@@ -49,7 +50,7 @@ function ScoreBar({ label, score, previous }) {
   );
 }
 
-export default function GtmetrixOverview({ latest, previous, insights, recommendations, aiSummary, onAiSummary, aiBusy, aiError }) {
+export default function GtmetrixOverview({ latest, previous, insights, recommendations, aiSummary, onAiSummary, aiBusy, aiError, onOpenSecurity }) {
   const m = latest.metrics || {};
   const pm = previous || {};
   const bandFor = (key) => latest.summary?.metrics?.[key]?.status ?? metricBand(metricByKey[key], m[key]);
@@ -144,6 +145,8 @@ export default function GtmetrixOverview({ latest, previous, insights, recommend
         )}
       </Card>
 
+      <SecurityCard security={latest.summary?.security} note={latest.notes?.security} onOpen={onOpenSecurity} />
+
       <Card
         title="What stands out"
         subtitle="Derived only from this report's measured data. No ranking or traffic gains are implied."
@@ -181,6 +184,44 @@ export default function GtmetrixOverview({ latest, previous, insights, recommend
         <p className="text-xs text-white/35">GTmetrix did not return: {missing.join(", ")}. These are shown as "Not provided" rather than estimated.</p>
       )}
     </div>
+  );
+}
+
+function SecurityCard({ security, note, onOpen }) {
+  if (!security) {
+    return (
+      <Card title="Security">
+        <p className="text-sm text-white/45">{note ? `Security checks ${note}.` : "Security observations are not available for this report."}</p>
+      </Card>
+    );
+  }
+  const attention = securityAttention(security);
+  const bad = security.checks.filter((c) => c.status === "fail" || c.status === "warn");
+  return (
+    <Card
+      title="Security"
+      subtitle="Observed from the headers and requests GTmetrix recorded in this test. Not a security scan."
+      action={onOpen && <button type="button" className="ui-button" onClick={onOpen}>View security details</button>}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${attention ? "border-amber-500/30 bg-amber-500/10 text-amber-400" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"}`}>
+          {attention ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+          {attention ? `${attention} check${attention > 1 ? "s" : ""} need attention` : "No issues observed"}
+        </span>
+        <span className="text-xs text-white/50 tabular-nums">{security.counts.pass} passed · {security.counts.warn} warning{security.counts.warn === 1 ? "" : "s"} · {security.counts.fail} failed</span>
+      </div>
+      {bad.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {bad.slice(0, 4).map((c) => (
+            <li key={c.id} className="flex items-start gap-2 text-xs">
+              <SecurityChip status={c.status} />
+              <span className="text-white/75"><strong className="font-semibold">{c.label}.</strong> {c.detail}</span>
+            </li>
+          ))}
+          {bad.length > 4 && <li className="text-xs text-white/40">and {bad.length - 4} more in the Security tab.</li>}
+        </ul>
+      )}
+    </Card>
   );
 }
 

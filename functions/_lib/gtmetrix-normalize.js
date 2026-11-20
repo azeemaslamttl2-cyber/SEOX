@@ -4,6 +4,8 @@
 // the Lighthouse JSON and the HAR. Every field is read defensively and nothing is invented: a value GTmetrix did not
 // send is null and listed in `missing`, so the UI can say "not provided" instead of showing a made-up number.
 
+import { normalizeSecurity, securityRecommendations } from './gtmetrix-security.js';
+
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const text = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -256,18 +258,25 @@ export function normalizeReport({ report, resourceSummary, lighthouse, har }) {
   const waterfall = normalizeWaterfall(har);
   const fromGtmetrix = normalizeResourceSummary(resourceSummary);
   const resources = fromGtmetrix || resourceSummaryFromWaterfall(waterfall);
+  // GTmetrix's Lighthouse run is performance-only (no security audits); security observations come from the HAR.
+  const security = normalizeSecurity(har);
+  summary.security = security;
+  const rank = { high: 0, medium: 1, low: 2, info: 3 };
+  const recommendations = [...normalizeRecommendations(lighthouse), ...securityRecommendations(security)]
+    .sort((a, b) => rank[a.severity] - rank[b.severity] || (b.savingsMs || 0) - (a.savingsMs || 0) || (b.savingsBytes || 0) - (a.savingsBytes || 0));
   const notes = { missingAttributes: missing };
   if (!lighthouse) notes.lighthouse = 'not available';
   else notes.lighthouseAudits = auditCounts(lighthouse);
-  if (!har) notes.har = 'not available';
+  if (!har) { notes.har = 'not available'; notes.security = 'needs the HAR file, which GTmetrix did not provide'; }
   if (!fromGtmetrix) notes.resourceSummary = resources ? 'derived from the HAR' : 'not available';
   return {
     summary,
     config: normalizeConfig(report),
     resources,
     resourcesSource: fromGtmetrix ? 'gtmetrix' : resources ? 'har' : null,
-    recommendations: normalizeRecommendations(lighthouse),
+    recommendations,
     waterfall,
+    security,
     notes,
   };
 }

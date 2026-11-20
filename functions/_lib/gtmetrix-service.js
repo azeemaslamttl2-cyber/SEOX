@@ -381,6 +381,16 @@ export function buildInsights({ report, recommendations = [], waterfall = null, 
       evidence: poor.map((m) => ({ metric: m.key, value: summary[m.key].value })),
     });
   }
+  const sec = report.summary?.security;
+  const secBad = (sec?.checks || []).filter((c) => c.status === 'fail' || c.status === 'warn');
+  if (secBad.length) {
+    out.push({
+      id: 'security', severity: secBad.some((c) => c.status === 'fail') ? 'high' : 'medium',
+      title: `${secBad.length} security check${secBad.length > 1 ? 's need' : ' needs'} attention`,
+      detail: `${secBad.map((c) => c.label).join(', ')}. Observed from the headers and requests recorded in this test; this is not a security scan.`,
+      evidence: secBad.map((c) => ({ check: c.id, status: c.status })),
+    });
+  }
   const top = recommendations.filter((r) => r.severity !== 'info').slice(0, 3);
   if (top.length) {
     out.push({

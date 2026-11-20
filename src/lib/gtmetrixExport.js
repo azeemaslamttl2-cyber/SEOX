@@ -37,6 +37,9 @@ export function buildExportModel({ bundle, history = [], comparison = null }) {
   const resources = (report.resources?.rows || []).map((r) => [r.label, r.count ?? "", r.transferred ?? "", r.uncompressed ?? ""]);
   const waterfall = (bundle.waterfall?.rows || []).map((w) => [w.url, w.resourceType ?? "", w.method ?? "", w.status ?? "", w.startMs ?? "", w.durationMs ?? "", w.sizeBytes ?? "", w.transferBytes ?? ""]);
   const historyRows = history.map((h) => [formatDate(h.date), h.grade ?? "", h.gtmetrixScore ?? "", h.performanceScore ?? "", h.structureScore ?? "", h.lcp ?? "", h.tbt ?? "", h.cls ?? "", h.pageBytes ?? "", h.pageRequests ?? ""]);
+  const sec = report.summary?.security;
+  const securityRows = sec ? sec.checks.map((c) => [c.label, c.status, c.detail, c.fix ?? ""]) : [];
+  const securityHeaders = sec ? sec.headers.map((h) => [h.name, h.value ?? "Not set"]) : [];
   const compareRows = comparison ? comparison.rows.map((r) => [r.label, r.before ?? "", r.after ?? "", r.delta ?? "", r.percent ?? "", r.verdict ?? ""]) : [];
   return {
     sheets: [
@@ -44,6 +47,8 @@ export function buildExportModel({ bundle, history = [], comparison = null }) {
       { name: "Metrics", header: ["Metric", "Value", "Unit", "Status"], rows: metrics },
       { name: "Recommendations", header: ["Recommendation", "Category", "Severity", "Detail", "Resource", "Savings (ms)", "Savings (bytes)", "Description"], rows: recommendations },
       { name: "Resources", header: ["Type", "Requests", "Transferred (bytes)", "Uncompressed (bytes)"], rows: resources },
+      { name: "Security", header: ["Check", "Result", "Detail", "How to fix"], rows: securityRows },
+      { name: "Security headers", header: ["Header", "Value"], rows: securityHeaders },
       { name: "Waterfall", header: ["URL", "Type", "Method", "Status", "Start (ms)", "Duration (ms)", "Size (bytes)", "Transferred (bytes)"], rows: waterfall },
       { name: "History", header: ["Date", "Grade", "GTmetrix score", "Performance", "Structure", "LCP (ms)", "TBT (ms)", "CLS", "Page size (bytes)", "Requests"], rows: historyRows },
       ...(comparison ? [{ name: "Comparison", header: ["Metric", "Before", "After", "Change", "Change %", "Result"], rows: compareRows }] : []),

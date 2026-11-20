@@ -180,6 +180,14 @@ async function gtmetrix({ db, userId, projectId, deps }) {
         savingsMs: r.savingsMs ?? undefined, savingsBytes: r.savingsBytes ?? undefined,
       })),
       totalFailingAudits: failing.length, sampleIsPartial: failing.length > 25,
+      ...(latest.summary?.security ? {
+        securityObservations: {
+          source: 'response headers, request URLs and cookies recorded by GTmetrix in this test (not a security scan)',
+          passed: latest.summary.security.counts?.pass ?? 0,
+          needAttention: latest.summary.security.checks.filter((c) => c.status === 'fail' || c.status === 'warn')
+            .map((c) => ({ check: c.label, status: c.status, detail: c.detail, ...(c.fix ? { fix: c.fix } : {}) })),
+        },
+      } : { securityObservations: null }),
       slowestRequests: cap(slow?.rows, 8).map((w) => ({ url: w.url, type: w.resourceType, status: w.status, durationMs: w.durationMs, transferredBytes: w.transferBytes })),
       ...(previous ? { previousTest: { testedAt: iso(previous.reportCreated || previous.createdAt), changes: COMPARED.map(delta).filter(Boolean) } } : {}),
       note: 'Lab measurements from one GTmetrix test (Lighthouse). GTmetrix does not report INP. Severity is derived from the score of each audit.',

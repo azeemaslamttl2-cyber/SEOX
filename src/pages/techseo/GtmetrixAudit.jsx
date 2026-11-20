@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, BarChart3, ChevronDown, ChevronUp, Clock, FileText, Gauge, History, ListChecks, Loader2, Play, RefreshCw, Settings2, Waves } from "lucide-react";
+import { Activity, BarChart3, ChevronDown, ChevronUp, Clock, FileText, Gauge, History, ListChecks, Loader2, Play, RefreshCw, Settings2, ShieldCheck, Waves } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useGtmetrix } from "../../hooks/useGtmetrix.js";
 import { gtmetrixApi } from "../../lib/gtmetrixApi.js";
@@ -8,6 +8,7 @@ import { Card, Empty, Spinner, Tabs } from "../../components/gtmetrix/ui.jsx";
 import GtmetrixSettingsCard from "../../components/gtmetrix/GtmetrixSettingsCard.jsx";
 import GtmetrixOverview from "../../components/gtmetrix/GtmetrixOverview.jsx";
 import GtmetrixRecommendations from "../../components/gtmetrix/GtmetrixRecommendations.jsx";
+import GtmetrixSecurity, { securityAttention } from "../../components/gtmetrix/GtmetrixSecurity.jsx";
 import GtmetrixWaterfall from "../../components/gtmetrix/GtmetrixWaterfall.jsx";
 import GtmetrixHistory from "../../components/gtmetrix/GtmetrixHistory.jsx";
 import GtmetrixReportDetails from "../../components/gtmetrix/GtmetrixReportDetails.jsx";
@@ -84,14 +85,16 @@ export default function GtmetrixAudit() {
 
   const run = () => g.runTest({ location: choice.location || undefined, browser: choice.browser || undefined });
   const busyTest = starting || Boolean(running);
+  const securityIssues = securityAttention(report?.summary?.security);
   const tabs = useMemo(() => [
     { id: "overview", label: "Overview", icon: <Gauge className="h-4 w-4" /> },
     { id: "recommendations", label: "Recommendations", icon: <ListChecks className="h-4 w-4" />, badge: recommendations.length || null },
+    { id: "security", label: "Security", icon: <ShieldCheck className="h-4 w-4" />, badge: securityIssues || null },
     { id: "waterfall", label: "Waterfall", icon: <Waves className="h-4 w-4" /> },
     { id: "history", label: "History", icon: <History className="h-4 w-4" />, badge: history.length || null },
     { id: "details", label: "Report details", icon: <FileText className="h-4 w-4" /> },
     { id: "settings", label: "API settings", icon: <Settings2 className="h-4 w-4" /> },
-  ], [recommendations.length, history.length]);
+  ], [recommendations.length, history.length, securityIssues]);
 
   if (!hasProject) {
     return <Card title="GTmetrix"><Empty icon={Activity} title="Select a website">Choose a website in the navigation to run and view GTmetrix performance tests.</Empty></Card>;
@@ -189,7 +192,8 @@ export default function GtmetrixAudit() {
                   <button type="button" className="font-semibold text-brand-300 underline-offset-2 hover:underline" onClick={() => setSelectedId(null)}>Back to the latest report</button>
                 </div>
               )}
-              {tab === "overview" && <GtmetrixOverview latest={report} previous={previous} insights={insights} recommendations={recommendations} aiSummary={aiSummary} onAiSummary={explain} aiBusy={ai.busy} aiError={ai.reportId === viewingId ? ai.error : ""} />}
+              {tab === "overview" && <GtmetrixOverview latest={report} previous={previous} insights={insights} recommendations={recommendations} aiSummary={aiSummary} onAiSummary={explain} aiBusy={ai.busy} aiError={ai.reportId === viewingId ? ai.error : ""} onOpenSecurity={() => setTab("security")} />}
+              {tab === "security" && <GtmetrixSecurity report={report} />}
               {tab === "recommendations" && <GtmetrixRecommendations recommendations={recommendations} report={report} />}
               {tab === "waterfall" && <GtmetrixWaterfall reportId={report.id} />}
               {tab === "history" && <GtmetrixHistory history={history} selectedId={viewingId} onSelect={(id) => { setSelectedId(id); setTab("overview"); }} />}

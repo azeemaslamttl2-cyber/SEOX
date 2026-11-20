@@ -335,9 +335,7 @@ export async function saveReport(db, { userId, projectId, testRowId, gtReportId,
     );
   }
 
-  await multiInsert(db, 'INSERT INTO gtmetrix_recommendations', ['report_row_id', 'audit_id', 'title', 'description', 'category', 'severity', 'score', 'display_value', 'resource_url', 'savings_ms', 'savings_bytes', 'evidence', 'created_at'],
-    normalized.recommendations.map((r) => [reportRowId, r.auditId, r.title, r.description || null, r.category, r.severity, r.score, r.displayValue, r.resourceUrl, r.savingsMs, r.savingsBytes, json(r.evidence), now]),
-    'ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), category = VALUES(category), severity = VALUES(severity), score = VALUES(score), display_value = VALUES(display_value), resource_url = VALUES(resource_url), savings_ms = VALUES(savings_ms), savings_bytes = VALUES(savings_bytes), evidence = VALUES(evidence)');
+  await upsertRecommendations(db, reportRowId, normalized.recommendations);
 
   await multiInsert(db, 'INSERT INTO gtmetrix_waterfall', ['report_row_id', 'seq', 'url', 'resource_type', 'method', 'status', 'start_ms', 'duration_ms', 'size_bytes', 'transfer_bytes', 'timings', 'initiator'],
     normalized.waterfall.map((w) => [reportRowId, w.seq, w.url, w.resourceType, w.method, w.status, w.startMs, w.durationMs, w.sizeBytes, w.transferBytes, json(w.timings), w.initiator]),
@@ -345,6 +343,17 @@ export async function saveReport(db, { userId, projectId, testRowId, gtReportId,
 
   await db.update("UPDATE gtmetrix_reports SET ingest_status = 'complete' WHERE id = ?", [reportRowId]);
   return reportRowId;
+}
+
+export async function upsertRecommendations(db, reportRowId, recommendations) {
+  const now = nowSql();
+  await multiInsert(db, 'INSERT INTO gtmetrix_recommendations', ['report_row_id', 'audit_id', 'title', 'description', 'category', 'severity', 'score', 'display_value', 'resource_url', 'savings_ms', 'savings_bytes', 'evidence', 'created_at'],
+    recommendations.map((r) => [reportRowId, r.auditId, r.title, r.description || null, r.category, r.severity, r.score, r.displayValue, r.resourceUrl, r.savingsMs, r.savingsBytes, json(r.evidence), now]),
+    'ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), category = VALUES(category), severity = VALUES(severity), score = VALUES(score), display_value = VALUES(display_value), resource_url = VALUES(resource_url), savings_ms = VALUES(savings_ms), savings_bytes = VALUES(savings_bytes), evidence = VALUES(evidence)');
+}
+
+export async function updateReportSummary(db, reportRowId, summary) {
+  await db.update('UPDATE gtmetrix_reports SET summary = ? WHERE id = ?', [json(summary), reportRowId]);
 }
 
 export async function listReports(db, userId, projectId, limit = 50) {

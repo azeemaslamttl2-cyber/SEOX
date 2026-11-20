@@ -167,3 +167,18 @@ test("progress: bounded, increases within a step, never exceeds the next step, s
   assert.equal(formatElapsed(5), "5s");
   assert.equal(formatElapsed(65), "1m 05s");
 });
+
+test("export model: Security sheets appear when the report has a security analysis and are omitted when it has none", () => {
+  const security = { source: "har", pageUrl: "https://example.com/", requests: 3, counts: { pass: 1, warn: 1, fail: 0, info: 0 }, note: "n",
+    checks: [{ id: "hsts", label: "HSTS", status: "warn", detail: "Missing", fix: "Add it" }, { id: "https", label: "HTTPS", status: "pass", detail: "ok" }],
+    headers: [{ name: "strict-transport-security", value: null }, { name: "server", value: "cloudflare" }], cookies: [], protocols: [], thirdPartyHosts: [] };
+  const withSec = buildExportModel({ bundle: { ...BUNDLE, report: { ...BUNDLE.report, summary: { ...BUNDLE.report.summary, security } } } });
+  const s = withSec.sheets.find((x) => x.name === "Security");
+  assert.deepEqual(s.rows[0], ["HSTS", "warn", "Missing", "Add it"]);
+  assert.deepEqual(s.rows[1], ["HTTPS", "pass", "ok", ""]);
+  assert.deepEqual(withSec.sheets.find((x) => x.name === "Security headers").rows, [["strict-transport-security", "Not set"], ["server", "cloudflare"]]);
+  const files = unzipSync(buildXlsxBytes(withSec));
+  assert.ok(strFromU8(files["xl/workbook.xml"]).includes('name="Security"'));
+  const without = buildExportModel({ bundle: BUNDLE });
+  assert.ok(!without.sheets.some((x) => x.name === "Security" || x.name === "Security headers"));
+});

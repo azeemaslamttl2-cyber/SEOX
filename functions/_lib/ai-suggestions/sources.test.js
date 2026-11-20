@@ -181,3 +181,22 @@ test('loadModuleResult dispatches the GTmetrix module to its own source, not too
   const got = await loadModuleResult(db, 1, 'p', getModule('gtmetrix'), { gtmetrixStore: gtStore() });
   assert.equal(got.result.grade, 'B');
 });
+
+test('gtmetrix source: security observations are passed to the model with their caveat; none when the report has no security analysis', async () => {
+  const sec = { counts: { pass: 5, warn: 2, fail: 0, info: 2 }, checks: [
+    { id: 'hsts', label: 'HTTP Strict Transport Security (HSTS)', status: 'warn', detail: 'No Strict-Transport-Security header.', fix: 'Send Strict-Transport-Security.' },
+    { id: 'csp', label: 'Content Security Policy (CSP)', status: 'warn', detail: 'No Content-Security-Policy header.' },
+    { id: 'https', label: 'Page served over HTTPS', status: 'pass', detail: 'ok' },
+  ] };
+  const store = gtStore({ listReports: async () => [{ id: 9, p: { ...gtLatest, summary: { ...gtLatest.summary, security: sec } } }] });
+  const r = await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: store } });
+  const so = r.result.securityObservations;
+  assert.match(so.source, /not a security scan/);
+  assert.equal(so.passed, 5);
+  assert.deepEqual(so.needAttention.map((c) => c.check), ['HTTP Strict Transport Security (HSTS)', 'Content Security Policy (CSP)']);
+  assert.equal(so.needAttention[0].fix, 'Send Strict-Transport-Security.');
+  assert.ok(!so.needAttention.some((c) => c.status === 'pass'));
+  const none = await SOURCES.gtmetrix({ db: {}, userId: 7, projectId: 'p', deps: { gtmetrixStore: gtStore() } });
+  assert.equal(none.result.securityObservations, null);
+  assert.match(getModule('gtmetrix').promptFocus, /never call the site secure or insecure overall/);
+});
