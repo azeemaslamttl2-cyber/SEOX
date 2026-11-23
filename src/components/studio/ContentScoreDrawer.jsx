@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Loader2, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { fetchStudioArticle, pullFromEditor, runStudioArticleAction } from "../../lib/studioApi.js";
-import { categoryChanges, competitorBenchmarks, explainScore, scoreDelta, scoreFreshness } from "../../lib/studioScoreExplain.js";
+import { categoryChanges, competitorBenchmarks, explainScore, needsExtraRescore, recalcSummary, scoreDelta, scoredAtLabel, scoreFreshness } from "../../lib/studioScoreExplain.js";
 
 const POLL_MS = 3000;
 const POLL_MAX_MS = 60000;
@@ -59,7 +59,7 @@ function Section({ title, children }) {
  * Explains the stored Studio score for the article open in the editor. Everything shown comes from score_json via
  * explainScore(); nothing is recalculated here. `detail` is the Studio article-detail payload.
  */
-export default function ContentScoreDrawer({ open, onClose, detail, loading, error, projectId, articleId, editorHtml, onDetail }) {
+export default function ContentScoreDrawer({ open, onClose, detail, loading, error, projectId, articleId, editorHtml, onDetail, onBeforePull }) {
   const quality = detail?.quality || null;
   const view = useMemo(() => explainScore(quality), [quality]);
   const bench = useMemo(() => competitorBenchmarks(detail), [detail]);
@@ -69,9 +69,12 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
   const [phase, setPhase] = useState("idle"); // idle | running | failed | done
   const [message, setMessage] = useState("");
   const [changes, setChanges] = useState(null);
+  const [summary, setSummary] = useState(null);
   const aliveRef = useRef(true);
   const runningRef = useRef(false);
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+  // A finished run's banner belongs to that moment; reopening starts clean (the stale check below is always live).
+  useEffect(() => { if (open && !runningRef.current) { setPhase("idle"); setChanges(null); setSummary(null); } }, [open]);
 
   const recalculate = useCallback(async () => {
     if (runningRef.current || !projectId || !articleId) return;
@@ -80,9 +83,11 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
     const beforeStamp = quality?.calculatedAt || null;
     setPhase("running"); setChanges(null); setMessage("Saving your edits...");
     try {
-      await pullFromEditor(projectId, articleId); // stores editor-side edits as a new version (no-op when unchanged)
+      if (onBeforePull) await onBeforePull(); // save the editor text now, not after its 3s debounce
+      const pulled = await pullFromEditor(projectId, articleId); // stores editor-side edits as a new version (no-op when unchanged)
       if (aliveRef.current) setMessage("Calculating the score...");
-      await runStudioArticleAction(projectId, articleId, "rescore");
+      // a pull that created a version already queued its own rescore; a second one would score twice
+      if (needsExtraRescore(pulled)) await runStudioArticleAction(projectId, articleId, "rescore");
       const deadline = Date.now() + POLL_MAX_MS;
       while (Date.now() < deadline) {
         await sleep(POLL_MS);
@@ -92,6 +97,7 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
         if (q?.calculatedAt && q.calculatedAt !== beforeStamp) {
           onDetail?.(next);
           setChanges(categoryChanges(before, q));
+          setSummary(recalcSummary(before, q));
           setPhase("done"); setMessage("");
           return;
         }
@@ -102,10 +108,11 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
     } finally {
       runningRef.current = false;
     }
-  }, [projectId, articleId, quality, onDetail]);
+  }, [projectId, articleId, quality, onDetail, onBeforePull]);
 
   if (!open) return null;
-  const scoredAt = fmtDate(quality?.calculatedAt || quality?.scoredAt);
+  const stamp = scoredAtLabel(quality);
+  const scoredAt = fmtDate(stamp?.iso);
   const version = detail?.article?.currentVersion;
   const running = phase === "running";
 
@@ -125,13 +132,13 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
           {loading && !detail && <p className="flex items-center gap-2 text-sm text-white/60"><Loader2 className="h-4 w-4 animate-spin" /> Loading the stored score...</p>}
           {error && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
           {running && <p role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200"><Loader2 className="h-4 w-4 animate-spin" /> Analysis in progress: {message}</p>}
-          {phase === "failed" && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{message} The score below is the last calculated one{scoredAt ? ` (${scoredAt})` : ""}.</p>}
-          {freshness === "stale" && !running && phase !== "done" && (
+          {phase === "failed" && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{message} The score below is the last one shown{stamp?.kind === "calculated" && scoredAt ? ` (calculated ${scoredAt})` : ""}.</p>}
+          {freshness === "stale" && !running && (
             <p role="status" className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />You have edited the article since this score was calculated. The numbers below describe the last scored text, not your current text. Recalculate to update them.</p>
           )}
           {phase === "done" && (
             <div role="status" className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-              <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" />Score recalculated{delta.delta != null ? `: ${delta.previous} → ${delta.current} (${delta.delta > 0 ? "+" : ""}${delta.delta})` : "."}</p>
+              <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" />Score recalculated{summary?.delta != null ? `: ${summary.from} → ${summary.to} (${summary.delta > 0 ? "+" : ""}${summary.delta})` : "."}</p>
               {changes?.improved.length > 0 && <p className="mt-1">Improved: {changes.improved.map((c) => `${c.label} (+${c.delta})`).join(", ")}</p>}
               {changes?.declined.length > 0 && <p className="mt-1 text-amber-200">Declined: {changes.declined.map((c) => `${c.label} (${c.delta})`).join(", ")}</p>}
             </div>
@@ -147,7 +154,7 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
                   <p className="text-sm font-bold text-white/80">{view.band}</p>
                 </div>
                 <p className="mt-1 text-xs text-white/50">
-                  {version != null ? `Scored on version ${version}` : "Scored on the current version"}{scoredAt ? ` · last calculated ${scoredAt}` : ""}
+                  {version != null ? `Scored on version ${version}` : "Scored on the current version"}{scoredAt ? ` · ${stamp.kind === "calculated" ? "last calculated" : "version created"} ${scoredAt}` : ""}
                   {delta.delta != null && phase !== "done" ? ` · previous version ${delta.previous} (${delta.delta > 0 ? "+" : ""}${delta.delta})` : ""}
                 </p>
                 {view.partial && <p className="mt-2 text-xs text-amber-200">Partial score: the AI-judged dimensions (search intent, relevance, completeness) were unavailable, so the remaining weights were rescaled.</p>}

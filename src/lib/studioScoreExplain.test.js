@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS, competitorBenchmarks, studioArticleIdFromParam, scoreFreshness, scoreDelta, categoryChanges, comparableText } from './studioScoreExplain.js';
+import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS, competitorBenchmarks, studioArticleIdFromParam, scoreFreshness, scoreDelta, categoryChanges, comparableText, resolveStudioLink, gaugeValue, needsExtraRescore, recalcSummary, scoredAtLabel } from './studioScoreExplain.js';
 
 // Partial score (AI dimensions unmeasured). Effective weights sum to 100 over measured dimensions.
 // earned: entities 50*25/100=12.5, structure 80*25/100=20, grammar 90*20/100=18, keywords 70*15/100=10.5, onpage 60*15/100=9 => 70
@@ -192,4 +192,70 @@ test('categoryChanges: improved and declined categories between two qualities, i
   assert.deepEqual(c.improved.map((x) => [x.key, x.delta]), [['entities', 35]]);
   assert.deepEqual(c.declined.map((x) => [x.key, x.delta]), [['structure', -20]]);
   assert.deepEqual(categoryChanges(null, after), { improved: [], declined: [] });
+});
+
+test('review fix 1: rounding drift is never reported as a length cap', () => {
+  // earned sums to 70; a stored score of 69.75 is rounding drift, not a cap
+  const withDetails = explainScore(quality({ score: 69.75 }));
+  assert.equal(withDetails.capApplied, false);
+  assert.equal(withDetails.capPoints, 0);
+  assert.ok(!withDetails.opportunities.some((o) => /300 words/.test(o)));
+  // no details recorded: only a gap of a full point or more counts as a cap
+  assert.equal(explainScore(quality({ details: null, score: 69.6 })).capApplied, false);
+  assert.equal(explainScore(quality({ details: null, score: 65 })).capApplied, true);
+  // details say capped: trust them
+  assert.equal(explainScore(quality({ score: 40, details: { ...quality().details, capApplied: true } })).capApplied, true);
+});
+
+test('review fix 6: scoreFreshness decodes quotes and entities on both sides', () => {
+  const same = (a, b) => assert.equal(scoreFreshness({ scoredHtml: '<h1>T</h1>' + a, currentHtml: b }), 'current');
+  same('<p>a &quot;b&quot;</p>', '<p>a "b"</p>');
+  same('<p>it&rsquo;s</p>', "<p>it's</p>");
+  same('<p>it&#8217;s</p>', '<p>it\u2019s</p>');
+  same('<p>it&#x2019;s</p>', '<p>it\u2019s</p>');
+  same('<p>a &mdash; b</p>', '<p>a \u2014 b</p>');
+  same('<p>Tom &amp; Jerry &lt;3</p>', '<p>Tom & Jerry <3</p>');
+  assert.equal(scoreFreshness({ scoredHtml: '<h1>T</h1><p>a &quot;b&quot;</p>', currentHtml: '<p>a "c"</p>' }), 'stale');
+});
+
+test('review fix 4: the Studio link only applies to the article it was opened for', () => {
+  const ref = { articleId: 'X', projectId: 'P' };
+  // opened from Studio, editor is on that article
+  assert.deepEqual(resolveStudioLink({ ref, currentArticleId: 'studio_X', paramArticle: 'studio_X', selectedProjectId: 'Q' }), { articleId: 'X', projectId: 'P' });
+  // opened from Studio, id not loaded yet
+  assert.deepEqual(resolveStudioLink({ ref, currentArticleId: null, paramArticle: null, selectedProjectId: 'Q' }), { articleId: 'X', projectId: 'P' });
+  // user then started a new / other (non-Studio) article in the same session
+  assert.deepEqual(resolveStudioLink({ ref, currentArticleId: 'article_17', paramArticle: 'studio_X', selectedProjectId: 'Q' }), { articleId: null, projectId: null });
+  // switched to a different Studio article: derive from it, project from the selection
+  assert.deepEqual(resolveStudioLink({ ref, currentArticleId: 'studio_Y', paramArticle: null, selectedProjectId: 'Q' }), { articleId: 'Y', projectId: 'Q' });
+  // direct URL ?article=studio_Z with no ref
+  assert.deepEqual(resolveStudioLink({ ref: {}, currentArticleId: null, paramArticle: 'studio_Z', selectedProjectId: 'Q' }), { articleId: 'Z', projectId: 'Q' });
+  // no studio article at all
+  assert.deepEqual(resolveStudioLink({ ref: {}, currentArticleId: 'article_1', paramArticle: null, selectedProjectId: 'Q' }), { articleId: null, projectId: null });
+});
+
+test('review fixes 2+3: the gauge shows the stored Studio score, "—" when there is none, the local score otherwise', () => {
+  assert.equal(gaugeValue({ isStudio: true, stored: 44.4, local: 91 }), 44);
+  assert.equal(gaugeValue({ isStudio: true, stored: null, local: 91 }), null);
+  assert.equal(gaugeValue({ isStudio: true, stored: undefined, local: 91 }), null);
+  assert.equal(gaugeValue({ isStudio: false, stored: 44, local: 91 }), 91);
+});
+
+test('review fix 7: a pull that created a version already queued a rescore', () => {
+  assert.equal(needsExtraRescore({ changed: true, versionId: 5 }), false);
+  assert.equal(needsExtraRescore({ changed: false }), true);
+  assert.equal(needsExtraRescore(null), true);
+});
+
+test('review fix 9: recalculation summary compares the score before and after this run', () => {
+  assert.deepEqual(recalcSummary({ score: 44 }, { score: 51.04 }), { from: 44, to: 51, delta: 7 });
+  assert.deepEqual(recalcSummary({ score: 44.2 }, { score: 44.2 }), { from: 44.2, to: 44.2, delta: 0 });
+  assert.deepEqual(recalcSummary(null, { score: 50 }), { from: null, to: 50, delta: null });
+});
+
+test('review fix 10: only a recorded calculation time is called "last calculated"', () => {
+  assert.deepEqual(scoredAtLabel({ calculatedAt: '2026-11-23T10:00:00.000Z', scoredAt: '2026-11-20T00:00:00Z' }), { kind: 'calculated', iso: '2026-11-23T10:00:00.000Z' });
+  assert.deepEqual(scoredAtLabel({ scoredAt: '2026-11-20T00:00:00Z' }), { kind: 'version', iso: '2026-11-20T00:00:00Z' });
+  assert.equal(scoredAtLabel({}), null);
+  assert.equal(scoredAtLabel(null), null);
 });

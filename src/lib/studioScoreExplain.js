@@ -147,8 +147,11 @@ export function explainScore(quality) {
   });
 
   const sum = categories.reduce((a, c) => a + (c.earned ?? 0), 0);
-  const capPoints = Math.max(0, r1(sum - score));
-  const capApplied = details?.capApplied === true || capPoints >= 0.2;
+  // A cap is only real when the engine said so; without recorded details only a gap of a full point counts.
+  // Smaller gaps are rounding drift between the rounded dimensions, weights and stored score.
+  const rawGap = Math.max(0, r1(sum - score));
+  const capApplied = details ? details.capApplied === true : rawGap >= 1;
+  const capPoints = capApplied ? rawGap : 0;
 
   const measuredCats = categories.filter((c) => c.measured);
   const strengths = measuredCats.filter((c) => c.status === 'strong').map((c) => `${c.label}: ${c.scorePct}%`);
@@ -201,8 +204,17 @@ export function comparableText(html) {
     .replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/i, ' ')
     .replace(/<\/?(?:p|div|li|ul|ol|br|tr|td|th|table|blockquote|h[1-6]|section|article)\b[^>]*>/gi, ' ')
     .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;|&#39;|&apos;/gi, "'")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e) => decodeEntity(e, m))
+    .replace(/[‘’‛]/g, "'").replace(/[“”]/g, '"').replace(/ /g, ' ')
     .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+const NAMED_ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–', hellip: '…', copy: '©', reg: '®', trade: '™' };
+function decodeEntity(e, whole) {
+  try {
+    if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+  } catch { return whole; }
+  return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, e.toLowerCase()) ? NAMED_ENTITIES[e.toLowerCase()] : whole;
 }
 
 /** Is the score for what is in the editor right now? 'unknown' when either side is missing. */
@@ -233,4 +245,42 @@ export function categoryChanges(before, after) {
     else if (delta <= -1) out.declined.push({ key, label, from: Number(a), to: Number(b), delta });
   }
   return out;
+}
+
+/**
+ * Which Studio article (if any) the editor is showing. The `?studioArticle=&project=` link ref only applies while the
+ * editor is on that very article; after switching to a new or other article it must not leak onto it.
+ */
+export function resolveStudioLink({ ref = {}, currentArticleId = null, paramArticle = null, selectedProjectId = null } = {}) {
+  const none = { articleId: null, projectId: null };
+  if (ref?.articleId && (!currentArticleId || currentArticleId === `${EDITOR_ID_PREFIX}${ref.articleId}`)) {
+    return { articleId: ref.articleId, projectId: ref.projectId || selectedProjectId || null };
+  }
+  const id = studioArticleIdFromParam(currentArticleId) || (currentArticleId ? null : studioArticleIdFromParam(paramArticle));
+  return id ? { articleId: id, projectId: selectedProjectId || null } : none;
+}
+
+/** Gauge number: the stored Studio score for Studio articles (null => show a dash), the local score otherwise. */
+export function gaugeValue({ isStudio, stored, local }) {
+  if (!isStudio) return local;
+  return isNum(stored) ? Math.round(Number(stored)) : null;
+}
+
+/** pullFromEditor already queues a rescore when it creates a new version; only queue another when it did not. */
+export function needsExtraRescore(pullResult) {
+  return pullResult?.changed !== true;
+}
+
+/** Before/after of one recalculation run (not a comparison of versions). */
+export function recalcSummary(before, after) {
+  const to = isNum(after?.score) ? r1(Number(after.score)) : null;
+  const from = isNum(before?.score) ? r1(Number(before.score)) : null;
+  return { from, to, delta: from == null || to == null ? null : r1(to - from) };
+}
+
+/** 'calculated' only when the score recorded when it was computed; otherwise the time is the version's creation. */
+export function scoredAtLabel(quality) {
+  if (quality?.calculatedAt) return { kind: 'calculated', iso: quality.calculatedAt };
+  if (quality?.scoredAt) return { kind: 'version', iso: quality.scoredAt };
+  return null;
 }

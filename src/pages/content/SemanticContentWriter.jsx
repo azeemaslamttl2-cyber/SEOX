@@ -5,7 +5,7 @@ import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.j
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
 import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
-import { competitorBenchmarks, studioArticleIdFromParam } from '../../lib/studioScoreExplain.js';
+import { competitorBenchmarks, gaugeValue, resolveStudioLink } from '../../lib/studioScoreExplain.js';
 import StudioPublishPanel from '../../components/studio/StudioPublishPanel.jsx';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
@@ -245,8 +245,12 @@ const ContentWriter = () => {
     const [competitorDiscoveryStatus, setCompetitorDiscoveryStatus] = useState(null);
 
     // Studio score explainer: only for articles that came from the AI Content Studio (editor id "studio_<articleId>").
-    const studioArticleId = studioLinkRef.current.articleId || studioArticleIdFromParam(currentArticleId) || studioArticleIdFromParam(searchParams.get('article'));
-    const studioProjectId = studioLinkRef.current.projectId || selectedProject?.id || selectedProject?.project_id || null;
+    const { articleId: studioArticleId, projectId: studioProjectId } = resolveStudioLink({
+        ref: studioLinkRef.current,
+        currentArticleId,
+        paramArticle: searchParams.get('article'),
+        selectedProjectId: selectedProject?.id || selectedProject?.project_id || null,
+    });
     const [studioDetail, setStudioDetail] = useState(null);
     const [studioDetailError, setStudioDetailError] = useState('');
     const [studioDetailLoading, setStudioDetailLoading] = useState(false);
@@ -266,11 +270,6 @@ const ContentWriter = () => {
             setStudioDetailLoading(false);
         }
     }, [studioArticleId, studioProjectId]);
-    // The gauge shows the stored Studio score (never a locally invented one) once it is known.
-    useEffect(() => {
-        const stored = studioDetail?.quality?.score;
-        if (stored != null && Number.isFinite(Number(stored))) setContentScore(Math.round(Number(stored)));
-    }, [studioDetail]);
     useEffect(() => {
         if (!studioArticleId || !studioProjectId) return undefined;
         const ctrl = new AbortController();
@@ -579,16 +578,26 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     };
 
     // Save per-article state (called on article switch or periodically)
+    const collectArticleState = () => ({
+        currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
+        competitorContent, keywordData,
+        excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
+        selectedRules, aiInstructions, articleTitle, content, contentScore,
+        autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
+        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts
+    });
+
+    // Saves the editor text to the server right now (instead of after the 3s debounce) so a score recalculation
+    // scores exactly what is on screen.
+    const flushStudioEditorSave = async () => {
+        if (!currentArticleId) return;
+        if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
+        await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: collectArticleState() });
+    };
+
     const saveArticleState = (articleId) => {
         if (!articleId) return;
-        const stateToSave = {
-            currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
-            competitorContent, keywordData,
-            excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
-            selectedRules, aiInstructions, articleTitle, content, contentScore,
-            autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
-            grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts
-        };
+        const stateToSave = collectArticleState();
         try { sessionStorage.setItem(`contentWriter_${articleId}`, JSON.stringify(stateToSave)); } catch (e) { }
         saveArticleStateToDatabase(articleId, stateToSave);
     };
@@ -5187,8 +5196,11 @@ BEGIN WRITING THE ARTICLE NOW:`;
         };
 
         // Calculate score color
-        const scoreColor = contentScore >= 80 ? '#22c55e' : contentScore >= 60 ? '#f59e0b' : '#ef4444';
-        const scoreProgress = (contentScore / 100) * 283; // Circumference of circle
+        // Studio articles show the stored Studio score ("—" until one exists); other sessions keep the local score.
+        const gaugeScore = gaugeValue({ isStudio: !!studioArticleId, stored: studioDetail?.quality?.score, local: contentScore });
+        const gaugeNumber = gaugeScore ?? 0;
+        const scoreColor = gaugeScore == null ? '#64748b' : gaugeNumber >= 80 ? '#22c55e' : gaugeNumber >= 60 ? '#f59e0b' : '#ef4444';
+        const scoreProgress = (gaugeNumber / 100) * 283; // Circumference of circle
 
         return (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -5449,7 +5461,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                                 />
                                             </svg>
                                             <div className="absolute inset-0 flex items-center justify-center">
-                                                <span className="scw-score">{contentScore}</span>
+                                                <span className="scw-score">{gaugeScore ?? '—'}</span>
                                                 <span className="scw-score-max">/100</span>
                                             </div>
                                         </div>
@@ -5475,6 +5487,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                                 articleId={studioArticleId}
                                                 editorHtml={content}
                                                 onDetail={setStudioDetail}
+                                                onBeforePull={flushStudioEditorSave}
                                             />
                                         )}
                                     </div>
