@@ -364,7 +364,9 @@ async function articleDetail(db, userId, projectId, row, url) {
       score: num(row.score), partial: !!score?.partial, breakdown: score?.breakdown || {}, dimensions: score?.dimensions || {},
       missingEntities: score?.missingEntities || [], missingConcepts: score?.missingConcepts || [], missingNgrams: score?.missingNgrams || [],
       recommendations: uniq([...(score?.recommendations || []), ...(aiAssessment?.recommendations || [])]),
-      aiAssessment, methodology: score?.methodology || null, label: 'Internal score - not a Google ranking score', history
+      aiAssessment, methodology: score?.methodology || null, label: 'Internal score - not a Google ranking score', history,
+      details: score?.details || null, capApplied: typeof score?.details?.capApplied === 'boolean' ? score.details.capApplied : null,
+      scoredVersionId: row.current_version_id != null ? Number(row.current_version_id) : null, scoredAt: iso(currentMeta?.created_at)
     },
     versions: versions.map((v) => presentVersion(v, row.current_version_id)),
     compare,

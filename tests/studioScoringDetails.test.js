@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreArticle } from './studio-scoring.js';
+import { scoreArticle } from '../functions/_lib/studio-scoring.js';
 
 const SHORT_HTML = '<h1>Solar Report Guide</h1><p>A solar performance report lands in your inbox and shows the yield figure for the month.</p><h2>Yield basics</h2><p>The yield figure tells you how much energy the panels produced during the period.</p><h2>Conclusion</h2><p>Contact us to review your report today.</p>';
 const longPara = 'Reading a solar performance report starts with the generation total, because the inverter records how much energy the array produced. '.repeat(1);

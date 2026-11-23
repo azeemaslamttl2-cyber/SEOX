@@ -487,3 +487,20 @@ test('topics API derived statuses carry articleId, articleStatus and score', asy
 });
 
 test('scoreObj sanity (fixture)', () => { assert.equal(scoreObj(50).overall, 50); });
+
+test('detail: quality exposes score details and the scored version; null when the score has none (old versions)', async () => {
+  const { db, call, json } = await detailFixture();
+  const old = await json(await call('GET', `projectId=p1&id=${UUID(2)}`));
+  assert.equal(old.quality.details, null);
+  assert.equal(old.quality.capApplied, null);
+  assert.equal(old.quality.scoredVersionId, 1);
+  assert.ok(old.quality.scoredAt, 'scoredAt comes from the scored version');
+  const a = db.t.articles.find((x) => x.topic_id === 2);
+  const sj = JSON.parse(a.score_json);
+  sj.details = { entities: { total: 3, covered: ['a'], missing: ['b', 'c'] }, structure: { issues: ['No conclusion section'] }, wordCount: 400, capApplied: true };
+  a.score_json = JSON.stringify(sj);
+  const d = await json(await call('GET', `projectId=p1&id=${UUID(2)}`));
+  assert.deepEqual(d.quality.details.entities.missing, ['b', 'c']);
+  assert.equal(d.quality.capApplied, true);
+  assert.equal(d.quality.scoredVersionId, 1);
+});
