@@ -164,3 +164,24 @@ export function explainScore(quality) {
 
   return { score, band: bandFor(score), partial: !!quality.partial, capApplied, capPoints, categories, strengths, issues, opportunities, hasDetails, label: SCORE_LABEL };
 }
+
+/**
+ * Real competitor benchmarks from the article-detail payload (detail.research). Only counts and averages that the
+ * research actually stored; no competitor score exists in this system, so none is returned or implied.
+ */
+export function competitorBenchmarks(detail) {
+  const pages = (detail?.research?.competitors || []).filter((p) => p && ['ok', 'fetched'].includes(p.status) && Number(p.wordCount) > 0);
+  const depth = detail?.research?.summary?.depth || {};
+  const num = (...vals) => { const v = vals.find((x) => isNum(x) && Number(x) > 0); return v == null ? null : Math.round(Number(v)); };
+  const targets = { words: num(depth.avgWords, depth.words, depth.targetWords), headings: num(depth.avgH2, depth.h2Count, depth.headings) };
+  if (!pages.length) {
+    return { available: false, competitorsAnalyzed: 0, avgWords: null, avgHeadings: null, targets, note: 'Competitor benchmark unavailable: no competitor page was analysed for this topic.' };
+  }
+  const mean = (arr) => Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
+  return {
+    available: true, competitorsAnalyzed: pages.length,
+    avgWords: mean(pages.map((p) => Number(p.wordCount))),
+    avgHeadings: mean(pages.map((p) => (Array.isArray(p.headings) ? p.headings.length : 0))),
+    targets, note: `Averages across ${pages.length} analysed competitor page${pages.length === 1 ? '' : 's'}. No competitor content score is calculated.`
+  };
+}

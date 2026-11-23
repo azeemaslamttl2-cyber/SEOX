@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS } from './studioScoreExplain.js';
+import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS, competitorBenchmarks } from './studioScoreExplain.js';
 
 // Partial score (AI dimensions unmeasured). Effective weights sum to 100 over measured dimensions.
 // earned: entities 50*25/100=12.5, structure 80*25/100=20, grammar 90*20/100=18, keywords 70*15/100=10.5, onpage 60*15/100=9 => 70
@@ -127,4 +127,34 @@ test('weights missing from methodology: no invented points', () => {
   assert.equal(ent.earned, null);
   assert.equal(ent.max, null);
   assert.equal(ent.scorePct, 50);
+});
+
+test('competitorBenchmarks: averages from analysed competitor pages, never a competitor score', () => {
+  const b = competitorBenchmarks({ research: { summary: { depth: { level: 'in_depth' } }, competitors: [
+    { status: 'ok', wordCount: 1000, headings: ['a', 'b', 'c', 'd'] }, { status: 'fetched', wordCount: 2000, headings: ['a', 'b'] },
+    { status: 'failed', wordCount: 0, headings: [] }
+  ] } });
+  assert.equal(b.available, true);
+  assert.equal(b.competitorsAnalyzed, 2);
+  assert.equal(b.avgWords, 1500);
+  assert.equal(b.avgHeadings, 3);
+  assert.equal(b.targets.words, null);
+  assert.equal('score' in b, false);
+});
+
+test('competitorBenchmarks: numeric depth targets are used when present', () => {
+  const b = competitorBenchmarks({ research: { summary: { depth: { avgWords: 1800, avgH2: 9 } }, competitors: [{ status: 'ok', wordCount: 1000, headings: ['a'] }] } });
+  assert.equal(b.targets.words, 1800);
+  assert.equal(b.targets.headings, 9);
+});
+
+test('competitorBenchmarks: unavailable when no competitor was analysed', () => {
+  for (const d of [null, {}, { research: { competitors: [] } }, { research: { competitors: [{ status: 'failed', wordCount: 0, headings: [] }] } }]) {
+    const b = competitorBenchmarks(d);
+    assert.equal(b.available, false);
+    assert.equal(b.avgWords, null);
+    assert.equal(b.avgHeadings, null);
+    assert.equal(b.competitorsAnalyzed, 0);
+    assert.match(b.note, /unavailable/i);
+  }
 });
