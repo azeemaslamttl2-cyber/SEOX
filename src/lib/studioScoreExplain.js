@@ -185,3 +185,12 @@ export function competitorBenchmarks(detail) {
     targets, note: `Averages across ${pages.length} analysed competitor page${pages.length === 1 ? '' : 's'}. No competitor content score is calculated.`
   };
 }
+
+const EDITOR_ID_PREFIX = 'studio_';
+/** Editor article ids for Studio articles are `studio_<articleId>`; anything else is not a Studio article. */
+export function studioArticleIdFromParam(param) {
+  const s = String(param || '');
+  if (!s.startsWith(EDITOR_ID_PREFIX)) return null;
+  const id = s.slice(EDITOR_ID_PREFIX.length);
+  return /^[A-Za-z0-9-]{1,36}$/.test(id) ? id : null;
+}

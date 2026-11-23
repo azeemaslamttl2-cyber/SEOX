@@ -3,7 +3,9 @@ import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-d
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
-import { pullFromEditor } from '../../lib/studioApi.js';
+import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
+import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
+import { competitorBenchmarks, studioArticleIdFromParam } from '../../lib/studioScoreExplain.js';
 import StudioPublishPanel from '../../components/studio/StudioPublishPanel.jsx';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
@@ -238,9 +240,38 @@ const ContentWriter = () => {
     const [grammarResults, setGrammarResults] = useState(() => loadFromStorage('grammarResults', null));
 
     // Global Selected Project URL & DeepSeek Competitor Discovery
-    const { projectUrl, projectDomain } = useSelectedProjectDomain();
+    const { projectUrl, projectDomain, project: selectedProject } = useSelectedProjectDomain();
     const [isDiscoveringCompetitors, setIsDiscoveringCompetitors] = useState(false);
     const [competitorDiscoveryStatus, setCompetitorDiscoveryStatus] = useState(null);
+
+    // Studio score explainer: only for articles that came from the AI Content Studio (editor id "studio_<articleId>").
+    const studioArticleId = studioLinkRef.current.articleId || studioArticleIdFromParam(currentArticleId) || studioArticleIdFromParam(searchParams.get('article'));
+    const studioProjectId = studioLinkRef.current.projectId || selectedProject?.id || selectedProject?.project_id || null;
+    const [studioDetail, setStudioDetail] = useState(null);
+    const [studioDetailError, setStudioDetailError] = useState('');
+    const [studioDetailLoading, setStudioDetailLoading] = useState(false);
+    const [scoreDrawerOpen, setScoreDrawerOpen] = useState(false);
+    const loadStudioDetail = useCallback(async (signal) => {
+        if (!studioArticleId || !studioProjectId) return null;
+        setStudioDetailLoading(true);
+        try {
+            const detail = await fetchStudioArticle(studioProjectId, studioArticleId, { signal });
+            setStudioDetail(detail);
+            setStudioDetailError('');
+            return detail;
+        } catch (e) {
+            if (e?.name !== 'AbortError') setStudioDetailError(e?.message || 'Could not load the stored score.');
+            return null;
+        } finally {
+            setStudioDetailLoading(false);
+        }
+    }, [studioArticleId, studioProjectId]);
+    useEffect(() => {
+        if (!studioArticleId || !studioProjectId) return undefined;
+        const ctrl = new AbortController();
+        loadStudioDetail(ctrl.signal);
+        return () => ctrl.abort();
+    }, [studioArticleId, studioProjectId, loadStudioDetail]);
     const lastDiscoveredUrlRef = useRef(null);
 
     // Fetch competitors from DeepSeek based on primary project URL
@@ -4873,7 +4904,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             const keywordUsage = allAutoSuggestKeywords.slice(0, 20).filter(kw =>
                 contentLower.includes(kw.toLowerCase())
             ).length;
-            setContentScore(Math.min(95, 60 + (keywordUsage * 2)));
+            if (!studioArticleId) setContentScore(Math.min(95, 60 + (keywordUsage * 2))); // Studio articles keep the Studio engine score
 
         } catch (e) {
             console.error(e);
@@ -5395,7 +5426,10 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                         <p className="stool-label mb-3 flex items-center justify-center gap-1">
                                             Content Score <AlertCircle className="w-3.5 h-3.5 text-brand-400" />
                                         </p>
-                                        <div className="relative w-32 h-32 mx-auto">
+                                        <div
+                                            className={`relative w-32 h-32 mx-auto ${studioArticleId ? 'cursor-pointer rounded-full transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400' : ''}`}
+                                            {...(studioArticleId ? { role: 'button', tabIndex: 0, title: 'Why this score?', 'aria-label': 'Explain this content score', onClick: () => setScoreDrawerOpen(true), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setScoreDrawerOpen(true); } } } : {})}
+                                        >
                                             <svg className="w-32 h-32 transform -rotate-90">
                                                 <circle cx="64" cy="64" r="45" stroke="#334155" strokeWidth="10" fill="none" />
                                                 <circle
@@ -5415,9 +5449,25 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                             </div>
                                         </div>
                                         <div className="flex justify-center gap-4 mt-3 ctool-help-text">
-                                            <span>Avg ↓ 70</span>
-                                            <span>Top ↗ 79</span>
+                                            {(() => {
+                                                const bench = studioArticleId && studioDetail ? competitorBenchmarks(studioDetail) : null;
+                                                return bench?.available
+                                                    ? (<><span>Competitor avg {bench.avgWords.toLocaleString()} words</span><span>{bench.competitorsAnalyzed} analysed</span></>)
+                                                    : <span>Competitor avg / top score: unavailable</span>;
+                                            })()}
                                         </div>
+                                        {studioArticleId && (
+                                            <button type="button" onClick={() => setScoreDrawerOpen(true)} className="mt-2 text-xs font-semibold text-brand-300 underline underline-offset-2 hover:text-brand-200">Why this score?</button>
+                                        )}
+                                        {studioArticleId && (
+                                            <ContentScoreDrawer
+                                                open={scoreDrawerOpen}
+                                                onClose={() => setScoreDrawerOpen(false)}
+                                                detail={studioDetail}
+                                                loading={studioDetailLoading}
+                                                error={studioDetailError}
+                                            />
+                                        )}
                                     </div>
 
                                     {/* Content Structure */}
@@ -5428,22 +5478,22 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                         <div className="grid grid-cols-4 gap-2 text-center">
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-emerald-400">{wordCount.toLocaleString()}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">WORDS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-amber-400">{headingCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">HEADINGS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-emerald-400">{paragraphCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">PARAGRAPHS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-brand-400">{imageCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">IMAGES</div>
                                             </div>
                                         </div>
