@@ -156,9 +156,9 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
 
   // Rendered in a portal: the gauge sits inside a centered, overflow-hidden panel that must not shape the drawer.
   return createPortal(
-    <div className="csd-root" role="dialog" aria-modal="true" aria-labelledby="csd-title">
+    <div className="csd-root">
       <div className="csd-backdrop" onClick={onClose} aria-hidden="true" />
-      <aside className="csd-panel" ref={panelRef} tabIndex={-1} style={{ outline: "none" }}>
+      <aside className="csd-panel" role="dialog" aria-modal="true" aria-labelledby="csd-title" ref={panelRef} tabIndex={-1} style={{ outline: "none" }}>
         <header className="csd-header">
           <div>
             <h3 className="csd-title" id="csd-title">Content score analysis</h3>
