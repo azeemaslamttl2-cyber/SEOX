@@ -7,7 +7,13 @@ and falls back to its built-in extractor if this service is down, slow or errors
   POST /entities {text, limit?, engine?}   engine: "hybrid" (default) | "spacy"
        -> {"engine": "hybrid"|"spacy", "entities": [{entity,type,mentions,salience,confidence}], "chars": n, "ms": n}
 
-Environment: NLP_HOST, NLP_PORT, NLP_BERT_MODEL, NLP_BERT_MAX_CHARS, NLP_THREADS, NLP_MAX_TEXT.
+  POST /analyze {text, keyword?, options?, entities?}   unified SEO analysis (see analysis.py): n-grams, unique n-grams,
+       skip-grams, word frequency, POS, lemmas, noun phrases, relations, questions, keyword density, intent and
+       (entities: true) the hybrid entity list. Every answer carries the library versions and models used.
+
+If NLP_SERVICE_TOKEN is set, POST requests must send it in the X-NLP-Token header.
+
+Environment: NLP_SERVICE_TOKEN, NLP_HOST, NLP_PORT, NLP_BERT_MODEL, NLP_BERT_MAX_CHARS, NLP_THREADS, NLP_MAX_TEXT.
 """
 import json
 import os
@@ -17,6 +23,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from merge import expand_to_word, merge_entities
+import analysis
 
 HOST = os.environ.get("NLP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("NLP_PORT", "8765"))
@@ -30,6 +37,9 @@ CHUNK_CHARS = 1200  # ~300 tokens, safely under BERT's 512-token window
 _spacy = None
 _bert = None
 _state = {"spacy": False, "bert": False, "bert_error": None}
+TOKEN = os.environ.get("NLP_SERVICE_TOKEN", "")
+_full = None  # spaCy pipeline with the lemmatizer, loaded on the first /analyze (the /entities path is untouched)
+_full_lock = threading.Lock()
 _infer_lock = threading.Lock()  # one inference at a time: keeps CPU use bounded on a shared host
 
 
@@ -49,6 +59,35 @@ def load_models():
     except Exception as error:  # the service still works with spaCy alone
         _state["bert_error"] = str(error)[:200]
         print(f"[nlp] BERT unavailable, spaCy only: {error}", flush=True)
+
+
+def full_pipeline():
+    global _full
+    with _full_lock:
+        if _full is None:
+            import spacy
+            _full = spacy.load("en_core_web_sm")
+            _full.max_length = SPACY_MAX_CHARS + 1000
+        return _full
+
+
+def run_analysis(payload):
+    text = re.sub(r"[ \t\r\f\v]+", " ", payload["text"]).strip()[:SPACY_MAX_CHARS]
+    options = payload.get("options") if isinstance(payload.get("options"), dict) else {}
+    keyword = payload.get("keyword") if isinstance(payload.get("keyword"), str) else None
+    started = time.time()
+    with _infer_lock:
+        result = analysis.analyze_text(text, nlp=full_pipeline(), keyword=keyword, options=options)
+    if payload.get("entities"):
+        ents = extract(text, 60, "hybrid")
+        result["entities"] = ents["entities"]
+        result["entityEngine"] = ents["engine"]
+    if keyword:
+        result["intent"] = analysis.classify_intent_heuristic(keyword)
+    result["libraries"]["transformers_model"] = BERT_MODEL if _state["bert"] else None
+    result["libraries"]["spacy_model"] = "en_core_web_sm"
+    result["ms"] = int((time.time() - started) * 1000)
+    return result
 
 
 def chunks(text, size=CHUNK_CHARS):
@@ -118,8 +157,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/entities":
+        if self.path not in ("/entities", "/analyze"):
             return self._send(404, {"error": "not found"})
+        if TOKEN and self.headers.get("X-NLP-Token", "") != TOKEN:
+            return self._send(401, {"error": "unauthorized"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length > MAX_TEXT * 4:
@@ -132,6 +173,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "text is required"})
         if not _state["spacy"]:
             return self._send(503, {"error": "models are still loading"})
+        if self.path == "/analyze":
+            try:
+                return self._send(200, run_analysis({**payload, "text": text[:MAX_TEXT]}))
+            except Exception as error:
+                print(f"[nlp] analyze failed: {type(error).__name__}: {error}", flush=True)
+                return self._send(500, {"error": "analysis failed"})
         limit = payload.get("limit", 40)
         limit = limit if isinstance(limit, int) and 1 <= limit <= 200 else 40
         engine = "spacy" if payload.get("engine") == "spacy" else "hybrid"

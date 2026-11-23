@@ -50,3 +50,30 @@ export async function extractEntitiesViaNlp(text, { limit = 40, env = process.en
     return null;
   }
 }
+
+/**
+ * Unified SEO analysis from the NLP service (POST /analyze): n-grams, unique n-grams, skip-grams, word frequency,
+ * POS, lemmas, noun phrases, relations, questions, keyword density, intent and entities. Returns the service's JSON
+ * object, or null when the service is off / down / slow / answers badly (callers record that, never invent data).
+ *   NLP_SERVICE_TOKEN  optional shared secret, sent as X-NLP-Token (must match the service's NLP_SERVICE_TOKEN).
+ */
+export async function analyzeViaNlp(text, { keyword = null, options = {}, entities = true, env = process.env, fetchImpl = fetch, timeoutMs = 60000 } = {}) {
+  const url = baseUrl(env);
+  const body = String(text ?? '').slice(0, MAX_CHARS);
+  if (!url || !body.trim()) return null;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (env?.NLP_SERVICE_TOKEN) headers['X-NLP-Token'] = String(env.NLP_SERVICE_TOKEN);
+    const response = await fetchImpl(`${url}/analyze`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: body, keyword, options, entities }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data && typeof data === 'object' && data.stats && data.ngrams ? data : null;
+  } catch {
+    return null;
+  }
+}
