@@ -481,6 +481,9 @@ async function assessWithAi({ article, meta, topic, research, settings, deps }) 
 
 // ---------------------------------------------------------------- main
 
+/** Trim a term-coverage result for storage (additive details in score_json). */
+const cut = (r) => ({ total: r.total ?? 0, covered: (r.covered || []).slice(0, 30), missing: (r.missing || []).slice(0, 30), ...(r.stuffed ? { stuffed: r.stuffed.slice(0, 30) } : {}) });
+
 const avg = (nums) => { const a = nums.filter((n) => n != null); return a.length ? round1(a.reduce((x, y) => x + y, 0) / a.length) : null; };
 
 export async function scoreArticle({ html, meta = {}, topic = {}, semantic = null, research = {}, settings = {}, deps = {} } = {}) {
@@ -537,6 +540,7 @@ export async function scoreArticle({ html, meta = {}, topic = {}, semantic = nul
   const configured = resolveWeights(settings);
   const effective = renormalizeWeights(configured, dimensions);
   let overall = Object.keys(effective).reduce((a, k) => a + (dimensions[k] ?? 0) * effective[k] / 100, 0);
+  const capApplied = (100 * article.words) / MIN_FULL_SCORE_WORDS < overall;
   overall = Math.min(overall, (100 * article.words) / MIN_FULL_SCORE_WORDS);
   overall = round1(clamp(overall));
 
@@ -567,6 +571,15 @@ export async function scoreArticle({ html, meta = {}, topic = {}, semantic = nul
     recommendations: recs.slice(0, 20),
     partial,
     aiAssessment: ai,
+    details: {
+      entities: cut(entity), nlp: cut(nlp), ngrams: cut(ngram), uniqueNgrams: cut(unique), skipGrams: cut(skip), supporting: cut(supporting),
+      structure: { issues: structure.issues.slice(0, 30) },
+      onPage: { issues: onpage.issues.slice(0, 30) },
+      keywords: { issues: keywords.issues.slice(0, 30), density: keywords.density ?? null },
+      grammar: { issues: grammar.issues.slice(0, 30), flesch: grammar.flesch ?? null, avgSentenceWords: grammar.avgSentenceWords ?? null },
+      wordCount: article.words,
+      capApplied
+    },
     methodology: {
       version: SCORING_VERSION,
       weights: Object.fromEntries(Object.entries(effective).map(([k, v]) => [k, round1(v)])),
