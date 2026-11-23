@@ -476,3 +476,21 @@ test('the prompt job repairs and saves a reply with a long title and list-valued
   assert.equal(ai.calls.length, 1);
   assert.equal(stage(db).status, 'done');
 });
+
+test('DATA gains seoIntelligence only when stored NLP research exists (otherwise data and hash are unchanged)', async () => {
+  const run = async (loadSeoIntel) => {
+    const { db, gsc } = await setup();
+    const ai = fakeAi();
+    await drain(db, mkDeps(ai, gsc, loadSeoIntel ? { loadSeoIntel } : {}));
+    return ai.calls[0].data;
+  };
+  const baseline = await run(null);
+  const none = await run(async () => null);
+  const withIntel = await run(async (_db, arg) => ({ note: 'n', commonPhrases: [{ phrase: 'trail grip', competitorPages: 2 }], seen: arg.topicId }));
+  assert.equal('seoIntelligence' in baseline, false);
+  assert.deepEqual(none, baseline);
+  assert.equal(withIntel.seoIntelligence.commonPhrases[0].phrase, 'trail grip');
+  assert.equal(withIntel.seoIntelligence.seen, 2);
+  const broken = await run(async () => { throw new Error('boom'); });
+  assert.deepEqual(broken, baseline);
+});

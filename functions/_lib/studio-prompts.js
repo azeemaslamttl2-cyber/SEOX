@@ -18,6 +18,7 @@ import { registerHandler, HANDLERS } from './studio-jobs.js';
 import { jobKey, setStageStatus, enqueueStageJob } from './studio-workflow.js';
 import { loadTopic, loadCompetitorPages } from './studio-competitors.js';
 import { loadSemanticRows, presentTools, TOOLS } from './studio-semantic.js';
+import { loadTopicSeoIntel } from './seo-intel-research.js';
 import { keywordCollectionPending, loadCollectedKeywords, KEYWORD_PENDING_MESSAGE } from './studio-keyword-gate.js';
 import { loadTopicRows, keywordTokens } from './studio-topics.js';
 import { getProfile } from './studio-profile.js';
@@ -178,6 +179,7 @@ export const PROMPT_SYSTEM = [
   'If DATA.competitorResearch.basis is "ai_baseline", NO competitor pages were observed: state in competitor_intelligence that this is an AI baseline without competitor data,',
   'never claim what competitors do, name competitors or cite their headings or word counts, and base the outline on the baseline subtopics, the semantic results and the content gaps.',
   'If DATA.keywordOpportunities is present, work the relevant ones naturally into seo.secondary_keywords, seo.related_queries, the outline headings and the FAQs (questions suit FAQs and H2s); skip any that do not fit the topic and intent, and never stuff them.',
+  'If DATA.seoIntelligence is present, use its commonPhrases, commonEntities, sharedConcepts, missingFromOwnPages, missingEntities and questionsToAnswer to shape semantic_requirements, the outline and the FAQs where they genuinely fit the topic; the search intent is a guide; never stuff terms and never copy competitor wording.',
   'If DATA.retryFeedback is present, fix every listed problem.'
 ].join(' ');
 
@@ -349,6 +351,12 @@ export async function buildPromptData({ db, userId, projectId, topic: rawTopic, 
         keywords: collected.map((k) => ({ keyword: clean(k.keyword, 120), sources: k.sources.map((s) => label[s] || s) }))
       };
     }
+  } catch { /* optional input */ }
+  // NLP research (spaCy + NLTK + Hugging Face over own + competitor pages). Added only when stored analyses exist, so topics
+  // without it keep exactly the data (and hash) they had before.
+  try {
+    const intel = await (deps.loadSeoIntel || loadTopicSeoIntel)(db, { userId, projectId, topicId: topic.id, keyword: topic.primary_keyword, competitorUrls: pages.map((p) => p.url) });
+    if (intel) data.seoIntelligence = intel;
   } catch { /* optional input */ }
   // Content refresh (Task 8.3): real Search Console performance, only for a topic whose article has an open refresh request.
   try {

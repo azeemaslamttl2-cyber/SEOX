@@ -252,3 +252,18 @@ test('no text anywhere: text tools are recorded failed (no retry loop) and the s
   assert.equal(stage(db).status, 'done');
   assert.equal(db.t.jobs.filter((j) => j.job_type === 'studio.semantic').length, 1);
 });
+
+test('SEO intelligence runs after the tools with own + competitor text; a failing or throwing enrichment never changes the stage', async () => {
+  for (const mode of ['ok', 'throws']) {
+    const { db } = await setup();
+    const { services } = fakeServices();
+    const seen = [];
+    await drain(db, mk(services, { runSeoIntel: async (arg) => { seen.push(arg); if (mode === 'throws') throw new Error('nlp down'); return { ran: true }; } }));
+    assert.equal(seen.length, 1, mode);
+    assert.equal(seen[0].topic.id, 1);
+    assert.ok(seen[0].ownTexts.some((t) => /own page about running shoes/.test(t)), mode);
+    assert.equal(seen[0].pages.filter((p) => p.status === 'fetched').length, 2);
+    assert.equal(stage(db).status, 'done', mode);
+    assert.deepEqual(JSON.parse(stage(db).result_ref), { done: 7, total: 7 });
+  }
+});

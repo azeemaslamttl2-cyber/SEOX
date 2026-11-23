@@ -23,6 +23,7 @@ import { extractContentNlpKeywords } from '../../src/lib/nlpService.js';
 import { generateGrammarRelationships } from '../../src/lib/grammarService.js';
 import { generateUniqueNgramPhrases } from '../../src/lib/uniqueNgramsService.js';
 import { generateSkipGramDominantWords } from '../../src/lib/skipGramService.js';
+import { runTopicSeoIntel } from './seo-intel-research.js';
 
 export const TOOL_VERSION = 'sem-1';
 export const TOOLS = ['entities_extractor', 'entities_generator', 'ngrams', 'nlp', 'grammar', 'unique_ngrams', 'skip_gram'];
@@ -280,6 +281,13 @@ export async function runSemantic(job, ctx) {
       }]
     };
   }
+
+  // SEO intelligence (spaCy + NLTK + Hugging Face over the own and competitor pages), stored in the seo_* tables and
+  // added to the prompt DATA. Best effort: it never throws and never changes this stage's outcome.
+  try {
+    const own = await ownTexts(db, userId, projectId, topic);
+    await (deps.runSeoIntel || runTopicSeoIntel)({ db, userId, projectId, topic, ownTexts: own.length ? own : anyOwnTexts(await loadSnapshotRows(db, userId, projectId)), pages, env, nlp: deps.seoIntelNlp });
+  } catch { /* optional enrichment */ }
 
   const after = await loadSemanticRows(db, topicId);
   const doneCount = TOOLS.filter((t) => after.get(t)?.status === 'done').length;
