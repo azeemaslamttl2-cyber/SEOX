@@ -1,6 +1,11 @@
-import { useMemo } from "react";
-import { CheckCircle2, Loader2, TriangleAlert, X } from "lucide-react";
-import { competitorBenchmarks, explainScore } from "../../lib/studioScoreExplain.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Loader2, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { fetchStudioArticle, pullFromEditor, runStudioArticleAction } from "../../lib/studioApi.js";
+import { categoryChanges, competitorBenchmarks, explainScore, scoreDelta, scoreFreshness } from "../../lib/studioScoreExplain.js";
+
+const POLL_MS = 3000;
+const POLL_MAX_MS = 60000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const STATUS_STYLE = {
   strong: { bar: "bg-emerald-400", text: "text-emerald-300", chip: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200", label: "Strong" },
@@ -54,13 +59,55 @@ function Section({ title, children }) {
  * Explains the stored Studio score for the article open in the editor. Everything shown comes from score_json via
  * explainScore(); nothing is recalculated here. `detail` is the Studio article-detail payload.
  */
-export default function ContentScoreDrawer({ open, onClose, detail, loading, error, footer = null, banner = null }) {
+export default function ContentScoreDrawer({ open, onClose, detail, loading, error, projectId, articleId, editorHtml, onDetail }) {
   const quality = detail?.quality || null;
   const view = useMemo(() => explainScore(quality), [quality]);
   const bench = useMemo(() => competitorBenchmarks(detail), [detail]);
+  const delta = useMemo(() => scoreDelta(quality?.history), [quality]);
+  const freshness = scoreFreshness({ scoredHtml: detail?.content?.html, currentHtml: editorHtml });
+
+  const [phase, setPhase] = useState("idle"); // idle | running | failed | done
+  const [message, setMessage] = useState("");
+  const [changes, setChanges] = useState(null);
+  const aliveRef = useRef(true);
+  const runningRef = useRef(false);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+
+  const recalculate = useCallback(async () => {
+    if (runningRef.current || !projectId || !articleId) return;
+    runningRef.current = true;
+    const before = quality;
+    const beforeStamp = quality?.calculatedAt || null;
+    setPhase("running"); setChanges(null); setMessage("Saving your edits...");
+    try {
+      await pullFromEditor(projectId, articleId); // stores editor-side edits as a new version (no-op when unchanged)
+      if (aliveRef.current) setMessage("Calculating the score...");
+      await runStudioArticleAction(projectId, articleId, "rescore");
+      const deadline = Date.now() + POLL_MAX_MS;
+      while (Date.now() < deadline) {
+        await sleep(POLL_MS);
+        if (!aliveRef.current) return;
+        const next = await fetchStudioArticle(projectId, articleId);
+        const q = next?.quality;
+        if (q?.calculatedAt && q.calculatedAt !== beforeStamp) {
+          onDetail?.(next);
+          setChanges(categoryChanges(before, q));
+          setPhase("done"); setMessage("");
+          return;
+        }
+      }
+      setPhase("failed"); setMessage("The score is still being calculated. Showing the last calculated score; check again in a moment.");
+    } catch (e) {
+      if (aliveRef.current) { setPhase("failed"); setMessage(e?.message || "Could not recalculate the score."); }
+    } finally {
+      runningRef.current = false;
+    }
+  }, [projectId, articleId, quality, onDetail]);
+
   if (!open) return null;
-  const scoredAt = fmtDate(quality?.scoredAt);
+  const scoredAt = fmtDate(quality?.calculatedAt || quality?.scoredAt);
   const version = detail?.article?.currentVersion;
+  const running = phase === "running";
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Content score analysis">
@@ -77,7 +124,18 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {loading && !detail && <p className="flex items-center gap-2 text-sm text-white/60"><Loader2 className="h-4 w-4 animate-spin" /> Loading the stored score...</p>}
           {error && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
-          {banner}
+          {running && <p role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200"><Loader2 className="h-4 w-4 animate-spin" /> Analysis in progress: {message}</p>}
+          {phase === "failed" && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{message} The score below is the last calculated one{scoredAt ? ` (${scoredAt})` : ""}.</p>}
+          {freshness === "stale" && !running && phase !== "done" && (
+            <p role="status" className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />You have edited the article since this score was calculated. The numbers below describe the last scored text, not your current text. Recalculate to update them.</p>
+          )}
+          {phase === "done" && (
+            <div role="status" className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+              <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" />Score recalculated{delta.delta != null ? `: ${delta.previous} → ${delta.current} (${delta.delta > 0 ? "+" : ""}${delta.delta})` : "."}</p>
+              {changes?.improved.length > 0 && <p className="mt-1">Improved: {changes.improved.map((c) => `${c.label} (+${c.delta})`).join(", ")}</p>}
+              {changes?.declined.length > 0 && <p className="mt-1 text-amber-200">Declined: {changes.declined.map((c) => `${c.label} (${c.delta})`).join(", ")}</p>}
+            </div>
+          )}
           {detail && !view && (
             <p className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/70">This article has not been scored yet, so there is nothing to explain. Once the Studio has scored it (or you recalculate), the breakdown appears here.</p>
           )}
@@ -89,7 +147,8 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
                   <p className="text-sm font-bold text-white/80">{view.band}</p>
                 </div>
                 <p className="mt-1 text-xs text-white/50">
-                  {version != null ? `Scored on version ${version}` : "Scored on the current version"}{scoredAt ? ` · ${scoredAt}` : ""}
+                  {version != null ? `Scored on version ${version}` : "Scored on the current version"}{scoredAt ? ` · last calculated ${scoredAt}` : ""}
+                  {delta.delta != null && phase !== "done" ? ` · previous version ${delta.previous} (${delta.delta > 0 ? "+" : ""}${delta.delta})` : ""}
                 </p>
                 {view.partial && <p className="mt-2 text-xs text-amber-200">Partial score: the AI-judged dimensions (search intent, relevance, completeness) were unavailable, so the remaining weights were rescaled.</p>}
                 {!view.hasDetails && <p className="mt-2 text-xs text-white/50">Per-scorer evidence was not recorded when this version was scored. Recalculate to include it.</p>}
@@ -149,7 +208,15 @@ export default function ContentScoreDrawer({ open, onClose, detail, loading, err
             </>
           )}
         </div>
-        {footer && <footer className="border-t border-white/10 p-4">{footer}</footer>}
+        {projectId && articleId && (
+          <footer className="flex items-center justify-between gap-3 border-t border-white/10 p-4">
+            <p className="text-xs text-white/50">{freshness === "stale" ? "Edited since last calculation." : "Recalculating saves your editor text, then rescores the article."}</p>
+            <button type="button" onClick={recalculate} disabled={running}
+              className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-semibold text-sky-100 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40">
+              {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Recalculate score
+            </button>
+          </footer>
+        )}
       </aside>
     </div>
   );

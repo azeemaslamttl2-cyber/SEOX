@@ -194,3 +194,43 @@ export function studioArticleIdFromParam(param) {
   const id = s.slice(EDITOR_ID_PREFIX.length);
   return /^[A-Za-z0-9-]{1,36}$/.test(id) ? id : null;
 }
+
+/** Plain comparable text of an article body: first H1 removed, tags and entities dropped, lowercase, one space. */
+export function comparableText(html) {
+  return String(html || '')
+    .replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/i, ' ')
+    .replace(/<\/?(?:p|div|li|ul|ol|br|tr|td|th|table|blockquote|h[1-6]|section|article)\b[^>]*>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;|&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Is the score for what is in the editor right now? 'unknown' when either side is missing. */
+export function scoreFreshness({ scoredHtml, currentHtml } = {}) {
+  const a = comparableText(scoredHtml);
+  const b = comparableText(currentHtml);
+  if (!a || !b) return 'unknown';
+  return a === b ? 'current' : 'stale';
+}
+
+/** Last two versions that have a score (history is oldest first, as the article-detail payload returns it). */
+export function scoreDelta(history) {
+  const rows = (Array.isArray(history) ? history : []).filter((h) => h && isNum(h.score));
+  const current = rows.length ? Number(rows[rows.length - 1].score) : null;
+  const previous = rows.length > 1 ? Number(rows[rows.length - 2].score) : null;
+  return { previous, current, delta: previous == null || current == null ? null : r1(current - previous) };
+}
+
+/** Categories that moved by at least 1 point between two stored qualities (unmeasured on either side are skipped). */
+export function categoryChanges(before, after) {
+  const out = { improved: [], declined: [] };
+  if (!before?.dimensions || !after?.dimensions) return out;
+  for (const { key, label } of DIMENSIONS) {
+    const a = before.dimensions[key]; const b = after.dimensions[key];
+    if (!isNum(a) || !isNum(b)) continue;
+    const delta = r1(Number(b) - Number(a));
+    if (delta >= 1) out.improved.push({ key, label, from: Number(a), to: Number(b), delta });
+    else if (delta <= -1) out.declined.push({ key, label, from: Number(a), to: Number(b), delta });
+  }
+  return out;
+}

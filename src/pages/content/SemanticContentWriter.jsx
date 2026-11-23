@@ -266,6 +266,11 @@ const ContentWriter = () => {
             setStudioDetailLoading(false);
         }
     }, [studioArticleId, studioProjectId]);
+    // The gauge shows the stored Studio score (never a locally invented one) once it is known.
+    useEffect(() => {
+        const stored = studioDetail?.quality?.score;
+        if (stored != null && Number.isFinite(Number(stored))) setContentScore(Math.round(Number(stored)));
+    }, [studioDetail]);
     useEffect(() => {
         if (!studioArticleId || !studioProjectId) return undefined;
         const ctrl = new AbortController();
@@ -5466,6 +5471,10 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                                 detail={studioDetail}
                                                 loading={studioDetailLoading}
                                                 error={studioDetailError}
+                                                projectId={studioProjectId}
+                                                articleId={studioArticleId}
+                                                editorHtml={content}
+                                                onDetail={setStudioDetail}
                                             />
                                         )}
                                     </div>

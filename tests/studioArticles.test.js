@@ -176,6 +176,7 @@ test('generates in batches, saves v1, scores, ends needs_review when no optimize
   assert.equal(art.slug, 'running-shoes-guide');
   assert.ok(v.score != null && art.score != null);
   assert.equal(JSON.parse(art.score_json).partial, true);
+  assert.match(JSON.parse(art.score_json).calculatedAt, /^\d{4}-\d{2}-\d{2}T/, "score_json records when it was calculated");
   const meta = JSON.parse(v.meta);
   assert.equal(meta.generation.state, 'complete');
   assert.ok(!JSON.stringify(meta.externalReferences).includes('apma.example'));

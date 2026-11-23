@@ -537,6 +537,7 @@ export async function scoreVersion({ db, env, deps = {}, userId, projectId, topi
   });
   const overall = Number(score?.overall);
   if (!Number.isFinite(overall)) throw new Error('Scoring returned no overall score.');
+  score.calculatedAt = nowOf(deps).toISOString(); // additive: lets the editor tell when a recalculation finished
   await db.update('UPDATE studio_article_versions SET score = ?, score_json = ? WHERE id = ? AND article_id = ?', [overall, JSON.stringify(score), version.id, article.id]);
   return score;
 }

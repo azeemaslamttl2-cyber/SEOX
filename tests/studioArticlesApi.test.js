@@ -497,10 +497,13 @@ test('detail: quality exposes score details and the scored version; null when th
   assert.ok(old.quality.scoredAt, 'scoredAt comes from the scored version');
   const a = db.t.articles.find((x) => x.topic_id === 2);
   const sj = JSON.parse(a.score_json);
+  sj.calculatedAt = '2026-11-23T10:00:00.000Z';
   sj.details = { entities: { total: 3, covered: ['a'], missing: ['b', 'c'] }, structure: { issues: ['No conclusion section'] }, wordCount: 400, capApplied: true };
   a.score_json = JSON.stringify(sj);
   const d = await json(await call('GET', `projectId=p1&id=${UUID(2)}`));
   assert.deepEqual(d.quality.details.entities.missing, ['b', 'c']);
   assert.equal(d.quality.capApplied, true);
+  assert.equal(d.quality.calculatedAt, '2026-11-23T10:00:00.000Z');
+  assert.equal(old.quality.calculatedAt, null);
   assert.equal(d.quality.scoredVersionId, 1);
 });

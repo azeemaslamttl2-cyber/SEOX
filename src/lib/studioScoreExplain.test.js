@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS, competitorBenchmarks, studioArticleIdFromParam } from './studioScoreExplain.js';
+import { explainScore, bandFor, SCORE_BANDS, DIMENSIONS, competitorBenchmarks, studioArticleIdFromParam, scoreFreshness, scoreDelta, categoryChanges, comparableText } from './studioScoreExplain.js';
 
 // Partial score (AI dimensions unmeasured). Effective weights sum to 100 over measured dimensions.
 // earned: entities 50*25/100=12.5, structure 80*25/100=20, grammar 90*20/100=18, keywords 70*15/100=10.5, onpage 60*15/100=9 => 70
@@ -162,4 +162,34 @@ test('competitorBenchmarks: unavailable when no competitor was analysed', () => 
 test('studioArticleIdFromParam strips the studio_ prefix and rejects everything else', () => {
   assert.equal(studioArticleIdFromParam('studio_3d5ac4d2-1d16-4dd9-81b1-8bed7b7890d3'), '3d5ac4d2-1d16-4dd9-81b1-8bed7b7890d3');
   for (const v of ['3d5ac4d2', 'article_17', 'studio_', '', null, undefined, 'studio_bad id!', 'studio_' + 'a'.repeat(40)]) assert.equal(studioArticleIdFromParam(v), null);
+});
+
+test('comparableText ignores the H1, tags, entities, case and whitespace', () => {
+  assert.equal(comparableText('<h1>Title</h1><p>Hello&nbsp;<b>World</b></p>\n<p>again</p>'), 'hello world again');
+  assert.equal(comparableText(null), '');
+});
+
+test('scoreFreshness: current / stale / unknown', () => {
+  const scored = '<h1>T</h1><p>One two three.</p>';
+  assert.equal(scoreFreshness({ scoredHtml: scored, currentHtml: '<p>One  two <i>three</i>.</p>' }), 'current');
+  assert.equal(scoreFreshness({ scoredHtml: scored, currentHtml: '<p>One two three four.</p>' }), 'stale');
+  assert.equal(scoreFreshness({ scoredHtml: '', currentHtml: '<p>x</p>' }), 'unknown');
+  assert.equal(scoreFreshness({ scoredHtml: scored }), 'unknown');
+});
+
+test('scoreDelta: last two scored versions, nulls ignored, rounded to 1 decimal', () => {
+  const rows = [{ version: 1, score: 40 }, { version: 2, score: null }, { version: 3, score: 44.26 }, { version: 4, score: 51.04 }];
+  assert.deepEqual(scoreDelta(rows), { previous: 44.26, current: 51.04, delta: 6.8 });
+  assert.deepEqual(scoreDelta([{ version: 1, score: 40 }]), { previous: null, current: 40, delta: null });
+  assert.deepEqual(scoreDelta([]), { previous: null, current: null, delta: null });
+  assert.deepEqual(scoreDelta(undefined), { previous: null, current: null, delta: null });
+});
+
+test('categoryChanges: improved and declined categories between two qualities, ignoring unmeasured and tiny moves', () => {
+  const before = { dimensions: { entities: 20, structure: 80, grammar: 70, keywords: null, onpage: 60 } };
+  const after = { dimensions: { entities: 55, structure: 60, grammar: 70.2, keywords: 40, onpage: 60 } };
+  const c = categoryChanges(before, after);
+  assert.deepEqual(c.improved.map((x) => [x.key, x.delta]), [['entities', 35]]);
+  assert.deepEqual(c.declined.map((x) => [x.key, x.delta]), [['structure', -20]]);
+  assert.deepEqual(categoryChanges(null, after), { improved: [], declined: [] });
 });
