@@ -177,6 +177,19 @@ function extractHtmlAudit(html, baseUrl, discovered) {
   const canonical = linkTags.find((attrs) =>
     String(attrs.rel || "").toLowerCase().split(/\s+/).includes("canonical")
   );
+  const htmlTag = matchTagBlocks(html, "html")[0];
+  const htmlLang = htmlTag ? String(parseAttributes(htmlTag).lang || "").trim() : "";
+  const hreflangs = linkTags
+    .filter((attrs) =>
+      String(attrs.rel || "").toLowerCase().split(/\s+/).includes("alternate") &&
+      String(attrs.hreflang || "").trim() &&
+      attrs.href
+    )
+    .map((attrs) => ({
+      lang: String(attrs.hreflang).trim(),
+      url: resolveUrl(attrs.href, baseUrl),
+    }))
+    .filter((item) => item.url);
   const robotsMeta = metaTags
     .filter((attrs) => String(attrs.name || "").toLowerCase() === "robots")
     .map((attrs) => String(attrs.content || "").toLowerCase())
@@ -239,8 +252,10 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     metaDescriptionLength: (metaDescriptions[0]?.content || "").length,
     anyDescriptionCount: descriptions.length,
     canonicalUrl: canonical?.href ? resolveUrl(canonical.href, baseUrl) : "",
+    htmlLang,
+    hreflangs,
     robotsMeta,
-    noindex: /\bnoindex\b/i.test(robotsMeta),
+    noindex:/\bnoindex\b/i.test(robotsMeta),
     nofollow: /\bnofollow\b/i.test(robotsMeta),
     ogTags,
     twitterTags,
