@@ -233,8 +233,13 @@ test("Stripe onboarding returns to the Stripe tab of the settings page", () => {
   assert.match(stripeApiSource, /\/settings\/general\?tab=stripe&stripe=refresh/);
 });
 
-test("the AI Provider tab owns exactly the three provider settings", () => {
+test("the AI Integrations tab owns exactly the provider settings", () => {
   const tab = getTab("ai-provider");
   assert.equal(tab.panel, "ai-provider");
-  assert.deepEqual(keysForTab(tab), ["ai_provider", "claude_api_key", "claude_model"]);
+  assert.deepEqual(keysForTab(tab), [
+    "ai_provider", "claude_api_key", "claude_model",
+    "openai_api_key", "openai_model", "gemini_api_key", "gemini_model",
+    "grok_api_key", "grok_model", "llama_api_key", "llama_model", "llama_host",
+    "ai_provider_state",
+  ]);
 });

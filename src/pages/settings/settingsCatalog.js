@@ -76,12 +76,12 @@ export const CREDENTIAL_SECTIONS = [
   },
   {
     id: "ai-provider",
-    title: "AI Provider",
+    title: "AI Integrations",
     description:
-      "Choose which AI provider powers every AI feature in the application, and store the Claude credentials.",
+      "Configure OpenAI, Gemini, Meta Llama, Grok, DeepSeek and Claude, test each one, and choose the single provider that powers every AI feature.",
     icon: Sparkles,
     tone: "info",
-    keys: ["ai_provider", "claude_api_key", "claude_model"],
+    keys: ["ai_provider", "claude_api_key", "claude_model", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "grok_api_key", "grok_model", "llama_api_key", "llama_model", "llama_host", "ai_provider_state"],
   },
 ];
 
@@ -148,10 +148,10 @@ export const SETTINGS_TABS = [
   },
   {
     id: "ai-provider",
-    label: "AI Provider",
+    label: "AI Integrations",
     icon: Sparkles,
     description:
-      "One setting controls which AI provider (DeepSeek or Claude) every AI feature in the application uses. Only one is active at a time.",
+      "Six AI providers, each configured and tested on its own. Exactly one is active at a time, and every AI feature in the application uses it.",
     sections: ["ai-provider"],
     panel: "ai-provider",
   },

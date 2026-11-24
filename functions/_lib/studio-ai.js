@@ -126,6 +126,7 @@ export async function callStudioAi({
       }
       try {
         const result = await callAi({
+          module: 'ai-content-studio',
           provider, apiKey, model, configuredModel: creds.model,
           system: systemText, messages, temperature: 0.3, maxTokens, json: true,
           timeoutMs: Math.min(timeoutMs, remaining), fetchImpl: doFetch,

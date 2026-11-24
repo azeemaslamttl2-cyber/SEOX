@@ -73,6 +73,7 @@ export async function callDeepSeekContent({
 
   try {
     const result = await callAi({
+      module: 'content-library',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

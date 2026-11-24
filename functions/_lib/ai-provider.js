@@ -1,6 +1,20 @@
 import { configureMysqlConnection, queryOne } from './mysql.js';
 import { getAdminSetting } from './app-settings.js';
-import { DEFAULT_MODELS, PROVIDERS } from './ai-client.js';
+import { DEFAULT_MODELS, PROVIDERS, PROVIDER_LABELS, resolveLlamaHost, setServerLlamaHost } from './ai-client.js';
+// Importing this registers the per-call usage recorder with ai-client (server side only; best effort).
+import './ai-usage.js';
+
+/**
+ * admin_settings keys for each provider that has its own credentials row. DeepSeek is special: its key is
+ * per user (deepseek_api_settings) with a server-wide env fallback, so it has no admin_settings key.
+ */
+export const PROVIDER_SETTING_KEYS = {
+  openai: { apiKey: 'openai_api_key', model: 'openai_model' },
+  gemini: { apiKey: 'gemini_api_key', model: 'gemini_model' },
+  llama: { apiKey: 'llama_api_key', model: 'llama_model', host: 'llama_host' },
+  grok: { apiKey: 'grok_api_key', model: 'grok_model' },
+  claude: { apiKey: 'claude_api_key', model: 'claude_model' },
+};
 
 /**
  * Which AI provider is active, and the credentials to call it with.
@@ -14,15 +28,17 @@ import { DEFAULT_MODELS, PROVIDERS } from './ai-client.js';
  */
 
 export function aiNotConfiguredMessage(provider) {
-  return provider === 'claude'
-    ? 'Claude API is not configured. Add the key in Settings > AI Provider.'
-    : 'DeepSeek API is not configured. Please configure it from DeepSeek Settings.';
+  if (!provider || provider === 'deepseek') {
+    return 'DeepSeek API is not configured. Please configure it from DeepSeek Settings.';
+  }
+  const label = PROVIDER_LABELS[provider] || provider;
+  return `${label} API is not configured. Add the key in Settings > AI Provider.`;
 }
 
 export async function getActiveProvider(env = process.env, deps = {}) {
   const getSetting = deps.getSetting || getAdminSetting;
   const value = String((await getSetting('ai_provider', env)) || '').trim().toLowerCase();
-  return value === 'claude' ? 'claude' : 'deepseek';
+  return PROVIDERS.includes(value) ? value : 'deepseek';
 }
 
 /** The DeepSeek key only (per-user row, then DEEPSEEK_API_KEY), regardless of which provider is active. */
@@ -48,10 +64,16 @@ export async function resolveAiCredentials(user, env = process.env, deps = {}) {
   const getSetting = deps.getSetting || getAdminSetting;
   const provider = await getActiveProvider(env, deps);
 
-  if (provider === 'claude') {
-    const apiKey = String((await getSetting('claude_api_key', env)) || '').trim();
-    const model = String((await getSetting('claude_model', env)) || '').trim() || DEFAULT_MODELS.claude;
-    return { provider, apiKey, model };
+  const keys = PROVIDER_SETTING_KEYS[provider];
+  if (keys) {
+    const apiKey = String((await getSetting(keys.apiKey, env)) || '').trim();
+    const model = String((await getSetting(keys.model, env)) || '').trim() || DEFAULT_MODELS[provider];
+    const credentials = { provider, apiKey, model };
+    if (keys.host) {
+      credentials.host = resolveLlamaHost(await getSetting(keys.host, env));
+      setServerLlamaHost(credentials.host);
+    }
+    return credentials;
   }
   return { provider, apiKey: await resolveDeepSeekKeyOnly(user, env, deps), model: DEFAULT_MODELS.deepseek };
 }
@@ -61,12 +83,23 @@ export async function resolveAiApiKey(user, env = process.env, deps = {}) {
   return (await resolveAiCredentials(user, env, deps)).apiKey;
 }
 
-/** Settings-save rule: the value must be a known provider, and Claude needs a key before it can be activated. */
-export function validateAiProviderChange({ provider, claudeKeyAvailable }) {
+/**
+ * Settings-save rule: the value must be a known provider, and every provider except DeepSeek needs a key before
+ * it can be activated. `keyAvailable` is whether the chosen provider has a key; `claudeKeyAvailable` is the
+ * older spelling of the same thing for Claude and still works.
+ */
+export function validateAiProviderChange({ provider, claudeKeyAvailable, keyAvailable }) {
   const value = String(provider || '').trim();
   if (!value) return '';
-  if (!PROVIDERS.includes(value)) return 'Active AI provider must be either deepseek or claude.';
-  if (value === 'claude' && !claudeKeyAvailable) return 'Add a Claude API key before activating Claude.';
+  if (!PROVIDERS.includes(value)) {
+    return `Active AI provider must be one of: ${PROVIDERS.join(', ')}.`;
+  }
+  if (value === 'deepseek') return '';
+  const available = value === 'claude' && keyAvailable === undefined ? claudeKeyAvailable : keyAvailable;
+  if (!available) {
+    const label = PROVIDER_LABELS[value] || value;
+    return `Add a ${label} API key before activating ${label}.`;
+  }
   return '';
 }
 

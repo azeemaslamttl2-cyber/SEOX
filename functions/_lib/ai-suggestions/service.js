@@ -67,6 +67,7 @@ export async function callDeepSeekJson(credential, messages) {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   try {
     const result = await callAi({
+      module: 'ai-suggestions',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model || DEEPSEEK_MODEL,

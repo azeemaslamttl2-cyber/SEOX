@@ -5,14 +5,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The whole point of the central AI provider setting: no feature may call an AI provider directly.
-// Only functions/_lib/ai-client.js talks to api.deepseek.com / api.anthropic.com, so the admin's
+// Only functions/_lib/ai-client.js talks to any provider host (DeepSeek, Anthropic, OpenAI, Gemini, xAI, Llama hosts), so the admin's
 // "Active AI provider" choice cannot be bypassed.
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN_DIRS = ['functions', 'src', 'app', 'server'];
 const SKIP_DIRS = new Set(['node_modules', 'seox-main', '.wrangler', 'dist', '.next']);
 const ALLOWED = new Set(['functions/_lib/ai-client.js']);
-const HOSTS = ['api.deepseek.com', 'api.anthropic.com'];
+const HOSTS = [
+  'api.deepseek.com',
+  'api.anthropic.com',
+  'api.openai.com',
+  'generativelanguage.googleapis.com',
+  'api.x.ai',
+  'api.llama.com',
+  'api.groq.com',
+  'api.together.xyz',
+];
 // deepseek_api_settings holds the per-user DeepSeek key: only its CRUD endpoint and the credential resolver read it.
 const KEY_TABLE_ALLOWED = new Set(['functions/api/deepseek-settings.js', 'functions/_lib/ai-provider.js']);
 
@@ -60,7 +69,7 @@ test('the per-user DeepSeek key table is only read by its settings endpoint and 
   assert.deepEqual(offenders, [], `key lookups that bypass ai-provider.js:\n${offenders.join('\n')}`);
 });
 
-test('the central client really contains both providers', () => {
+test('the central client really contains every provider host', () => {
   const source = fs.readFileSync(path.join(root, 'functions/_lib/ai-client.js'), 'utf8');
   for (const host of HOSTS) assert.ok(source.includes(host));
 });

@@ -60,6 +60,7 @@ export async function generateKeywordsWithDeepSeek({ apiKey, provider = "deepsee
 
   await tuneOutboundNetworking();
   const { text } = await callAi({
+    module: 'keyword-research',
     provider, apiKey, model,
     system: "You are an SEO keyword research assistant.",
     prompt,

@@ -16,6 +16,7 @@ const SYSTEM = [
 export async function callDeepSeekJson({ apiKey, provider = "deepseek", model, user, maxTokens = 4096, timeoutMs = 60000 }, fetchImpl = fetch) {
   await tuneOutboundNetworking();
   const result = await callAi({
+    module: 'keyword-ai',
     provider, apiKey, model, system: SYSTEM, prompt: user,
     temperature: 0.3, maxTokens, json: true, timeoutMs, fetchImpl,
   });

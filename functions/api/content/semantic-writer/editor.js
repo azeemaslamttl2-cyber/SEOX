@@ -846,6 +846,7 @@ async function callWriterAi(prompt, creds) {
 
   try {
     const result = await callAi({
+      module: 'semantic-writer',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

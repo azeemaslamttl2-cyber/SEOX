@@ -202,6 +202,7 @@ async function generate(extractedUrls, creds, target) {
   }
   try {
     const result = await callAi({
+      module: 'geo-llms-generator',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

@@ -22,6 +22,7 @@ const missingKeyMessage = (creds, task) =>
 async function callDeepSeek({ creds, systemInstruction, prompt, temperature = 0.7, maxTokens = 1200 }) {
   try {
     const result = await callAi({
+      module: 'gbp',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

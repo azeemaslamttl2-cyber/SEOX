@@ -272,6 +272,7 @@ async function analyzeWithAi(targetUrl, pageContent, creds) {
 
   try {
     const { text } = await callAi({
+      module: 'geo-ai-compatibility',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

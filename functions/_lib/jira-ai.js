@@ -98,6 +98,7 @@ function buildPrompt(finding, project) {
 async function callDeepSeek({ creds, prompt }) {
   try {
     const result = await callAi({
+      module: 'jira',
       provider: creds.provider,
       apiKey: creds.apiKey,
       model: creds.model,

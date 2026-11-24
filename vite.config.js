@@ -59,6 +59,7 @@ import { onRequest as screamingFrogReportDownloadOnRequest } from "./functions/a
 import { onRequest as screamingFrogUrlReportsOnRequest } from "./functions/api/tech-seo/screaming-frog/url-reports.js";
 import { onRequest as projectsOnRequest } from "./functions/api/projects.js";
 import { onRequest as generalSettingsOnRequest } from "./functions/api/settings/general.js";
+import { onRequest as aiProvidersSettingsOnRequest } from "./functions/api/settings/ai-providers.js";
 import { onRequest as publicSettingsOnRequest } from "./functions/api/settings/public.js";
 import { onRequest as projectDetailsOnRequest } from "./functions/api/project-details.js";
 import { onRequest as backlinksAnalyzeOnRequest } from "./functions/api/tech-seo/backlinks/analyze.js";
@@ -646,6 +647,7 @@ function backlinksAnalyzeApiPlugin() {
 // that serves /api/* - registered for `vite dev` AND `vite preview` (:4173).
 const SETTINGS_ROUTES = {
   "/api/settings/general": generalSettingsOnRequest,
+  "/api/settings/ai-providers": aiProvidersSettingsOnRequest,
   "/api/settings/public": publicSettingsOnRequest,
 };
 

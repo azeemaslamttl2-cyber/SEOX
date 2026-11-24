@@ -98,6 +98,7 @@ async function callActiveProvider({
 }) {
     try {
         const result = await callAi({
+          module: 'content-tools',
             provider: creds.provider,
             apiKey: creds.apiKey,
             // A model the client names is honored only if it belongs to the active provider;

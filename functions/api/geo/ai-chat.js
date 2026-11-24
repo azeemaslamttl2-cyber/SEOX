@@ -84,6 +84,7 @@ User request:
 ${message}` : message }];
   try {
     const result = await callAi({
+      module: 'geo-ai-chat',
       provider: creds.provider, apiKey: creds.apiKey, model: creds.model,
       system: SYSTEM_PROMPT, messages, temperature: 0.7, maxTokens: 4096, timeoutMs: 60000,
     });
