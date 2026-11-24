@@ -225,7 +225,7 @@ export async function analyseCollected({ seed, projectId, collected, gsc, onProg
     }
   };
   await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, batches.length) }, worker));
-  if (!analysed.length) throw new Error("DeepSeek could not analyse any keywords. Please try again.");
+  if (!analysed.length) throw new Error("AI could not analyse any keywords. Please try again.");
 
   let plan = null;
   if (!isCancelled()) {

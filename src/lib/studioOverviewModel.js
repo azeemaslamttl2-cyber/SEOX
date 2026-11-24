@@ -203,9 +203,13 @@ export function semanticToolRows(tools, total) {
 
 // ---- integrations & activity (presentation helpers) ---------------------------------------------------------
 
-/** Integration rows in display order. `ai` rows are the two AI providers; only the active one is required. */
+/** Integration rows in display order. `ai` rows are the AI providers; only the one active in Settings is required. */
 export const INTEGRATION_META = [
   { key: 'gsc', label: 'Google Search Console', icon: 'search', blurb: 'Keyword and ranking data' },
+  { key: 'openai', label: 'OpenAI', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
+  { key: 'gemini', label: 'Google Gemini', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
+  { key: 'llama', label: 'Meta Llama', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
+  { key: 'grok', label: 'Grok (xAI)', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
   { key: 'deepseek', label: 'DeepSeek AI', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
   { key: 'claude', label: 'Claude AI', icon: 'ai', blurb: 'Writing and analysis model', ai: true },
   { key: 'serp', label: 'SERP provider', icon: 'serp', blurb: 'Competitor rankings' },

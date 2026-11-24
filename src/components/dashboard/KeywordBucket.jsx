@@ -65,7 +65,7 @@ export default function KeywordBucket({ project }) {
       const message = err?.message || "Could not generate keywords.";
       setError(
         /insufficient balance|payment required/i.test(message)
-          ? "The DeepSeek account has no credit left, so AI keyword estimates can't be generated. Top up the DeepSeek balance and press Regenerate. GSC keywords also wait on DeepSeek to be judged relevant, so they stay hidden until it has credit."
+          ? "The AI provider account has no credit left, so AI keyword estimates can't be generated. Top up the provider balance and press Regenerate. GSC keywords also wait on DeepSeek to be judged relevant, so they stay hidden until it has credit."
           : message
       );
       setStatus(bucketRef.current ? "ready" : "error");
@@ -129,7 +129,7 @@ export default function KeywordBucket({ project }) {
         {isAi && bucket?.generated_at && (
           <span className="text-[11px] text-white/35">
             Generated {new Date(bucket.generated_at).toLocaleString()}
-            {bucket.saved === false ? " · not saved" : ""} · estimates by DeepSeek
+            {bucket.saved === false ? " · not saved" : ""} · AI estimates
           </span>
         )}
         {isGsc && <span className="text-[11px] text-white/35">Search Console</span>}
@@ -219,9 +219,9 @@ export default function KeywordBucket({ project }) {
             {status === "loading"
               ? "Loading keywords..."
               : status === "generating"
-                ? "Generating keywords for this project with DeepSeek..."
+                ? "Generating keywords for this project with AI..."
                 : domain
-                  ? "No AI keywords yet. Press Generate to create estimates with DeepSeek."
+                  ? "No AI keywords yet. Press Generate to create AI estimates."
                   : "Select a project with a website to generate keywords"}
           </p>
         </div>

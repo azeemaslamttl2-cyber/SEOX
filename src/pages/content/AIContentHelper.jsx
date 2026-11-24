@@ -98,7 +98,7 @@ function TopicsPanel({ keyword, content }) {
       });
       setAnswers((prev) => ({ ...prev, [topic.title]: text }));
     } catch (err) {
-      setAnswers((prev) => ({ ...prev, [topic.title]: err.message || "DeepSeek could not review this topic." }));
+      setAnswers((prev) => ({ ...prev, [topic.title]: err.message || "AI could not review this topic." }));
     } finally {
       setLoadingTopic("");
     }
@@ -158,9 +158,9 @@ function AIChatPanel({ keyword, content }) {
         context: "SEO content writing assistant chat. Give concise, practical writing and optimization advice.",
         message: clean,
       });
-      setMessages((prev) => [...prev, { role:"assistant", text:answer || "DeepSeek returned an empty response." }]);
+      setMessages((prev) => [...prev, { role:"assistant", text:answer || "The AI returned an empty response." }]);
     } catch (err) {
-      setMessages((prev) => [...prev, { role:"assistant", text:err.message || "DeepSeek could not answer right now." }]);
+      setMessages((prev) => [...prev, { role:"assistant", text:err.message || "AI could not answer right now." }]);
     } finally {
       setLoading(false);
     }
@@ -219,7 +219,7 @@ function TitleTagPanel({ keyword, content }) {
       const nextIdeas = await generateTitleIdeasDeepSeek({ keyword, content });
       if (nextIdeas.length) setIdeas(nextIdeas);
     } catch (err) {
-      setError(err.message || "DeepSeek could not generate title ideas.");
+      setError(err.message || "AI could not generate title ideas.");
     } finally {
       setLoading(false);
     }
@@ -245,7 +245,7 @@ function TitleTagPanel({ keyword, content }) {
         {title && <p className="mt-1 text-[11px] font-semibold text-slate-500">{title.length} characters</p>}
       </div>
       <button onClick={handleGenerate} disabled={loading} className="btn-generate-ai inline-flex items-center gap-2 disabled:opacity-40">
-        <Sparkles className="h-3.5 w-3.5"/>{loading ? "Generating..." : "Generate with DeepSeek"}
+        <Sparkles className="h-3.5 w-3.5"/>{loading ? "Generating..." : "Generate with AI"}
       </button>
       {error && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{error}</p>}
       <div className="flex gap-4 border-b border-slate-200 pt-2 pb-0">
@@ -285,7 +285,7 @@ function MetaDescPanel({ keyword, content }) {
       const nextIdeas = await generateMetaDescriptionsDeepSeek({ keyword, content });
       if (nextIdeas.length) setIdeas(nextIdeas);
     } catch (err) {
-      setError(err.message || "DeepSeek could not generate meta descriptions.");
+      setError(err.message || "AI could not generate meta descriptions.");
     } finally {
       setLoading(false);
     }
@@ -312,7 +312,7 @@ function MetaDescPanel({ keyword, content }) {
         {desc && <p className="mt-1 text-[11px] font-semibold text-slate-500">{desc.length} characters</p>}
       </div>
       <button onClick={handleGenerate} disabled={loading} className="btn-generate-ai inline-flex items-center gap-2 disabled:opacity-40">
-        <Sparkles className="h-3.5 w-3.5"/>{loading ? "Generating..." : "Generate with DeepSeek"}
+        <Sparkles className="h-3.5 w-3.5"/>{loading ? "Generating..." : "Generate with AI"}
       </button>
       {error && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{error}</p>}
       <div className="flex gap-4 border-b border-slate-200 pt-2 pb-0">

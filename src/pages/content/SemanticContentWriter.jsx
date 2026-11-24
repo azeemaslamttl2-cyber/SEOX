@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-d
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
+import { useActiveAi } from '../../lib/useActiveAi.js';
 import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
 import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
 import { competitorBenchmarks, gaugeValue, resolveStudioLink } from '../../lib/studioScoreExplain.js';
@@ -111,6 +112,8 @@ const ContentWriter = () => {
     const DATABASE_SAVE_DELAY = 3000;
 
     const { user } = useAuth();
+    // The one AI provider chosen in Settings > AI Integrations; this screen only names it and never selects one.
+    const activeAi = useActiveAi();
     const userId = user?.uid || user?.id;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -4839,75 +4842,19 @@ BEGIN WRITING THE ARTICLE NOW:`;
             const prompt = masterPrompt || buildMegaPrompt();
             setMegaPrompt(prompt); // Store for reference
 
-            // Try OpenAI first, then OpenRouter, then Claude, then fallback to DeepSeek Chat.
-            const openaiKey = '';
-            const openrouterKey = '';
-            const claudeKey = '';
+            // One request: the server answers it with the AI provider that is active in Settings > AI Integrations.
             let generatedText = '';
-
-            if (openaiKey) {
-                // Priority 1: OpenAI
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: openaiKey,
-                        model: 'gpt-4o',
-                        temperature: 0.7,
-                        maxTokens: 8000
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else if (openrouterKey) {
-                // Priority 2: OpenRouter
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: openrouterKey,
-                        model: 'openai/gpt-4o-mini',
-                        temperature: 0.7,
-                        maxTokens: 8000,
-                        provider: 'openrouter'
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else if (claudeKey) {
-                // Priority 3: Claude (Anthropic) - uses unified /api/openai endpoint
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: claudeKey,
-                        model: 'claude-sonnet-4-20250514',
-                        temperature: 0.7,
-                        maxTokens: 8000,
-                        provider: 'claude'
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else {
-                // Priority 4: DeepSeek Chat (server-based fallback)
-                const response = await fetch('/api/connect-deepseek', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        temperature: 0.7
-                    })
-                });
-                const data = await response.json();
-                generatedText = data.text || '';
-            }
+            const response = await fetch('/api/connect-deepseek', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    temperature: 0.7
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || data.error) throw new Error(data.error || `AI request failed (${response.status})`);
+            generatedText = data.text || '';
 
             // Convert markdown to HTML and set content
             const htmlContent = markdownToHtml(generatedText);
@@ -5815,61 +5762,32 @@ BEGIN WRITING THE ARTICLE NOW:`;
                 </div>
             )}
 
-            {/* API Status Banner */}
-            {currentStep !== 13 && !showWordCount && (() => {
-                const openaiKey = '';
-                const openrouterKey = '';
-                const claudeKey = '';
-                const hasOpenAI = !!openaiKey;
-                const hasOpenRouter = !!openrouterKey;
-                const hasClaude = !!claudeKey;
-
-                if (hasOpenAI) {
-                    return (
-                        <div className="p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-emerald-800">Using OpenAI (ChatGPT) for content generation</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-emerald-700 hover:underline">Settings</a>
+            {/* API Status Banner: names the AI provider chosen once in global settings (no per-article choice) */}
+            {currentStep !== 13 && !showWordCount && (
+                activeAi.configured ? (
+                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
+                        <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                        <div className="flex-1">
+                            <p className="text-sm font-bold text-emerald-800">
+                                Using {activeAi.label}{activeAi.model ? ` (${activeAi.model})` : ''} for content generation
+                            </p>
+                            <p className="text-xs text-emerald-700 font-medium">Chosen once for the whole application in Settings &gt; AI Integrations.</p>
                         </div>
-                    );
-                } else if (hasOpenRouter) {
-                    return (
-                        <div className="p-4 bg-blue-500/10 border border-blue-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <Sparkles className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-blue-800">Using OpenRouter for content generation</p>
-                                <p className="text-xs text-blue-700 font-medium">Add OpenAI key for ChatGPT priority</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-blue-700 hover:underline">Settings</a>
-                        </div>
-                    );
-                } else if (hasClaude) {
-                    return (
-                        <div className="p-4 bg-brand-500/10 border border-brand-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <Sparkles className="w-5 h-5 text-brand-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-brand-800">Using Claude (Anthropic) for content generation</p>
-                                <p className="text-xs text-brand-700 font-medium">Add OpenAI or OpenRouter key for higher priority</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-brand-700 hover:underline">Settings</a>
-                        </div>
-                    );
-                } else {
-                    return (
-                        <div className="api-status-amber p-4 rounded-2xl flex items-center justify-between gap-4 shadow-sm">
-                            <div className="flex items-center gap-3">
-                                <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
-                                <div>
-                                    <p className="status-title text-sm font-bold">Using DeepSeek Chat</p>
-                                    <p className="status-desc text-xs font-medium">DeepSeek API is configured server-side and ready for AI generation.</p>
-                                </div>
+                        <a href="/settings/general?tab=ai-provider" className="text-xs font-bold text-emerald-700 hover:underline">AI settings</a>
+                    </div>
+                ) : (
+                    <div className="api-status-amber p-4 rounded-2xl flex items-center justify-between gap-4 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+                            <div>
+                                <p className="status-title text-sm font-bold">{activeAi.label} is not configured</p>
+                                <p className="status-desc text-xs font-medium">Add its API key in Settings &gt; AI Integrations, or activate another provider.</p>
                             </div>
                         </div>
-                    );
-                }
-            })()}
+                        <a href="/settings/general?tab=ai-provider" className="text-xs font-bold hover:underline">AI settings</a>
+                    </div>
+                )
+            )}
 
             {/* Step Progress Bar matching EeatAudit tab buttons */}
             {(currentStep === 13 ? showProcessOnStep12 : showProcess) && (

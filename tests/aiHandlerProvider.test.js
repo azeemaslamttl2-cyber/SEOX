@@ -101,13 +101,13 @@ test('/api/openai provider "claude" works without a browser key when DeepSeek is
   assert.equal(calls[0].body.model, 'deepseek-chat');
 });
 
-test('/api/openai still requires a key for the openrouter provider', async () => {
-  const res = await runOpenai({ prompt: 'p', provider: 'openrouter' }, {});
+test('/api/openai still requires a prompt', async () => {
+  const res = await runOpenai({ provider: 'openai' }, {});
   assert.equal(res.statusCode, 400);
 });
 
-test('/api/openai provider "openai" and "gemini" are served by the single active provider, not their own key', async () => {
-  for (const provider of ['openai', 'gemini']) {
+test('/api/openai serves every provider value (even openrouter or one it never heard of) with the single active provider and ignores browser keys', async () => {
+  for (const provider of ['openai', 'gemini', 'openrouter', 'claude', 'deepseek', 'something-else']) {
     const { calls, fetchImpl } = recorder(deepseek('from the active provider'));
     const res = await runOpenai(
       { prompt: 'p', provider, apiKey: 'browser-key', model: 'gpt-4o' },

@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { defaultDb, ready } from './studio-store.js';
 import { tuneOutboundNetworking } from './google-fetch.js';
+import { PROVIDER_LABELS } from './ai-client.js';
 import {
   claimJobs, completeJob, retryJob, deadLetterJob, releaseJob, releaseStaleJobs, deadLetterExpiredJobs, parsePayload
 } from './studio-job-store.js';
@@ -40,15 +41,24 @@ export function serializeResultRef(ref) {
 }
 const OUTCOMES = new Set(['done', 'retry', 'blocked', 'awaiting', 'continue']);
 
-/** The AI provider (DeepSeek or Claude) says the account/key is unusable (no credit, bad key): retrying or moving on cannot help. */
+/**
+ * The active AI provider says the account/key is unusable (no credit, bad key): retrying or moving on cannot help.
+ * Works for every provider: the label comes from the error's provider (or the message prefix), and the class of
+ * failure from its kind ('auth' / 'quota') with the HTTP status and wording as a fallback.
+ */
 export function providerAccountMessage(error) {
   if (error?.name !== "StudioAiError") return null;
   const status = Number(error.status);
   const text = String(error.message || "");
-  if (![401, 402, 403].includes(status) && !/insufficient balance/i.test(text)) return null;
-  const label = /^claude\b/i.test(text) || error.provider === "claude" ? "Claude" : "DeepSeek";
-  const detail = text.replace(/^(DeepSeek|Claude) API error \d+:\s*/i, "").trim() || "request rejected";
-  const advice = status === 401 || status === 403 ? `Check the ${label} API key in Settings` : `Add credit to the ${label} account`;
+  const labels = Object.values(PROVIDER_LABELS);
+  const prefixed = labels.find((name) => text.toLowerCase().startsWith(name.toLowerCase()));
+  const quota = error.kind === "quota" || status === 402 || /insufficient balance|credit balance|exceeded your current quota/i.test(text);
+  const auth = error.kind === "auth" || status === 401 || status === 403;
+  if (!quota && !auth) return null;
+  const label = PROVIDER_LABELS[error.provider] || prefixed || "AI provider";
+  const prefix = new RegExp(`^(${labels.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}) API error \\d+:\\s*`, "i");
+  const detail = text.replace(prefix, "").trim() || "request rejected";
+  const advice = auth && !quota ? `Check the ${label} API key in Settings` : `Add credit to the ${label} account`;
   return `${label}: ${detail}. Studio is paused. ${advice}, then press Resume.`;
 }
 

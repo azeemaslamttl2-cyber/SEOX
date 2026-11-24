@@ -3,8 +3,8 @@
 // Integration statuses report configuration only (never keys/credentials).
 import { defaultDb, ready, isoFromSql } from './studio-store.js';
 import { assertProjectAccess } from './studio-access.js';
-import { getActiveProvider, resolveDeepSeekKeyOnly } from './ai-provider.js';
-import { DEFAULT_MODELS } from './ai-client.js';
+import { PROVIDER_SETTING_KEYS, getActiveProvider, resolveDeepSeekKeyOnly } from './ai-provider.js';
+import { DEFAULT_MODELS, PROVIDERS, PROVIDER_LABELS } from './ai-client.js';
 import { getAdminSetting } from './app-settings.js';
 import { readLastSynced } from './keyword-intelligence.js';
 
@@ -35,25 +35,29 @@ async function integrations({ db, env, deps }, userId, projectId) {
       return { status: 'error', detail: 'Could not read Search Console status', lastSyncedAt: null };
     }
   })();
-  // Both AI providers are reported on their own (key present or not, model), and the one the workflow actually
+  // Every AI provider is reported on its own (key present or not, model), and the one the workflow actually
   // calls is flagged `active`. Only presence is returned, never a key.
   const getSetting = deps.getAdminSetting || getAdminSetting;
   let activeProvider = 'deepseek';
   try { activeProvider = await getActiveProvider(env, { getSetting }); } catch { /* unreadable setting: DeepSeek is the default */ }
-  out.deepseek = await (async () => {
+  const providerStatus = async (provider) => {
+    const label = PROVIDER_LABELS[provider];
+    const active = activeProvider === provider;
     try {
-      const key = await (deps.resolveDeepSeekApiKey || resolveDeepSeekKeyOnly)({ id: userId }, env);
-      return { status: key ? 'connected' : 'not_configured', detail: key ? 'API key present' : 'No DeepSeek API key configured', model: DEFAULT_MODELS.deepseek, active: activeProvider === 'deepseek' };
-    } catch { return { status: 'error', detail: 'Could not read the DeepSeek status', model: DEFAULT_MODELS.deepseek, active: activeProvider === 'deepseek' }; }
-  })();
-  out.claude = await (async () => {
-    try {
-      const [key, model] = await Promise.all([getSetting('claude_api_key', env), getSetting('claude_model', env)]);
+      if (provider === 'deepseek') {
+        const key = await (deps.resolveDeepSeekApiKey || resolveDeepSeekKeyOnly)({ id: userId }, env);
+        return { status: key ? 'connected' : 'not_configured', detail: key ? 'API key present' : 'No DeepSeek API key configured', model: DEFAULT_MODELS.deepseek, active };
+      }
+      const keys = PROVIDER_SETTING_KEYS[provider];
+      const [key, model] = await Promise.all([getSetting(keys.apiKey, env), getSetting(keys.model, env)]);
       const hasKey = Boolean(String(key || '').trim());
-      return { status: hasKey ? 'connected' : 'not_configured', detail: hasKey ? 'API key present' : 'No Claude API key configured', model: String(model || '').trim() || DEFAULT_MODELS.claude, active: activeProvider === 'claude' };
-    } catch { return { status: 'error', detail: 'Could not read the Claude status', model: DEFAULT_MODELS.claude, active: activeProvider === 'claude' }; }
-  })();
-  out.activeAi = { provider: activeProvider, label: activeProvider === 'claude' ? 'Claude' : 'DeepSeek', model: out[activeProvider].model, status: out[activeProvider].status };
+      return { status: hasKey ? 'connected' : 'not_configured', detail: hasKey ? 'API key present' : `No ${label} API key configured`, model: String(model || '').trim() || DEFAULT_MODELS[provider], active };
+    } catch {
+      return { status: 'error', detail: `Could not read the ${label} status`, model: DEFAULT_MODELS[provider], active };
+    }
+  };
+  for (const provider of PROVIDERS) out[provider] = await providerStatus(provider);
+  out.activeAi = { provider: activeProvider, label: PROVIDER_LABELS[activeProvider], model: out[activeProvider].model, status: out[activeProvider].status };
   out.serp = await (async () => {
     try {
       const get = deps.getAdminSetting || getAdminSetting;

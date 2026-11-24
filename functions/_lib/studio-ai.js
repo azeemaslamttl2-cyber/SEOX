@@ -19,12 +19,15 @@ const BASE_SYSTEM = [
 ].join(' ');
 
 export class StudioAiError extends Error {
-  constructor(code, message, { retryable = false, status } = {}) {
+  constructor(code, message, { retryable = false, status, provider, kind } = {}) {
     super(message);
     this.name = 'StudioAiError';
     this.code = code;
     this.retryable = retryable;
     if (status !== undefined) this.status = status;
+    // Which provider failed and how ('auth' | 'quota' | 'rate_limit' | ...), so Studio can pause with a precise message.
+    if (provider) this.provider = provider;
+    if (kind) this.kind = kind;
   }
 }
 
@@ -139,9 +142,10 @@ export async function callStudioAi({
       } catch (err) {
         if (!(err instanceof AiProviderError)) throw err;
         if (err.code === 'timeout') throw new StudioAiError('timeout', redact(err.message, apiKey), { retryable: true });
-        const transient = err.details?.network === true || err.status === 429 || err.status >= 500;
+        // A 429 that means "out of quota" never clears on retry, so only plain rate limits and outages are transient.
+        const transient = err.details?.network === true || (err.status === 429 && err.kind !== 'quota') || err.status >= 500;
         if (transient && attempt < retries) { await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]); attempt += 1; continue; }
-        throw new StudioAiError('upstream', redact(err.message, apiKey), { retryable: err.retryable, ...(err.status !== undefined ? { status: err.status } : {}) });
+        throw new StudioAiError('upstream', redact(err.message, apiKey), { retryable: err.retryable, provider, kind: err.kind, ...(err.status !== undefined ? { status: err.status } : {}) });
       }
     }
   };
@@ -173,11 +177,13 @@ export async function callStudioAi({
     ok = true;
   } finally {
     if (usage.in > 0 || usage.out > 0) {
-      const price = PRICES_PER_M[provider] || PRICES_PER_M.deepseek;
-      const cost = (usage.in * price.in + usage.out * price.out) / 1e6;
+      // Only providers with a known list price get a cost estimate; for the rest it stays null rather than borrowing
+      // another provider's price and presenting it as theirs.
+      const price = PRICES_PER_M[provider];
+      const cost = price ? Number(((usage.in * price.in + usage.out * price.out) / 1e6).toFixed(6)) : null;
       await writeLedger(ledgerDb, {
         userId: user?.id, projectId, feature, units: usage.in + usage.out, provider,
-        metadata: { in: usage.in, out: usage.out, model: usedModel, cost_usd_estimate: Number(cost.toFixed(6)), ok },
+        metadata: { in: usage.in, out: usage.out, model: usedModel, cost_usd_estimate: cost, ok },
       });
     }
   }

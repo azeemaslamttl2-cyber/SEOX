@@ -73,3 +73,36 @@ test('the central client really contains every provider host', () => {
   const source = fs.readFileSync(path.join(root, 'functions/_lib/ai-client.js'), 'utf8');
   for (const host of HOSTS) assert.ok(source.includes(host));
 });
+
+// A feature must never pick a provider's credentials for itself: the only code that may name a provider's key setting
+// is the settings store, the credential resolver, the settings API and the settings catalog. Everything else asks
+// resolveAiCredentials() for "the active provider's credentials".
+const KEY_SETTING_PATTERN = /claude_api_key|openai_api_key|gemini_api_key|grok_api_key|llama_api_key|claude_model|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|XAI_API_KEY/;
+const KEY_SETTING_ALLOWED = new Set([
+  'functions/_lib/app-settings.js',
+  'functions/_lib/ai-provider.js',
+  'functions/api/settings/general.js',
+  'src/pages/settings/settingsCatalog.js',
+]);
+
+test('provider key settings are only named by the settings store, the resolver, the settings API and the catalog', () => {
+  const offenders = [];
+  for (const file of files) {
+    if (KEY_SETTING_ALLOWED.has(rel(file))) continue;
+    if (KEY_SETTING_PATTERN.test(fs.readFileSync(file, 'utf8'))) offenders.push(rel(file));
+  }
+  assert.deepEqual(offenders, [], `code that reads a provider key itself instead of using the active provider:\n${offenders.join('\n')}`);
+});
+
+test('no browser code sends a provider choice or an API key to the AI endpoints', () => {
+  const offenders = [];
+  for (const file of files) {
+    if (!rel(file).startsWith('src/')) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    // A request body that names a provider/apiKey for /api/openai, /api/deepseek or /api/connect-deepseek.
+    for (const match of source.matchAll(/fetch\(\s*['"`]\/api\/(openai|deepseek|connect-deepseek)['"`][\s\S]{0,400}?\)\s*;/g)) {
+      if (/provider\s*:|apiKey\s*:/.test(match[0])) offenders.push(`${rel(file)} -> /api/${match[1]}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `browser code choosing its own provider/key:\n${offenders.join('\n')}`);
+});

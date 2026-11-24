@@ -64,9 +64,9 @@ export async function callDeepSeekContent({
   if (!creds.apiKey) {
     throw markSafeAiError(
       new Error(
-        creds.provider === "claude"
-          ? "Claude API is not configured. Add the key in Settings > AI Provider."
-          : "DeepSeek API is not configured. Please configure it from DeepSeek Settings."
+        creds.provider === "deepseek"
+          ? "DeepSeek API is not configured. Please configure it from DeepSeek Settings."
+          : `${PROVIDER_LABELS[creds.provider] || "AI"} API is not configured. Add the key in Settings > AI Provider.`
       )
     );
   }

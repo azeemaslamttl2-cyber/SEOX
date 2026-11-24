@@ -105,7 +105,7 @@ export async function runWithAiFallback({ run, fallback, isUsable, emptyReason }
     }
     return {
       result: fallback(),
-      ai: { applied: false, reason: emptyReason || "DeepSeek returned no usable result." },
+      ai: { applied: false, reason: emptyReason || "The AI returned no usable result." },
     };
   } catch (error) {
     return {

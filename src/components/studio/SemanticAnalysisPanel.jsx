@@ -110,7 +110,7 @@ function ToolCard({ t, blocked, retrying, onRetry }) {
           )}
           {blocked && t.status !== "done" && <p className="text-sm text-white/50">Blocked until competitor research is finished.</p>}
           {!blocked && t.status === "pending" && !t.error && <p className="text-sm text-white/50">Not run yet.</p>}
-          {awaiting && <p className="text-sm text-amber-300">{NO_KEY_TEXT}. Add the key in DeepSeek Settings, then retry.</p>}
+          {awaiting && <p className="text-sm text-amber-300">{NO_KEY_TEXT}. Add the API key in Settings &gt; AI Integrations, then retry.</p>}
           {t.status === "failed" && <p className="text-sm text-rose-300">Failed: {t.error || "unknown error"}</p>}
           {t.status === "done" && <ResultView tool={t.tool} data={t.result} />}
         </div>

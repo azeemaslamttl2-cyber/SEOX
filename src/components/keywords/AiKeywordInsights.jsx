@@ -152,7 +152,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
           isCurrent() &&
           setStage(
             name === "analyse"
-              ? { label: `DeepSeek is analysing keywords (batch ${done} of ${total})`, percent: Math.round((done / total) * 100) }
+              ? { label: `AI is analysing keywords (batch ${done} of ${total})`, percent: Math.round((done / total) * 100) }
               : { label: "Building clusters and content plan", percent: 100 }
           ),
       });
@@ -237,7 +237,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
           <div>
             <h2 className="kai-title">AI Keyword Recommendations</h2>
             <p className="kai-sub">
-              Collects Google Autocomplete keywords for your seed keyword, then DeepSeek analyses intent and priority and builds clusters and a content plan.
+              Collects Google Autocomplete keywords for your seed keyword, then AI analyses intent and priority and builds clusters and a content plan.
             </p>
           </div>
         </div>
@@ -273,7 +273,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
           <AlertCircle className="h-4 w-4" aria-hidden="true" />
           <span>
             {error.message}{" "}
-            {error.settings && <Link to="/settings/deepseek">Open DeepSeek Settings</Link>}
+            {error.settings && <Link to="/settings/general?tab=ai-provider">Open AI Settings</Link>}
             {!error.settings && cleanSeed && mode === "seed" && (
               <button type="button" className="kai-link" onClick={run}>Try again</button>
             )}

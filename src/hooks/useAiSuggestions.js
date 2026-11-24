@@ -8,7 +8,7 @@ import {
 } from "../lib/aiSuggestionsApi.js";
 
 const ERROR_BY_STATUS = {
-  no_key: "DeepSeek is not configured or the saved key was rejected. Check DeepSeek Settings.",
+  no_key: "The active AI provider is not configured or its saved key was rejected. Check Settings > AI Integrations.",
   busy: "An analysis is already running for this module.",
   rate_limited: "Too many requests. Try again later.",
   invalid_output: "The AI returned an unusable answer. Try again.",

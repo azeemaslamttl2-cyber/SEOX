@@ -57,7 +57,7 @@ function Row({ row, fmt }) {
   );
 }
 
-/** Services the workflow depends on, including which AI provider (DeepSeek / Claude) is in use. */
+/** Services the workflow depends on, including which AI provider is in use. */
 export default function StudioIntegrationsPanel({ integrations, fmt }) {
   const rows = integrationRows(integrations);
   const summary = integrationSummary(rows);

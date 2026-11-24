@@ -222,7 +222,7 @@ test('integrationRows lists Claude beside DeepSeek and flags the provider in use
     claude: { status: 'connected', model: 'claude-sonnet-5-5', active: true },
     serp: { status: 'connected' },
   });
-  assert.deepEqual(rows.map((r) => r.key), ['gsc', 'deepseek', 'claude', 'serp', 'cms']);
+  assert.deepEqual(rows.map((r) => r.key), ['gsc', 'openai', 'gemini', 'llama', 'grok', 'deepseek', 'claude', 'serp', 'cms']);
   assert.equal(rows.find((r) => r.key === 'claude').active, true);
   assert.equal(rows.find((r) => r.key === 'claude').model, 'claude-sonnet-5-5');
   assert.equal(rows.find((r) => r.key === 'cms').status, 'not_configured'); // missing entry is honest, not "connected"
@@ -234,6 +234,9 @@ test('integrationRows lists Claude beside DeepSeek and flags the provider in use
   const gap = integrationRows({ gsc: { status: 'connected' }, deepseek: { status: 'not_configured', active: false }, claude: { status: 'not_configured', active: true }, serp: { status: 'connected' }, cms: { status: 'connected' } });
   assert.equal(integrationSummary(gap).allReady, false);
   assert.deepEqual(integrationSummary(undefined), { connected: 0, total: 0, allReady: false });
+  // any provider can be the active one, and then it (and only it) is required
+  const grok = integrationRows({ gsc: { status: 'connected' }, grok: { status: 'connected', model: 'grok-4', active: true }, deepseek: { status: 'not_configured', active: false }, serp: { status: 'connected' }, cms: { status: 'connected' } });
+  assert.deepEqual(integrationSummary(grok), { connected: 4, total: 4, allReady: true });
 });
 
 test('relativeTime and activityTone', async () => {

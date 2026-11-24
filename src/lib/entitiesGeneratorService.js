@@ -20,7 +20,7 @@ export const MAX_KEYWORDS = 50;
 export const MAX_KEYWORD_LENGTH = 200;
 export const MAX_KEYWORDS_INPUT_LENGTH = 10_000;
 export const AI_FALLBACK_MESSAGE =
-  "DeepSeek could not generate entities. Showing local fallback results.";
+  "AI could not generate entities. Showing local fallback results.";
 
 function validationError(message, field = "keywords") {
   const error = new Error(message);
@@ -127,7 +127,7 @@ export async function generateEntityGroups({ keywords, apiKey } = {}) {
     groups = normalizeEntityGroups(generated);
     if (!groups.length) {
       groups = normalizeEntityGroups(generateEntitiesForKeywords(raw));
-      ai = { applied: false, reason: "DeepSeek returned no usable entities." };
+      ai = { applied: false, reason: "The AI returned no usable entities." };
     }
   } catch (error) {
     groups = normalizeEntityGroups(generateEntitiesForKeywords(raw));
