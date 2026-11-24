@@ -205,11 +205,13 @@ def analyze_text(text, nlp=None, keyword=None, options=None):
 
     # ---- spaCy linguistic section ----
     pos_counts, lemma_counts, noun_phrases, relations = {}, Counter(), Counter(), Counter()
+    lemma_pos = {}  # lemma -> Counter of the POS tags it was seen with (the most common one is reported)
     if doc is not None:
         pos_counts = dict(Counter(t.pos_ for t in doc if not t.is_space and not t.is_punct))
         for t in doc:
             if t.is_alpha and not t.is_stop and len(t.text) > 1 and t.pos_ in ("NOUN", "VERB", "ADJ", "PROPN"):
                 lemma_counts[t.lemma_.lower()] += 1
+                lemma_pos.setdefault(t.lemma_.lower(), Counter())[t.pos_] += 1
         for chunk in doc.noun_chunks:
             words = [w for w in chunk if not w.is_stop and not w.is_punct]
             if words:
@@ -236,7 +238,10 @@ def analyze_text(text, nlp=None, keyword=None, options=None):
         "keyword": keyword_stats,
         "questions": questions,
         "pos": pos_counts,
-        "lemmas": [{"lemma": w, "count": c, "percent": _pct(c, lemma_total)} for w, c in lemma_counts.most_common(top)],
+        "lemmas": [
+            {"lemma": w, "count": c, "percent": _pct(c, lemma_total), "pos": lemma_pos[w].most_common(1)[0][0]}
+            for w, c in lemma_counts.most_common(top)
+        ],
         "nounPhrases": [{"phrase": p, "count": c} for p, c in noun_phrases.most_common(top)],
         "relations": [
             {"subject": s, "predicate": v, "object": o, "count": c} for (s, v, o), c in relations.most_common(top)

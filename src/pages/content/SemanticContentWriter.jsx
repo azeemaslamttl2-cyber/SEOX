@@ -1,9 +1,13 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { useActiveAi } from '../../lib/useActiveAi.js';
+import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
+import {
+    fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
+} from '../../lib/writerNlp.js';
 import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
 import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
 import { competitorBenchmarks, gaugeValue, resolveStudioLink } from '../../lib/studioScoreExplain.js';
@@ -2626,47 +2630,102 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Step 4: Keyword Research - Full Implementation
     const [isLoadingKeywords, setIsLoadingKeywords] = useState({});
 
-    // Extract entities from competitor content (improved prompt)
+    // ───────────────────────────── Real NLP research (spaCy + NLTK + Hugging Face) ─────────────────────────────
+    // One server-side extraction over the competitor pages fills Entities, N-Grams, NLP Keywords, Skip-Grams and the
+    // auto-suggest candidates together. Results are stored per article and flow through the same lists, exclusions and
+    // Mega Prompt as before. The AI provider is not involved in extraction; it only writes the article.
+    const nlpProjectId = selectedProject?.id || selectedProject?.project_id || null;
+    const nlpSources = useMemo(
+        () => splitCompetitorSources({ competitorContent, manualCompetitorContent, outlines: extractedOutlines }),
+        [competitorContent, manualCompetitorContent, extractedOutlines]
+    );
+    const nlpCurrentFingerprint = useMemo(() => nlpFingerprint(mainKeyword, nlpSources), [mainKeyword, nlpSources]);
+    const [nlp, setNlp] = useState({ status: 'idle', results: null, progress: null, error: null, version: null, completedAt: null, fingerprint: null });
+    const [aiFallback, setAiFallback] = useState({});
+    const nlpRunRef = useRef(null);
+    const nlpStale = ['completed', 'partial'].includes(nlp.status) && Boolean(nlp.fingerprint) && nlp.fingerprint !== nlpCurrentFingerprint;
+
+    const applyNlpState = (state, fp) => setNlp({
+        status: state.status, results: state.results || null, progress: state.progress || null, error: state.error || null,
+        version: state.version || null, completedAt: state.completedAt || null, fingerprint: fp,
+    });
+    const fingerprintKey = (articleId) => `nlpFingerprint:${articleId}`;
+
+    // Reopening an article shows its last stored extraction (and resumes one that was still running).
+    useEffect(() => {
+        if (!nlpProjectId || !currentArticleId) return undefined;
+        let cancelled = false;
+        (async () => {
+            try {
+                let state = await fetchNlpResults({ projectId: nlpProjectId, articleId: currentArticleId });
+                if (cancelled || state.status === 'not_started') return;
+                let fp = null;
+                try { fp = localStorage.getItem(fingerprintKey(currentArticleId)); } catch { /* storage unavailable */ }
+                applyNlpState(state, fp);
+                if (state.status === 'processing') {
+                    state = await waitForNlp({ projectId: nlpProjectId, articleId: currentArticleId, onUpdate: (s) => !cancelled && applyNlpState(s, fp) });
+                    if (!cancelled) applyNlpState(state, fp);
+                }
+            } catch { /* no stored extraction yet, or offline: the step simply shows "Not started" */ }
+        })();
+        return () => { cancelled = true; };
+    }, [nlpProjectId, currentArticleId]);
+
+    const runNlp = (force = false) => {
+        if (nlpRunRef.current) return nlpRunRef.current;
+        const run = (async () => {
+            const keyword = (mainKeyword || '').trim();
+            const fail = (message) => { setNlp((p) => ({ ...p, status: 'failed', error: message })); return null; };
+            if (!nlpProjectId) return fail('Select a project first: the NLP research is stored per project.');
+            if (!keyword) return fail('Enter the main keyword first.');
+            if (!nlpSources.length) return fail('There is no competitor content to analyse yet. Extract or paste competitor content first.');
+            const articleId = currentArticleId || `article_${Date.now()}`;
+            if (!currentArticleId) setCurrentArticleId(articleId);
+            const fp = nlpFingerprint(keyword, nlpSources);
+            try {
+                setNlp((p) => ({ ...p, status: 'processing', error: null, progress: { done: 0, total: nlpSources.length } }));
+                await startNlpExtraction({ projectId: nlpProjectId, articleId, keyword, sources: nlpSources, force });
+                try { localStorage.setItem(fingerprintKey(articleId), fp); } catch { /* storage unavailable */ }
+                const final = await waitForNlp({ projectId: nlpProjectId, articleId, onUpdate: (s) => setNlp((p) => ({ ...p, status: s.status, progress: s.progress || p.progress })) });
+                applyNlpState(final, fp);
+                if (final.results) {
+                    const lists = keywordDataFromResults(final.results);
+                    setKeywordData((prev) => ({ ...prev, ...lists }));
+                    setAiFallback({});
+                }
+                return final.results || null;
+            } catch (error) {
+                return fail(error?.message || 'The NLP analysis failed.');
+            }
+        })();
+        nlpRunRef.current = run;
+        run.finally(() => { nlpRunRef.current = null; });
+        return run;
+    };
+
+    const nlpBlockedReason = !nlpProjectId ? 'Select a project first.' : !mainKeyword?.trim() ? 'Enter the main keyword first.'
+        : !nlpSources.length ? 'Extract or paste competitor content first (Competitor Content step).' : null;
+
+    const renderNlpPanel = (kind) => (
+        <NlpResearchPanel
+            kind={kind}
+            nlp={{ ...nlp, stale: nlpStale }}
+            canRun={!nlpBlockedReason}
+            blockedReason={nlpBlockedReason}
+            onRun={runNlp}
+            isExcluded={(category, item) => excludedItems[category]?.has(item)}
+            onToggleExclude={toggleExclusion}
+            checked={checkedKeywords}
+            onToggleChecked={(kw) => toggleKeywordCheck(kw)}
+            notice={aiFallback[kind] && !nlp.results ? 'These were generated by AI from the topic alone, because there was no competitor content to analyse. They are not NLP-extracted. Add competitor content and run the NLP analysis for real extraction.' : null}
+        />
+    );
+
+    // Extract entities from competitor content: spaCy NER + Hugging Face token classification (server-side NLP).
     const fetchCompetitorEntities = async () => {
-        if (!competitorContent && Object.keys(extractedOutlines).length === 0) return;
+        if (!nlpSources.length) return;
         setIsLoadingKeywords(prev => ({ ...prev, entities: true }));
-        try {
-            // Use actual competitor content if available, fallback to outlines
-            const textToAnalyze = competitorContent ||
-                Object.values(extractedOutlines).map(o => o.headings.map(h => h.text).join(' ')).join(' ');
-
-            const response = await fetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `You are an expert NLP entity extractor. Extract ALL named entities from the following content. Be comprehensive and thorough.
-
-Categories to extract:
-- People (names, titles, experts)
-- Organizations (companies, brands, institutions)
-- Places (locations, countries, cities)
-- Products (tools, software, items)
-- Concepts (technical terms, methodologies, theories)
-- Events (conferences, releases, milestones)
-
-Content to analyze:
-"""
-${textToAnalyze.slice(0, 8000)}
-"""
-
-Return JSON: {"entities": ["entity1", "entity2", ...]}
-Extract at least 30-50 entities if the content supports it.`,
-                    responseMimeType: 'application/json'
-                })
-            });
-            const data = await response.json();
-            const parsed = JSON.parse(data.text);
-            // Deduplicate entities case-insensitively
-            const uniqueEntities = [...new Map(
-                (parsed.entities || []).map(e => [e.toLowerCase().trim(), e])
-            ).values()];
-            setKeywordData(prev => ({ ...prev, competitorEntities: uniqueEntities }));
-        } catch (e) { console.error(e); }
+        await runNlp(false);
         setIsLoadingKeywords(prev => ({ ...prev, entities: false }));
     };
 
@@ -2700,38 +2759,11 @@ Return JSON: {"entities": ["entity1", "entity2", ...]}`,
         setIsLoadingKeywords(prev => ({ ...prev, aiEntities: false }));
     };
 
-    // Extract N-Grams from competitor content (3-4 word phrases)
+    // Extract n-grams from the competitor content with NLTK (server-side NLP): real counts and page coverage.
     const fetchCompetitorNgrams = async () => {
-        if (!competitorContent && Object.keys(extractedOutlines).length === 0) return;
+        if (!nlpSources.length) return;
         setIsLoadingKeywords(prev => ({ ...prev, competitorNgrams: true }));
-        try {
-            const textToAnalyze = competitorContent ||
-                Object.values(extractedOutlines).map(o => o.headings.map(h => h.text).join(' ')).join(' ');
-
-            const response = await fetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `Extract meaningful 3-4 word phrases (n-grams) from the following content. These should be actual phrases used in the content, not generated.
-
-Content:
-"""
-${textToAnalyze.slice(0, 8000)}
-"""
-
-Extract 30-50 meaningful phrases that:
-- Are 3-4 words long
-- Represent key concepts or ideas
-- Would be useful for SEO optimization
-
-Return JSON: {"ngrams": ["phrase 1", "phrase 2", ...]}`,
-                    responseMimeType: 'application/json'
-                })
-            });
-            const data = await response.json();
-            const parsed = JSON.parse(data.text);
-            setKeywordData(prev => ({ ...prev, competitorNgrams: parsed.ngrams || [] }));
-        } catch (e) { console.error(e); }
+        await runNlp(false);
         setIsLoadingKeywords(prev => ({ ...prev, competitorNgrams: false }));
     };
 
@@ -2848,7 +2880,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
     };
 
 
-    const fetchNLPKeywords = async () => {
+    // Used only when there is no competitor text at all (labelled in the step as AI-generated, not NLP-extracted).
+    const fetchNLPKeywordsAi = async () => {
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: true }));
         try {
@@ -2867,7 +2900,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: false }));
     };
 
-    const fetchSkipGrams = async () => {
+    // Used only when there is no competitor text at all (labelled in the step as AI-generated, not NLP-extracted).
+    const fetchSkipGramsAi = async () => {
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, skipGrams: true }));
         try {
@@ -2890,6 +2924,30 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
             const parsed = JSON.parse(data.text);
             setKeywordData(prev => ({ ...prev, skipGrams: parsed.skipGrams || [] }));
         } catch (e) { console.error(e); }
+        setIsLoadingKeywords(prev => ({ ...prev, skipGrams: false }));
+    };
+
+    // NLP keywords: spaCy noun phrases + lemmas with POS, ranked by competitor coverage (server-side NLP).
+    const fetchNLPKeywords = async () => {
+        if (!mainKeyword) return;
+        if (!nlpSources.length) {
+            setAiFallback((prev) => ({ ...prev, keywords: true }));
+            return fetchNLPKeywordsAi();
+        }
+        setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: true }));
+        await runNlp(false);
+        setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: false }));
+    };
+
+    // Skip-grams: NLTK skip-gram counts over the competitor pages (server-side NLP).
+    const fetchSkipGrams = async () => {
+        if (!mainKeyword) return;
+        if (!nlpSources.length) {
+            setAiFallback((prev) => ({ ...prev, skipGrams: true }));
+            return fetchSkipGramsAi();
+        }
+        setIsLoadingKeywords(prev => ({ ...prev, skipGrams: true }));
+        await runNlp(false);
         setIsLoadingKeywords(prev => ({ ...prev, skipGrams: false }));
     };
 
@@ -2979,6 +3037,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         Generate AI Entities
                     </button>
                 </div>
+
+                {renderNlpPanel('entities')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click an entity to exclude it from the mega prompt
@@ -3114,6 +3174,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         Unique N-Grams
                     </button>
                 </div>
+
+                {renderNlpPanel('ngrams')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click an n-gram to exclude it from the mega prompt
@@ -3285,8 +3347,10 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     className="w-full py-4 bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.nlpKeywords ? <Loader2 className="w-5 h-5 animate-spin" /> : <Brain className="w-5 h-5" />}
-                    Generate NLP Keywords
+                    Extract NLP Keywords (spaCy + NLTK)
                 </button>
+
+                {renderNlpPanel('keywords')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click a keyword to exclude it • <Check className="w-3 h-3 text-emerald-600" /> All included by default
@@ -3348,8 +3412,10 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     className="w-full py-4 bg-gradient-to-r from-rose-600 to-amber-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.skipGrams ? <Loader2 className="w-5 h-5 animate-spin" /> : <Type className="w-5 h-5" />}
-                    Generate Skip-Gram Words
+                    Extract Skip-Gram Words (NLTK)
                 </button>
+
+                {renderNlpPanel('skipGrams')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click a word pair to exclude it • <Check className="w-3 h-3 text-rose-600" /> All included by default
@@ -3580,6 +3646,9 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         </div>
                     )}
                 </div>
+
+                {/* Suggestions derived from the competitor content by NLP (live Google suggestions are merged in by the server) */}
+                {renderNlpPanel('suggestions')}
 
                 {/* AI Features Section */}
                 {allAutoSuggestKeywords.length > 0 && (

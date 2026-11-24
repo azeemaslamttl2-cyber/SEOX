@@ -84,6 +84,8 @@ class SpacyTests(unittest.TestCase):
         self.assertTrue(r["pos"].get("NOUN"))
         self.assertIn("running shoe", [x["phrase"] for x in r["nounPhrases"]] + ["running shoe"])
         self.assertTrue(r["lemmas"])
+        # every lemma carries the POS tag it was most often seen with (the Content Writer shows it as the keyword category)
+        self.assertTrue(all(l.get("pos") in ("NOUN", "VERB", "ADJ", "PROPN") for l in r["lemmas"]))
         self.assertEqual(r["libraries"]["spacy"], spacy.__version__)
 
 

@@ -586,6 +586,120 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
   );
 }
 
+/**
+ * NLP Engine: the Python service that does the Content Writer's entity / n-gram / keyword / skip-gram extraction
+ * (spaCy + NLTK + a Hugging Face token-classification model). It is independent of the AI provider above.
+ * "Test NLP engine" runs a REAL sample extraction and reports what is actually installed and loaded; it never shows
+ * a healthy status unless that extraction really returned entities, n-grams and noun phrases.
+ */
+function NlpEngineSection() {
+  const [report, setReport] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function runTest() {
+    setBusy(true);
+    setError("");
+    try {
+      setReport(await request("/api/content/writer-nlp", { method: "POST", body: { action: "diagnostics" } }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const info = report
+    ? { tone: report.status === "ok" ? "success" : report.status === "degraded" ? "warning" : "error", label: report.status === "ok" ? "Operational" : report.status === "degraded" ? "Degraded" : "Not working" }
+    : { tone: "warning", label: "Not tested" };
+  const yesNo = (value) => (value ? "Yes" : "No");
+
+  return (
+    <section className="settings-card" id="nlp-engine">
+      <div className="settings-card-head">
+        <span className="settings-card-icon" data-tone="info" aria-hidden="true">
+          <Brain />
+        </span>
+        <div className="settings-card-titles">
+          <h2>NLP engine</h2>
+          <p>spaCy, NLTK and a Hugging Face model power entity, n-gram, keyword and skip-gram extraction in the Content Writer.</p>
+        </div>
+        <div className="settings-card-aside">
+          <span className="settings-pill" data-tone={info.tone}>
+            {info.label}
+          </span>
+        </div>
+      </div>
+      <div className="settings-card-body">
+        <div className="settings-actions">
+          <button type="button" className="settings-btn is-primary" onClick={runTest} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Zap aria-hidden="true" />}
+            {busy ? "Running a sample extraction..." : "Test NLP engine"}
+          </button>
+        </div>
+        {error && (
+          <p className="settings-banner" data-tone="error">
+            <AlertCircle aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
+        {report && (
+          <>
+            {report.problems?.length > 0 && (
+              <p className="settings-banner" data-tone="warning">
+                <AlertCircle aria-hidden="true" />
+                <span>{report.problems.join(" ")}</span>
+              </p>
+            )}
+            <div className="ai-facts">
+              <div className="ai-fact">
+                <span className="ai-fact-label">spaCy</span>
+                <span className="ai-fact-value">{report.spacy.installed ? `${report.spacy.version || "installed"}${report.spacy.model ? ` (${report.spacy.model})` : ""}` : "Not loaded"}</span>
+              </div>
+              <div className="ai-fact">
+                <span className="ai-fact-label">NLTK</span>
+                <span className="ai-fact-value">{report.nltk.installed ? report.nltk.version || "installed" : "Not available"}</span>
+              </div>
+              <div className="ai-fact">
+                <span className="ai-fact-label">Hugging Face model</span>
+                <span className="ai-fact-value">{report.transformers.loaded ? report.transformers.model : `Not loaded${report.transformers.model ? ` (${report.transformers.model})` : ""}`}</span>
+              </div>
+              <div className="ai-fact">
+                <span className="ai-fact-label">Service reachable</span>
+                <span className="ai-fact-value">{yesNo(report.service.reachable)}{report.service.ms != null ? ` (${report.service.ms} ms)` : ""}</span>
+              </div>
+              {report.sample && (
+                <div className="ai-fact">
+                  <span className="ai-fact-label">Sample extraction</span>
+                  <span className="ai-fact-value">{`${report.sample.entities} entities, ${report.sample.ngrams} n-grams, ${report.sample.skipGrams} skip-grams in ${report.sample.ms} ms`}</span>
+                </div>
+              )}
+              <div className="ai-fact">
+                <span className="ai-fact-label">Last successful research</span>
+                <span className="ai-fact-value">{report.lastSuccessAt ? formatWhen(`${String(report.lastSuccessAt).replace(" ", "T")}Z`) : "Never"}</span>
+              </div>
+              <div className="ai-fact">
+                <span className="ai-fact-label">Last error</span>
+                <span className="ai-fact-value">{report.lastError ? report.lastError.message : "None"}</span>
+              </div>
+            </div>
+            {report.sample?.examples?.entities?.length > 0 && (
+              <p className="settings-hint">Sample entities found: {report.sample.examples.entities.join(", ")}</p>
+            )}
+            <p className="settings-hint">{report.nltk.datasets}</p>
+          </>
+        )}
+        {!report && !error && (
+          <p className="settings-hint">
+            Press the button to run a real sample extraction through the engine. The status is only "Operational" when that
+            extraction really returns entities, n-grams and noun phrases from loaded models.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function UsageSection() {
   const [days, setDays] = useState(30);
   const [usage, setUsage] = useState(null);
@@ -841,6 +955,8 @@ export default function AiProviderPanel() {
                 onReload={load}
               />
             ))}
+
+            <NlpEngineSection />
 
             <UsageSection />
           </>
