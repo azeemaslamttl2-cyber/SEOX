@@ -5,6 +5,8 @@ import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.j
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { useActiveAi } from '../../lib/useActiveAi.js';
 import { readAiError } from '../../lib/aiRequest.js';
+import { articlePlainText, canFinishArticle, deriveTitleFromContent, titleForFinish } from '../../lib/articleTitle.js';
+import { localKeywordScore } from '../../lib/articleScore.js';
 import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
 import {
     applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
@@ -122,6 +124,9 @@ const ContentWriter = () => {
     // The last AI request that the provider refused (no credit, bad key, rate limit...). Shown as an alert instead of
     // leaving the button looking dead; cleared by the next AI request that succeeds.
     const [aiError, setAiError] = useState(null);
+    // What really happened to the last save of this article (idle | saving | saved | error). The footer used to claim
+    // "Auto-saved" unconditionally, which hid a failed save.
+    const [saveStatus, setSaveStatus] = useState({ state: 'idle' });
     const aiFetch = async (url, init) => {
         const response = await fetch(url, init);
         const message = await readAiError(response);
@@ -470,12 +475,17 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (!userId || !articleId) return;
         if (articleStateSaveTimerRef.current) clearTimeout(articleStateSaveTimerRef.current);
         articleStateSaveTimerRef.current = setTimeout(async () => {
+            setSaveStatus({ state: 'saving' });
             try {
                 await updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: stateData });
+                setSaveStatus({ state: 'saved', at: new Date() });
                 // Opened from AI Content Studio: hand the saved edit back (fire-and-forget, errors swallowed).
                 const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
                 if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
-            } catch (e) { console.error('Error saving article state to local database:', e); }
+            } catch (e) {
+                console.error('Error saving article state to local database:', e);
+                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
+            }
         }, DATABASE_SAVE_DELAY);
     }, [userId]);
 
@@ -595,13 +605,14 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     };
 
     // Save per-article state (called on article switch or periodically)
-    const collectArticleState = () => ({
+    const collectArticleState = (overrides = {}) => ({
         currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
         competitorContent, keywordData,
         excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
         selectedRules, aiInstructions, articleTitle, content, contentScore,
         autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
-        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts
+        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts,
+        ...overrides
     });
 
     // Saves the editor text to the server right now (instead of after the 3s debounce) so a score recalculation
@@ -680,6 +691,31 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Go back to articles dashboard
     const goToLanding = () => {
         if (currentArticleId) saveArticleState(currentArticleId);
+        navigate('/content/semantic-writer');
+    };
+
+    // Finish Article. Works for a generated article AND one written outside the app and pasted in (for example from the
+    // Mega Prompt while the AI provider is unavailable): the title falls back to the article's own first heading.
+    // The article is saved immediately and we only leave the page once that succeeded, so a failed save never loses text.
+    const finishArticle = async () => {
+        const title = titleForFinish({ articleTitle, content, mainKeyword });
+        if (!title) return;
+        if (!articleTitle.trim()) setArticleTitle(title);
+        if (currentArticleId) {
+            if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
+            const finalState = collectArticleState({ articleTitle: title });
+            setSaveStatus({ state: 'saving' });
+            try {
+                await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: finalState });
+                setSaveStatus({ state: 'saved', at: new Date() });
+            } catch (e) {
+                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
+                return; // stay here: the article is still on screen and nothing has been lost
+            }
+            try { sessionStorage.setItem(`contentWriter_${currentArticleId}`, JSON.stringify(finalState)); } catch (e) { /* storage unavailable */ }
+            const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
+            if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
+        }
         navigate('/content/semantic-writer');
     };
 
@@ -3544,6 +3580,18 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
     // Get all keywords as flat list
     const allAutoSuggestKeywords = Object.values(autoSuggestKeywords).flat().filter((kw, i, arr) => arr.indexOf(kw) === i).sort();
 
+    // Generation is what normally sets the score, so an article written outside the app and pasted in would stay at 0.
+    // Score it once, the same way generation does, as soon as it has enough text. Articles that already have a score (and
+    // Studio articles, which keep the Studio engine's own score) are left alone.
+    useEffect(() => {
+        if (studioArticleId || contentScore > 0) return undefined;
+        const timer = setTimeout(() => {
+            const score = localKeywordScore(articlePlainText(content), allAutoSuggestKeywords);
+            if (score > 0) setContentScore(score);
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [content, contentScore, studioArticleId]);
+
     // AI Pick relevant keywords
     const pickAIKeywords = async () => {
         if (allAutoSuggestKeywords.length === 0) return;
@@ -5439,7 +5487,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                         {/* Feedback banner */}
                         <div className="flex items-center gap-2 px-4 py-2.5 bg-brand-500/10 text-brand-300 text-xs border-b border-brand-500/20">
                             <AlertCircle className="w-4 h-4 text-brand-400 flex-shrink-0" />
-                            <span>AI will generate SEO-optimized content using all your collected data. Click "View Prompt" to see what's being sent.</span>
+                            <span>AI will generate SEO-optimized content using all your collected data. Click "View Prompt" to see what's being sent. If AI is unavailable, copy that prompt, write the article anywhere and paste it below: it saves automatically and you can still Finish Article.</span>
                         </div>
 
                         {/* Article Title */}
@@ -5448,7 +5496,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 type="text"
                                 value={articleTitle}
                                 onChange={(e) => setArticleTitle(e.target.value)}
-                                placeholder="Article Title..."
+                                placeholder="Article Title... (taken from your first heading if left empty)"
                                 className="scw-title-input"
                             />
                         </div>
@@ -5462,7 +5510,14 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 isUserInputRef.current = true;
                                 setContent(e.currentTarget.innerHTML);
                             }}
-                            onBlur={saveSelection}
+                            onBlur={(e) => {
+                                saveSelection(e);
+                                // A pasted article has no AI-set title: take it from the article's own first heading (text is not changed).
+                                if (!articleTitle.trim()) {
+                                    const derived = deriveTitleFromContent(content);
+                                    if (derived) setArticleTitle(derived);
+                                }
+                            }}
                             onSelect={saveSelection}
                             onMouseUp={saveSelection}
                             onKeyUp={saveSelection}
@@ -5476,7 +5531,28 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 <span className="scw-dot" />
                                 Connected • Editing Mode
                             </div>
-                            <span className="scw-foot-note">Auto-saved to local database</span>
+                            <span className="scw-foot-note" role="status">
+                                {saveStatus.state === 'saving' && 'Saving...'}
+                                {saveStatus.state === 'saved' && `Saved at ${saveStatus.at.toLocaleTimeString()}`}
+                                {saveStatus.state === 'idle' && 'Saves automatically as you edit'}
+                                {saveStatus.state === 'error' && (
+                                    <>
+                                        <span className="text-red-600 font-semibold">Not saved: {saveStatus.message}</span>{' '}
+                                        <button
+                                            type="button"
+                                            className="underline font-semibold"
+                                            onClick={() => {
+                                                setSaveStatus({ state: 'saving' });
+                                                flushStudioEditorSave()
+                                                    .then(() => setSaveStatus({ state: 'saved', at: new Date() }))
+                                                    .catch((err) => setSaveStatus({ state: 'error', message: err?.message || 'Could not reach the server.' }));
+                                            }}
+                                        >
+                                            Retry
+                                        </button>
+                                    </>
+                                )}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -6048,8 +6124,8 @@ BEGIN WRITING THE ARTICLE NOW:`;
                     </button>
                 )}
                 <button
-                    onClick={currentStep === 13 && !showWordCount ? goToLanding : nextStep}
-                    disabled={(currentStep === 13 && !showWordCount && !articleTitle.trim()) || (!showWordCount && currentStep !== 13 && !isStepComplete(currentStep))}
+                    onClick={currentStep === 13 && !showWordCount ? finishArticle : nextStep}
+                    disabled={(currentStep === 13 && !showWordCount && !canFinishArticle({ articleTitle, content, mainKeyword })) || (!showWordCount && currentStep !== 13 && !isStepComplete(currentStep))}
                     className="ui-button ui-button-primary scw-nav-btn"
                 >
                     {currentStep === 13 && !showWordCount ? 'Finish Article' : showWordCount && writerMode === 'quick' ? 'Start Writing' : 'Next Step'}

@@ -206,3 +206,20 @@ test('every AI request in the Content Writer goes through aiFetch, so a refused 
   assert.match(source, /role="alert"[\s\S]{0,400}The AI request to \{activeAi\.label\} failed/);
   assert.match(source, /import \{ readAiError \} from '\.\.\/\.\.\/lib\/aiRequest\.js'/);
 });
+
+test('the Content Writer can finish a hand-written article when the AI provider is unavailable', () => {
+  const source = fs.readFileSync(new URL('../src/pages/content/SemanticContentWriter.jsx', import.meta.url), 'utf8');
+  // Finish no longer needs an AI-set title: it needs a title OR article text one can be derived from
+  assert.match(source, /disabled=\{\(currentStep === 13 && !showWordCount && !canFinishArticle\(\{ articleTitle, content, mainKeyword \}\)\)/);
+  assert.doesNotMatch(source, /disabled=\{\(currentStep === 13 && !showWordCount && !articleTitle\.trim\(\)\)/);
+  // ...and it saves immediately and only leaves once that worked
+  const finish = source.slice(source.indexOf('const finishArticle = async'), source.indexOf("navigate('/content/semantic-writer');\n    };", source.indexOf('const finishArticle = async')));
+  assert.ok(finish.includes('await updateContentWriterProfile'), 'saves now, not after a debounce');
+  assert.ok(finish.indexOf('await updateContentWriterProfile') < finish.length && /catch \(e\) \{[\s\S]*return;/.test(finish), 'a failed save keeps the writer on the page');
+  assert.match(source, /onClick=\{currentStep === 13 && !showWordCount \? finishArticle : nextStep\}/);
+  // the footer reports the real save outcome
+  assert.doesNotMatch(source, />Auto-saved to local database</);
+  assert.match(source, /saveStatus\.state === 'error'[\s\S]{0,400}Not saved:/);
+  // a pasted article gets a score without AI
+  assert.match(source, /localKeywordScore\(articlePlainText\(content\), allAutoSuggestKeywords\)/);
+});
