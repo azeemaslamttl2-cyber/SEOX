@@ -22525,6 +22525,8 @@ input.settings-input[readonly] {
 }
 .ai-tile:hover {
   border-color: var(--brand-red-border);
+  box-shadow: var(--shadow-sm, 0 4px 14px rgba(15, 23, 42, 0.08));
+  transform: translateY(-1px);
 }
 .ai-tile.is-active {
   background: var(--success-bg);
@@ -22536,14 +22538,17 @@ input.settings-input[readonly] {
   box-shadow: 0 0 0 1px var(--brand-red);
 }
 .ai-tile-top {
-  align-items: flex-start;
+  align-items: center;
   display: flex;
-  gap: 8px;
-  justify-content: space-between;
+  gap: 10px;
 }
 .ai-tile-name {
-  font-size: 14px;
+  flex: 1;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  min-width: 0;
 }
 .ai-tile-hint {
   color: var(--text-muted);
@@ -22660,4 +22665,94 @@ input.settings-input[readonly] {
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* --- AI Integrations: hero (the active provider) and provider headers ------ */
+.ai-avatar {
+  align-items: center;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 16px;
+  font-weight: 800;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+.ai-avatar.is-lg {
+  border-radius: 16px;
+  font-size: 24px;
+  height: 52px;
+  width: 52px;
+}
+.ai-head {
+  align-items: center;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.ai-card-active .ai-head {
+  background: var(--success-bg);
+  border-bottom-color: var(--success-border);
+}
+.ai-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.ai-name {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0;
+}
+.ai-sub {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin: 3px 0 0;
+}
+.ai-hero {
+  background: linear-gradient(135deg, var(--success-bg) 0%, var(--surface) 70%);
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+}
+.ai-hero-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.ai-eyebrow {
+  color: var(--success-text);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  margin: 0 0 2px;
+  text-transform: uppercase;
+}
+.ai-hero-name {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 0;
+}
+.ai-hero-meta {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  margin: 6px 0 0;
+}
+.ai-card-active .settings-card-body {
+  padding-top: 20px;
 }

@@ -11,7 +11,6 @@ import {
   Power,
   RefreshCw,
   Save,
-  Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -50,6 +49,29 @@ const BLURBS = {
   deepseek: "Uses your own DeepSeek key, then the server-wide key if you have none.",
   claude: "Claude models through the Anthropic API.",
 };
+
+// A monogram tile per provider (brand-like hues, not logos) so each provider is recognisable at a glance.
+const BRAND = {
+  openai: { letter: "O", from: "#10a37f", to: "#0b7a5e" },
+  gemini: { letter: "G", from: "#4285f4", to: "#8b5cf6" },
+  llama: { letter: "L", from: "#0668e1", to: "#3b3bd6" },
+  grok: { letter: "X", from: "#1f2937", to: "#4b5563" },
+  deepseek: { letter: "D", from: "#4d6bfe", to: "#2f45c8" },
+  claude: { letter: "C", from: "#d97757", to: "#b85a3b" },
+};
+
+function Avatar({ id, large = false }) {
+  const brand = BRAND[id] || { letter: "AI", from: "#475569", to: "#334155" };
+  return (
+    <span
+      className={large ? "ai-avatar is-lg" : "ai-avatar"}
+      style={{ background: `linear-gradient(135deg, ${brand.from}, ${brand.to})` }}
+      aria-hidden="true"
+    >
+      {brand.letter}
+    </span>
+  );
+}
 
 // Where an administrator creates the API key for each provider.
 const KEY_LINKS = {
@@ -241,6 +263,7 @@ function ProviderTile({ provider, onJump }) {
       onClick={() => onJump(provider.id)}
     >
       <span className="ai-tile-top">
+        <Avatar id={provider.id} />
         <span className="ai-tile-name">{provider.label}</span>
         <span className="settings-pill" data-tone={info.tone === "error" ? "error" : info.tone}>
           {info.badge}
@@ -310,19 +333,15 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
 
   return (
     <section className={cardClass(provider.isActive)} id={`ai-card-${provider.id}`}>
-      <div className="settings-card-head">
-        <span className="settings-card-icon" data-tone={provider.isActive ? "success" : "navy"} aria-hidden="true">
-          {provider.isActive ? <CheckCircle2 /> : <Brain />}
+      <div className="ai-head">
+        <Avatar id={provider.id} large />
+        <div className="ai-head-text">
+          <h2 className="ai-name">{provider.label}</h2>
+          <p className="ai-sub">{BLURBS[provider.id]}</p>
+        </div>
+        <span className="settings-pill" data-tone={info.tone}>
+          {info.badge}
         </span>
-        <div className="settings-card-titles">
-          <h2>{provider.label}</h2>
-          <p>{BLURBS[provider.id]}</p>
-        </div>
-        <div className="settings-card-aside">
-          <span className="settings-pill" data-tone={info.tone}>
-            {info.badge}
-          </span>
-        </div>
       </div>
 
       <div className="settings-card-body">
@@ -478,6 +497,7 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
                   <button
                     type="button"
                     className="settings-btn is-small"
+                    style={{ whiteSpace: "nowrap" }}
                     onClick={loadModels}
                     disabled={working || loadingModels || (!provider.hasKey && !apiKey.trim())}
                   >
@@ -737,6 +757,8 @@ export default function AiProviderPanel() {
   const needSetup = data ? data.providers.filter((provider) => !provider.hasKey) : [];
   const readyCount = data ? data.providers.length - needSetup.length : 0;
   const activeProvider = data?.providers.find((provider) => provider.isActive);
+  // The active provider always comes first, in the overview and as the first section; the rest keep their fixed order.
+  const ordered = data ? [...data.providers].sort((x, y) => Number(y.isActive) - Number(x.isActive)) : [];
 
   // The overview tiles are a quick-jump bar: every provider has its own full section further down.
   function jumpTo(id) {
@@ -760,53 +782,52 @@ export default function AiProviderPanel() {
       ) : (
         data && (
           <>
-            <section className="settings-card">
-              <div className="settings-card-head">
-                <span className="settings-card-icon" data-tone="success" aria-hidden="true">
-                  <Sparkles />
+            <section className="ai-hero" aria-label="Active AI provider">
+              <div className="ai-hero-top">
+                <Avatar id={activeProvider?.id} large />
+                <div className="ai-head-text">
+                  <p className="ai-eyebrow">Active AI provider</p>
+                  <h2 className="ai-hero-name">{data.activeLabel}</h2>
+                  <p className="ai-hero-meta">
+                    {activeProvider?.model ? `Model: ${activeProvider.model}` : "Default model"}
+                    {activeProvider?.hasKey ? ` · API key ${activeProvider.keyPreview || "set"}` : " · No API key"}
+                    {activeProvider?.lastSuccessAt ? ` · Last success ${formatWhen(activeProvider.lastSuccessAt)}` : ""}
+                  </p>
+                </div>
+                <span className="settings-pill" data-tone="success">
+                  {readyCount} of {data.providers.length} providers have a key
                 </span>
-                <div className="settings-card-titles">
-                  <h2>Active AI Provider: {data.activeLabel}</h2>
-                  <p>Every AI feature uses this one provider. There is no automatic fallback if it fails.</p>
-                </div>
-                <div className="settings-card-aside">
-                  <span className="settings-pill" data-tone="success">
-                    {readyCount} of {data.providers.length} have a key
+              </div>
+              {activeProvider?.lastError && (
+                <p className="settings-banner" data-tone="error">
+                  <AlertCircle aria-hidden="true" />
+                  <span>
+                    {data.activeLabel} is active, but its last test failed: {activeProvider.lastError}
                   </span>
-                </div>
-              </div>
-              <div className="settings-card-body">
-                {activeProvider?.lastError && (
-                  <p className="settings-banner" data-tone="error">
-                    <AlertCircle aria-hidden="true" />
-                    <span>
-                      {data.activeLabel} is active, but its last test failed: {activeProvider.lastError}
-                    </span>
-                  </p>
-                )}
-                {needSetup.length > 0 && (
-                  <p className="settings-banner" data-tone="warning">
-                    <AlertCircle aria-hidden="true" />
-                    <span>
-                      <strong>API key needed for: </strong>
-                      {needSetup.map((provider) => provider.label).join(", ")}. Each provider has its own section below.
-                    </span>
-                  </p>
-                )}
-                <p className="settings-hint">
-                  To switch providers: add the API key, pick a model, run a test, then press Activate. Requests already
-                  running finish on the provider they started with.
                 </p>
-              </div>
+              )}
+              {needSetup.length > 0 && (
+                <p className="settings-banner" data-tone="warning">
+                  <AlertCircle aria-hidden="true" />
+                  <span>
+                    <strong>API key needed for: </strong>
+                    {needSetup.map((provider) => provider.label).join(", ")}. Each provider has its own section below.
+                  </span>
+                </p>
+              )}
+              <p className="settings-hint">
+                Every AI feature uses this one provider, with no automatic fallback. To switch: add a provider's API key,
+                pick a model, run a test, then press Activate. Requests already running finish on the provider they started with.
+              </p>
             </section>
 
             <div className="ai-tiles" role="group" aria-label="AI providers overview">
-              {data.providers.map((provider) => (
+              {ordered.map((provider) => (
                 <ProviderTile key={provider.id} provider={provider} onJump={jumpTo} />
               ))}
             </div>
 
-            {data.providers.map((provider) => (
+            {ordered.map((provider) => (
               <ProviderCard
                 key={provider.id}
                 provider={provider}
