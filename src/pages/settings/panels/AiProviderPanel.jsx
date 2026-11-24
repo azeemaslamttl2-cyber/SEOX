@@ -15,6 +15,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getSessionToken } from "../../../lib/authSession.js";
+import { AI_LOGOS } from "../../../lib/aiProviderLogos.js";
 
 /**
  * AI Integrations: six providers (OpenAI, Gemini, Meta Llama, Grok, DeepSeek, Claude), each configured and tested
@@ -50,25 +51,20 @@ const BLURBS = {
   claude: "Claude models through the Anthropic API.",
 };
 
-// A monogram tile per provider (brand-like hues, not logos) so each provider is recognisable at a glance.
-const BRAND = {
-  openai: { letter: "O", from: "#10a37f", to: "#0b7a5e" },
-  gemini: { letter: "G", from: "#4285f4", to: "#8b5cf6" },
-  llama: { letter: "L", from: "#0668e1", to: "#3b3bd6" },
-  grok: { letter: "X", from: "#1f2937", to: "#4b5563" },
-  deepseek: { letter: "D", from: "#4d6bfe", to: "#2f45c8" },
-  claude: { letter: "C", from: "#d97757", to: "#b85a3b" },
-};
-
+// The provider's own logo, in one neutral colour on a plain tile, so the six providers read as a consistent set.
 function Avatar({ id, large = false }) {
-  const brand = BRAND[id] || { letter: "AI", from: "#475569", to: "#334155" };
+  const logo = AI_LOGOS[id];
   return (
-    <span
-      className={large ? "ai-avatar is-lg" : "ai-avatar"}
-      style={{ background: `linear-gradient(135deg, ${brand.from}, ${brand.to})` }}
-      aria-hidden="true"
-    >
-      {brand.letter}
+    <span className={large ? "ai-avatar is-lg" : "ai-avatar"} role="img" aria-label={logo?.title || "AI provider"}>
+      {logo ? (
+        <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" focusable="false">
+          {logo.paths.map((path) => (
+            <path key={path.slice(0, 24)} d={path} />
+          ))}
+        </svg>
+      ) : (
+        "AI"
+      )}
     </span>
   );
 }
@@ -257,10 +253,17 @@ function DeepSeekKeyForm({ disabled, onChanged, onNotice }) {
 function ProviderTile({ provider, onJump }) {
   const info = setupInfo(provider);
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className={tileClass(false, provider.isActive)}
       onClick={() => onJump(provider.id)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onJump(provider.id);
+        }
+      }}
     >
       <span className="ai-tile-top">
         <Avatar id={provider.id} />
@@ -271,7 +274,7 @@ function ProviderTile({ provider, onJump }) {
       </span>
       <span className={hintClass(info.tone)}>{info.hint}</span>
       <span className="ai-tile-cta">{provider.hasKey ? "Go to settings" : "Add API key"}</span>
-    </button>
+    </div>
   );
 }
 

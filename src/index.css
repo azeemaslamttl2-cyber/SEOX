@@ -22510,7 +22510,10 @@ input.settings-input[readonly] {
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
 }
 .ai-tile {
-  background: var(--surface);
+  appearance: none;
+  background: var(--surface) !important;
+  color: var(--text-primary) !important;
+  font: inherit;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
@@ -22529,7 +22532,7 @@ input.settings-input[readonly] {
   transform: translateY(-1px);
 }
 .ai-tile.is-active {
-  background: var(--success-bg);
+  background: var(--success-bg) !important;
   border-color: var(--success-border);
 }
 .ai-tile.is-selected,
@@ -22670,22 +22673,32 @@ input.settings-input[readonly] {
 /* --- AI Integrations: hero (the active provider) and provider headers ------ */
 .ai-avatar {
   align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+  color: var(--text-primary);
   display: inline-flex;
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 800;
-  height: 36px;
+  height: 38px;
   justify-content: center;
-  width: 36px;
+  width: 38px;
+}
+.ai-avatar svg {
+  fill: var(--text-primary);
+  height: 22px;
+  width: 22px;
 }
 .ai-avatar.is-lg {
   border-radius: 16px;
-  font-size: 24px;
-  height: 52px;
-  width: 52px;
+  height: 56px;
+  width: 56px;
+}
+.ai-avatar.is-lg svg {
+  height: 32px;
+  width: 32px;
 }
 .ai-head {
   align-items: center;
