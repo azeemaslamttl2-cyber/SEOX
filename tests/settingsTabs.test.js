@@ -56,21 +56,20 @@ test("the settings categories are not collapsed back into three tabs", () => {
   // "seo-apis" is the default tab every unknown value falls back to. Jira was
   // appended as an optional integration panel; further integrations belong on
   // the end too, not interleaved.
-  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "deepseek"]);
-  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek", "ai-provider", "jira", "gtmetrix", "security"]);
+  // DeepSeek AI used to be its own tab; it now lives inside AI Integrations with the other providers.
+  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "ai-provider"]);
+  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "ai-provider", "jira", "gtmetrix", "security"]);
+  assert.ok(!ids.includes("deepseek"), "DeepSeek has no tab of its own any more");
 });
 
 test("the integration tabs render their existing panels rather than new storage", () => {
   const stripe = getTab("stripe");
-  const deepseek = getTab("deepseek");
   const jira = getTab("jira");
   assert.equal(stripe.panel, "stripe");
-  assert.equal(deepseek.panel, "deepseek");
   assert.equal(jira.panel, "jira");
   // An integration tab owns no admin_settings keys, so it cannot create a
   // second copy of a credential that already lives in its own table.
   assert.deepEqual(keysForTab(stripe), []);
-  assert.deepEqual(keysForTab(deepseek), []);
   assert.deepEqual(keysForTab(jira), []);
 });
 
@@ -87,7 +86,9 @@ test("unknown, legacy and empty tab values resolve to a real tab", () => {
   assert.equal(resolveTabId("payments"), "stripe");
   assert.equal(resolveTabId("ai"), "ai-provider");
   assert.equal(resolveTabId("claude"), "ai-provider");
-  assert.equal(resolveTabId("deepseek"), "deepseek");
+  // Old DeepSeek links land on the AI Integrations tab, where the DeepSeek key form now lives.
+  assert.equal(resolveTabId("deepseek"), "ai-provider");
+  assert.equal(resolveTabId("deepseek-ai"), "ai-provider");
   assert.equal(resolveTabId("STRIPE"), "stripe");
 });
 
@@ -197,7 +198,6 @@ test("settings inputs carry a surface of their own, not an inherited one", () =>
 
   for (const file of [
     "../src/pages/settings/panels/AppCredentialsPanel.jsx",
-    "../src/pages/settings/panels/DeepSeekPanel.jsx",
     "../src/pages/settings/panels/AiProviderPanel.jsx",
   ]) {
     const source = fs.readFileSync(new URL(file, import.meta.url), "utf8");

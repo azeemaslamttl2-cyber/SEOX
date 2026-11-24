@@ -4,7 +4,6 @@ import { SETTINGS_TABS, getTab, keysForTab, resolveTabId } from "./settingsCatal
 import { useAppSettings } from "./useAppSettings.js";
 import AppCredentialsPanel from "./panels/AppCredentialsPanel.jsx";
 import StripePanel from "./panels/StripePanel.jsx";
-import DeepSeekPanel from "./panels/DeepSeekPanel.jsx";
 import AiProviderPanel from "./panels/AiProviderPanel.jsx";
 import JiraPanel from "./panels/JiraPanel.jsx";
 import GtmetrixPanel from "./panels/GtmetrixPanel.jsx";
@@ -12,7 +11,6 @@ import PasskeyPanel from "./panels/PasskeyPanel.jsx";
 
 const PANELS = {
   stripe: StripePanel,
-  deepseek: DeepSeekPanel,
   "ai-provider": AiProviderPanel,
   jira: JiraPanel,
   gtmetrix: GtmetrixPanel,
@@ -27,8 +25,7 @@ const PANELS = {
  *
  *   SEO APIs / Google -> /api/settings/general  -> admin_settings
  *   Stripe & Payments -> /api/stripe-connect    -> stripe_connections
- *   DeepSeek AI       -> /api/deepseek-settings -> deepseek_api_settings
- *   AI Provider       -> /api/settings/general  -> admin_settings (ai_provider, claude_api_key, claude_model)
+ *   AI Integrations   -> /api/settings/ai-providers (+ /api/deepseek-settings for the DeepSeek key)
  *   Jira              -> /api/jira/*            -> jira_connections
  *
  * The active tab lives in the query string, so a tab can be linked to directly

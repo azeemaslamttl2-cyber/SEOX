@@ -46,7 +46,7 @@ const BLURBS = {
   gemini: "Gemini models through the Google AI (Gemini) API.",
   llama: "Llama models, direct from Meta or from a hosted provider you choose.",
   grok: "Grok models through the xAI API.",
-  deepseek: "Uses each user's DeepSeek key (DeepSeek AI tab), then the server key.",
+  deepseek: "Uses your own DeepSeek key, then the server-wide key if you have none.",
   claude: "Claude models through the Anthropic API.",
 };
 
@@ -101,7 +101,7 @@ function setupInfo(provider) {
     return {
       tone: "error",
       badge: "Setup needed",
-      hint: provider.id === "deepseek" ? "No DeepSeek key found. Add it in the DeepSeek AI tab." : "Needs an API key.",
+      hint: "Needs an API key.",
     };
   }
   if (needsModel) return { tone: "error", badge: "Setup needed", hint: "Has a key. Needs a model." };
@@ -139,6 +139,98 @@ async function request(path, options = {}) {
   return payload;
 }
 
+/**
+ * DeepSeek is the one provider whose key is per user, so it lives in its own record (`/api/deepseek-settings`,
+ * table deepseek_api_settings) rather than in admin_settings. This is the former "DeepSeek AI" tab, folded into the
+ * DeepSeek card: same endpoint, same record, so the key already saved keeps working.
+ */
+function DeepSeekKeyForm({ disabled, onChanged, onNotice }) {
+  const [settings, setSettings] = useState({ hasSavedKey: false, apiKeyPreview: "", envConfigured: false });
+  const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [clearKey, setClearKey] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    request("/api/deepseek-settings")
+      .then((payload) => !cancelled && setSettings(payload))
+      .catch((error) => !cancelled && onNotice({ tone: "error", text: `DeepSeek: ${error.message}` }))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [onNotice]);
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      setSettings(await request("/api/deepseek-settings", { method: "POST", body: { apiKey, clearApiKey: clearKey } }));
+      setApiKey("");
+      setClearKey(false);
+      onNotice({ tone: "success", text: clearKey ? "DeepSeek API key removed." : "DeepSeek API key saved. Next: run a connection test." });
+      onChanged?.();
+    } catch (error) {
+      onNotice({ tone: "error", text: `DeepSeek: ${error.message}` });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const locked = disabled || loading || saving;
+  return (
+    <form onSubmit={save} className="settings-field">
+      <label className="settings-label" htmlFor="deepseek-api-key">
+        Step 1 - DeepSeek API key
+      </label>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          id="deepseek-api-key"
+          type={showKey ? "text" : "password"}
+          autoComplete="new-password"
+          spellCheck={false}
+          value={apiKey}
+          onChange={(event) => setApiKey(event.target.value)}
+          disabled={locked || clearKey}
+          placeholder={
+            settings.hasSavedKey ? `Saved (${settings.apiKeyPreview}). Enter a new key to replace it` : "sk-..."
+          }
+          className="settings-input"
+        />
+        <button
+          type="button"
+          className="settings-btn is-icon"
+          onClick={() => setShowKey((value) => !value)}
+          aria-label={showKey ? "Hide key" : "Show key"}
+        >
+          {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </button>
+      </div>
+      <p className="settings-hint">
+        Your own DeepSeek key, used whenever DeepSeek is the active provider
+        {settings.envConfigured ? " (a server-wide DeepSeek key is also configured and is used when you have none)" : ""}.{" "}
+        <a className="ai-link" href={KEY_LINKS.deepseek.url} target="_blank" rel="noopener noreferrer">
+          {KEY_LINKS.deepseek.label} <ExternalLink aria-hidden="true" />
+        </a>
+      </p>
+      <div className="settings-actions">
+        <button type="submit" className="settings-btn is-primary" disabled={locked || (!apiKey.trim() && !clearKey)}>
+          {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+          {saving ? "Saving..." : "Save API key"}
+        </button>
+        {settings.hasSavedKey && (
+          <label className="settings-check-inline">
+            <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} disabled={locked} />
+            Clear saved key
+          </label>
+        )}
+      </div>
+    </form>
+  );
+}
+
 function ProviderTile({ provider, selected, onSelect }) {
   const info = setupInfo(provider);
   return (
@@ -160,7 +252,7 @@ function ProviderTile({ provider, selected, onSelect }) {
   );
 }
 
-function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
+function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload }) {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [model, setModel] = useState(provider.model || "");
@@ -253,10 +345,7 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
         )}
 
         {isDeepSeek ? (
-          <p className="settings-hint">
-            The DeepSeek key is managed in the DeepSeek AI tab (per user) and the server environment. Activating DeepSeek
-            tests that key with a real request.
-          </p>
+          <DeepSeekKeyForm disabled={anyBusy} onChanged={onReload} onNotice={onNotice} />
         ) : (
           <>
             {provider.id === "llama" && (
@@ -732,6 +821,7 @@ export default function AiProviderPanel() {
                 anyBusy={anyBusy}
                 onAction={onAction}
                 onNotice={setNotice}
+                onReload={load}
               />
             )}
 

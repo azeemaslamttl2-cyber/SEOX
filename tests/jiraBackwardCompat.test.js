@@ -159,7 +159,8 @@ test("the Jira settings tab is additive and owns no admin_settings keys", async 
 
   // The four original tabs are all still present and still first.
   const ids = SETTINGS_TABS.map((tab) => tab.id);
-  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "deepseek"]);
+  // DeepSeek AI was folded into AI Integrations, which took its place in the first four.
+  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "ai-provider"]);
   assert.equal(DEFAULT_TAB_ID, "seo-apis", "the default landing tab must not move");
 
   // Jira stores nothing in admin_settings, so it cannot create a second copy

@@ -1,4 +1,4 @@
-import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
+import { CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
 
 /**
  * Catalog for the central Settings page (`/settings/general`).
@@ -139,19 +139,11 @@ export const SETTINGS_TABS = [
     panel: "stripe",
   },
   {
-    id: "deepseek",
-    label: "DeepSeek AI",
-    icon: BrainCircuit,
-    description:
-      "Your DeepSeek API key. It is used by the AI tools whenever DeepSeek is the active provider (see the AI Provider tab).",
-    panel: "deepseek",
-  },
-  {
     id: "ai-provider",
     label: "AI Integrations",
     icon: Sparkles,
     description:
-      "Six AI providers, each configured and tested on its own. Exactly one is active at a time, and every AI feature in the application uses it.",
+      "Every AI provider in one place: OpenAI, Gemini, Meta Llama, Grok, DeepSeek and Claude. Add each one's API key, test it, and activate the single provider every AI feature uses.",
     sections: ["ai-provider"],
     panel: "ai-provider",
   },
@@ -201,6 +193,8 @@ const TAB_ALIASES = {
   payment: "stripe",
   payments: "stripe",
   ai: "ai-provider",
+  deepseek: "ai-provider",
+  "deepseek-ai": "ai-provider",
   claude: "ai-provider",
   "ai-provider": "ai-provider",
   anthropic: "ai-provider",
