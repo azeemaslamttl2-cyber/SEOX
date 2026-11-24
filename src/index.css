@@ -22616,3 +22616,48 @@ input.settings-input[readonly] {
   height: 12px;
   width: 12px;
 }
+
+/* --- AI Integrations: one full section per provider ------------------------
+   Each section reads top to bottom: setup steps, CURRENT settings as labelled
+   facts, the update form, then test and activate. The active provider's
+   section carries a green edge so it is findable in the stack. */
+.ai-card-active {
+  border-color: var(--success-border);
+  box-shadow: 0 0 0 1px var(--success-border);
+}
+.ai-subhead {
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 6px 0 0;
+  padding-top: 14px;
+  text-transform: uppercase;
+}
+.ai-facts {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.ai-fact {
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 13px;
+}
+.ai-fact-label {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.ai-fact-value {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
