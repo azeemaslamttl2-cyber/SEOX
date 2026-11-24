@@ -22499,3 +22499,120 @@ input.settings-input[readonly] {
   .csd-hero { flex-direction: column; align-items: flex-start; }
   .csd-footer { flex-direction: column; align-items: stretch; }
 }
+
+/* --- AI Integrations: provider overview tiles and setup steps --------------
+   One tile per provider says, in plain words, what that provider is waiting
+   for (an API key, a model, a test). The selected tile has a red outline and
+   the provider's detail card sits directly below the grid. */
+.ai-tiles {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.ai-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 15px;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  width: 100%;
+}
+.ai-tile:hover {
+  border-color: var(--brand-red-border);
+}
+.ai-tile.is-active {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+.ai-tile.is-selected,
+.ai-tile.is-active.is-selected {
+  border-color: var(--brand-red);
+  box-shadow: 0 0 0 1px var(--brand-red);
+}
+.ai-tile-top {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.ai-tile-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+.ai-tile-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ai-tile-hint.is-error {
+  color: var(--error-text);
+  font-weight: 600;
+}
+.ai-tile-hint.is-warning {
+  color: var(--warning-text);
+  font-weight: 600;
+}
+.ai-tile-hint.is-success {
+  color: var(--success-text);
+  font-weight: 600;
+}
+.ai-tile-cta {
+  color: var(--brand-red);
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: auto;
+}
+.ai-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ai-step {
+  align-items: center;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 4px 11px;
+}
+.ai-step > span {
+  font-weight: 700;
+}
+.ai-step svg {
+  height: 14px;
+  width: 14px;
+}
+.ai-step.is-done {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+.ai-step.is-next {
+  border-color: var(--brand-red);
+  color: var(--brand-red);
+}
+.ai-link {
+  align-items: center;
+  color: var(--brand-red);
+  display: inline-flex;
+  font-weight: 600;
+  gap: 4px;
+  text-decoration: underline;
+}
+.ai-link svg {
+  height: 12px;
+  width: 12px;
+}

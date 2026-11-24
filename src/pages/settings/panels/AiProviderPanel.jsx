@@ -4,6 +4,7 @@ import {
   BarChart3,
   Brain,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -20,14 +21,25 @@ import { getSessionToken } from "../../../lib/authSession.js";
  * AI Integrations: six providers (OpenAI, Gemini, Meta Llama, Grok, DeepSeek, Claude), each configured and tested
  * on its own, with exactly one active at a time.
  *
+ * Layout: a header naming the active provider, a banner naming every provider that still needs an API key, one
+ * overview tile per provider (what it is waiting for, in plain words), and a detail card for the selected provider
+ * with a four-step checklist (API key, model, test, activate).
+ *
  * Everything goes through `/api/settings/ai-providers`. The server is the source of truth for which provider is
  * active and for every status shown here; this component keeps no copy of it beyond the last response. API keys
  * are typed into a form field, sent once, and never come back: the server returns only a masked preview.
  *
- * Presentation comes from the shared `.settings-*` rules in index.css.
+ * Presentation comes from the shared `.settings-*` rules and the `.ai-*` rules in index.css.
  */
 
 const API = "/api/settings/ai-providers";
+
+// STYLE-HOOK: the helpers between these markers are the only place class names are computed. The prod build
+// (whose Settings page predates the .settings-* rules) swaps them for Tailwind equivalents.
+const tileClass = (selected, active) => `ai-tile${selected ? " is-selected" : ""}${active ? " is-active" : ""}`;
+const hintClass = (tone) => `ai-tile-hint is-${tone}`;
+const stepClass = (state) => `ai-step is-${state}`;
+// END STYLE-HOOK
 
 const BLURBS = {
   openai: "GPT models through the official OpenAI API.",
@@ -38,11 +50,18 @@ const BLURBS = {
   claude: "Claude models through the Anthropic API.",
 };
 
-const STATUS_TONE = {
-  Active: "success",
-  Connected: "success",
-  "Connection Failed": "error",
-  Disabled: "warning",
+// Where an administrator creates the API key for each provider.
+const KEY_LINKS = {
+  openai: { url: "https://platform.openai.com/api-keys", label: "Get an OpenAI API key" },
+  gemini: { url: "https://aistudio.google.com/apikey", label: "Get a Gemini API key" },
+  grok: { url: "https://console.x.ai", label: "Get a Grok (xAI) API key" },
+  claude: { url: "https://console.anthropic.com/settings/keys", label: "Get a Claude API key" },
+  deepseek: { url: "https://platform.deepseek.com/api_keys", label: "Get a DeepSeek API key" },
+};
+const LLAMA_KEY_LINKS = {
+  meta: { url: "https://llama.developer.meta.com", label: "Get a Meta Llama API key" },
+  groq: { url: "https://console.groq.com/keys", label: "Get a Groq API key" },
+  together: { url: "https://api.together.ai/settings/api-keys", label: "Get a Together AI API key" },
 };
 
 const KEY_PLACEHOLDER = {
@@ -53,10 +72,54 @@ const KEY_PLACEHOLDER = {
   claude: "sk-ant-...",
 };
 
+// Claude and DeepSeek have a built-in default model, so "pick a model" is not a setup step for them.
+const HAS_DEFAULT_MODEL = new Set(["claude", "deepseek"]);
+
 function formatWhen(value) {
   if (!value) return "Never";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Never" : date.toLocaleString();
+}
+
+/** What a provider is waiting for, in plain words, plus the badge tone. */
+function setupInfo(provider) {
+  const needsModel = !HAS_DEFAULT_MODEL.has(provider.id) && !provider.model;
+  const failedHint =
+    provider.lastErrorKind === "quota"
+      ? "The last test failed: the account has no credit left."
+      : provider.lastErrorKind === "auth"
+        ? "The last test failed: the API key was rejected."
+        : "The last test failed. Check the key and model.";
+
+  if (provider.disabled) return { tone: "warning", badge: "Disabled", hint: "Turned off. Open it to enable it." };
+  if (provider.isActive) {
+    return provider.lastError
+      ? { tone: "error", badge: "Active", hint: `In use, but ${failedHint.charAt(0).toLowerCase()}${failedHint.slice(1)}` }
+      : { tone: "success", badge: "Active", hint: "Used for every AI feature right now." };
+  }
+  if (!provider.hasKey) {
+    return {
+      tone: "error",
+      badge: "Setup needed",
+      hint: provider.id === "deepseek" ? "No DeepSeek key found. Add it in the DeepSeek AI tab." : "Needs an API key.",
+    };
+  }
+  if (needsModel) return { tone: "error", badge: "Setup needed", hint: "Has a key. Needs a model." };
+  if (provider.status === "Connection Failed") return { tone: "error", badge: "Test failed", hint: failedHint };
+  if (provider.status === "Connected") return { tone: "success", badge: "Ready", hint: "Tested OK. Ready to activate." };
+  return { tone: "warning", badge: "Not tested", hint: "Configured. Run a connection test." };
+}
+
+/** The four setup steps and which one is next. */
+function setupSteps(provider) {
+  const steps = [
+    { id: "key", label: "API key", done: provider.hasKey },
+    { id: "model", label: "Model", done: HAS_DEFAULT_MODEL.has(provider.id) || Boolean(provider.model) },
+    { id: "test", label: "Test", done: provider.status === "Connected" || provider.status === "Active" },
+    { id: "activate", label: "Activate", done: provider.isActive },
+  ];
+  const nextIndex = steps.findIndex((step) => !step.done);
+  return steps.map((step, index) => ({ ...step, state: step.done ? "done" : index === nextIndex ? "next" : "todo" }));
 }
 
 async function request(path, options = {}) {
@@ -76,8 +139,28 @@ async function request(path, options = {}) {
   return payload;
 }
 
+function ProviderTile({ provider, selected, onSelect }) {
+  const info = setupInfo(provider);
+  return (
+    <button
+      type="button"
+      className={tileClass(selected, provider.isActive)}
+      onClick={() => onSelect(provider.id)}
+      aria-pressed={selected}
+    >
+      <span className="ai-tile-top">
+        <span className="ai-tile-name">{provider.label}</span>
+        <span className="settings-pill" data-tone={info.tone === "error" ? "error" : info.tone}>
+          {info.badge}
+        </span>
+      </span>
+      <span className={hintClass(info.tone)}>{info.hint}</span>
+      <span className="ai-tile-cta">{selected ? "Selected below" : provider.hasKey ? "Manage" : "Set up"}</span>
+    </button>
+  );
+}
+
 function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
-  const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [model, setModel] = useState(provider.model || "");
@@ -92,8 +175,10 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
     setHost(provider.host || "meta");
   }, [provider.model, provider.host]);
 
-  const tone = STATUS_TONE[provider.status];
+  const info = setupInfo(provider);
+  const steps = setupSteps(provider);
   const isDeepSeek = provider.id === "deepseek";
+  const keyLink = provider.id === "llama" ? LLAMA_KEY_LINKS[host] : KEY_LINKS[provider.id];
   const dirty =
     apiKey.trim() !== "" || model.trim() !== (provider.model || "") || (provider.id === "llama" && host !== provider.host);
   const working = busy;
@@ -119,7 +204,9 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
     const body = { action: "save", provider: provider.id, model: model.trim() };
     if (apiKey.trim()) body.apiKey = apiKey.trim();
     if (provider.id === "llama") body.host = host;
-    const ok = await onAction(provider, body, `${provider.label} settings saved.`, (error) => setFieldErrors(error.errors || {}));
+    const ok = await onAction(provider, body, `${provider.label} settings saved. Next: run a connection test.`, (error) =>
+      setFieldErrors(error.errors || {})
+    );
     if (ok) setApiKey("");
   }
 
@@ -130,23 +217,212 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
   }, [models, model]);
 
   return (
-    <section className="settings-card" data-active={provider.isActive ? "true" : undefined}>
+    <section className="settings-card" id={`ai-card-${provider.id}`}>
       <div className="settings-card-head">
         <span className="settings-card-icon" data-tone={provider.isActive ? "success" : "navy"} aria-hidden="true">
           {provider.isActive ? <CheckCircle2 /> : <Brain />}
         </span>
         <div className="settings-card-titles">
-          <h2>{provider.label}</h2>
+          <h2>Set up {provider.label}</h2>
           <p>{BLURBS[provider.id]}</p>
         </div>
         <div className="settings-card-aside">
-          <span className="settings-pill" data-tone={tone}>
-            {provider.status}
+          <span className="settings-pill" data-tone={info.tone}>
+            {info.badge}
           </span>
         </div>
       </div>
 
       <div className="settings-card-body">
+        <ol className="ai-steps" aria-label={`${provider.label} setup steps`}>
+          {steps.map((step, index) => (
+            <li key={step.id} className={stepClass(step.state)}>
+              {step.state === "done" ? <CheckCircle2 aria-hidden="true" /> : <span aria-hidden="true">{index + 1}</span>}
+              {step.label}
+            </li>
+          ))}
+        </ol>
+
+        <p className={hintClass(info.tone)}>{info.hint}</p>
+
+        {provider.lastError && (
+          <p className="settings-banner" data-tone="error">
+            <AlertCircle aria-hidden="true" />
+            <span>{provider.lastError}</span>
+          </p>
+        )}
+
+        {isDeepSeek ? (
+          <p className="settings-hint">
+            The DeepSeek key is managed in the DeepSeek AI tab (per user) and the server environment. Activating DeepSeek
+            tests that key with a real request.
+          </p>
+        ) : (
+          <>
+            {provider.id === "llama" && (
+              <div className="settings-field">
+                <label className="settings-label" htmlFor="llama-host">
+                  Where is Llama hosted?
+                </label>
+                <select
+                  id="llama-host"
+                  className="settings-input"
+                  value={host}
+                  onChange={(event) => setHost(event.target.value)}
+                  disabled={working}
+                >
+                  {provider.hostOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="settings-hint">
+                  {provider.hostOptions.find((option) => option.id === host)?.direct
+                    ? "Meta's own Llama API (a preview product; access may require Meta approval)."
+                    : "A third-party company hosts the Llama weights. This is not a direct Meta API connection."}
+                </p>
+                {fieldErrors.host && <p className="settings-error">{fieldErrors.host}</p>}
+              </div>
+            )}
+
+            <div className="settings-field">
+              <label className="settings-label" htmlFor={`${provider.id}-key`}>
+                Step 1 - {provider.label} API key
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  id={`${provider.id}-key`}
+                  type={showKey ? "text" : "password"}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  disabled={working}
+                  placeholder={provider.hasKey ? `Saved (${provider.keyPreview}). Enter a new key to replace it` : KEY_PLACEHOLDER[provider.id]}
+                  className="settings-input"
+                />
+                <button
+                  type="button"
+                  className="settings-btn is-icon"
+                  onClick={() => setShowKey((value) => !value)}
+                  aria-label={showKey ? "Hide key" : "Show key"}
+                >
+                  {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </button>
+              </div>
+              <p className="settings-hint">
+                Stored encrypted on the server and never sent back to the browser.{" "}
+                {keyLink && (
+                  <a className="ai-link" href={keyLink.url} target="_blank" rel="noopener noreferrer">
+                    {keyLink.label} <ExternalLink aria-hidden="true" />
+                  </a>
+                )}
+              </p>
+              {fieldErrors.apiKey && <p className="settings-error">{fieldErrors.apiKey}</p>}
+            </div>
+
+            <div className="settings-field">
+              <label className="settings-label" htmlFor={`${provider.id}-model`}>
+                Step 2 - Model
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                {models.length > 0 ? (
+                  <select
+                    id={`${provider.id}-model`}
+                    className="settings-input"
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                    disabled={working}
+                  >
+                    <option value="">Select a model...</option>
+                    {modelOptions.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={`${provider.id}-model`}
+                    type="text"
+                    spellCheck={false}
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                    disabled={working}
+                    placeholder={`e.g. ${provider.suggestedModel}`}
+                    className="settings-input"
+                  />
+                )}
+                <button
+                  type="button"
+                  className="settings-btn is-small"
+                  onClick={loadModels}
+                  disabled={working || loadingModels || (!provider.hasKey && !apiKey.trim())}
+                >
+                  {loadingModels ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+                  Load models
+                </button>
+              </div>
+              <p className="settings-hint">
+                "Load models" asks {provider.label} which models this key can use. You can also type a model id.
+              </p>
+              {fieldErrors.model && <p className="settings-error">{fieldErrors.model}</p>}
+            </div>
+
+            <div className="settings-actions">
+              <button type="button" className="settings-btn is-primary" onClick={save} disabled={anyBusy || !dirty}>
+                {working === "save" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+                Save settings
+              </button>
+              {provider.hasKey && provider.keySource !== "env" && (
+                <button
+                  type="button"
+                  className="settings-btn is-danger"
+                  disabled={anyBusy || provider.isActive}
+                  title={provider.isActive ? "Activate another provider before removing this key." : undefined}
+                  onClick={() => {
+                    if (window.confirm(`Remove the saved ${provider.label} API key?`)) {
+                      onAction(provider, { action: "clearKey", provider: provider.id }, `${provider.label} key removed.`);
+                    }
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Remove key
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className="settings-field">
+          <span className="settings-label">Steps 3 and 4 - Test, then activate</span>
+          <div className="settings-actions">
+            <button
+              type="button"
+              className="settings-btn"
+              disabled={anyBusy || !provider.hasKey}
+              onClick={() => onAction(provider, { action: "test", provider: provider.id }, null)}
+            >
+              {working === "test" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Zap aria-hidden="true" />}
+              Test connection
+            </button>
+            <button
+              type="button"
+              className="settings-btn is-primary"
+              disabled={anyBusy || provider.isActive || provider.disabled || !provider.hasKey}
+              onClick={() => onAction(provider, { action: "activate", provider: provider.id }, `${provider.label} is now the active provider.`)}
+            >
+              {working === "activate" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Power aria-hidden="true" />}
+              {provider.isActive ? "Active" : "Activate this provider"}
+            </button>
+          </div>
+          <p className="settings-hint">
+            Activating runs a real test request first and only switches if it succeeds. If it fails, the current provider
+            stays active.
+          </p>
+        </div>
+
         <dl className="settings-hint" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 12px", margin: 0 }}>
           <dt>Model</dt>
           <dd style={{ margin: 0 }}>{provider.model || (isDeepSeek ? "deepseek-chat" : "Not selected")}</dd>
@@ -168,199 +444,28 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice }) {
           <dd style={{ margin: 0 }}>{formatWhen(provider.lastSuccessAt)}</dd>
         </dl>
 
-        {provider.lastError && (
-          <p className="settings-banner" data-tone="error">
-            <AlertCircle aria-hidden="true" />
-            <span>{provider.lastError}</span>
-          </p>
-        )}
-
         <div className="settings-actions">
-          <button type="button" className="settings-btn is-small" onClick={() => setOpen((value) => !value)} disabled={working}>
-            {open ? "Hide settings" : isDeepSeek ? "Details" : "Configure"}
-          </button>
           <button
             type="button"
             className="settings-btn is-small"
-            disabled={anyBusy || !provider.hasKey}
-            onClick={() => onAction(provider, { action: "test", provider: provider.id }, null)}
+            disabled={anyBusy || provider.isActive}
+            title={provider.isActive ? "Activate another provider before disabling this one." : undefined}
+            onClick={() =>
+              onAction(
+                provider,
+                { action: provider.disabled ? "enable" : "disable", provider: provider.id },
+                provider.disabled ? `${provider.label} enabled.` : `${provider.label} disabled.`
+              )
+            }
           >
-            {working === "test" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Zap aria-hidden="true" />}
-            Test connection
-          </button>
-          <button
-            type="button"
-            className="settings-btn is-small is-primary"
-            disabled={anyBusy || provider.isActive || provider.disabled || !provider.hasKey}
-            onClick={() => onAction(provider, { action: "activate", provider: provider.id }, `${provider.label} is now the active provider.`)}
-          >
-            {working === "activate" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Power aria-hidden="true" />}
-            {provider.isActive ? "Active" : "Activate"}
+            {provider.disabled ? "Enable provider" : "Disable provider"}
           </button>
         </div>
 
-        {open && (
-          <div className="settings-panel" style={{ marginTop: 12 }}>
-            {isDeepSeek ? (
-              <p className="settings-hint">
-                The DeepSeek key is managed in the DeepSeek AI tab (per user) and the server environment. Activating DeepSeek
-                tests that key with a real request.
-              </p>
-            ) : (
-              <>
-                {provider.id === "llama" && (
-                  <div className="settings-field">
-                    <label className="settings-label" htmlFor="llama-host">
-                      Llama host
-                    </label>
-                    <select
-                      id="llama-host"
-                      className="settings-input"
-                      value={host}
-                      onChange={(event) => setHost(event.target.value)}
-                      disabled={working}
-                    >
-                      {provider.hostOptions.map((option) => (
-                        <option key={option.id} value={option.id}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="settings-hint">
-                      {provider.hostOptions.find((option) => option.id === host)?.direct
-                        ? "Meta's own Llama API (a preview product; access may require Meta approval)."
-                        : "A third-party company hosts the Llama weights. This is not a direct Meta API connection."}
-                    </p>
-                    {fieldErrors.host && <p className="settings-error">{fieldErrors.host}</p>}
-                  </div>
-                )}
-
-                <div className="settings-field">
-                  <label className="settings-label" htmlFor={`${provider.id}-key`}>
-                    {provider.label} API key
-                  </label>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      id={`${provider.id}-key`}
-                      type={showKey ? "text" : "password"}
-                      autoComplete="new-password"
-                      spellCheck={false}
-                      value={apiKey}
-                      onChange={(event) => setApiKey(event.target.value)}
-                      disabled={working}
-                      placeholder={provider.hasKey ? "Enter a new key to replace the saved one" : KEY_PLACEHOLDER[provider.id]}
-                      className="settings-input"
-                    />
-                    <button
-                      type="button"
-                      className="settings-btn is-icon"
-                      onClick={() => setShowKey((value) => !value)}
-                      aria-label={showKey ? "Hide key" : "Show key"}
-                    >
-                      {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    </button>
-                  </div>
-                  <p className="settings-hint">Stored encrypted on the server and never sent back to the browser.</p>
-                  {fieldErrors.apiKey && <p className="settings-error">{fieldErrors.apiKey}</p>}
-                </div>
-
-                <div className="settings-field">
-                  <label className="settings-label" htmlFor={`${provider.id}-model`}>
-                    Model
-                  </label>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    {models.length > 0 ? (
-                      <select
-                        id={`${provider.id}-model`}
-                        className="settings-input"
-                        value={model}
-                        onChange={(event) => setModel(event.target.value)}
-                        disabled={working}
-                      >
-                        <option value="">Select a model...</option>
-                        {modelOptions.map((id) => (
-                          <option key={id} value={id}>
-                            {id}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        id={`${provider.id}-model`}
-                        type="text"
-                        spellCheck={false}
-                        value={model}
-                        onChange={(event) => setModel(event.target.value)}
-                        disabled={working}
-                        placeholder={`e.g. ${provider.suggestedModel}`}
-                        className="settings-input"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="settings-btn is-small"
-                      onClick={loadModels}
-                      disabled={working || loadingModels || (!provider.hasKey && !apiKey.trim())}
-                    >
-                      {loadingModels ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-                      Load models
-                    </button>
-                  </div>
-                  <p className="settings-hint">
-                    "Load models" asks {provider.label} which models this key can use. You can also type a model id.
-                  </p>
-                  {fieldErrors.model && <p className="settings-error">{fieldErrors.model}</p>}
-                </div>
-
-                <div className="settings-actions">
-                  <button type="button" className="settings-btn is-primary" onClick={save} disabled={anyBusy || !dirty}>
-                    {working === "save" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
-                    Save settings
-                  </button>
-                  {provider.hasKey && provider.keySource !== "env" && (
-                    <button
-                      type="button"
-                      className="settings-btn is-danger"
-                      disabled={anyBusy || provider.isActive}
-                      title={provider.isActive ? "Activate another provider before removing this key." : undefined}
-                      onClick={() => {
-                        if (window.confirm(`Remove the saved ${provider.label} API key?`)) {
-                          onAction(provider, { action: "clearKey", provider: provider.id }, `${provider.label} key removed.`);
-                        }
-                      }}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      Remove key
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            <div className="settings-actions">
-              <button
-                type="button"
-                className="settings-btn is-small"
-                disabled={anyBusy || provider.isActive}
-                title={provider.isActive ? "Activate another provider before disabling this one." : undefined}
-                onClick={() =>
-                  onAction(
-                    provider,
-                    { action: provider.disabled ? "enable" : "disable", provider: provider.id },
-                    provider.disabled ? `${provider.label} enabled.` : `${provider.label} disabled.`
-                  )
-                }
-              >
-                {provider.disabled ? "Enable provider" : "Disable provider"}
-              </button>
-            </div>
-
-            <p className="settings-hint">
-              Capabilities: text generation{provider.capabilities?.jsonMode === "native" ? ", native JSON mode" : ", JSON by instruction"}
-              {provider.capabilities?.streaming ? ", streaming" : ", no streaming"}.
-            </p>
-          </div>
-        )}
+        <p className="settings-hint">
+          Capabilities: text generation{provider.capabilities?.jsonMode === "native" ? ", native JSON mode" : ", JSON by instruction"}
+          {provider.capabilities?.streaming ? ", streaming" : ", no streaming"}.
+        </p>
       </div>
     </section>
   );
@@ -491,6 +596,7 @@ export default function AiProviderPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState({ provider: "", action: "" });
   const [notice, setNotice] = useState(null);
+  const [selectedId, setSelectedId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -508,6 +614,13 @@ export default function AiProviderPanel() {
     load();
   }, [load]);
 
+  // First look at the page: open the first provider that still needs an API key (otherwise the active one).
+  useEffect(() => {
+    if (!data || selectedId) return;
+    const needsSetup = data.providers.find((provider) => !provider.hasKey && provider.id !== "deepseek");
+    setSelectedId((needsSetup || data.providers.find((provider) => provider.isActive) || data.providers[0]).id);
+  }, [data, selectedId]);
+
   // One action at a time across the whole panel: activation is a global switch and must not race a save or a test.
   const onAction = useCallback(async (provider, body, successText, onError) => {
     setBusy({ provider: provider.id, action: body.action });
@@ -518,7 +631,7 @@ export default function AiProviderPanel() {
       if (body.action === "test") {
         setNotice(
           payload.result?.ok
-            ? { tone: "success", text: `${provider.label} responded in ${payload.result.latencyMs} ms using ${payload.result.model}.` }
+            ? { tone: "success", text: `${provider.label} responded in ${payload.result.latencyMs} ms using ${payload.result.model}. You can activate it now.` }
             : { tone: "error", text: `${provider.label}: ${payload.result?.message || "the test failed."}` }
         );
       } else if (successText) {
@@ -537,6 +650,16 @@ export default function AiProviderPanel() {
   }, [load]);
 
   const anyBusy = Boolean(busy.action);
+  const selected = data?.providers.find((provider) => provider.id === selectedId);
+  const needSetup = data ? data.providers.filter((provider) => !provider.hasKey) : [];
+  const readyCount = data ? data.providers.length - needSetup.length : 0;
+  const activeProvider = data?.providers.find((provider) => provider.isActive);
+
+  function selectProvider(id) {
+    setSelectedId(id);
+    // Bring the detail card into view: on a long page the tiles are far above it.
+    window.requestAnimationFrame(() => document.getElementById(`ai-card-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 
   return (
     <div className="settings-measure settings-panel">
@@ -566,28 +689,51 @@ export default function AiProviderPanel() {
                 </div>
                 <div className="settings-card-aside">
                   <span className="settings-pill" data-tone="success">
-                    One at a time
+                    {readyCount} of {data.providers.length} have a key
                   </span>
                 </div>
               </div>
               <div className="settings-card-body">
+                {activeProvider?.lastError && (
+                  <p className="settings-banner" data-tone="error">
+                    <AlertCircle aria-hidden="true" />
+                    <span>
+                      {data.activeLabel} is active, but its last test failed: {activeProvider.lastError}
+                    </span>
+                  </p>
+                )}
+                {needSetup.length > 0 && (
+                  <p className="settings-banner" data-tone="warning">
+                    <AlertCircle aria-hidden="true" />
+                    <span>
+                      <strong>API key needed for: </strong>
+                      {needSetup.map((provider) => provider.label).join(", ")}. Choose a provider below to add its key.
+                    </span>
+                  </p>
+                )}
                 <p className="settings-hint">
-                  To switch, configure another provider and press Activate. It is tested with a real request first, and only
-                  switches if that succeeds. Requests already running finish on the provider they started with.
+                  To switch providers: add the API key, pick a model, run a test, then press Activate. Requests already
+                  running finish on the provider they started with.
                 </p>
               </div>
             </section>
 
-            {data.providers.map((provider) => (
+            <div className="ai-tiles" role="group" aria-label="AI providers">
+              {data.providers.map((provider) => (
+                <ProviderTile key={provider.id} provider={provider} selected={provider.id === selectedId} onSelect={selectProvider} />
+              ))}
+            </div>
+
+            {selected && (
               <ProviderCard
-                key={provider.id}
-                provider={provider}
-                busy={busy.provider === provider.id ? busy.action : ""}
+                key={selected.id}
+                provider={selected}
+                busy={busy.provider === selected.id ? busy.action : ""}
                 anyBusy={anyBusy}
                 onAction={onAction}
                 onNotice={setNotice}
               />
-            ))}
+            )}
 
             <UsageSection />
           </>
