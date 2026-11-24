@@ -198,3 +198,11 @@ test('every Content Creation module shows the active provider: the shared top ba
   assert.match(badge, /useActiveAi/);
   assert.doesNotMatch(badge, /<select|onChange|setProvider/);
 });
+
+test('every AI request in the Content Writer goes through aiFetch, so a refused request is shown, never swallowed', () => {
+  const source = fs.readFileSync(new URL('../src/pages/content/SemanticContentWriter.jsx', import.meta.url), 'utf8');
+  assert.equal([...source.matchAll(/(^|[^A-Za-z])fetch\(\s*'\/api\/connect-deepseek'/g)].length, 0, 'a raw fetch to the AI endpoint bypasses the error alert');
+  assert.ok([...source.matchAll(/aiFetch\('\/api\/connect-deepseek'/g)].length >= 14);
+  assert.match(source, /role="alert"[\s\S]{0,400}The AI request to \{activeAi\.label\} failed/);
+  assert.match(source, /import \{ readAiError \} from '\.\.\/\.\.\/lib\/aiRequest\.js'/);
+});

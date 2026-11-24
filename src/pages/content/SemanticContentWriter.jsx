@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { useActiveAi } from '../../lib/useActiveAi.js';
+import { readAiError } from '../../lib/aiRequest.js';
 import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
 import {
     applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
@@ -118,6 +119,15 @@ const ContentWriter = () => {
     const { user } = useAuth();
     // The one AI provider chosen in Settings > AI Integrations; this screen only names it and never selects one.
     const activeAi = useActiveAi();
+    // The last AI request that the provider refused (no credit, bad key, rate limit...). Shown as an alert instead of
+    // leaving the button looking dead; cleared by the next AI request that succeeds.
+    const [aiError, setAiError] = useState(null);
+    const aiFetch = async (url, init) => {
+        const response = await fetch(url, init);
+        const message = await readAiError(response);
+        setAiError(message ? { message } : null);
+        return response;
+    };
     const userId = user?.uid || user?.id;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -325,7 +335,7 @@ Return ONLY a valid JSON object with this exact structure:
 Do not return explanations, descriptions, social media profiles, directories, or search engines.
 Return a clean structured JSON list of competitor URLs starting with https://.`;
 
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1901,7 +1911,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 return `--- Source ${i + 1}: ${o.url} ---\n${headingsList}`;
             }).join('\n\n');
 
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2742,7 +2752,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiEntities: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2780,7 +2790,7 @@ Return JSON: {"entities": ["entity1", "entity2", ...]}`,
         if (keywordData.competitorNgrams.length === 0) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiPickedNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2811,7 +2821,7 @@ Return JSON: {"picked": ["phrase 1", "phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiGeneratedNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2839,7 +2849,7 @@ Return JSON: {"ngrams": ["phrase 1", "phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, uniqueNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2872,7 +2882,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, ngrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2893,7 +2903,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2913,7 +2923,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, skipGrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2963,7 +2973,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, grammar: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2982,7 +2992,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, autoSuggest: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3539,7 +3549,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (allAutoSuggestKeywords.length === 0) return;
         setIsAutoSuggestLoading(true);
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3914,7 +3924,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsGrammarLoading(true);
         setGrammarResults(null);
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -4945,7 +4955,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
 
             // One request: the server answers it with the AI provider that is active in Settings > AI Integrations.
             let generatedText = '';
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -5888,6 +5898,20 @@ BEGIN WRITING THE ARTICLE NOW:`;
                         <a href="/settings/general?tab=ai-provider" className="text-xs font-bold hover:underline">AI settings</a>
                     </div>
                 )
+            )}
+
+            {/* A refused AI request: the real reason, not a silently dead button */}
+            {aiError && (
+                <div role="alert" className="p-4 bg-red-500/10 border border-red-500/25 rounded-2xl flex items-start gap-3 shadow-sm">
+                    <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-red-800">The AI request to {activeAi.label} failed</p>
+                        <p className="text-xs text-red-700 font-medium break-words">{aiError.message}</p>
+                        <p className="text-xs text-red-700/80 mt-1">Nothing was changed. Check the provider's account or API key, or activate another provider in Settings &gt; AI Integrations.</p>
+                    </div>
+                    <a href="/settings/general?tab=ai-provider" className="text-xs font-bold text-red-700 hover:underline whitespace-nowrap">AI settings</a>
+                    <button type="button" onClick={() => setAiError(null)} className="text-xs font-semibold text-red-700 hover:underline">Dismiss</button>
+                </div>
             )}
 
             {/* Step Progress Bar matching EeatAudit tab buttons */}
