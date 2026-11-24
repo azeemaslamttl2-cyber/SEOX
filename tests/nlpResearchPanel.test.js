@@ -114,3 +114,38 @@ test('an empty result says so instead of showing an empty table', () => {
   const empty = aggregateWriterResults([{ ref: 'u', results: page({ skipGrams: [] }) }], { keyword: 'solar' });
   assert.match(html({ kind: 'skipGrams', nlp: { ...completed, results: empty } }), /did not contain enough repeated skip-grams to report/);
 });
+
+test('suggestions offer Select all / Clear selection and a header checkbox over the rows shown', () => {
+  const out = html({ kind: 'suggestions', nlp: completed, onBulk() {} });
+  assert.match(out, /Select all \(4\)/);
+  assert.match(out, /Clear selection/);
+  assert.match(out, /aria-label="Select all shown"/);
+  assert.match(out, /0 selected/);
+  // nothing is selected yet: "Clear selection" has nothing to clear, "Select all" is available
+  assert.match(out, /disabled=""[^>]*>Clear selection/);
+  assert.doesNotMatch(out, /disabled=""[^>]*>Select all/);
+});
+
+test('when every shown suggestion is selected the header box is ticked and Select all is disabled', () => {
+  const all = new Set(RESULTS.suggestions.map((s) => s.keyword));
+  const out = html({ kind: 'suggestions', nlp: completed, onBulk() {}, checked: all });
+  assert.match(out, /4 selected/);
+  assert.match(out, /checked=""[^>]*aria-label="Clear all shown"|aria-label="Clear all shown"[^>]*checked=""/);
+  assert.match(out, /disabled=""[^>]*>Select all/);
+});
+
+test('the other tables get Include all / Exclude all, counting only rows that can be included', () => {
+  const entities = html({ kind: 'entities', nlp: completed, onBulk() {} });
+  assert.match(entities, /Include all \(2\)/);
+  assert.match(entities, /Exclude all/);
+  assert.match(entities, /2 included/);
+  const ngrams = html({ kind: 'ngrams', nlp: completed, onBulk() {} });
+  assert.match(ngrams, /Include all \(2\)/, 'the single word is reference-only and not counted');
+  assert.match(html({ kind: 'entities', nlp: completed, isExcluded: () => true, onBulk() {} }), /0 included/);
+});
+
+test('without a bulk handler the panel shows no bulk controls (back-compatible)', () => {
+  const out = html({ kind: 'suggestions', nlp: completed });
+  assert.doesNotMatch(out, /Select all/);
+  assert.match(out, />Use</);
+});

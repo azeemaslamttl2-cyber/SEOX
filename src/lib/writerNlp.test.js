@@ -104,3 +104,20 @@ test('waitForNlp gives up with "needs refresh" instead of polling forever', asyn
     globalThis.fetch = realFetch;
   }
 });
+
+import { applyBulk } from './writerNlp.js';
+
+test('bulk select adds or removes exactly the given items and never mutates the input', () => {
+  const before = new Set(['keep', 'a']);
+  const added = applyBulk(before, ['a', 'b', 'c'], true, 'select');
+  assert.deepEqual([...added].sort(), ['a', 'b', 'c', 'keep']);
+  assert.deepEqual([...before].sort(), ['a', 'keep'], 'input untouched');
+  assert.deepEqual([...applyBulk(added, ['a', 'b'], false, 'select')].sort(), ['c', 'keep']);
+  assert.deepEqual([...applyBulk(undefined, ['x'], true)], ['x']);
+});
+
+test('bulk include/exclude works on an EXCLUDED set: including removes, excluding adds', () => {
+  const excluded = new Set(['out1']);
+  assert.deepEqual([...applyBulk(excluded, ['out1', 'b'], true, 'exclude')], [], 'include all removes them from the excluded set');
+  assert.deepEqual([...applyBulk(excluded, ['b', 'c'], false, 'exclude')].sort(), ['b', 'c', 'out1'], 'exclude all adds them');
+});

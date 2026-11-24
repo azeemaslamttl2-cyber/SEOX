@@ -150,3 +150,18 @@ export function toCsv(rows, columns) {
   const body = (rows || []).map((r) => columns.map((c) => csvCell(typeof c.value === 'function' ? c.value(r) : r[c.key])).join(','));
   return [head, ...body].join('\r\n');
 }
+
+/**
+ * Bulk include/exclude for a table's rows. Returns a NEW Set; the input is never mutated.
+ * mode "select": the set holds the SELECTED items (auto-suggest keywords) - on=true adds, on=false removes.
+ * mode "exclude": the set holds the EXCLUDED items (entities, n-grams, ...) - on=true (include) removes, on=false adds.
+ */
+export function applyBulk(current, items, on, mode = 'select') {
+  const next = new Set(current || []);
+  for (const item of items || []) {
+    const shouldContain = mode === 'select' ? on : !on;
+    if (shouldContain) next.add(item);
+    else next.delete(item);
+  }
+  return next;
+}

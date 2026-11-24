@@ -69,7 +69,7 @@ function formatWhen(value) {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleString();
 }
 
-export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded, onToggleExclude, checked, onToggleChecked, blockedReason, notice }) {
+export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded, onToggleExclude, checked, onToggleChecked, onBulk, blockedReason, notice }) {
   const config = KINDS[kind];
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
@@ -105,6 +105,13 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
     return !isExcluded(config.category, key);
   };
   const toggle = (row) => (kind === "suggestions" ? onToggleChecked(row[config.textKey]) : onToggleExclude(config.category, row[config.textKey]));
+
+  // Bulk actions apply to the rows currently SHOWN (after search and filter), skipping reference-only rows.
+  const selectable = shown.filter((row) => included(row) !== null);
+  const includedCount = selectable.filter((row) => included(row)).length;
+  const allOn = selectable.length > 0 && includedCount === selectable.length;
+  const bulk = (on) => onBulk?.(kind, selectable.map((row) => row[config.textKey]), on);
+  const useMode = kind === "suggestions";
 
   return (
     <section className="rounded-xl border border-white/10 bg-white/[0.03]" aria-label={config.title}>
@@ -168,7 +175,17 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
                   <option value="coverage">Sort: coverage</option>
                   <option value="alpha">Sort: A-Z</option>
                 </select>
-                <span className="ml-auto text-[11px] text-white/45">{shown.length} of {rows.length} {config.noun}</span>
+                {onBulk && selectable.length > 0 && (
+                  <span className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => bulk(true)} disabled={allOn} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-white/70 hover:bg-white/5 disabled:opacity-40">
+                      {useMode ? "Select all" : "Include all"} ({selectable.length})
+                    </button>
+                    <button type="button" onClick={() => bulk(false)} disabled={includedCount === 0} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-semibold text-white/70 hover:bg-white/5 disabled:opacity-40">
+                      {useMode ? "Clear selection" : "Exclude all"}
+                    </button>
+                  </span>
+                )}
+                <span className="ml-auto text-[11px] text-white/45">{shown.length} of {rows.length} {config.noun}{selectable.length ? ` - ${includedCount} ${useMode ? "selected" : "included"}` : ""}</span>
               </div>
 
               {rows.length === 0 ? (
@@ -178,7 +195,17 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
                   <table className="w-full min-w-[34rem] text-left text-xs">
                     <thead className="sticky top-0 bg-ink-900/90 text-white/50 backdrop-blur">
                       <tr>
-                        <th scope="col" className="w-10 px-3 py-2 font-semibold">{kind === "suggestions" ? "Use" : "In"}</th>
+                        <th scope="col" className="w-10 px-3 py-2 font-semibold">
+                          {onBulk && selectable.length > 0 ? (
+                            <input
+                              type="checkbox"
+                              checked={allOn}
+                              ref={(el) => { if (el) el.indeterminate = includedCount > 0 && !allOn; }}
+                              onChange={() => bulk(!allOn)}
+                              aria-label={allOn ? "Clear all shown" : "Select all shown"}
+                            />
+                          ) : (kind === "suggestions" ? "Use" : "In")}
+                        </th>
                         {config.columns.map((c) => <th key={c.key} scope="col" className={`px-3 py-2 font-semibold ${c.num ? "text-right" : ""}`}>{c.label}</th>)}
                       </tr>
                     </thead>
