@@ -1,5 +1,6 @@
 import process from 'node:process';
 import { createPool } from 'mysql2/promise';
+import { applyProfileFields } from './content-writer-profile.js';
 
 const STORAGE_TABLES = {
   adminSettings: { table: 'admin_settings', key: 'setting_key', value: 'setting_value' },
@@ -634,6 +635,37 @@ export async function deleteMySqlDocument(env, collection, documentId) {
       const err = new Error(`MySQL delete query failed: ${errorMsg}`);
       err.originalError = queryError;
       throw err;
+    }
+  });
+}
+
+/**
+ * Merges `fields` into the user's Content Writer profile inside one transaction. The row is locked (SELECT ... FOR UPDATE)
+ * while it is read, changed and written, so two saves can never overwrite each other, and only the keys sent are touched.
+ * Returns { bytes } (size of the stored profile).
+ */
+export async function mergeMySqlProfile(env, userId, fields) {
+  if (!isMySqlEnabled(env)) return { bytes: 0, storage: 'mysql-fallback' };
+  return withPool(env, async (pool) => {
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.query('SELECT profile_data FROM `content_writer_profiles` WHERE `user_id` = ? FOR UPDATE', [userId]);
+      const current = rows && rows.length ? parseJsonField(rows[0].profile_data) : null;
+      const next = JSON.stringify(applyProfileFields(current, fields));
+      const now = formatDateForMySQL(new Date());
+      await connection.query(
+        'INSERT INTO `content_writer_profiles` (`user_id`, `profile_data`, `created_at`, `updated_at`) VALUES (?, ?, ?, ?) ' +
+          'ON DUPLICATE KEY UPDATE `profile_data` = VALUES(`profile_data`), `updated_at` = VALUES(`updated_at`)',
+        [userId, next, now, now]
+      );
+      await connection.commit();
+      return { bytes: next.length };
+    } catch (error) {
+      try { await connection.rollback(); } catch { /* the original error matters more */ }
+      throw error;
+    } finally {
+      connection.release();
     }
   });
 }

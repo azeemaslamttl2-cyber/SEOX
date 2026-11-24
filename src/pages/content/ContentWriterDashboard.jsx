@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { loadContentWriterProfile, saveContentWriterProfile } from '../../lib/contentWriterProfile.js';
+import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import {
     Edit3, Zap, Layers, Plus, Clock, Trash2, CheckCircle, FileEdit, ArrowRight, Sparkles
 } from 'lucide-react';
@@ -96,7 +96,8 @@ const ContentWriterDashboard = () => {
             try { sessionStorage.setItem(ARTICLES_KEY, JSON.stringify(updated)); } catch (e) { }
             // Sync to the local database.
             if (userId) {
-                saveContentWriterProfile({ contentWriterArticles: updated, [`contentWriterStates_${articleId}`]: null })
+                // Merge, never replace: this used to overwrite the whole profile with just these two keys, erasing every other article's saved state.
+                updateContentWriterProfile({ contentWriterArticles: updated, [`contentWriterStates_${articleId}`]: null })
                     .catch(e => console.error('Content profile delete error:', e));
             }
             return updated;
