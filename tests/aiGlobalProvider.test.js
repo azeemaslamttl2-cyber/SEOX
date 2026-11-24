@@ -180,3 +180,21 @@ test('Studio does not retry a 429 that means "out of quota"', async () => {
   );
   assert.equal(attempts, 1, 'a quota failure must not be retried');
 });
+
+import fs from 'node:fs';
+
+test('every Content Creation module shows the active provider: the shared top bar renders the badge', () => {
+  const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(read('src/layouts/ContentLayout.jsx'), /ContentTopBar/);
+  const topBar = read('src/components/content/ContentTopBar.jsx');
+  assert.match(topBar, /import ActiveAiBadge/);
+  assert.match(topBar, /<ActiveAiBadge \/>/);
+  // every module in the sidebar group has a breadcrumb title in that bar
+  for (const route of ['ai-helper', 'outline', 'entities-extractor', 'entities-generator', 'ngrams', 'nlp', 'grammar', 'unique-ngrams', 'skip-gram', 'optimization', 'watermark-remover', 'semantic-generator', 'content-analyzer']) {
+    assert.ok(topBar.includes(`"/content/${route}"`), `${route} has a title in the shared bar`);
+  }
+  // the badge reads the endpoint the server decides from, and offers no way to pick a provider
+  const badge = read('src/components/content/ActiveAiBadge.jsx');
+  assert.match(badge, /useActiveAi/);
+  assert.doesNotMatch(badge, /<select|onChange|setProvider/);
+});
