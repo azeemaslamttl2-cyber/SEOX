@@ -208,6 +208,20 @@ async function readRawBody(req) {
   });
 }
 
+// Parses a JSON request body for the middlewares that hand a plain object to a
+// Node-style handler. Empty or malformed bodies yield {} so the handler can
+// answer with its own validation error instead of the middleware throwing.
+async function readJsonBody(req) {
+  const raw = await readRawBody(req);
+  if (!raw || !raw.length) return {};
+  try {
+    const parsed = JSON.parse(raw.toString("utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 /* ── Proxy API middleware (for content tools to fetch external URLs) ── */
 function proxyApiPlugin() {
   return {
@@ -1205,16 +1219,25 @@ function mountedUrl(req, mountPath) {
 
 function registerFetchUrlMetaMiddleware(server) {
   server.middlewares.use("/api/fetch-url-meta", async (req, res) => {
-    const requestUrl = new URL(req.url || "", "http://127.0.0.1");
-    const query = Object.fromEntries(requestUrl.searchParams.entries());
-    const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
-      ? await readJsonBody(req)
-      : {};
+    try {
+      const requestUrl = new URL(req.url || "", "http://127.0.0.1");
+      const query = Object.fromEntries(requestUrl.searchParams.entries());
+      const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
+        ? await readJsonBody(req)
+        : {};
 
-    await fetchUrlMetaHandler(
-      { method: req.method || "GET", headers: req.headers, query, body, env: loadDevApiEnv() },
-      createNodeJsonResponse(res)
-    );
+      await fetchUrlMetaHandler(
+        { method: req.method || "GET", headers: req.headers, query, body, env: loadDevApiEnv() },
+        createNodeJsonResponse(res)
+      );
+    } catch (error) {
+      // An uncaught throw in an async middleware kills the whole server process.
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: error?.message || "fetch-url-meta failed" });
+      } else {
+        res.end();
+      }
+    }
   });
 }
 
@@ -2117,22 +2140,31 @@ function registerWebmasterApiMiddleware(server) {
       return sendUnauthorized(res, error);
     }
 
-    const requestUrl = new URL(req.url || "", "http://127.0.0.1");
-    const query = Object.fromEntries(requestUrl.searchParams.entries());
-    const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
-      ? await readJsonBody(req)
-      : {};
+    try {
+      const requestUrl = new URL(req.url || "", "http://127.0.0.1");
+      const query = Object.fromEntries(requestUrl.searchParams.entries());
+      const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
+        ? await readJsonBody(req)
+        : {};
 
-    await webmasterApiHandler(
-      {
-        method: req.method || "GET",
-        query,
-        body,
-        env: loadDevApiEnv(),
-        user: decoded,
-      },
-      createNodeJsonResponse(res)
-    );
+      await webmasterApiHandler(
+        {
+          method: req.method || "GET",
+          query,
+          body,
+          env: loadDevApiEnv(),
+          user: decoded,
+        },
+        createNodeJsonResponse(res)
+      );
+    } catch (error) {
+      // An uncaught throw in an async middleware kills the whole server process.
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: error?.message || "webmaster-api failed" });
+      } else {
+        res.end();
+      }
+    }
   });
 }
 

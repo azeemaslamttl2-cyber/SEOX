@@ -2290,10 +2290,14 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 body: JSON.stringify({ url: targetUrl, returnHtml: true })
             });
 
-            if (!response.ok) throw new Error('Failed to fetch URL');
+            if (!response.ok) throw new Error(`Server returned HTTP ${response.status}`);
 
             const data = await response.json();
             const html = data.html || '';
+            if (!html.trim()) {
+                // The API answers 200 with success:false when the site itself could not be read.
+                throw new Error(data.error ? `The site could not be read (${data.error})` : 'The site returned no content');
+            }
 
             // Parse HTML and extract article content
             const parser = new DOMParser();
@@ -2397,7 +2401,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
         } catch (e) {
             console.error('Content extraction error:', e);
-            alert('Failed to extract content from URL. Please try pasting the content manually.');
+            alert(`Failed to extract content from URL${e?.message ? ` (${e.message})` : ''}. Please try pasting the content manually.`);
         }
 
         setIsExtractingContent(false);
