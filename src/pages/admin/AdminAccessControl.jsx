@@ -156,7 +156,12 @@ function PermissionsTab({ roleId, setRoleId, canEdit, notify }) {
 
   useEffect(() => {
     Promise.all([listRoles(), getModules()])
-      .then(([r, m]) => { setRoles(r.roles); setModules(m.modules); })
+      .then(([r, m]) => {
+        setRoles(r.roles);
+        setModules(m.modules);
+        // Opening the tab with no role chosen selects one automatically (first editable role, else the first role).
+        if (!roleId && r.roles.length) setRoleId((r.roles.find((x) => !x.isSuper) || r.roles[0]).id);
+      })
       .catch((e) => notify(e.message, "error"));
   }, [notify]);
 
