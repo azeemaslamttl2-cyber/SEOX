@@ -94,7 +94,7 @@ function longestMatch(path, field) {
 }
 
 // Read by every signed-in user (public app config, which provider the UI should show): never module-gated.
-const UNGUARDED_API = ['/api/settings/public', '/api/settings/ai-active'];
+const UNGUARDED_API = ['/api/settings/public', '/api/settings/ai-active', '/api/alerts-client'];
 
 export const moduleForApiPath = (path) => {
   const p = normPath(path);

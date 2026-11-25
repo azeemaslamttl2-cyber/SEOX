@@ -17,6 +17,9 @@ import { onRequest as syncOnRequest } from "./functions/api/sync/index.js";
 import { onRequest as pageUrlsOnRequest } from "./functions/api/page-urls.js";
 import { onRequest as aclOnRequest } from "./functions/api/acl.js";
 import { onRequest as emailSettingsOnRequest } from "./functions/api/email-settings.js";
+import { onRequest as alertsOnRequest } from "./functions/api/alerts.js";
+import { onRequest as alertsClientOnRequest } from "./functions/api/alerts-client.js";
+import { startAlertTicker } from "./functions/_lib/alerts-core.js";
 import { onRequest as gbpReviewsOnRequest } from "./functions/api/gbp/reviews.js";
 import { onRequest as gbpInsightsOnRequest } from "./functions/api/gbp/insights.js";
 import { onRequest as gbpQandaOnRequest } from "./functions/api/gbp/qanda.js";
@@ -458,6 +461,8 @@ const GBP_ROUTES = {
   "/api/page-urls": pageUrlsOnRequest,
   "/api/acl": aclOnRequest,
   "/api/email-settings": emailSettingsOnRequest,
+  "/api/alerts": alertsOnRequest,
+  "/api/alerts-client": alertsClientOnRequest,
   "/api/gbp/reviews": gbpReviewsOnRequest,
   "/api/gbp/insights": gbpInsightsOnRequest,
   "/api/gbp/qanda": gbpQandaOnRequest,
@@ -465,6 +470,17 @@ const GBP_ROUTES = {
   "/api/gbp/history": gbpHistoryOnRequest,
   "/api/keywords/intel": keywordIntelOnRequest,
 };
+
+// In-process scheduler for the alert system (production preview server only). It does nothing until an admin
+// enables alerts, and it never starts for tests.
+function alertsTickerPlugin() {
+  return {
+    name: "seox-alerts-ticker",
+    configurePreviewServer() {
+      startAlertTicker();
+    },
+  };
+}
 
 function registerGbpMiddleware(server) {
   for (const [mountPath, handler] of Object.entries(GBP_ROUTES)) {
@@ -2541,7 +2557,7 @@ function sendJson(res, status, payload) {
 }
 
 export default defineConfig({
-  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin(), aiSuggestionsApiPlugin()],
+  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin(), aiSuggestionsApiPlugin(), alertsTickerPlugin()],
   server: {
     port: 3000,
     host: true,

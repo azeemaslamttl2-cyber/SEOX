@@ -9,6 +9,7 @@ import {
   Shield,
   WalletCards,
   Mail,
+  Bell,
 } from "lucide-react";
 import RouteOutlet from "../components/RouteOutlet.jsx";
 
@@ -19,6 +20,7 @@ const sideNavItems = [
   { label: "APIs", to: "/admin/apis", icon: Key },
   { label: "User Management", to: "/admin/access", icon: Shield },
   { label: "Email (SMTP)", to: "/admin/email", icon: Mail },
+  { label: "Alerts", to: "/admin/alerts", icon: Bell },
 ];
 
 export default function AdminLayout() {

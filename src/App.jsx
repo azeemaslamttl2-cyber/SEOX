@@ -221,6 +221,7 @@ const AdminNiches = lazy(() => import("./pages/admin/AdminNiches.jsx"));
 const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
 const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
 const AdminEmailSettings = lazy(() => import("./pages/admin/AdminEmailSettings.jsx"));
+const AdminAlerts = lazy(() => import("./pages/admin/AdminAlerts.jsx"));
 const AdminStripe = lazy(() => import("./pages/admin/AdminStripe.jsx"));
 const AdminApis = lazy(() => import("./pages/admin/AdminApis.jsx"));
 
@@ -377,6 +378,7 @@ export default function App() {
             >
               <Route path="/admin/access" element={<AdminAccessControl />} />
               <Route path="/admin/email" element={<AdminEmailSettings />} />
+              <Route path="/admin/alerts" element={<AdminAlerts />} />
             </Route>
 
             {/* Admin Panel */}
