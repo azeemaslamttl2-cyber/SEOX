@@ -5,12 +5,23 @@ const field = "mt-1 block w-full rounded-lg border border-white/10 bg-ink-900 px
 const label = "block text-xs font-semibold text-white/60";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+// Time zones grouped by region (Asia, Europe, ...) so the dropdown is short to scan instead of one 400-row list.
 function timeZones() {
+  let all;
   try {
-    return Intl.supportedValuesOf("timeZone");
+    all = Intl.supportedValuesOf("timeZone");
   } catch {
-    return ["UTC", "Asia/Karachi", "Asia/Dubai", "Europe/London", "America/New_York", "America/Los_Angeles", "Asia/Kolkata", "Australia/Sydney"];
+    all = ["Asia/Karachi", "Asia/Dubai", "Asia/Kolkata", "Europe/London", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
   }
+  const groups = new Map();
+  for (const z of all) {
+    const region = z.includes("/") ? z.split("/")[0] : "Other";
+    if (!groups.has(region)) groups.set(region, []);
+    groups.get(region).push(z);
+  }
+  if (!groups.has("Other")) groups.set("Other", []);
+  if (!groups.get("Other").includes("UTC")) groups.get("Other").unshift("UTC");
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([region, items]) => ({ region, items }));
 }
 
 function strengthOf(pw) {
@@ -95,7 +106,7 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
 
   function submit(e) {
     e.preventDefault();
-    setTouched({ email: true, password: true });
+    setTouched({ email: true, password: true, submitted: true });
     if (hasErrors || locked) return;
     const payload = {
       firstName: form.firstName.trim(),
@@ -120,12 +131,13 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
     onSubmit(payload);
   }
 
-  const show = (k) => touched[k] && errors[k];
+  // Errors appear after a submit attempt, or once the person has typed something and left the field (never on an untouched empty field).
+  const show = (k) => touched[k] && errors[k] && (touched.submitted || form[k]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:p-8" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <form onSubmit={submit} noValidate role="dialog" aria-modal="true" aria-label={editing ? "Edit user" : "Add user"} className="w-full max-w-2xl rounded-2xl border border-white/10 bg-ink-900 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <form onSubmit={submit} noValidate role="dialog" aria-modal="true" aria-label={editing ? "Edit user" : "Add user"} className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-2xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/10 px-6 py-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">{editing ? <UserCog className="h-5 w-5" /> : <UserPlus className="h-5 w-5" />}</span>
             <div>
@@ -136,7 +148,7 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
           <button type="button" onClick={onClose} disabled={busy} className="ui-button" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {locked && (
             <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               <Lock className="h-3.5 w-3.5" /> Super Admin accounts are protected and cannot be edited here.
@@ -176,8 +188,15 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
               <label className={label}>Phone<input className={field} value={form.phone} onChange={set("phone")} inputMode="tel" disabled={locked} /></label>
               <label className={label}>Country<input className={field} value={form.country} onChange={set("country")} disabled={locked} /></label>
               <label className={`${label} sm:col-span-2`}>Time zone
-                <input className={field} list="user-form-timezones" value={form.timezone} onChange={set("timezone")} placeholder="e.g. Asia/Karachi" disabled={locked} />
-                <datalist id="user-form-timezones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
+                <select className={field} value={form.timezone} onChange={set("timezone")} disabled={locked}>
+                  <option value="">Not set</option>
+                  {form.timezone && !zones.some((g) => g.items.includes(form.timezone)) && <option value={form.timezone}>{form.timezone}</option>}
+                  {zones.map((g) => (
+                    <optgroup key={g.region} label={g.region}>
+                      {g.items.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
               </label>
             </div>
           </Section>
@@ -207,7 +226,7 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
           </Section>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-white/10 px-6 py-4">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/10 px-6 py-4">
           <button type="button" className="ui-button" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="ui-button ui-button-primary" disabled={busy || locked || (editing && !dirty)}>{busy ? "Saving…" : editing ? "Save changes" : "Create user"}</button>
         </div>
