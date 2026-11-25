@@ -125,7 +125,6 @@ const GscAudit = lazy(() => import("./pages/techseo/GscAudit.jsx"));
 const BingWebmaster = lazy(() => import("./pages/techseo/BingWebmaster.jsx"));
 const BacklinksAudit = lazy(() => import("./pages/techseo/BacklinksAudit.jsx"));
 const DuplicateChecker = lazy(() => import("./pages/techseo/DuplicateChecker.jsx"));
-const PlagiarismChecker = lazy(() => import("./pages/techseo/PlagiarismChecker.jsx"));
 const SemanticAudit = lazy(() => import("./pages/techseo/SemanticAudit.jsx"));
 const WordPressSecurity = lazy(() => import("./pages/techseo/WordPressSecurity.jsx"));
 const AiSuggestionsPage = lazy(() => import("./pages/techseo/AiSuggestionsPage.jsx"));
@@ -528,7 +527,6 @@ export default function App() {
               <Route path="/tech-seo/bing" element={<BingWebmaster />} />
               <Route path="/tech-seo/backlinks" element={<BacklinksAudit />} />
               <Route path="/tech-seo/duplicate" element={<DuplicateChecker />} />
-              <Route path="/tech-seo/plagiarism" element={<PlagiarismChecker />} />
               <Route path="/tech-seo/screaming-frog" element={<ScreamingFrogAnalyzer />} />
               <Route path="/tech-seo/wordpress-security" element={<WordPressSecurity />} />
               <Route path="/tech-seo/ai-suggestions/:category" element={<AiSuggestionsPage />} />

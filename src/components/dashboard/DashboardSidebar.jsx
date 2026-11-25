@@ -59,7 +59,6 @@ const nav = [
       { label: "Crawl Optimization", to: "/tech-seo/crawl", icon: Zap },
       { label: "Backlinks Audit", to: "/tech-seo/backlinks", icon: Link2 },
       { label: "Duplicate Checker", to: "/tech-seo/duplicate", icon: Copy },
-      { label: "Plagiarism Checker", to: "/tech-seo/plagiarism", icon: FileSearch },
       { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },
