@@ -31,6 +31,7 @@ export const updateRole = (b) => act("role.update", b);
 export const setRolePermissions = (b) => act("role.permissions", b);
 export const deleteRole = (b) => act("role.delete", b);
 export const createUser = (b) => act("user.create", b);
+export const updateUser = (b) => act("user.update", b);
 export const assignUserRole = (b) => act("user.role", b);
 export const setUserActive = (b) => act("user.active", b);
 export const setEnforcement = (b) => act("mode.set", b);

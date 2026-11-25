@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Lock, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Lock, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import UserFormModal from "../../components/admin/UserFormModal.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import {
   assignUserRole,
@@ -18,6 +19,7 @@ import {
   setRolePermissions,
   setUserActive,
   updateRole,
+  updateUser,
 } from "../../lib/aclApi.js";
 
 const ACTION_LABELS = { view: "View", create: "Create", edit: "Edit", delete: "Delete", manage: "Manage", export: "Export", import: "Import", execute: "Execute" };
@@ -274,14 +276,15 @@ function GroupRows({ group, mods, columns, has, toggle, setModule, readOnly }) {
 }
 
 /* ───────────────────────── Users ───────────────────────── */
-function UsersTab({ canCreate, canManage, notify }) {
+function UsersTab({ canCreate, canEdit, canManage, notify }) {
+  const { user: me } = useAuth();
   const [data, setData] = useState({ items: [], total: 0 });
   const [roles, setRoles] = useState([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState(null);
-  const [form, setForm] = useState({ email: "", displayName: "", password: "", roleId: "" });
+  const [dialog, setDialog] = useState(null); // { mode: "create" } | { mode: "edit", user, currentRoleId, isSelf }
   const [busy, setBusy] = useState(false);
   // "Default role" is not a separate role: leaving the role unset assigns the default role. Show its real name.
   const defaultRole = roles.find((r) => r.isDefault);
@@ -305,8 +308,51 @@ function UsersTab({ canCreate, canManage, notify }) {
   }
   const pages = Math.max(1, Math.ceil(data.total / 25));
 
+  async function openEdit(u) {
+    try {
+      const detailed = await getAclUser(u.id);
+      setDialog({ mode: "edit", user: detailed, currentRoleId: u.role.implicit ? null : u.role.id, isSelf: String(u.id) === String(me?.uid ?? me?.id ?? "") });
+    } catch (e) {
+      notify(e.message, "error");
+    }
+  }
+
+  async function submitDialog(payload) {
+    setBusy(true);
+    try {
+      if (dialog.mode === "create") {
+        await createUser(payload);
+        notify("User created", "success");
+      } else {
+        await updateUser({ userId: dialog.user.user.id, ...payload });
+        notify("User updated", "success");
+      }
+      setDialog(null);
+      await load();
+    } catch (e) {
+      notify(e.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {dialog && (
+        <UserFormModal
+          key={dialog.mode + (dialog.user?.user?.id ?? "new")}
+          mode={dialog.mode}
+          user={dialog.user}
+          currentRoleId={dialog.currentRoleId}
+          roles={roles}
+          defaultRole={defaultRole}
+          canManage={canManage}
+          isSelf={Boolean(dialog.isSelf)}
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onSubmit={submitDialog}
+        />
+      )}
       <div className="admin-card flex flex-wrap items-center gap-3 p-4">
         <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-white/10 bg-ink-900 px-3 py-2">
           <Search className="h-3.5 w-3.5 text-white/40" />
@@ -316,25 +362,9 @@ function UsersTab({ canCreate, canManage, notify }) {
           <option value="">All accounts</option><option value="active">Active</option><option value="inactive">Deactivated</option>
         </select>
         <button type="button" className="ui-button" onClick={load}><RefreshCw className="h-4 w-4" /> Refresh</button>
+        {canCreate && <button type="button" className="ui-button ui-button-primary" onClick={() => setDialog({ mode: "create" })}><Plus className="h-4 w-4" /> Add user</button>}
       </div>
 
-      {canCreate && (
-        <form
-          className="admin-card flex flex-wrap items-end gap-3 p-4"
-          onSubmit={(e) => { e.preventDefault(); run(async () => { await createUser({ ...form, roleId: form.roleId ? Number(form.roleId) : null }); setForm({ email: "", displayName: "", password: "", roleId: "" }); }, "User created"); }}
-        >
-          <label className="text-xs text-white/60">Email<input type="email" required className={`${inputClass} mt-1 block w-56`} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-          <label className="text-xs text-white/60">Name<input className={`${inputClass} mt-1 block w-44`} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></label>
-          <label className="text-xs text-white/60">Initial password (min 10)<input type="password" required minLength={10} autoComplete="new-password" className={`${inputClass} mt-1 block w-48`} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
-          <label className="text-xs text-white/60">Role
-            <select className={`${inputClass} mt-1 block w-44`} value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
-              <option value="">{defaultLabel}</option>
-              {otherRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-          </label>
-          <button type="submit" className="ui-button ui-button-primary" disabled={busy}><Plus className="h-4 w-4" /> Create user</button>
-        </form>
-      )}
 
       <div className="admin-card overflow-x-auto">
         <table className="admin-table w-full min-w-[900px]">
@@ -356,6 +386,9 @@ function UsersTab({ canCreate, canManage, notify }) {
                 <td><Badge tone={u.active ? "free" : "warning"}>{u.active ? "Active" : "Deactivated"}</Badge></td>
                 <td className="text-xs text-white/45">{fmt(u.lastLoginAt)}</td>
                 <td className="whitespace-nowrap text-right">
+                  {canEdit && (
+                    <button type="button" className="ui-button mr-1" disabled={busy} onClick={() => openEdit(u)}><Pencil className="h-3.5 w-3.5" /> Edit</button>
+                  )}
                   <button type="button" className="ui-button" onClick={async () => { try { setDetail(await getAclUser(u.id)); } catch (e) { notify(e.message, "error"); } }}>Permissions</button>
                   {canManage && !u.isSuperAdmin && (
                     <button type="button" className="ui-button ml-1" disabled={busy} onClick={() => run(() => setUserActive({ userId: u.id, active: !u.active }), u.active ? "User deactivated" : "User activated")}>{u.active ? "Deactivate" : "Activate"}</button>
@@ -533,7 +566,7 @@ export default function AdminAccessControl() {
         />
       )}
       {tab === "permissions" && <PermissionsTab roleId={roleId} setRoleId={setRoleId} canEdit={can("admin.roles", "edit")} notify={notify} />}
-      {tab === "users" && <UsersTab canCreate={can("admin.users", "create")} canManage={can("admin.users", "manage")} notify={notify} />}
+      {tab === "users" && <UsersTab canCreate={can("admin.users", "create")} canEdit={can("admin.users", "edit")} canManage={can("admin.users", "manage")} notify={notify} />}
       {tab === "audit" && <AuditTab canManage={can("admin.roles", "manage")} notify={notify} />}
     </div>
   );

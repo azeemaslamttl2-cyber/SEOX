@@ -455,13 +455,45 @@ export async function listUsers({ q, page, pageSize, status } = {}, db = default
   };
 }
 
+// Optional profile columns; older installs may not have all of them, so a missing column just yields blanks.
+const PROFILE_COLUMNS = { firstName: 'first_name', lastName: 'last_name', phone: 'phone_number', country: 'country', city: 'city', timezone: 'timezone' };
+
+async function getUserProfileFields(db, userId) {
+  const out = Object.fromEntries(Object.keys(PROFILE_COLUMNS).map((k) => [k, '']));
+  try {
+    const r = await db.queryOne(`SELECT ${Object.values(PROFILE_COLUMNS).join(', ')} FROM users WHERE id = ? LIMIT 1`, [Number(userId) || 0]);
+    if (r) for (const [k, col] of Object.entries(PROFILE_COLUMNS)) out[k] = r[col] == null ? '' : String(r[col]);
+  } catch (e) {
+    if (e?.code !== 'ER_BAD_FIELD_ERROR') throw e;
+  }
+  return out;
+}
+
+async function saveUserProfileFields(t, userId, input) {
+  const sets = [];
+  const params = [];
+  for (const [k, col] of Object.entries(PROFILE_COLUMNS)) {
+    if (input[k] === undefined) continue;
+    const max = k === 'phone' || k === 'timezone' ? 50 : 100;
+    sets.push(`${col} = ?`);
+    params.push(input[k] === null || String(input[k]).trim() === '' ? null : clip(String(input[k]).trim(), max));
+  }
+  if (!sets.length) return;
+  try {
+    await t.update(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...params, userId]);
+  } catch (e) {
+    if (e?.code !== 'ER_BAD_FIELD_ERROR') throw e; // optional profile columns not present on this install
+  }
+}
+
 export async function getUserAccess(userId, db = defaultDb) {
   await ready(db);
   const row = await getUserRow(db, userId);
   if (!row) return null;
   const access = await resolveAccess({ id: row.id, admin: isSuperUserRow(row) }, db, 0);
+  const profile = await getUserProfileFields(db, row.id);
   return {
-    user: { id: Number(row.id), email: row.email, displayName: row.display_name || '', active: Number(row.is_active ?? 1) === 1, isSuperAdmin: isSuperUserRow(row) },
+    user: { id: Number(row.id), email: row.email, displayName: row.display_name || '', active: Number(row.is_active ?? 1) === 1, isSuperAdmin: isSuperUserRow(row), ...profile },
     role: access.role, isSuper: access.isSuper, permissions: access.isSuper ? ['*'] : [...access.permissions].sort(),
   };
 }
@@ -514,7 +546,54 @@ export async function setUserActive(actor, userId, active, db = defaultDb) {
   return { ok: true };
 }
 
-export async function createUser(actor, actorAccess, { email, displayName, password, roleId } = {}, db = defaultDb) {
+/**
+ * Edits an ordinary account's profile (and, for callers holding 'manage', its email and password).
+ * A Super Admin account can never be edited here. The password is never logged or audited.
+ */
+export async function updateUser(actor, userId, input = {}, db = defaultDb) {
+  await ready(db);
+  const target = await getUserRow(db, userId);
+  if (!target) throw err(404, 'User not found.');
+  if (isSuperUserRow(target)) throw err(403, 'A Super Admin account cannot be edited through user management.');
+  const before = { email: target.email, displayName: target.display_name || '' };
+  const sets = [];
+  const params = [];
+  let nextEmail = before.email;
+  if (input.email !== undefined) {
+    const mail = String(input.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail) || mail.length > 255) throw err(400, 'A valid email is required.');
+    if (mail !== String(target.email).toLowerCase()) {
+      if (await db.queryOne('SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1', [mail, target.id])) throw err(409, 'Another user already has this email.');
+      sets.push('email = ?');
+      params.push(mail);
+      nextEmail = mail;
+    }
+  }
+  let nextName = before.displayName;
+  if (input.displayName !== undefined) {
+    nextName = clip(String(input.displayName).trim(), 255) || '';
+    sets.push('display_name = ?');
+    params.push(nextName || null);
+  }
+  let passwordChanged = false;
+  if (input.password) {
+    const pw = String(input.password);
+    if (pw.length < 10 || pw.length > 200) throw err(400, 'The new password must be at least 10 characters.');
+    sets.push('password_hash = ?');
+    params.push(await bcrypt.hash(pw, 12));
+    passwordChanged = true;
+  }
+  const at = toSqlUtc(new Date());
+  await tx(db, async (t) => {
+    if (sets.length) await t.update(`UPDATE users SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, [...params, at, target.id]);
+    await saveUserProfileFields(t, target.id, input);
+    await audit(t, actor.id, 'user.update', 'user', target.id, before, { email: nextEmail, displayName: nextName, passwordChanged });
+  });
+  clearAccessCache();
+  return getUserAccess(target.id, db);
+}
+
+export async function createUser(actor, actorAccess, { email, displayName, password, roleId, firstName, lastName, phone, country, city, timezone } = {}, db = defaultDb) {
   await ready(db);
   const mail = String(email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail) || mail.length > 255) throw err(400, 'A valid email is required.');
@@ -536,6 +615,7 @@ export async function createUser(actor, actorAccess, { email, displayName, passw
       'INSERT INTO users (email, password_hash, display_name, provider, created_at, updated_at) VALUES (?,?,?,?,?,?)',
       [mail, hash, clip(displayName, 255), 'email', at, at]);
     if (role) await t.query('INSERT INTO acl_user_roles (user_id, role_id, assigned_by, assigned_at) VALUES (?,?,?,?)', [ins.insertId, role.id, Number(actor.id) || null, at]);
+    await saveUserProfileFields(t, ins.insertId, { firstName, lastName, phone, country, city, timezone });
     await audit(t, actor.id, 'user.create', 'user', ins.insertId, undefined, { email: mail, role: role ? role.name : '(default)' });
     return ins.insertId;
   });

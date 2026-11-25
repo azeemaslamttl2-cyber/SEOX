@@ -100,6 +100,18 @@ export async function handleAclRequest({ request, env }, deps = {}) {
       case 'user.create':
         await need('admin.users', 'create');
         return jsonResponse(await store.createUser(actor, access, body), 200, headers);
+      case 'user.update': {
+        await need('admin.users', 'edit');
+        const wantsRole = body.roleId !== undefined;
+        const wantsActive = body.active !== undefined;
+        if (body.email !== undefined || body.password || wantsRole || wantsActive) await need('admin.users', 'manage');
+        const updated = await store.updateUser(actor, body.userId, body);
+        const wantedRole = body.roleId === '' || body.roleId == null ? null : Number(body.roleId);
+        // The form only sends roleId when it changed; assignUserRole itself is idempotent and enforces every guard.
+        if (wantsRole && !updated.user.isSuperAdmin) await store.assignUserRole(actor, access, body.userId, wantedRole);
+        if (wantsActive && updated.user.active !== Boolean(body.active)) await store.setUserActive(actor, body.userId, Boolean(body.active));
+        return jsonResponse(await store.getUserAccess(body.userId), 200, headers);
+      }
       case 'user.role':
         await need('admin.users', 'manage');
         return jsonResponse(await store.assignUserRole(actor, access, body.userId, body.roleId), 200, headers);
