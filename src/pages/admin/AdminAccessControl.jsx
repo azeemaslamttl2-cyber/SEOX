@@ -283,6 +283,10 @@ function UsersTab({ canCreate, canManage, notify }) {
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState({ email: "", displayName: "", password: "", roleId: "" });
   const [busy, setBusy] = useState(false);
+  // "Default role" is not a separate role: leaving the role unset assigns the default role. Show its real name.
+  const defaultRole = roles.find((r) => r.isDefault);
+  const otherRoles = roles.filter((r) => !r.isDefault);
+  const defaultLabel = defaultRole ? `${defaultRole.name} (default)` : "Default role";
 
   const load = useCallback(async () => {
     try {
@@ -324,8 +328,8 @@ function UsersTab({ canCreate, canManage, notify }) {
           <label className="text-xs text-white/60">Initial password (min 10)<input type="password" required minLength={10} autoComplete="new-password" className={`${inputClass} mt-1 block w-48`} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
           <label className="text-xs text-white/60">Role
             <select className={`${inputClass} mt-1 block w-44`} value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
-              <option value="">Default role</option>
-              {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              <option value="">{defaultLabel}</option>
+              {otherRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </label>
           <button type="submit" className="ui-button ui-button-primary" disabled={busy}><Plus className="h-4 w-4" /> Create user</button>
@@ -343,9 +347,9 @@ function UsersTab({ canCreate, canManage, notify }) {
                   {u.isSuperAdmin ? (
                     <span className="inline-flex items-center gap-1 text-brand-200"><Lock className="h-3 w-3" /> Super Admin</span>
                   ) : canManage ? (
-                    <select className={inputClass} value={u.role.implicit ? "" : u.role.id} disabled={busy} onChange={(e) => run(() => assignUserRole({ userId: u.id, roleId: e.target.value ? Number(e.target.value) : null }), "Role updated")}>
-                      <option value="">{u.role.implicit ? `${u.role.name} (default)` : "Default role"}</option>
-                      {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    <select className={inputClass} value={u.role.implicit || u.role.id === defaultRole?.id ? "" : u.role.id} disabled={busy} onChange={(e) => run(() => assignUserRole({ userId: u.id, roleId: e.target.value ? Number(e.target.value) : null }), "Role updated")}>
+                      <option value="">{defaultLabel}</option>
+                      {otherRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
                   ) : u.role.name}
                 </td>
