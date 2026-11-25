@@ -13,7 +13,6 @@ import {
 
 const navItems = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard, end: true },
-  { label: "Stripe Management", to: "/admin/stripe", icon: WalletCards },
   { label: "APIs", to: "/admin/apis", icon: Key },
   { label: "Niche Submissions", to: "/admin/niches", icon: Globe2 },
   { label: "Manage Affiliates", to: "/admin/affiliates", icon: UserPlus },

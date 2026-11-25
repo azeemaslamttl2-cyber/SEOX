@@ -221,7 +221,6 @@ const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
 const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
 const AdminEmailSettings = lazy(() => import("./pages/admin/AdminEmailSettings.jsx"));
 const AdminAlerts = lazy(() => import("./pages/admin/AdminAlerts.jsx"));
-const AdminStripe = lazy(() => import("./pages/admin/AdminStripe.jsx"));
 const AdminApis = lazy(() => import("./pages/admin/AdminApis.jsx"));
 
 /* ---- Google Business Profile ---- */
@@ -389,7 +388,6 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/stripe" element={<AdminStripe />} />
               <Route path="/admin/apis" element={<AdminApis />} />
               <Route path="/admin/niches" element={<AdminNiches />} />
               <Route path="/admin/affiliates" element={<AdminAffiliates />} />

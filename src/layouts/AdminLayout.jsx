@@ -15,7 +15,6 @@ import RouteOutlet from "../components/RouteOutlet.jsx";
 
 const sideNavItems = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard, end: true },
-  { label: "Stripe Management", to: "/admin/stripe", icon: WalletCards },
   { label: "APIs", to: "/admin/apis", icon: Key },
   { label: "User Management", to: "/admin/access", icon: Shield },
   { label: "Email (SMTP)", to: "/admin/email", icon: Mail },

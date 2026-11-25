@@ -15,54 +15,6 @@ import {
 import { formatNumber, useAdminData } from "../../hooks/useAdminData.js";
 
 /* ================================================================
-   SVG Donut Chart — User Types
-   ================================================================ */
-function DonutChart({ data }) {
-  const total = data.reduce((s, d) => s + d.value, 0);
-  const size = 140;
-  const strokeWidth = 26;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-
-  return (
-    <div className="flex items-center gap-7 flex-wrap">
-      <svg width={size} height={size} className="transform -rotate-90">
-        {data.map((d, i) => {
-          const dashLength = total ? (d.value / total) * circumference : 0;
-          const dashOffset = -offset;
-          offset += dashLength;
-          return (
-            <circle
-              key={i}
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={d.color}
-              strokeWidth={strokeWidth}
-              strokeDasharray={`${dashLength} ${circumference - dashLength}`}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="butt"
-            />
-          );
-        })}
-      </svg>
-      <div className="flex flex-col gap-1.5">
-        {data.map((d, i) => (
-          <div key={i} className="flex items-center gap-2 text-xs">
-            <span className="h-2.5 w-2.5 rounded-sm flex-shrink-0" style={{ background: d.color }} />
-            <span className="text-white/50 min-w-[90px]">{d.label}</span>
-            <span className="font-bold text-white">{d.value.toLocaleString()}</span>
-            <span className="text-white/30 text-[11px]">({total ? Math.round((d.value / total) * 100) : 0}%)</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ================================================================
    Dual Line Chart (Search Console Performance)
    ================================================================ */
 function DualLineChart({ series1, series2, color1 = "#df3c27", color2 = "#2d2b6f", labels = [] }) {
@@ -197,13 +149,6 @@ export default function AdminDashboard() {
   });
   const userGrowthLabels = months.map((month) => month.label);
 
-  const userTypeData = [
-    { label: "Free", value: stats.freeUsers, color: "#3b82f6" },
-    { label: "Professional", value: stats.professionalUsers, color: "#22c55e" },
-    { label: "Enterprise", value: stats.enterpriseUsers, color: "#df3c27" },
-    { label: "Admin", value: stats.admins, color: "#ef4444" },
-  ];
-
   const searchConsoleClicks = [0];
   const searchConsoleImpressions = [0];
   const scLabels = [""];
@@ -242,17 +187,6 @@ export default function AdminDashboard() {
         <StatCard icon={Users} value={formatNumber(stats.totalUsers)} label="Total Users" color="#3b82f6" iconBg="rgba(59,130,246,0.15)" />
         <StatCard icon={Percent} value={`${stats.conversionRate.toFixed(1)}%`} label="Conversion Rate" color="#f59e0b" iconBg="rgba(245,158,11,0.15)" />
         <StatCard icon={Crown} value={formatNumber(stats.lifetimeEnterprise)} label="Lifetime Enterprise" color="#df3c27" iconBg="rgba(223,60,39,0.15)" />
-      </div>
-
-      {/* User Types */}
-      <div className="mb-4">
-        <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-6">
-          <h3 className="font-display text-sm font-bold flex items-center gap-2 mb-5">
-            <Users className="h-4 w-4 text-brand-400" />
-            User Types
-          </h3>
-          <DonutChart data={userTypeData} />
-        </div>
       </div>
 
       {/* Conversion Funnel */}
