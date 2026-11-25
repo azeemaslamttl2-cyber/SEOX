@@ -4,6 +4,8 @@ import {
   loadToolResult,
   saveToolResult,
 } from "../lib/projectsApi.js";
+import { syncModuleResultToDashboardCache } from "../lib/projectToolChecks.js";
+import { isFailedToolResult } from "../lib/toolResultGuards.js";
 
 const STORAGE_PREFIX = "seox.techSeoToolResult.";
 const STORAGE_VERSION = 1;
@@ -118,6 +120,10 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
   // after the user switched projects must not touch the new project's view.
   const activeKeyRef = useRef("");
   activeKeyRef.current = `${projectId}|${projectUrl}`;
+  // The result currently on screen, readable from callbacks without re-creating them.
+  const resultRef = useRef(null);
+
+  resultRef.current = result;
 
   // `emptyResult` is deliberately not a dependency. Every current caller passes
   // a module-level constant so it is stable today, but an inline object at any
@@ -179,9 +185,27 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
   }, [projectId, projectUrl, toolKey, userId]);
 
   const saveResult = useCallback(
-    async (nextResult) => {
-      const storableResult = trimLargeStrings(nextResult);
+    async (incomingResult) => {
       const saveKey = `${projectId}|${projectUrl}`;
+      const syncedAt = new Date().toISOString();
+      let nextResult = incomingResult;
+      const failedRun = isFailedToolResult(toolKey, incomingResult);
+      if (failedRun) {
+        // Keep the last successful result; record this failure beside it. With nothing valid to protect, the failed
+        // state is stored as before so the page can show what went wrong.
+        const prior = activeKeyRef.current === saveKey ? resultRef.current : null;
+        if (prior && !isFailedToolResult(toolKey, prior)) {
+          nextResult = { ...prior, lastFailure: { at: syncedAt, error: String(incomingResult?.error || incomingResult?.message || "The run did not complete.").slice(0, 300) } };
+        } else if (activeKeyRef.current !== saveKey) {
+          return trimLargeStrings(incomingResult); // switched project mid-run: cannot see what is stored, so do not risk overwriting it
+        }
+      } else if (nextResult && typeof nextResult === "object") {
+        const { lastFailure: _cleared, ...clean } = nextResult;
+        nextResult = clean;
+      }
+      // Monotonic stamp so an older save that arrives late can never replace a newer one (also enforced server-side).
+      if (nextResult && typeof nextResult === "object" && !failedRun) nextResult = { ...nextResult, syncedAt };
+      const storableResult = trimLargeStrings(nextResult);
       // The run may finish after the user switched to another project. The
       // result still belongs to (and is saved for) the project that started it,
       // but it must not replace what the current project is showing.
@@ -202,6 +226,8 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
         } catch {
           await saveToolResult(userId, payload); // one retry before reporting failure
         }
+        // Saved in the database: refresh the matching dashboard card (this tab's cache + a nudge to a mounted dashboard).
+        if (!failedRun) syncModuleResultToDashboardCache(project, toolKey, storableResult, syncedAt);
       } catch (error) {
         const message = error?.message || "Could not save tool result.";
         if (stillActive()) {
@@ -218,7 +244,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
 
       return storableResult;
     },
-    [projectId, projectUrl, toolKey, userId]
+    [project, projectId, projectUrl, toolKey, userId]
   );
 
   // A saved copy is on its way: auth still resolving, the database read in

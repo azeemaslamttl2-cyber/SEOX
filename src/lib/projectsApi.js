@@ -48,6 +48,12 @@ export async function loadProjectDataKey(uid, { projectId, key }) {
   return payload.value ?? null;
 }
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
+/** Several tool results for one project in one request: { [toolKey]: { result, updatedAt } }. */
+export async function loadToolResults(uid, { projectId, keys }) {
+  if (!uid || !projectId || !Array.isArray(keys) || !keys.length) return {};
+  const payload = await projectApi('GET', null, { action: 'toolResults', projectId, keys: keys.join(',') }, { preserveSession: true });
+  return payload.results || {};
+}
 // A successful save makes any lazily loaded copy of the saved key(s) stale.
 export function saveToolResult(uid, body) {
   return !uid

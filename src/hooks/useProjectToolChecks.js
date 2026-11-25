@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  applyModuleCards,
   createEmptyProjectToolChecks,
+  loadModuleCards,
   loadProjectToolChecks,
   runProjectToolChecks,
   saveProjectToolChecks,
@@ -40,11 +42,19 @@ export function useProjectToolChecks(project, user) {
     }
 
     let cancelled = false;
-    loadToolResult(userId, { projectId: project.id, toolKey: DASHBOARD_CHECKS_KEY })
-      .then((storedChecks) => {
-        if (cancelled || !storedChecks) return;
-        saveProjectToolChecks(project, storedChecks);
-        setChecks(storedChecks);
+    Promise.all([
+      loadToolResult(userId, { projectId: project.id, toolKey: DASHBOARD_CHECKS_KEY }),
+      // The audit modules' own saved results always win over the dashboard's record, so a retest on any module page
+      // shows here on the next load (and immediately via the "seox:audit-synced" event below).
+      loadModuleCards(userId, project).catch(() => ({})),
+    ])
+      .then(([storedChecks, moduleCards]) => {
+        if (cancelled) return;
+        const base = storedChecks || cachedChecks;
+        const merged = applyModuleCards(base, moduleCards);
+        if (!storedChecks && merged === base) return;
+        saveProjectToolChecks(project, merged);
+        setChecks(merged);
       })
       .catch(() => {
         // The session cache remains available if the database is temporarily unavailable.
@@ -57,6 +67,18 @@ export function useProjectToolChecks(project, user) {
       cancelled = true;
     };
   }, [project, projectKey, userId]);
+
+  // A module page just saved a new result for this project: pick up its refreshed card without a reload.
+  useEffect(() => {
+    if (!project) return undefined;
+    const onSynced = (event) => {
+      if (event?.detail?.projectId && event.detail.projectId !== (project.id || projectKey)) return;
+      const next = loadProjectToolChecks(project);
+      if (next) setChecks(next);
+    };
+    window.addEventListener("seox:audit-synced", onSynced);
+    return () => window.removeEventListener("seox:audit-synced", onSynced);
+  }, [project, projectKey]);
 
   const persistChecks = useCallback(
     (nextChecks) => {

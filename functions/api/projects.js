@@ -694,6 +694,20 @@ export async function saveToolResult(userId, projectId, toolKey, data) {
     return { success: true, ignored: true, projectId, toolKey, updatedAt: data.updated_at };
   }
 
+  // Stale-response protection: the browser stamps every save with `syncedAt`. When a slower, older save arrives after
+  // a newer one for the same project + tool, it is ignored so the newest result always wins.
+  const incomingSyncedAt = typeof data.result?.syncedAt === "string" ? Date.parse(data.result.syncedAt) : NaN;
+  if (Number.isFinite(incomingSyncedAt)) {
+    const current = await queryOne(
+      "SELECT JSON_UNQUOTE(JSON_EXTRACT(result, '$.syncedAt')) AS synced_at FROM tool_results WHERE user_id = ? AND project_id = ? AND tool_key = ? LIMIT 1",
+      [userId, projectId, toolKey]
+    ).catch(() => null);
+    const currentSyncedAt = Date.parse(current?.synced_at || "");
+    if (Number.isFinite(currentSyncedAt) && currentSyncedAt > incomingSyncedAt) {
+      return { success: true, ignored: true, stale: true, projectId, toolKey, updatedAt: data.updated_at };
+    }
+  }
+
   // Caps crawl rows (crawlState/auditor) and enforces the per-value size limit
   // before anything is written.
   const prepared = await prepareKeyWrite(projectDataDb, {
@@ -876,6 +890,21 @@ export async function onRequest({ request, env }) {
           updatedAt: result?.updatedAt || null,
           projectUrl: result?.projectUrl || "",
         }, 200, headers);
+      }
+
+      if (url.searchParams.get("action") === "toolResults") {
+        // Several tool results for one project in a single round trip (dashboard synchronisation).
+        const projectId = normalizeDocumentId(url.searchParams.get("projectId"), "Project id");
+        const keys = [...new Set(String(url.searchParams.get("keys") || "").split(",").map((k) => k.trim()).filter(Boolean))].slice(0, 20);
+        const results = {};
+        await Promise.all(
+          keys.map(async (rawKey) => {
+            const toolKey = normalizeToolKey(rawKey);
+            const stored = await loadToolResult(userId, projectId, toolKey);
+            if (stored?.result) results[toolKey] = { result: stored.result, updatedAt: stored.updatedAt || null };
+          })
+        );
+        return jsonResponse({ results }, 200, headers);
       }
 
       if (url.searchParams.get("action") === "projectDataKey") {
