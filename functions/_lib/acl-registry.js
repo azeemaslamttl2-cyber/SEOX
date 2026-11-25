@@ -54,6 +54,7 @@ export const MODULES = [
   // ---- administrative modules (never part of Legacy Member) ----
   { key: 'admin.panel', name: 'Admin Panel (analytics, payments, Stripe)', group: 'Administration', routes: ['/admin'], api: ['/api/admin-data', '/api/admin-stripe'], actions: ['view', 'edit', 'manage', 'export'], write: 'crud', legacy: false },
   { key: 'admin.system_settings', name: 'System Settings (AI providers, API configuration)', group: 'Administration', routes: ['/admin/apis'], api: ['/api/api-settings', '/api/settings/general', '/api/settings/ai-providers'], actions: ['view', 'edit', 'manage'], write: 'crud', legacy: false },
+  { key: 'admin.email', name: 'Email (SMTP) Settings', group: 'Administration', routes: ['/admin/email'], api: ['/api/email-settings'], actions: ['view', 'edit', 'manage'], write: 'crud', legacy: false },
   { key: 'admin.users', name: 'User Management', group: 'Administration', routes: ['/admin/access'], api: [], actions: ['view', 'create', 'edit', 'manage'], write: 'crud', legacy: false },
   { key: 'admin.roles', name: 'Role & Permission Management', group: 'Administration', routes: [], api: [], actions: ['view', 'create', 'edit', 'delete', 'manage'], write: 'crud', legacy: false, superOnly: true },
   { key: 'admin.audit', name: 'ACL Audit Log', group: 'Administration', routes: [], api: [], actions: ['view', 'export'], write: 'crud', legacy: false, superOnly: true },

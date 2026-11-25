@@ -1419,3 +1419,19 @@ CREATE TABLE IF NOT EXISTS acl_denials (
   KEY idx_acl_denials_day (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+
+-- Email (SMTP) send log. Additive.
+CREATE TABLE IF NOT EXISTS email_log (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  kind VARCHAR(40) NOT NULL,
+  to_email VARCHAR(255) NOT NULL,
+  subject VARCHAR(200) NULL,
+  status VARCHAR(12) NOT NULL,
+  error VARCHAR(500) NULL,
+  message_id VARCHAR(255) NULL,
+  actor_user_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_email_log_created (created_at),
+  KEY idx_email_log_kind (kind, actor_user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

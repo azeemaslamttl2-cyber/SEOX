@@ -99,6 +99,11 @@ export async function audit(db, actorId, action, targetType, targetId, before, a
   );
 }
 
+/** Audit entry for another admin feature (e.g. email settings). Never throws. */
+export async function auditEvent(actorId, action, targetType, targetId, before, after, db = defaultDb) {
+  try { await ready(db); await audit(db, actorId, action, targetType, targetId, before, after); } catch { /* never throw from auditing */ }
+}
+
 export async function recordAttempt(actorId, action, targetId, note, db = defaultDb) {
   try { await ready(db); await audit(db, actorId, action, 'attempt', targetId, undefined, undefined, note); } catch { /* never throw from auditing */ }
 }
