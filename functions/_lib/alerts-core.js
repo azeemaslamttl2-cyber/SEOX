@@ -38,6 +38,16 @@ export const ALERT_MODULES = [
   { key: 'infra', name: 'Server, Database & Infrastructure', severity: 'high' },
   { key: 'frontend', name: 'Frontend / Client Errors', severity: 'low' },
   { key: 'system.alerts', name: 'Alert System (self-monitoring)', severity: 'medium' },
+  // Project audit results: one module per audit so each can be routed to a different responsible person.
+  { key: 'audit.site', name: 'Audit: Site Audit (crawl)', severity: 'medium' },
+  { key: 'audit.eeat', name: 'Audit: EEAT', severity: 'medium' },
+  { key: 'audit.semantic', name: 'Audit: Semantic', severity: 'medium' },
+  { key: 'audit.speed', name: 'Audit: Speed Optimization', severity: 'medium' },
+  { key: 'audit.robots', name: 'Audit: Robots.txt', severity: 'medium' },
+  { key: 'audit.crawl', name: 'Audit: Crawl Optimization', severity: 'medium' },
+  { key: 'audit.w3c', name: 'Audit: W3C Validation', severity: 'medium' },
+  { key: 'audit.duplicate', name: 'Audit: Duplicate Content', severity: 'medium' },
+  { key: 'audit.plagiarism', name: 'Audit: Plagiarism', severity: 'medium' },
 ];
 
 const CONFIG_KEY = 'alerts_config';
@@ -254,7 +264,7 @@ export async function reportIssue(input = {}, deps = {}) {
     const severity = SEVERITIES.includes(input.severity) ? input.severity : 'medium';
     const count = Math.max(1, Math.min(100000, Number(input.count) || 1));
     const title = sanitizeText(input.title || errorClass, 255) || 'Unknown issue';
-    const message = sanitizeText(input.message, 1000);
+    const message = sanitizeText(input.message, input.longMessage ? 3000 : 1000);
     const stack = input.stack ? sanitizeText(input.stack, 3000) : '';
     const context = sanitizeContext(input.context);
     const fullContext = JSON.stringify({ ...(context || {}), ...(stack ? { stack } : {}) });
@@ -289,6 +299,12 @@ export async function reportIssue(input = {}, deps = {}) {
       const sets = ['last_seen_at = ?', 'occurrences = ?'];
       const params = [now, occ];
       let nextStatus = issue.status;
+      if (input.refresh) { // audit-style issues: keep the title/summary current with the latest run
+        sets.push('title = ?', 'summary = ?');
+        params.push(title, message || null);
+        issue = { ...issue, title, summary: message || null };
+      }
+      if (input.forceNotify && issue.status !== 'Ignored') notifyKind = 'immediate';
       if (sevRank(severity) > sevRank(issue.severity)) { sets.push('severity = ?'); params.push(severity); if (issue.status !== 'Ignored') notifyKind = 'immediate'; }
       if (issue.status === 'Resolved') {
         nextStatus = 'Reopened';
@@ -304,9 +320,9 @@ export async function reportIssue(input = {}, deps = {}) {
     }
     // Bounded occurrence log: first 50 occurrences, then every 25th.
     if (Number(issue.occurrences) <= 50 || Number(issue.occurrences) % 25 === 0) {
-      await db.insert('INSERT INTO alert_events (issue_id, occurred_at, message, context, request_id) VALUES (?,?,?,?,?)', [issue.id, now, message || null, fullContext.length > 2 ? fullContext.slice(0, 4000) : null, clip(input.requestId, 64) || null]);
+      await db.insert('INSERT INTO alert_events (issue_id, occurred_at, message, context, request_id) VALUES (?,?,?,?,?)', [issue.id, now, message ? message.slice(0, 1000) : null, fullContext.length > 2 ? fullContext.slice(0, 4000) : null, clip(input.requestId, 64) || null]);
     }
-    if (notifyKind && input.notify !== false) await queueNotifications(issue, notifyKind, db, cfg, deps);
+    if (notifyKind && input.notify !== false) await queueNotifications(issue, notifyKind, db, cfg, { ...deps, bypassFloor: Boolean(input.immediate) });
     breaker.fails = 0;
     return { ok: true, issueId: Number(issue.id), publicId: issue.public_id, notified: Boolean(notifyKind) };
   } catch (error) {
@@ -401,7 +417,7 @@ export async function resolveRecipients(moduleKey, kind, db, cfg) {
 
 async function queueNotifications(issue, kind, db, cfg, deps = {}) {
   const sev = issue.severity;
-  if (kind === 'immediate' && sevRank(sev) < sevRank(cfg.immediateMin)) return 0; // digest picks it up
+  if (kind === 'immediate' && !deps.bypassFloor && sevRank(sev) < sevRank(cfg.immediateMin)) return 0; // digest picks it up
   const { recipients, assigned } = await resolveRecipients(issue.module_key, kind, db, cfg);
   const now = toSqlUtc(deps.now || new Date());
   let n = 0;
@@ -432,7 +448,10 @@ export function buildIssueEmail(issue, events, kind, { env = process.env, module
     `Detected: ${iso(issue.first_seen_at)} UTC (last seen ${iso(issue.last_seen_at)} UTC, ${issue.occurrences} occurrence${Number(issue.occurrences) === 1 ? '' : 's'})`,
   ];
   if (issue.url) lines.push(`Affected page / endpoint: ${issue.url}`);
-  if (issue.summary) lines.push(`Details: ${issue.summary}`);
+  if (issue.summary) {
+    if (issue.source === 'audit') lines.push(...String(issue.summary).split(/\r?\n/).filter(Boolean));
+    else lines.push(`Details: ${issue.summary}`);
+  }
   if (!securityClass && ['high', 'critical'].includes(issue.severity)) {
     const ctx = events?.[0]?.context;
     if (ctx) { try { const c = JSON.parse(ctx); if (c.stack) lines.push(`Technical log:\n${String(c.stack).slice(0, 1500)}`); } catch { /* ignore */ } }

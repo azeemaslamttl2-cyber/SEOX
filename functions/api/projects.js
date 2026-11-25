@@ -929,6 +929,12 @@ export async function onRequest({ request, env }) {
       if (action === "saveToolResult") {
         const { projectId, toolKey, data } = sanitizeToolResult(body, decoded);
         const result = await saveToolResult(userId, projectId, toolKey, data);
+        // Audit alerts: when a tool result holds findings, notify the responsible person (fire-and-forget; no-op while alerts are off).
+        if (!result?.ignored) {
+          import("../_lib/alerts-audit.js")
+            .then((m) => m.fireToolAudit({ userId, projectId, projectUrl: data.project_url, toolKey, result: data.result }))
+            .catch(() => {});
+        }
         // First Search Console snapshot for a project: produce its AI suggestions in the background. Skipped
         // once any analysis exists, so later saves never overwrite what the user is looking at.
         if (toolKey === "gsc" && !result?.ignored) {
@@ -946,6 +952,12 @@ export async function onRequest({ request, env }) {
 
       if (action === "saveProjectData") {
         const result = await saveProjectData(userId, body);
+        // A finished Site Audit crawl is stored under the "crawlState" key: alert the responsible person about its issues.
+        if (body?.key === "crawlState" && body?.value?.status === "complete") {
+          import("../_lib/alerts-audit.js")
+            .then((m) => m.fireCrawlAudit({ userId, projectId: String(body.projectId || ""), crawlState: body.value }))
+            .catch(() => {});
+        }
         return jsonResponse(result, 200, headers);
       }
 
