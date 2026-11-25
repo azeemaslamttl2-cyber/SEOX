@@ -65,3 +65,11 @@ test('a failed run is never treated as a result worth saving over a good one', (
   assert.equal(isFailedToolResult('eeat', { score: 50 }), false);
   assert.equal(isFailedToolResult('eeat', null), true);
 });
+
+test('averageCompletedScore can leave tools out (Overall excludes Duplicate Checker)', async () => {
+  const { averageCompletedScore } = await import('../src/lib/projectToolChecks.js');
+  const tools = { a: { status: 'complete', score: 40 }, duplicate: { status: 'complete', score: 100 }, b: { status: 'complete', score: 80 }, c: { status: 'skipped', score: null } };
+  assert.equal(averageCompletedScore(tools), 73);
+  assert.equal(averageCompletedScore(tools, ['duplicate']), 60);
+  assert.equal(averageCompletedScore({}), 0);
+});

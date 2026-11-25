@@ -219,7 +219,8 @@ export default function Dashboard() {
     gscMetrics.status === "complete"
       ? gscMetrics.metrics
       : checks?.metrics || { clicks: 0, impressions: 0, ctr: 0, position: 0 };
-  const overallScore = averageCompletedScore(tools);
+  // Duplicate Checker is shown as its own card but is not part of the Overall average.
+  const overallScore = averageCompletedScore(tools, ["duplicate"]);
   const [autoRunStarted, setAutoRunStarted] = useState(false);
 
   useEffect(() => {

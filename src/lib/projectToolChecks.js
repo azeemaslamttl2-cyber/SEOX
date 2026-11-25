@@ -466,9 +466,11 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
   return state;
 }
 
-export function averageCompletedScore(tools = {}) {
-  const scores = Object.values(tools)
-    .map((tool) => (tool?.status === "complete" && Number.isFinite(tool.score) ? tool.score : null))
+export function averageCompletedScore(tools = {}, excludeKeys = []) {
+  const skip = new Set(excludeKeys);
+  const scores = Object.entries(tools)
+    .filter(([key]) => !skip.has(key))
+    .map(([, tool]) => (tool?.status === "complete" && Number.isFinite(tool.score) ? tool.score : null))
     .filter((score) => score !== null);
   return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0;
 }
