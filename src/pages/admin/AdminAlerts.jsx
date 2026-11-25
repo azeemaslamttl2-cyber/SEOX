@@ -111,7 +111,15 @@ export default function AdminAlerts() {
 
       <div className="mb-4 flex gap-2">
         {[["issues", "Issues"], ["people", "Responsible persons"], ["settings", "Settings"], ["mail", "Notification history"]].map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === k ? "bg-brand-500/15 text-brand-300" : "text-white/50 hover:text-white"}`}>{label}</button>
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${tab === k ? "" : "border-white/10 bg-white/[0.04] text-white/60 hover:text-white"}`}
+            style={tab === k ? { background: "#df3c27", borderColor: "#df3c27", color: "#ffffff", boxShadow: "0 6px 16px -6px rgba(223,60,39,0.55)" } : undefined}
+          >{label}</button>
         ))}
       </div>
 
