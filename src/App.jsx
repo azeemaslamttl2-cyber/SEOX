@@ -216,7 +216,6 @@ const BrandRadarAIVisibility = lazy(() => import("./pages/brandradar/BrandRadarA
 /* ---- Admin ---- */
 const AdminLayout = lazy(() => import("./layouts/AdminLayout.jsx"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
 const AdminNiches = lazy(() => import("./pages/admin/AdminNiches.jsx"));
 const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
 const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
@@ -390,7 +389,6 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/stripe" element={<AdminStripe />} />
               <Route path="/admin/apis" element={<AdminApis />} />
               <Route path="/admin/niches" element={<AdminNiches />} />
