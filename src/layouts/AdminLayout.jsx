@@ -12,6 +12,8 @@ import {
   Bell,
 } from "lucide-react";
 import RouteOutlet from "../components/RouteOutlet.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { filterItems } from "../lib/filterNav.js";
 
 const sideNavItems = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard, end: true },
@@ -22,6 +24,7 @@ const sideNavItems = [
 ];
 
 export default function AdminLayout() {
+  const { canRoute } = useAuth();
   return (
     <div className="app-shell relative min-h-screen overflow-x-clip bg-ink-900 text-white">
       <div className="flex">
@@ -39,7 +42,7 @@ export default function AdminLayout() {
 
           {/* Nav items */}
           <nav className="space-y-1">
-            {sideNavItems.map((item) => (
+            {filterItems(sideNavItems, canRoute).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { filterNav, filterItems } from "../../lib/filterNav.js";
 import {
   BookOpen,
   Brain,
@@ -31,10 +33,11 @@ const ICONS = {
  * shown on every /content/* and /studio/* page.
  */
 export default function ContentCreationNav() {
+  const { canRoute } = useAuth();
   return (
     <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block">
       <nav className="space-y-5">
-        {CONTENT_CREATION_GROUPS.map((group) => {
+        {filterNav(CONTENT_CREATION_GROUPS, canRoute).map((group) => {
           const GroupIcon = ICONS[group.icon];
           return (
             <div key={group.title}>

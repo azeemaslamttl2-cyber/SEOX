@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { filterNav, filterItems } from "../../lib/filterNav.js";
 import { Wrench, LayoutGrid, Link2, Type, Globe, Hash, Eye, ArrowUpDown, Map, FileCode2, FileCode, Database } from "lucide-react";
 
 const nav = [
@@ -16,6 +18,7 @@ const nav = [
 ];
 
 export default function SeoToolsSecondaryNav() {
+  const { canRoute } = useAuth();
   return (
     <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block no-scrollbar">
       <nav className="space-y-4">
@@ -24,7 +27,7 @@ export default function SeoToolsSecondaryNav() {
             <Wrench className="h-3.5 w-3.5" /> SEO Tools
           </h4>
           <ul className="space-y-0.5">
-            {nav.map((item) => {
+            {filterItems(nav, canRoute).map((item) => {
               const Icon = item.icon;
               return (
                 <li key={item.to}>
