@@ -301,8 +301,7 @@ export default function AdminDashboard() {
       {error && <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
 
       {/* Top stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-5">
-        <StatCard icon={DollarSign} value={formatCurrency(stats.lifetimeIncome)} label="Lifetime Revenue" color="#22c55e" iconBg="rgba(34,197,94,0.15)" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-5">
         <StatCard icon={Users} value={formatNumber(stats.totalUsers)} label="Total Users" color="#3b82f6" iconBg="rgba(59,130,246,0.15)" />
         <StatCard icon={Percent} value={`${stats.conversionRate.toFixed(1)}%`} label="Conversion Rate" color="#f59e0b" iconBg="rgba(245,158,11,0.15)" />
         <StatCard icon={Crown} value={formatNumber(stats.lifetimeEnterprise)} label="Lifetime Enterprise" color="#df3c27" iconBg="rgba(223,60,39,0.15)" />
