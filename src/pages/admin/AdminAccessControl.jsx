@@ -503,7 +503,15 @@ export default function AdminAccessControl() {
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(([key, label]) => (
-          <button key={key} type="button" className={`ui-button ${tab === key ? "ui-button-primary" : ""}`} onClick={() => setTab(key)}>{label}</button>
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${tab === key ? "" : "border-white/10 bg-white/[0.04] text-white/60 hover:text-white"}`}
+            style={tab === key ? { background: "#df3c27", borderColor: "#df3c27", color: "#ffffff", boxShadow: "0 6px 16px -6px rgba(223,60,39,0.55)" } : undefined}
+          >{label}</button>
         ))}
       </div>
       {note && (
