@@ -157,13 +157,18 @@ function metricFooter(gscMetrics, key) {
 
 function ScoreCard({ icon: Icon, label, subtitle, score = null, status = "queued", summary = "", color, iconBg, to }) {
   const hasScore = Number.isFinite(score);
+  // A card without a destination (Overall) is a plain, non-clickable summary: no link, no arrow, no hover lift.
+  const Wrapper = to ? Link : "div";
+  const wrapperProps = to ? { to } : {};
   return (
-    <Link
-      to={to}
-      className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5 transition-all duration-300 hover:border-brand-500/30 hover:-translate-y-1 hover:shadow-[0_16px_48px_-12px_rgba(249,115,22,0.2)]"
+    <Wrapper
+      {...wrapperProps}
+      className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5 ${
+        to ? "transition-all duration-300 hover:border-brand-500/30 hover:-translate-y-1 hover:shadow-[0_16px_48px_-12px_rgba(249,115,22,0.2)]" : ""
+      }`}
     >
       {/* Top-right arrow */}
-      <ArrowRight className="absolute right-4 top-4 h-4 w-4 text-white/15 transition-all group-hover:text-brand-400 group-hover:translate-x-0.5" />
+      {to && <ArrowRight className="absolute right-4 top-4 h-4 w-4 text-white/15 transition-all group-hover:text-brand-400 group-hover:translate-x-0.5" />}
 
       <div className="flex items-start gap-4">
         <span
@@ -189,7 +194,7 @@ function ScoreCard({ icon: Icon, label, subtitle, score = null, status = "queued
           </div>
         </div>
       </div>
-    </Link>
+    </Wrapper>
   );
 }
 
@@ -377,7 +382,6 @@ export default function Dashboard() {
           summary="Available tool checks only"
           color="#df3c27"
           iconBg="rgba(249,115,22,0.15)"
-          to="/dashboard"
         />
       </div>
 
