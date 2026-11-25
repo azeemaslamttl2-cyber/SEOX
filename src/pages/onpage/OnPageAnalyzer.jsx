@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Search,
   Globe,
@@ -20,6 +21,9 @@ import {
   ChevronUp,
   ChevronDown,
   Info,
+  ArrowLeft,
+  History,
+  Loader2,
 } from "lucide-react";
 import { onPageResult } from "../../data/onPageSeoData.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
@@ -29,6 +33,26 @@ import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.j
 import { saveProjectData } from "../../lib/projectsApi.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useProjectDataKey } from "../../hooks/useProjectDataKey.js";
+import PageListPanel from "../../components/onpage/PageListPanel.jsx";
+import {
+  getPageDetail,
+  getPageReport,
+  listPageReports,
+  savePageReport,
+  claimPages,
+  failPages,
+} from "../../lib/pageUrlsApi.js";
+
+/** Run the existing analysis engine against one exact URL (shared by single and bulk runs). */
+async function runAnalysis(target, keyword) {
+  const token = getSessionToken();
+  const requestOptions = { headers: { Authorization: token ? `Bearer ${token}` : "" } };
+  const [result, page] = await Promise.all([
+    fetchCrawlTarget(target, requestOptions),
+    fetchPageHtml(target, requestOptions).catch(() => ({ html: "" })),
+  ]);
+  return buildAnalyzedResult(result, keyword, page.html || "");
+}
 
 /* ── Score Ring ── */
 function ScoreRing({ score, size = 160 }) {
@@ -279,6 +303,23 @@ export default function OnPageAnalyzer() {
   const [keyword, setKeyword] = useState(d.keyword);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
+  // "pages" = website page list, "report" = the analyzer / a single page's report.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get("page") || searchParams.get("url") ? "report" : "pages");
+  const [activePage, setActivePage] = useState(null);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [reportMeta, setReportMeta] = useState(null);
+  const [history, setHistory] = useState(null);
+  const [pagesSummary, setPagesSummary] = useState(null);
+  const [listRefresh, setListRefresh] = useState(0);
+  const openToken = useRef(0);
+  const tabTouched = useRef(Boolean(searchParams.get("page") || searchParams.get("url")));
+  const handleSummary = useCallback((summary) => {
+    setPagesSummary(summary);
+    // A project with no discovered pages yet keeps the original analyzer-first screen.
+    if (!tabTouched.current && summary && summary.total === 0) setTab("report");
+    if (summary) tabTouched.current = true;
+  }, []);
   const [openSections, setOpenSections] = useState(
     Object.fromEntries(d.sections.map((s) => [s.id, true]))
   );
@@ -287,6 +328,8 @@ export default function OnPageAnalyzer() {
   const { data: savedAnalysis } = useProjectDataKey(project, "onPageAnalysis");
 
   useEffect(() => {
+    // While a specific discovered page is open, its own report owns the screen.
+    if (activePage) return;
     setUrl(projectUrl);
 
     if (!savedAnalysis) return;
@@ -298,20 +341,14 @@ export default function OnPageAnalyzer() {
       Object.fromEntries((savedAnalysis.sections || []).map((section) => [section.id, true]))
     );
     setOpenDetails({});
-  }, [project?.id, savedAnalysis, projectUrl]);
+  }, [project?.id, savedAnalysis, projectUrl, activePage]);
 
   async function handleAnalyze() {
     setIsAnalyzing(true);
     setError("");
     try {
-      const target = normalizeAnalyzeUrl(url, pagePath);
-      const token = getSessionToken();
-      const requestOptions = { headers: { Authorization: token ? `Bearer ${token}` : "" } };
-      const [result, page] = await Promise.all([
-        fetchCrawlTarget(target, requestOptions),
-        fetchPageHtml(target, requestOptions).catch(() => ({ html: "" })),
-      ]);
-      const analyzed = buildAnalyzedResult(result, keyword, page.html || "");
+      const target = normalizeAnalyzeUrl(url, activePage ? "" : pagePath);
+      const analyzed = await runAnalysis(target, keyword);
       if (user?.uid && project?.id) {
         await saveProjectData(user.uid, {
           projectId: project.id,
@@ -322,9 +359,23 @@ export default function OnPageAnalyzer() {
           },
         });
       }
+      // Append to this page's report history (never overwrites older reports).
+      if (project?.id) {
+        try {
+          const saved = await savePageReport(
+            project.id,
+            activePage ? { pageUrlId: activePage.id, result: analyzed, keyword } : { url: analyzed.url, result: analyzed, keyword }
+          );
+          setReportMeta({ id: saved.reportId, analyzedAt: saved.analyzedAt });
+          setHistory(null);
+          setListRefresh((n) => n + 1);
+        } catch {
+          /* history is best effort; the report itself is already shown and saved */
+        }
+      }
       setResult(analyzed);
-      setUrl(projectUrl);
-      setPagePath(analyzed.pagePath);
+      setUrl(activePage ? analyzed.url : projectUrl);
+      setPagePath(activePage ? "" : analyzed.pagePath);
       setOpenSections(Object.fromEntries(analyzed.sections.map((s) => [s.id, true])));
       setOpenDetails({});
     } catch (err) {
@@ -332,6 +383,122 @@ export default function OnPageAnalyzer() {
     } finally {
       setIsAnalyzing(false);
     }
+  }
+
+  function showResult(report) {
+    setResult(report);
+    setKeyword(report.keyword || "");
+    setOpenSections(Object.fromEntries((report.sections || []).map((s) => [s.id, true])));
+    setOpenDetails({});
+  }
+
+  /** Open one discovered page: show its latest report, or analyze it when it has none. */
+  const openPage = useCallback(
+    async (page, { reanalyze = false } = {}) => {
+      if (!project?.id || !page?.id) return;
+      const token = ++openToken.current;
+      setActivePage(page);
+      setTab("report");
+      setError("");
+      setHistory(null);
+      setReportMeta(null);
+      setUrl(page.url);
+      setPagePath("");
+      setSearchParams({ page: String(page.id) }, { replace: true });
+      setPageLoading(true);
+      try {
+        const detail = await getPageDetail(project.id, page.id);
+        if (token !== openToken.current) return;
+        setActivePage(detail.page);
+        setUrl(detail.page.url);
+        const report = detail.latestReport;
+        if (report?.result && !reanalyze) {
+          showResult({ ...report.result, keyword: report.keyword || report.result.keyword || "" });
+          setReportMeta({ id: report.id, analyzedAt: report.analyzedAt });
+          return;
+        }
+        // No report yet (or a fresh one was requested): run the existing engine on this exact URL.
+        setKeyword(report?.keyword || "");
+        const claimed = (await claimPages(project.id, [page.id])).claimed || [];
+        if (!claimed.length) {
+          setError("This page is already being analyzed. Try again in a moment.");
+          return;
+        }
+        try {
+          const analyzed = await runAnalysis(normalizeAnalyzeUrl(detail.page.url), report?.keyword || "");
+          const saved = await savePageReport(project.id, { pageUrlId: page.id, result: analyzed, keyword: report?.keyword || "" });
+          if (token !== openToken.current) return;
+          showResult(analyzed);
+          setUrl(detail.page.url);
+          setReportMeta({ id: saved.reportId, analyzedAt: saved.analyzedAt });
+          setListRefresh((n) => n + 1);
+        } catch (err) {
+          await failPages(project.id, [page.id]).catch(() => {});
+          throw err;
+        }
+      } catch (err) {
+        if (token === openToken.current) setError(err?.message || "Could not load this page's report");
+      } finally {
+        if (token === openToken.current) setPageLoading(false);
+      }
+    },
+    [project?.id, setSearchParams]
+  );
+
+  // Deep link: /on-page/analyzer?page=<id> (or ?url=<page url>) opens that page directly.
+  const deepLinkDone = useRef("");
+  useEffect(() => {
+    const pageId = searchParams.get("page");
+    const pageUrl = searchParams.get("url");
+    if (!project?.id || !(pageId || pageUrl)) return;
+    const key = `${project.id}:${pageId || pageUrl}`;
+    if (deepLinkDone.current === key) return;
+    deepLinkDone.current = key;
+    if (pageId) {
+      openPage({ id: Number(pageId), url: "" });
+    } else {
+      setTab("report");
+      setUrl(pageUrl);
+      setPagePath("");
+    }
+  }, [project?.id, searchParams, openPage]);
+
+  async function toggleHistory() {
+    if (history) return setHistory(null);
+    if (!activePage || !project?.id) return;
+    try {
+      const res = await listPageReports(project.id, activePage.id);
+      setHistory(res.reports || []);
+    } catch (err) {
+      setError(err?.message || "Could not load report history");
+    }
+  }
+
+  async function openHistoricReport(reportId) {
+    if (!project?.id) return;
+    setPageLoading(true);
+    try {
+      const { report } = await getPageReport(project.id, reportId);
+      if (report?.pageUrlId !== activePage?.id) throw new Error("Report does not belong to this page");
+      showResult({ ...report.result, keyword: report.keyword || "" });
+      setReportMeta({ id: report.id, analyzedAt: report.analyzedAt, historic: true });
+    } catch (err) {
+      setError(err?.message || "Could not load that report");
+    } finally {
+      setPageLoading(false);
+    }
+  }
+
+  function backToPages() {
+    openToken.current += 1;
+    setActivePage(null);
+    setReportMeta(null);
+    setHistory(null);
+    setPageLoading(false);
+    setError("");
+    setSearchParams({}, { replace: true });
+    setTab("pages");
+    setListRefresh((n) => n + 1);
   }
 
   function toggleSection(id) {
@@ -345,6 +512,68 @@ export default function OnPageAnalyzer() {
 
   return (
     <div className="on-page-analyzer">
+
+      {/* ─── View switch: saved website pages / analyzer ─── */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => (activePage ? backToPages() : setTab("pages"))}
+          className={`ui-button ${tab === "pages" ? "ui-button-primary" : ""}`}
+        >
+          Website Pages{pagesSummary ? ` (${pagesSummary.total})` : ""}
+        </button>
+        <button type="button" onClick={() => setTab("report")} className={`ui-button ${tab === "report" ? "ui-button-primary" : ""}`}>
+          Analyzer
+        </button>
+      </div>
+
+      <div className={tab === "pages" ? "" : "hidden"}>
+        <PageListPanel
+          project={project}
+          onOpenPage={(page) => openPage(page)}
+          analyzePage={(target, kw) => runAnalysis(normalizeAnalyzeUrl(target), kw)}
+          refreshKey={listRefresh}
+          onSummary={handleSummary}
+        />
+      </div>
+
+      {tab === "report" && (<>
+      {activePage && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" className="ui-button" onClick={backToPages}>
+              <ArrowLeft className="h-4 w-4" /> All pages
+            </button>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-white/90">{activePage.title || activePage.url}</div>
+              <div className="truncate text-xs text-white/45">
+                {activePage.url}
+                {reportMeta?.analyzedAt ? ` · analyzed ${new Date(reportMeta.analyzedAt).toLocaleString()}` : ""}
+                {reportMeta?.historic ? " · older report" : ""}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="ui-button" onClick={toggleHistory}>
+              <History className="h-4 w-4" /> History
+            </button>
+            <button type="button" className="ui-button ui-button-primary" disabled={pageLoading || isAnalyzing} onClick={() => openPage(activePage, { reanalyze: true })}>
+              Re-analyze
+            </button>
+          </div>
+          {history && (
+            <div className="w-full space-y-1 border-t border-white/[0.06] pt-3">
+              {history.length === 0 && <div className="text-xs text-white/40">No saved reports yet.</div>}
+              {history.map((r) => (
+                <button key={r.id} type="button" onClick={() => openHistoricReport(r.id)} className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-white/70 hover:bg-white/[0.04]">
+                  <span>{new Date(r.analyzedAt).toLocaleString()}{r.keyword ? ` · "${r.keyword}"` : ""}</span>
+                  <span className="font-bold">{r.score ?? "—"}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ─── Hero Header ─── */}
       <div className="analyzer-hero">
@@ -419,6 +648,12 @@ export default function OnPageAnalyzer() {
         </div>
       </div>
 
+      {pageLoading && (
+        <div className="mt-6 flex items-center justify-center gap-3 rounded-3xl border border-white/[0.06] bg-white/[0.02] p-10 text-sm text-white/60">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading report for this page…
+        </div>
+      )}
+      {!pageLoading && (<>
       {/* ─── Score + Summary ─── */}
       <div className="mt-6 rounded-3xl border border-white/[0.06] bg-white/[0.02] p-6">
         <div className="flex items-center justify-between mb-4">
@@ -538,6 +773,8 @@ export default function OnPageAnalyzer() {
           );
         })}
       </div>
+      </>)}
+      </>)}
     </div>
   );
 }

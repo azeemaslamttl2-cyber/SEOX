@@ -37,6 +37,7 @@ import {
 import { useProjects } from "./ProjectsContext.jsx";
 import { LIGHT_FLAG, isKeyOmitted, needsFullLoad } from "../lib/projectDataKeys.js";
 import { shouldFlushCrawlState } from "../lib/crawlFlushPolicy.js";
+import { syncAuditPages } from "../lib/pageUrlsApi.js";
 import {
   loadCrawlStorage,
   saveCrawlProjectStates,
@@ -404,6 +405,7 @@ export function CrawlProvider({ children }) {
   const observedProjectStatesRef = useRef(initial.projectStates);
   const dirtyProjectStatesRef = useRef(new Map());
   const stateFlushTimerRef = useRef(null);
+  const pageSyncKeyRef = useRef("");
   const persistTimerRef = useRef(null);
   const persistLatestRef = useRef(null);
   const stateWriteChainRef = useRef(Promise.resolve());
@@ -723,6 +725,16 @@ export function CrawlProvider({ children }) {
             key: "crawlState",
             value: activeState,
           }).catch(() => {});
+          // Register every crawled page for the On-Page Analyzer (additive, never deletes).
+          if (activeState.status === "complete") {
+            const syncKey = `${project.id}:${activeState.stats?.finishedAt || activeState.stats?.crawledCount}`;
+            if (pageSyncKeyRef.current !== syncKey) {
+              pageSyncKeyRef.current = syncKey;
+              syncAuditPages(project.id, activeState.stats).catch(() => {
+                pageSyncKeyRef.current = "";
+              });
+            }
+          }
         }, STATE_FLUSH_MS);
       }
     }
