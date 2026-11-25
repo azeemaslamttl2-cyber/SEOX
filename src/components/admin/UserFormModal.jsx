@@ -24,6 +24,82 @@ function timeZones() {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([region, items]) => ({ region, items }));
 }
 
+/** Searchable time-zone picker: type to filter (e.g. "kara", "london", "+5"), arrows/Enter to choose, Esc to close. */
+function TimeZoneSelect({ value, groups, disabled, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const rootRef = useRef(null);
+  const listRef = useRef(null);
+
+  const flat = useMemo(() => groups.flatMap((g) => g.items.map((z) => ({ z, region: g.region }))), [groups]);
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/[\s_]+/g, "");
+    if (!q) return flat;
+    return flat.filter(({ z }) => z.toLowerCase().replace(/_/g, "").includes(q));
+  }, [flat, query]);
+
+  useEffect(() => { setActive(0); }, [query, open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  useEffect(() => {
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
+  const choose = (z) => { onChange(z); setOpen(false); setQuery(""); };
+  function onKeyDown(e) {
+    if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); setQuery(""); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((i) => Math.min(matches.length - 1, i + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Enter" && open) { e.preventDefault(); if (matches[active]) choose(matches[active].z); }
+  }
+
+  return (
+    <div ref={rootRef} className="relative">
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        className={`${field} pr-16`}
+        disabled={disabled}
+        placeholder="Search time zone (e.g. Karachi, London)"
+        value={open ? query : value ? value.replace(/_/g, " ") : ""}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onKeyDown={onKeyDown}
+      />
+      {value && !disabled && (
+        <button type="button" tabIndex={-1} onClick={() => choose("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/50 hover:text-white" aria-label="Clear time zone">Clear</button>
+      )}
+      {open && !disabled && (
+        <ul ref={listRef} role="listbox" className="absolute left-0 right-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border border-white/10 bg-ink-900 py-1 shadow-xl">
+          {matches.length === 0 && <li className="px-3 py-2 text-xs font-normal text-white/50">No time zone matches "{query}".</li>}
+          {matches.slice(0, 300).map(({ z, region }, i) => (
+            <li
+              key={z}
+              role="option"
+              aria-selected={z === value}
+              data-active={i === active}
+              onMouseDown={(e) => { e.preventDefault(); choose(z); }}
+              onMouseEnter={() => setActive(i)}
+              className="flex cursor-pointer items-center justify-between px-3 py-1.5 text-sm font-normal"
+              style={i === active ? { background: "rgba(223,60,39,0.12)" } : undefined}
+            >
+              <span className={z === value ? "font-semibold text-brand-400" : "text-white"}>{z.replace(/_/g, " ")}</span>
+              <span className="text-[11px] text-white/40">{region}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function strengthOf(pw) {
   if (!pw) return { score: 0, text: "" };
   let score = 0;
@@ -187,17 +263,9 @@ export default function UserFormModal({ mode, user, currentRoleId, roles, defaul
               <label className={`${label} sm:col-span-2`}>Display name<input className={field} value={form.displayName} onChange={set("displayName")} placeholder="Shown across the app (defaults to first + last name)" disabled={locked} /></label>
               <label className={label}>Phone<input className={field} value={form.phone} onChange={set("phone")} inputMode="tel" disabled={locked} /></label>
               <label className={label}>Country<input className={field} value={form.country} onChange={set("country")} disabled={locked} /></label>
-              <label className={`${label} sm:col-span-2`}>Time zone
-                <select className={field} value={form.timezone} onChange={set("timezone")} disabled={locked}>
-                  <option value="">Not set</option>
-                  {form.timezone && !zones.some((g) => g.items.includes(form.timezone)) && <option value={form.timezone}>{form.timezone}</option>}
-                  {zones.map((g) => (
-                    <optgroup key={g.region} label={g.region}>
-                      {g.items.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+              <div className={`${label} sm:col-span-2`}>Time zone
+                <TimeZoneSelect value={form.timezone} groups={zones} disabled={locked} onChange={(tz) => setForm((f) => ({ ...f, timezone: tz }))} />
+              </div>
             </div>
           </Section>
 
