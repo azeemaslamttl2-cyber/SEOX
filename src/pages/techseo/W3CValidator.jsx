@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -47,6 +47,8 @@ export default function W3CValidator() {
   const [isValidating, setIsValidating] = useState(false);
   const [localError, setLocalError] = useState("");
   const [localResult, setLocalResult] = useState(null);
+  // A result from the previous project must never be shown for the newly selected one.
+  useEffect(() => { setLocalResult(null); setLocalError(""); }, [projectUrl]);
 
   const hasSavedResult = Boolean(
     savedResult && typeof savedResult === "object" && (savedResult.status !== "idle" || Array.isArray(savedResult.messages) || Number(savedResult.totalErrors || 0) || Number(savedResult.totalWarnings || 0))
@@ -114,6 +116,9 @@ export default function W3CValidator() {
 
       setLocalResult(normalized);
       setLocalError("");
+      // Save through the shared tool-result path (tool_results table + this tab's cache), exactly like the other
+      // Technical SEO tools. Without this, an older stored copy kept being loaded on other PCs / later visits.
+      await saveResult(normalized);
       if (payload?.database?.updated === false) {
         setLocalError("Validation completed, but the result could not be saved.");
       }
