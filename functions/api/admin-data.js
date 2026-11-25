@@ -53,8 +53,10 @@ function normalizeUser(user) {
     claims.planName ||
     claims.subscription ||
     claims.subscriptionLevel ||
+    user.plan ||
     "free";
-  const level = claims.admin ? "admin" : normalizeTier(rawPlan);
+  // The local users table stores the admin flag and plan as columns (there is no claims blob).
+  const level = claims.admin || Number(user.admin) === 1 ? "admin" : normalizeTier(rawPlan);
 
   return {
     id: user.localId,

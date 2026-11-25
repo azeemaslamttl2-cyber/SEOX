@@ -18,6 +18,7 @@ import { onRequest as pageUrlsOnRequest } from "./functions/api/page-urls.js";
 import { onRequest as aclOnRequest } from "./functions/api/acl.js";
 import { onRequest as emailSettingsOnRequest } from "./functions/api/email-settings.js";
 import { onRequest as alertsOnRequest } from "./functions/api/alerts.js";
+import { onRequest as adminDataOnRequest } from "./functions/api/admin-data.js";
 import { onRequest as alertsClientOnRequest } from "./functions/api/alerts-client.js";
 import { startAlertTicker } from "./functions/_lib/alerts-core.js";
 import { onRequest as gbpReviewsOnRequest } from "./functions/api/gbp/reviews.js";
@@ -462,6 +463,7 @@ const GBP_ROUTES = {
   "/api/acl": aclOnRequest,
   "/api/email-settings": emailSettingsOnRequest,
   "/api/alerts": alertsOnRequest,
+  "/api/admin-data": adminDataOnRequest,
   "/api/alerts-client": alertsClientOnRequest,
   "/api/gbp/reviews": gbpReviewsOnRequest,
   "/api/gbp/insights": gbpInsightsOnRequest,
