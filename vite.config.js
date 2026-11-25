@@ -15,6 +15,7 @@ import { onRequest as gbpJobsOnRequest } from "./functions/api/gbp/jobs.js";
 import { onRequest as syncJobsOnRequest } from "./functions/api/sync/jobs.js";
 import { onRequest as syncOnRequest } from "./functions/api/sync/index.js";
 import { onRequest as pageUrlsOnRequest } from "./functions/api/page-urls.js";
+import { onRequest as aclOnRequest } from "./functions/api/acl.js";
 import { onRequest as gbpReviewsOnRequest } from "./functions/api/gbp/reviews.js";
 import { onRequest as gbpInsightsOnRequest } from "./functions/api/gbp/insights.js";
 import { onRequest as gbpQandaOnRequest } from "./functions/api/gbp/qanda.js";
@@ -454,6 +455,7 @@ const GBP_ROUTES = {
   "/api/sync/jobs": syncJobsOnRequest,
   "/api/sync": syncOnRequest,
   "/api/page-urls": pageUrlsOnRequest,
+  "/api/acl": aclOnRequest,
   "/api/gbp/reviews": gbpReviewsOnRequest,
   "/api/gbp/insights": gbpInsightsOnRequest,
   "/api/gbp/qanda": gbpQandaOnRequest,

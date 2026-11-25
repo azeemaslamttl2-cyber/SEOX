@@ -18,6 +18,7 @@ const sideNavItems = [
   { label: "Pending Payments", to: "/admin/payments", icon: CreditCard },
   { label: "Stripe Management", to: "/admin/stripe", icon: WalletCards },
   { label: "APIs", to: "/admin/apis", icon: Key },
+  { label: "Access Control", to: "/admin/access", icon: Shield },
 ];
 
 export default function AdminLayout() {

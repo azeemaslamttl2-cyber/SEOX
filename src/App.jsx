@@ -221,6 +221,7 @@ const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.jsx"));
 const AdminPayments = lazy(() => import("./pages/admin/AdminPayments.jsx"));
 const AdminNiches = lazy(() => import("./pages/admin/AdminNiches.jsx"));
 const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
+const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
 const AdminStripe = lazy(() => import("./pages/admin/AdminStripe.jsx"));
 const AdminApis = lazy(() => import("./pages/admin/AdminApis.jsx"));
 
@@ -364,6 +365,18 @@ export default function App() {
               <Route path="/settings/apis" element={<LegacySettingsRedirect tab="seo-apis" />} />
               <Route path="/settings/google" element={<LegacySettingsRedirect tab="google" />} />
               <Route path="/settings/*" element={<Navigate to="/settings/general" replace />} />
+            </Route>
+
+            {/* Access Control (roles, permissions, users). Not requireAdmin: delegated user managers may
+                reach it; the page and the API check the specific admin.* permission. */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/admin/access" element={<AdminAccessControl />} />
             </Route>
 
             {/* Admin Panel */}
