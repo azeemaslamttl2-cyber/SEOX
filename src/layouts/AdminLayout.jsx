@@ -16,7 +16,6 @@ const sideNavItems = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard, end: true },
   { label: "Manage Users", to: "/admin/users", icon: Users },
   { label: "User Analytics", to: "/admin/analytics", icon: BarChart3 },
-  { label: "Pending Payments", to: "/admin/payments", icon: CreditCard },
   { label: "Stripe Management", to: "/admin/stripe", icon: WalletCards },
   { label: "APIs", to: "/admin/apis", icon: Key },
   { label: "User Management", to: "/admin/access", icon: Shield },

@@ -218,7 +218,6 @@ const AdminLayout = lazy(() => import("./layouts/AdminLayout.jsx"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
 const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.jsx"));
-const AdminPayments = lazy(() => import("./pages/admin/AdminPayments.jsx"));
 const AdminNiches = lazy(() => import("./pages/admin/AdminNiches.jsx"));
 const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
 const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
@@ -392,7 +391,6 @@ export default function App() {
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/analytics" element={<AdminAnalytics />} />
-              <Route path="/admin/payments" element={<AdminPayments />} />
               <Route path="/admin/stripe" element={<AdminStripe />} />
               <Route path="/admin/apis" element={<AdminApis />} />
               <Route path="/admin/niches" element={<AdminNiches />} />
