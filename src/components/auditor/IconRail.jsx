@@ -17,6 +17,7 @@ import {
   MapPin,
   Settings,
   Shield,
+  UserCog,
   Sparkles,
 } from "lucide-react";
 import Logo from "../Logo.jsx";
@@ -25,7 +26,8 @@ import { isRailActive } from "../../lib/contentCreationNav.js";
 
 const tools = [
   { Icon: LayoutDashboard, label: "Dashboard", to: "/dashboard" },
-  { Icon: Shield, label: "Admin Panel", to: "/admin" },
+  { Icon: Shield, label: "Admin Panel", to: "/admin", exclude: ["/admin/access"] },
+  { Icon: UserCog, label: "Access Control", to: "/admin/access" },
   { Icon: Radar, label: "Brand Radar", to: "/brand-radar" },
   { Icon: ShieldCheck, label: "Site Audit", to: "/auditor", active: true },
   { Icon: Lightbulb, label: "GSC Insights", to: "/gsc" },
@@ -44,8 +46,12 @@ const tools = [
 
 export default function IconRail() {
   const { pathname } = useLocation();
-  const { isAdmin, canRoute } = useAuth();
-  const visibleTools = tools.filter((tool) => (tool.to !== "/admin" || isAdmin) && canRoute(tool.to));
+  const { isAdmin, canRoute, can } = useAuth();
+  const visibleTools = tools.filter((tool) => {
+    if (tool.to === "/admin") return isAdmin && canRoute(tool.to);
+    if (tool.to === "/admin/access") return isAdmin || can("admin.users", "view");
+    return canRoute(tool.to);
+  });
 
   // The rail scrolls, and a scroll container clips anything positioned
   // outside it — so the label is rendered into document.body and placed
@@ -73,7 +79,7 @@ export default function IconRail() {
 
       <nav onScroll={hideTip} className="app-rail-nav flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto no-scrollbar">
         {visibleTools.map((t) => {
-          const active = isRailActive(pathname, t);
+          const active = isRailActive(pathname, t) && !(t.exclude || []).some((p) => pathname.startsWith(p));
           return (
             <Link
               key={t.label}
