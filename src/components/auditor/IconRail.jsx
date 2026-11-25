@@ -27,7 +27,6 @@ import { isRailActive } from "../../lib/contentCreationNav.js";
 const tools = [
   { Icon: LayoutDashboard, label: "Dashboard", to: "/dashboard" },
   { Icon: Shield, label: "Admin Panel", to: "/admin", exclude: ["/admin/access"] },
-  { Icon: UserCog, label: "Access Control", to: "/admin/access" },
   { Icon: Radar, label: "Brand Radar", to: "/brand-radar" },
   { Icon: ShieldCheck, label: "Site Audit", to: "/auditor", active: true },
   { Icon: Lightbulb, label: "GSC Insights", to: "/gsc" },
@@ -47,9 +46,11 @@ const tools = [
 export default function IconRail() {
   const { pathname } = useLocation();
   const { isAdmin, canRoute, can } = useAuth();
+  // User Management (roles, permissions, users) sits in the pinned footer, directly above Settings.
+  const showUserManagement = isAdmin || can("admin.users", "view");
+  const userMgmtActive = pathname.startsWith("/admin/access");
   const visibleTools = tools.filter((tool) => {
     if (tool.to === "/admin") return isAdmin && canRoute(tool.to);
-    if (tool.to === "/admin/access") return isAdmin || can("admin.users", "view");
     return canRoute(tool.to);
   });
 
@@ -104,7 +105,27 @@ export default function IconRail() {
         })}
       </nav>
 
-      <div className="app-rail-footer mt-auto">
+      <div className="app-rail-footer mt-auto flex-col items-center gap-1.5">
+        {showUserManagement && (
+          <Link
+            to="/admin/access"
+            aria-label="User Management"
+            onMouseEnter={(event) => showTip(event, "User Management")}
+            onMouseLeave={hideTip}
+            onFocus={(event) => showTip(event, "User Management")}
+            onBlur={hideTip}
+            className={`group relative flex h-12 w-12 items-center justify-center rounded-xl transition ${
+              userMgmtActive
+                ? "bg-brand-500/15 text-brand-300 shadow-[inset_0_0_0_1px_rgba(249,115,22,0.3)]"
+                : "text-white/50 hover:bg-white/[0.04] hover:text-white"
+            }`}
+          >
+            {userMgmtActive && (
+              <span className="absolute left-0 top-1/2 h-6 w-1 -translate-x-3 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-brand-400 to-brand-600 shadow-brand-glow" />
+            )}
+            <UserCog className="h-5 w-5" />
+          </Link>
+        )}
         <Link
           to="/settings/general"
           aria-label="Settings"

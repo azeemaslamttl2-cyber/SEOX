@@ -498,7 +498,7 @@ export default function AdminAccessControl() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Access Control</h1>
+        <h1 className="font-display text-2xl font-bold text-white">User Management</h1>
         <p className="mt-1 text-sm text-white/50">Roles, module permissions and user assignments. The Super Admin role is protected and always has full access.</p>
       </div>
       <div className="flex flex-wrap gap-2">
