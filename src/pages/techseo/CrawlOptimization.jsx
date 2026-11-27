@@ -3,7 +3,6 @@ import {
   Zap,
   Search,
   Download,
-  RefreshCw,
   Clock,
   Globe,
   CheckCircle2,
@@ -173,7 +172,7 @@ export default function CrawlOptimization() {
   // its own and store it. "No real audit" means no sections: the database can
   // hold a dashboard stub under this key ({ error, score: null, issues: [] }),
   // which is not audit data and must not block the first run. Never runs when a
-  // saved audit exists (the user re-runs with Analyze / Re-analyze), never when
+  // saved audit exists (the user re-runs with Analyze), never when
   // the lookup merely failed, and at most once per project per visit so a
   // failing site cannot loop.
   const autoRanRef = useRef(new Set());
@@ -225,9 +224,6 @@ export default function CrawlOptimization() {
         <div className="crawl-actions mt-4 flex items-center gap-3">
           <button onClick={downloadReport} className="ui-button crawl-secondary-button">
             <Download className="h-3.5 w-3.5" /> Download Report
-          </button>
-          <button onClick={analyze} disabled={loading || !hasProject} className="ui-button crawl-primary-button">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Re-analyze
           </button>
           <span className="crawl-meta flex items-center gap-1 text-xs text-white/40">
             <Clock className="h-3 w-3" /> Live source fetch
