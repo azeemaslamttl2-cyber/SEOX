@@ -367,6 +367,16 @@ test('an unknown module name is rejected', async () => {
   assert.match(r.errors[0], /Unknown module/);
 });
 
+test('listOverview gives each project its switched-on module frequencies in one query', async () => {
+  const db = fakeDb({
+    query: (sql) => (/FROM project_sync_module_schedules/.test(sql) ? [{ project_id: 'p1', frequency: 'weekly', custom_interval_minutes: null }]
+      : /FROM project_sync_settings s/.test(sql) ? [{ project_id: 'p1' }, { project_id: 'p2' }] : [])
+  });
+  const rows = await listOverview(1, {}, db);
+  assert.deepEqual(rows.map((r) => r.modules), [[{ enabled: true, frequency: 'weekly', customIntervalMinutes: null }], []]);
+  assert.equal(db.calls.filter((c) => /project_sync_module_schedules/.test(c.sql)).length, 1);
+});
+
 test('pause keeps module times; resume moves only past ones forward', async () => {
   const rows = allStored().map((r) => (r.module_key === 'eeat' ? { ...r, start_at: '2020-01-01 09:00:00', next_run_at: '2020-01-02 09:00:00' } : r));
   let db = moduleDb(rows);

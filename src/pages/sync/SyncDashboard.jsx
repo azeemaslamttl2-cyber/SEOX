@@ -10,7 +10,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { fetchOverview } from "../../lib/syncApi.js";
-import { deriveRowState, describeFrequency, describeSourceCell, formatNextRun, isRowResumingNote, pollIntervalMs, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
+import { deriveRowState, describeModuleFrequencies, describeSourceCell, formatNextRun, isRowResumingNote, pollIntervalMs, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
 
 const PAGE_SIZE = 50;
 const REFRESH_MS = 15000;
@@ -355,7 +355,7 @@ export default function SyncDashboard() {
                         {row.enabled ? <Chip tone="info">On</Chip> : <Chip tone="muted">Off</Chip>}
                       </td>
                       <td className="px-4 py-3.5 text-[13px] capitalize text-white/60">{row.mode || "—"}</td>
-                      <td className="px-4 py-3.5 text-[13px] text-white/60">{describeFrequency(row)}</td>
+                      <td className="px-4 py-3.5 text-[13px] text-white/60">{describeModuleFrequencies(row)}</td>
                       <td className="px-4 py-3.5 text-[13px] text-white/60">
                         {last ? (
                           <div className="flex flex-col gap-1">

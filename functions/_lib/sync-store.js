@@ -792,7 +792,21 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
       finished_at: sr.finished_at
     });
   }
+  const frequencies = new Map();
+  if (list.length) {
+    const ids = list.map((r) => r.project_id);
+    const rows = await db.query(
+      `SELECT project_id, frequency, custom_interval_minutes FROM ${MODULE_TABLE}
+        WHERE user_id = ? AND enabled = 1 AND project_id IN (${ids.map(() => '?').join(', ')})`,
+      [userId, ...ids]
+    );
+    for (const row of rows || []) {
+      if (!frequencies.has(row.project_id)) frequencies.set(row.project_id, []);
+      frequencies.get(row.project_id).push({ enabled: true, frequency: row.frequency, customIntervalMinutes: row.custom_interval_minutes ?? null });
+    }
+  }
   return list.map((r) => ({
+    modules: frequencies.get(r.project_id) || [],
     last_run_sources: bySources.get(r.project_id) || [],
     ...withIso(r, ['next_run_at', 'last_run_at', 'last_run_started_at', 'last_run_finished_at', 'normal_next_run_at']),
     resume_scope: parseResumeScope(r.resume_scope),

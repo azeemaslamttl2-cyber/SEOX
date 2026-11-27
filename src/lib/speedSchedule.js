@@ -14,7 +14,13 @@ export function describeSpeedSchedule(settings, now = new Date(), { key = "pages
   const off = (reason) => ({ enabled: false, reason, frequency: "", nextAt: null, due: false });
   if (!settings?.enabled) return off("Automatic sync is turned off for this website.");
   if (settings.pausedReason) return off(`Automatic sync is paused: ${settings.pausedReason}`);
-  if (!settings.integrations?.includes(key)) return off(`${label} is not selected in this website's automatic sync.`);
+  // Each module has its own schedule; older answers carry only the website-wide one.
+  const module = settings.modules?.[key];
+  if (module ? !module.enabled : !settings.integrations?.includes(key)) return off(`${label} is not selected in this website's automatic sync.`);
+  if (module) {
+    const at = module.nextRunAt || null;
+    return { enabled: true, reason: "", frequency: frequencyLabel(module), nextAt: at, due: Boolean(at) && Date.parse(at) <= now.getTime() };
+  }
   // A resume slice that only finishes other work does not run PageSpeed; the normal slot does.
   const resume = settings.resumeScope || [];
   const nextAt = resume.length && !resume.includes(key) ? settings.normalNextRunAt : settings.nextRunAt;

@@ -63,6 +63,20 @@ test('one test per website at a time; a failure is kept for the page to show', a
   assert.equal(speedRunState('p1').error, 'PageSpeed quota');
 });
 
+test('each module shows its own next run and frequency', () => {
+  const base = { enabled: true, integrations: ['eeat', 'semantic'], frequency: 'daily', nextRunAt: '2099-01-01T00:00:00Z', modules: {
+    eeat: { enabled: true, frequency: 'monthly', nextRunAt: '2099-03-01T00:00:00Z' },
+    semantic: { enabled: true, frequency: '6h', nextRunAt: '2099-02-01T00:00:00Z' },
+    pagespeed: { enabled: false, frequency: 'daily', nextRunAt: null },
+  } };
+  const eeat = describeSpeedSchedule(base, new Date(), { key: 'eeat', label: 'EEAT Audit' });
+  assert.deepEqual([eeat.enabled, eeat.frequency, eeat.nextAt], [true, 'Every month', '2099-03-01T00:00:00Z']);
+  const semantic = describeSpeedSchedule(base, new Date(), { key: 'semantic', label: 'Semantic Audit' });
+  assert.deepEqual([semantic.frequency, semantic.nextAt], ['Every 6 hours', '2099-02-01T00:00:00Z']);
+  assert.match(describeSpeedSchedule(base).reason, /PageSpeed is not selected/);
+  assert.equal(describeSpeedSchedule({ ...base, enabled: false }, new Date(), { key: 'eeat', label: 'EEAT Audit' }).enabled, false);
+});
+
 test('GET view=schedule returns the settings and the stored report stamp for the owner only', async () => {
   const deps = {
     verifyAccessToken: async () => ({ uid: 7 }),

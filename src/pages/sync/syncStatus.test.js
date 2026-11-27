@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { describeModuleFrequencies,
   statusLabel, statusTone, statusInfo, formatNextRun, describeFrequency, deriveRowState, describeSourceSummary, describeSourceCell
 } from './syncStatus.js';
 
@@ -183,4 +183,12 @@ test('needsReview and contextThin alone are info-tone; aiStopped, hasMore, skips
   for (const summary of [{ aiStopped: 'error' }, { progressSaveFailed: true }, { hasMore: true }, { skipped: 'no_gsc_data' }, { needsReview: 3, hasMore: true }]) {
     assert.equal(describeSourceSummary({ status: 'completed', summary }).tone, 'warning', JSON.stringify(summary));
   }
+});
+
+test('dashboard frequency reads "Set per module" only when switched-on modules differ', () => {
+  const m = (frequency, enabled = true) => ({ enabled, frequency });
+  assert.equal(describeModuleFrequencies({ frequency: 'daily', modules: [m('weekly'), m('weekly')] }), 'Weekly');
+  assert.equal(describeModuleFrequencies({ frequency: 'daily', modules: [m('weekly'), m('monthly')] }), 'Set per module');
+  assert.equal(describeModuleFrequencies({ frequency: 'daily', modules: { a: m('weekly'), b: m('1h', false) } }), 'Weekly');
+  assert.equal(describeModuleFrequencies({ frequency: 'daily', modules: [] }), 'Daily');
 });
