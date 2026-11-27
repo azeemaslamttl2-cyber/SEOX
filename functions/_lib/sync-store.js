@@ -10,7 +10,7 @@ import * as mysql from './mysql.js';
 import { ensureSyncTables, ensureSyncResumeColumns } from './sync-schema.js';
 import { ensureSyncCrawlTables } from './sync-crawl-schema.js';
 import { ensureKwTables, ensureKwProgressColumn } from './kw-schema.js';
-import { validateSyncSettings, nextRunAt, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
+import { validateSyncSettings, nextRunAt, backoffMinutes, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 
 export const defaultDb = {
   query: (sql, params) => mysql.query(sql, params),
@@ -60,11 +60,7 @@ function safeOffset(offset) {
   return Math.max(0, Number(offset) | 0);
 }
 
-/** Failure backoff: min(5 * 2^n, 360) minutes, n = failures before this one. */
-export function backoffMinutes(n) {
-  const k = Math.max(0, Math.min(Number(n) | 0, 20));
-  return Math.min(5 * 2 ** k, 360);
-}
+export { backoffMinutes };
 
 // ---------- schema memo ----------
 

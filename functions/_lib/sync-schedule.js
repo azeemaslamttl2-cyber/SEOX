@@ -40,6 +40,12 @@ export const DEFAULT_SYNC_SETTINGS = Object.freeze({
   excludePatterns: Object.freeze([])
 });
 
+/** Failure backoff: min(5 * 2^n, 360) minutes, n = failures before this one. */
+export function backoffMinutes(n) {
+  const k = Math.max(0, Math.min(Number(n) | 0, 20));
+  return Math.min(5 * 2 ** k, 360);
+}
+
 const MINUTE = 60000;
 const DAY = 86400000;
 const CALENDAR_STEP_DAYS = { daily: 1, '2d': 2, weekly: 7 };
