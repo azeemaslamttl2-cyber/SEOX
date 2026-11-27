@@ -563,6 +563,24 @@ test('a due module with nothing to run is moved on, not left due or marked faile
   }
 });
 
+test('once the regular slot has passed, a half-finished module runs in full again', async () => {
+  const ran = [];
+  const { store } = await scheduled(
+    mods({ gsc: { resumeSources: ['keywords'], normalNextRunAt: iso(T0 - 1000), consecutiveFailures: 4 } }), recorder(ran, ['gsc', 'keywords']));
+  assert.deepEqual(ran, ['gsc:full', 'keywords:full']);
+  assert.equal(recordOf(store, 'gsc').patch.consecutiveFailures, 0);
+});
+
+test('a module that has waited longest goes before a long-running chain', async () => {
+  const ran = [];
+  const normal = iso(T0 + 3600000);
+  await scheduled(mods({
+    crawl: { resumeSources: ['crawl'], normalNextRunAt: normal, lastRunAt: iso(T0 - MIN5) },
+    semantic: { resumeSources: ['semantic'], normalNextRunAt: normal, lastRunAt: null },
+  }), recorder(ran, ['crawl', 'semantic']));
+  assert.deepEqual(ran.map((x) => x.split(':')[0]), ['semantic', 'crawl']);
+});
+
 test('nothing due: no run row, lease released', async () => {
   const { store, out } = await scheduled(mods({ eeat: { nextRunAt: iso(T0 + 60000) } }), recorder([], ['eeat']));
   assert.deepEqual(out, { runId: null, status: 'skipped' });

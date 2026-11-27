@@ -51,7 +51,7 @@ export function seedModules(settings = {}) {
       lastRunAt: null,
       lastStatus: null,
       lastError: null,
-      consecutiveFailures: 0,
+      consecutiveFailures: enabled ? settings.consecutiveFailures || 0 : 0,
       resumeSources,
       normalNextRunAt: resumeSources.length ? normal : null,
     }];
@@ -121,6 +121,9 @@ function statusOf(results) {
   return results.some((r) => r.warnings?.length) ? 'completed_with_errors' : 'completed';
 }
 
+/** Unfinished work is resumed only until the module's regular slot; after that the module runs in full again. */
+export const isResuming = (module, now) => Boolean(module?.resumeSources?.length) && Date.parse(module.normalNextRunAt || '') > now.getTime();
+
 /** What a scheduled run changes on one module, from the results of that module's sources. */
 export function afterRun(module, key, results, { timezone, now }) {
   const kept = time(module.normalNextRunAt);
@@ -135,7 +138,7 @@ export function afterRun(module, key, results, { timezone, now }) {
   else if (pending.length) next = new Date(Math.min(normal.getTime(), now.getTime() + RESUME_DELAY_MS));
 
   const neverStarted = results.every((r) => r.summary?.skipped === 'deadline');
-  let consecutiveFailures = module.resumeSources?.length ? failures : 0;
+  let consecutiveFailures = isResuming(module, now) ? failures : 0;
   if (failed.length) consecutiveFailures = failures + 1;
   return {
     nextRunAt: next.toISOString(),

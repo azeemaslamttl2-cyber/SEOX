@@ -33,6 +33,11 @@ test('seed copies the project schedule and keeps an unfinished chain', () => {
   assert.equal(m.eeat.frequency, '6h');
 });
 
+test('seed keeps earlier failures so a failing site does not retry sooner after the change', () => {
+  const m = seedModules({ gscEnabled: true, crawlEnabled: false, frequency: 'daily', consecutiveFailures: 6 });
+  assert.deepEqual([m.gsc.consecutiveFailures, m.crawl.consecutiveFailures], [6, 0]);
+});
+
 test('GTmetrix cannot run more than daily', () => {
   const bad = validateModules({ gtmetrix: { enabled: true, frequency: '12h' } });
   assert.equal(bad.ok, false);

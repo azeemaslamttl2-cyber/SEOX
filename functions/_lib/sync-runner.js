@@ -17,7 +17,7 @@ import { scheduledSpeedReport } from './speed-report-store.js';
 import { auditSources, AUDIT_SOURCE_KEYS } from './sync-audits.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { backoffMinutes } from './sync-schedule.js';
-import { RETRYING, afterRun, dueModules, moduleOf, nextSlot } from './sync-modules.js';
+import { RETRYING, afterRun, dueModules, isResuming, moduleOf, nextSlot } from './sync-modules.js';
 
 const DAY = 86400000;
 
@@ -122,9 +122,13 @@ export function applicableSources(settings, scope = 'all', trigger = 'scheduled'
   return sources.filter((s) => inScope(s) && (explicitManual || s.enabled(settings || {})));
 }
 
-/** The sources of the due modules. Unfinished work goes first so it cannot be starved; keywords then go last. */
-function scheduledSources(modules, due, sources) {
-  const resumed = (s) => modules[moduleOf(s.key)]?.resumeSources?.length > 0;
+/**
+ * The sources of the due modules. Unfinished work goes first, longest-waiting module first, so none is starved;
+ * keywords then go last.
+ */
+function scheduledSources(modules, due, sources, now) {
+  const resumed = (s) => isResuming(modules[moduleOf(s.key)], now);
+  const waitingSince = (s) => Date.parse(modules[moduleOf(s.key)].lastRunAt || '') || 0;
   const wanted = sources.filter((s) => {
     const key = moduleOf(s.key);
     return due.includes(key) && (!resumed(s) || modules[key].resumeSources.includes(s.key));
@@ -132,8 +136,8 @@ function scheduledSources(modules, due, sources) {
   if (!wanted.some(resumed)) return wanted;
   const rest = wanted.filter((s) => s.key !== 'keywords');
   return [
-    ...rest.filter((s) => s.key === 'pagespeed' && resumed(s)),
-    ...rest.filter((s) => s.key !== 'pagespeed' && resumed(s)),
+    ...[...rest.filter((s) => s.key === 'pagespeed' && resumed(s)), ...rest.filter((s) => s.key !== 'pagespeed' && resumed(s))]
+      .sort((a, b) => waitingSince(a) - waitingSince(b)),
     ...rest.filter((s) => !resumed(s)),
     ...wanted.filter((s) => s.key === 'keywords')
   ];
@@ -182,7 +186,7 @@ export async function runProjectSync(env, args, deps = {}) {
 
     const applicable = manual
       ? applicableSources(settings, scope, trigger, sources, withFollowers)
-      : scheduledSources(modules || {}, due, sources);
+      : scheduledSources(modules || {}, due, sources, now);
     // A due module with no source to run is moved on; left due it would be claimed again every tick.
     for (const key of due.filter((k) => !applicable.some((s) => moduleOf(s.key) === k))) {
       const m = modules[key];
@@ -197,7 +201,7 @@ export async function runProjectSync(env, args, deps = {}) {
       throw error;
     }
 
-    const isResume = (key) => !manual && modules[moduleOf(key)]?.resumeSources?.length > 0;
+    const isResume = (key) => !manual && isResuming(modules[moduleOf(key)], now);
     const baseMode = args.mode || settings?.mode || 'incremental';
     const mode = applicable.every((s) => isResume(s.key)) ? 'incremental' : baseMode;
     const scopeText = manual ? scope : applicable.map((s) => s.key).join(',');
