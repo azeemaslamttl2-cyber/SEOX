@@ -147,7 +147,7 @@ export default function W3CValidator() {
     }
   }
 
-  const statusIcon = statusMeta.Icon;
+  const StatusIcon = statusMeta.Icon;
 
   return (
     <div className="">
@@ -184,7 +184,7 @@ export default function W3CValidator() {
             <span className="w3c-meta-value truncate">{displayUrl}</span>
           </div>
           <div className={`w3c-status ${statusMeta.className}`}>
-            <statusIcon className="h-3.5 w-3.5" />
+            <StatusIcon className="h-3.5 w-3.5" />
             {statusMeta.label}
           </div>
         </div>
