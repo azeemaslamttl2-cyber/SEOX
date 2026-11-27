@@ -241,7 +241,15 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     /http-equiv\s*=\s*["']?refresh/i.test(tag)
   );
 
+  const bodyTag = matchTagBlocks(html, "body")[0];
+  const pageSignals = {
+    bodyClasses: String(bodyTag ? parseAttributes(bodyTag).class || "" : "").split(/\s+/).filter(Boolean).slice(0, 60),
+    ogType: String(ogTags["og:type"] || "").slice(0, 60),
+    schemaTypes: extractSchemaTypes(html),
+  };
+
   return {
+    pageSignals,
     titleCount: titleTags.length,
     titleText: titleTags[0] || "",
     titleLength: (titleTags[0] || "").length,
@@ -283,6 +291,27 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     linksCount: discovered.links.length,
     wordCount: discovered.wordCount || stripTags(html).split(/\s+/).filter(Boolean).length,
   };
+}
+
+// @type values declared in JSON-LD blocks (nested and @graph included).
+function extractSchemaTypes(html) {
+  const types = new Set();
+  const walk = (node, depth) => {
+    if (!node || typeof node !== "object" || depth > 6 || types.size >= 30) return;
+    if (!Array.isArray(node)) {
+      for (const type of [].concat(node["@type"] || [])) if (typeof type === "string") types.add(type);
+    }
+    for (const value of Object.values(node)) walk(value, depth + 1);
+  };
+  for (const block of matchElements(html, "script")) {
+    if (!/ld\+json/i.test(block.type || "")) continue;
+    try {
+      walk(JSON.parse(block.text), 0);
+    } catch {
+      // a malformed block only loses its own types
+    }
+  }
+  return Array.from(types);
 }
 
 function extractContentSnapshot(html) {

@@ -122,6 +122,17 @@ export async function fetchCrawlTarget(url, options = {}) {
   };
 }
 
+/** Like fetchCrawlTarget, but follows redirects so the real page is what gets analysed. */
+export async function fetchFinalCrawlTarget(url, options = {}, maxHops = 5) {
+  let target = url;
+  let result = await fetchCrawlTarget(target, options);
+  for (let hop = 0; hop < maxHops && result.status >= 300 && result.status < 400 && result.redirectedTo; hop += 1) {
+    target = result.redirectedTo;
+    result = await fetchCrawlTarget(target, options);
+  }
+  return { ...result, finalUrl: result.finalUrl || target };
+}
+
 export function crawlResultToRow(result, session) {
   session.idCounter += 1;
   const status = result.status || 0;
@@ -132,6 +143,7 @@ export function crawlResultToRow(result, session) {
     id: `${session.baseHost}-${Date.now()}-${session.idCounter}`,
     time: new Date(),
     url: result.finalUrl || result.url,
+    redirectedTo: result.redirectedTo || "",
     status,
     contentType,
     loadTime: result.loadTime || 0,

@@ -26,7 +26,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { onPageResult } from "../../data/onPageSeoData.js";
-import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
+import { fetchFinalCrawlTarget } from "../../lib/siteCrawler.js";
 import { fetchPageHtml } from "../../lib/techSeoTools.js";
 import { getSessionToken } from "../../lib/authSession.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
@@ -47,10 +47,8 @@ import {
 async function runAnalysis(target, keyword) {
   const token = getSessionToken();
   const requestOptions = { headers: { Authorization: token ? `Bearer ${token}` : "" } };
-  const [result, page] = await Promise.all([
-    fetchCrawlTarget(target, requestOptions),
-    fetchPageHtml(target, requestOptions).catch(() => ({ html: "" })),
-  ]);
+  const result = await fetchFinalCrawlTarget(target, requestOptions);
+  const page = await fetchPageHtml(result.finalUrl || target, requestOptions).catch(() => ({ html: "" }));
   return buildAnalyzedResult(result, keyword, page.html || "");
 }
 

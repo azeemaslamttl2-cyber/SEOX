@@ -24,7 +24,10 @@ const BULK_CONCURRENCY = 2; // never hammer the target site
 const BULK_START_DELAY_MS = 400;
 const BULK_ATTEMPTS = 2;
 
-const TYPES = ["homepage", "blog", "product", "category", "service", "landing", "other"];
+const TYPE_LABELS = {
+  homepage: "Homepage", page: "Page", blog: "Blog post", category: "Category", tag: "Tag",
+  product: "Product", custom: "Custom post type", service: "Service", landing: "Landing", other: "Other",
+};
 const ANALYSIS = [
   ["not_analyzed", "Not Analyzed"],
   ["analyzing", "Analyzing"],
@@ -337,7 +340,7 @@ export default function PageListPanel({ project, onOpenPage, analyzePage, refres
           </div>
           <select className={selectClass} value={filters.type} onChange={setFilter("type")} aria-label="Page type">
             <option value="">All types</option>
-            {TYPES.map((t) => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
+            {Object.entries(TYPE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
           <select className={selectClass} value={filters.analysis} onChange={setFilter("analysis")} aria-label="Analysis status">
             <option value="">All statuses</option>
@@ -424,7 +427,7 @@ export default function PageListPanel({ project, onOpenPage, analyzePage, refres
                     {pathOf(item.url)}
                   </button>
                 </td>
-                <td className="px-3 py-3 capitalize text-white/60">{item.pageType}</td>
+                <td className="px-3 py-3 text-white/60">{TYPE_LABELS[item.pageType] || item.pageType}</td>
                 <td className={`px-3 py-3 font-mono ${statusColor(item.statusCode)}`}>{item.statusCode || "—"}</td>
                 <td className={`px-3 py-3 capitalize ${indexTone[item.indexability] || ""}`}>{item.indexability}</td>
                 <td className={`px-3 py-3 font-display font-bold ${scoreColor(item.score)}`}>{item.score ?? "—"}</td>

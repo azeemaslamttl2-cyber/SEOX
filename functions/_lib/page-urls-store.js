@@ -5,14 +5,20 @@
  * Every function takes an optional LAST `db` argument ({ query, queryOne, insert,
  * update, transaction? }) so tests can inject a fake. Every query is scoped by
  * user_id + project_id. Pages are NEVER deleted: pages missing from a later audit
- * are flagged last_crawl_status = 'not_seen'. Reports are never overwritten.
+ * are flagged last_crawl_status = 'not_seen', and URLs that only redirect elsewhere are
+ * flagged 'redirected' (an alias, hidden from lists). Reports are never overwritten.
  */
 import crypto from 'node:crypto';
 import * as mysql from './mysql.js';
 import { ensurePageUrlTables } from './page-urls-schema.js';
 import { normalizeCrawlUrl } from '../../src/lib/siteCrawler.js';
+import { classifyPageType, hasPageSignals } from '../../src/lib/pageClassification.js';
 
-export const PAGE_TYPES = ['homepage', 'blog', 'product', 'category', 'service', 'landing', 'other'];
+export { classifyPageType };
+
+export const PAGE_TYPES = ['homepage', 'page', 'blog', 'category', 'tag', 'product', 'custom', 'service', 'landing', 'other'];
+// WordPress ID parameters: a URL using one is a shortlink for a page that has a real permalink.
+const SHORTLINK_PARAMS = ['p', 'page_id', 'attachment_id'];
 export const ANALYSIS_STATUSES = ['not_analyzed', 'analyzing', 'completed', 'failed'];
 export const INDEXABILITY = ['indexable', 'noindex', 'blocked', 'unknown'];
 const ANALYZING_STALE_MINUTES = 10;
@@ -115,19 +121,6 @@ export const pageHash = (url) => {
   return key ? sha256(key) : '';
 };
 
-export function classifyPageType(url) {
-  let path = '/';
-  try { path = new URL(url).pathname.toLowerCase(); } catch { /* keep */ }
-  if (path === '/' || path === '') return 'homepage';
-  if (/^\/(?:[a-z]{2}(?:-[a-z]{2})?)?\/?$/.test(path)) return 'homepage';
-  if (/\/(?:blog|blogs|news|articles?|posts?|insights|resources|guides?)(?:\/|$)|\/20\d{2}\/\d{1,2}\//.test(path)) return 'blog';
-  if (/\/(?:products?|shop|store|item|items|p)\/[^/]/.test(path)) return 'product';
-  if (/\/(?:categor(?:y|ies)|collections?|tag|tags|topics?|catalog)(?:\/|$)/.test(path)) return 'category';
-  if (/\/(?:services?|solutions?|what-we-do|offerings?)(?:\/|$)/.test(path)) return 'service';
-  if (/\/(?:lp|landing|campaign|promo|offers?)(?:\/|$)/.test(path)) return 'landing';
-  return 'other';
-}
-
 export function classifyIndexability({ status, robotsMeta, xRobotsTag, noindex, blocked } = {}) {
   if (blocked) return 'blocked';
   if (noindex === true || /noindex/i.test(`${robotsMeta || ''} ${xRobotsTag || ''}`)) return 'noindex';
@@ -168,6 +161,28 @@ export function hostAllowed(pageUrl, siteUrl, scope) {
   return String(scope || '').toLowerCase().includes('subdomain') && host.endsWith(`.${base}`);
 }
 
+/**
+ * Where this URL really lives, when it is only another address for a different page: an HTTP redirect,
+ * or a shortlink (?p=123) whose canonical is the permalink. Empty when the URL is a page of its own.
+ */
+export function aliasTarget(row) {
+  const status = Number(row?.status);
+  let target = '';
+  if (status >= 300 && status < 400) {
+    target = row.redirectTo || row.redirectedTo || '';
+  } else if (status >= 200 && status < 300 && (row.canonicalUrl || row.canonical)) {
+    try {
+      const own = new URL(row.url);
+      const canonical = new URL(row.canonicalUrl || row.canonical, own);
+      if (SHORTLINK_PARAMS.some((k) => own.searchParams.has(k)) && hostOf(canonical.href) === hostOf(own.href)) target = canonical.href;
+    } catch {
+      return '';
+    }
+  }
+  const norm = target ? normalizeCrawlUrl(target) : '';
+  return norm && pageKey(norm) !== pageKey(row.url) ? norm : '';
+}
+
 /** Row sent by the browser crawler -> normalised page record (or null if not an eligible page). */
 export function toPageRecord(row, { sitemapKeys = new Set() } = {}) {
   if (!isPageRow(row)) return null;
@@ -176,7 +191,7 @@ export function toPageRecord(row, { sitemapKeys = new Set() } = {}) {
   if (!norm || !hash) return null;
   const status = Number.isFinite(Number(row.status)) ? Math.round(Number(row.status)) : null;
   const key = pageKey(row.url);
-  const type = classifyPageType(norm);
+  const type = classifyPageType(norm, row.signals);
   return {
     hash,
     url: clip(norm, 1000),
@@ -186,6 +201,7 @@ export function toPageRecord(row, { sitemapKeys = new Set() } = {}) {
     canonical: clip(row.canonicalUrl || row.canonical, 1000),
     indexability: classifyIndexability(row),
     pageType: type,
+    typeFromSignals: hasPageSignals(row.signals),
     source: type === 'homepage' ? 'homepage' : row.inSitemap === true || sitemapKeys.has(key) ? 'sitemap' : 'internal_link'
   };
 }
@@ -213,8 +229,13 @@ export async function upsertDiscoveredPages(userId, projectId, siteUrl, auditId,
   for (const r of records || []) if (r?.hash && !byHash.has(r.hash)) byHash.set(r.hash, r);
   const list = [...byHash.values()];
   let affected = 0;
-  for (let i = 0; i < list.length; i += 200) {
-    const chunk = list.slice(i, i + 200);
+  // A type read from the page itself wins; a URL-only guess never replaces a better stored type.
+  const groups = [
+    [list.filter((r) => r.typeFromSignals), 'VALUES(page_type)'],
+    [list.filter((r) => !r.typeFromSignals), "IF(page_type IN ('other','homepage'), VALUES(page_type), page_type)"]
+  ];
+  for (const [group, typeSql] of groups) for (let i = 0; i < group.length; i += 200) {
+    const chunk = group.slice(i, i + 200);
     const ph = chunk.map(() => '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',');
     const params = [];
     for (const r of chunk) {
@@ -228,13 +249,14 @@ export async function upsertDiscoveredPages(userId, projectId, siteUrl, auditId,
            indexability, page_type, discovery_source, first_discovered_at, last_discovered_at, last_crawl_status, last_audit_id)
          VALUES ${ph}
          ON DUPLICATE KEY UPDATE
+           url = VALUES(url),
            site_url = VALUES(site_url),
            redirect_to = VALUES(redirect_to),
            title = COALESCE(VALUES(title), title),
            status_code = VALUES(status_code),
            canonical = VALUES(canonical),
            indexability = VALUES(indexability),
-           page_type = VALUES(page_type),
+           page_type = ${typeSql},
            discovery_source = VALUES(discovery_source),
            last_discovered_at = VALUES(last_discovered_at),
            last_crawl_status = 'found',
@@ -247,6 +269,55 @@ export async function upsertDiscoveredPages(userId, projectId, siteUrl, auditId,
   return { received: list.length, affected };
 }
 
+const findRow = (userId, projectId, url, db) =>
+  db.queryOne(
+    'SELECT id, status_code, redirect_to, last_crawl_status FROM project_page_urls WHERE user_id = ? AND project_id = ? AND url_hash = ? LIMIT 1',
+    [userId, projectId, pageHash(url)]
+  );
+
+/**
+ * `fromUrl` turned out to be another address for `toUrl`. If the real page already has a row (or lives on another
+ * site), the old row becomes an alias. Otherwise the old row is re-addressed to the real URL. No row or report is
+ * removed, and no duplicate row is created.
+ */
+export async function applyRedirect(userId, projectId, fromUrl, toUrl, siteUrl, db = defaultDb) {
+  await ready(db);
+  const from = await findRow(userId, projectId, fromUrl, db);
+  const to = normalizeCrawlUrl(toUrl);
+  if (!from || !to || pageHash(fromUrl) === pageHash(to)) return 'none';
+  const target = await findRow(userId, projectId, to, db);
+  if (target || !hostAllowed(to, siteUrl, 'subdomain')) {
+    await db.update(
+      "UPDATE project_page_urls SET last_crawl_status = 'redirected', redirect_to = ? WHERE user_id = ? AND project_id = ? AND id = ?",
+      [clip(to, 1000), userId, projectId, from.id]
+    );
+    return 'alias';
+  }
+  // A score taken from a redirect response says nothing about the real page, so that page counts as not analysed.
+  // The report itself stays in the page's history.
+  const wasRedirect = Number(from.status_code) >= 300 && Number(from.status_code) < 400;
+  const reset = wasRedirect ? ", analysis_status = 'not_analyzed', latest_report_id = NULL, latest_score = NULL, last_analyzed_at = NULL" : '';
+  await db.update(
+    `UPDATE project_page_urls SET url = ?, url_hash = ?, redirect_to = NULL, status_code = NULL, title = NULL,
+            page_type = ?, last_crawl_status = 'found'${reset}
+      WHERE user_id = ? AND project_id = ? AND id = ?`,
+    [clip(to, 1000), pageHash(to), classifyPageType(to), userId, projectId, from.id]
+  );
+  return 'renamed';
+}
+
+/** Update what is known about an existing page (repair job). Audit bookkeeping is left alone; nothing is inserted. */
+export async function refreshPage(userId, projectId, record, db = defaultDb) {
+  await ready(db);
+  const res = await db.update(
+    `UPDATE project_page_urls SET url = ?, title = COALESCE(?, title), status_code = ?, canonical = COALESCE(?, canonical),
+            indexability = ?, page_type = ?
+      WHERE user_id = ? AND project_id = ? AND url_hash = ?`,
+    [record.url, record.title, record.status, record.canonical, record.indexability, record.pageType, userId, projectId, record.hash]
+  );
+  return Number(res?.affectedRows || 0);
+}
+
 /** After the final chunk of an audit: flag pages not seen in this audit. Rows are kept. */
 export async function markUnseenPages(userId, projectId, auditId, db = defaultDb) {
   await ready(db);
@@ -254,7 +325,7 @@ export async function markUnseenPages(userId, projectId, auditId, db = defaultDb
   const res = await db.update(
     `UPDATE project_page_urls SET last_crawl_status = 'not_seen'
       WHERE user_id = ? AND project_id = ? AND (last_audit_id IS NULL OR last_audit_id <> ?)
-        AND last_crawl_status <> 'not_seen'`,
+        AND last_crawl_status NOT IN ('not_seen', 'redirected')`,
     [userId, projectId, clip(auditId, 64)]
   );
   return Number(res?.affectedRows || 0);
@@ -289,7 +360,7 @@ export function rowToPage(r) {
 }
 
 function buildWhere(userId, projectId, f = {}) {
-  const where = ['user_id = ?', 'project_id = ?'];
+  const where = ['user_id = ?', 'project_id = ?', "last_crawl_status <> 'redirected'"];
   const params = [userId, projectId];
   const q = String(f.q || '').trim().slice(0, 200);
   if (q) {
@@ -334,7 +405,7 @@ export async function pageSummary(userId, projectId, db = defaultDb) {
             SUM(last_crawl_status = 'not_seen') AS not_seen,
             MAX(last_discovered_at) AS last_discovered_at,
             MAX(last_audit_id) AS last_audit_id
-       FROM project_page_urls WHERE user_id = ? AND project_id = ?`,
+       FROM project_page_urls WHERE user_id = ? AND project_id = ? AND last_crawl_status <> 'redirected'`,
     [userId, projectId]
   );
   const n = (v) => Number(v || 0);
@@ -360,15 +431,24 @@ export async function getPage(userId, projectId, pageUrlId, db = defaultDb) {
   return r ? rowToPage(r) : null;
 }
 
+/** The page for a URL. An old (aliased) address resolves to the page it now points at. */
 export async function findPageByUrl(userId, projectId, url, db = defaultDb) {
   await ready(db);
-  const hash = pageHash(url);
-  if (!hash) return null;
-  const r = await db.queryOne(
-    `SELECT ${PAGE_COLS} FROM project_page_urls WHERE user_id = ? AND project_id = ? AND url_hash = ? LIMIT 1`,
-    [userId, projectId, hash]
-  );
-  return r ? rowToPage(r) : null;
+  let next = url;
+  let found = null;
+  for (let hop = 0; hop < 4; hop += 1) {
+    const hash = pageHash(next);
+    if (!hash) break;
+    const r = await db.queryOne(
+      `SELECT ${PAGE_COLS} FROM project_page_urls WHERE user_id = ? AND project_id = ? AND url_hash = ? LIMIT 1`,
+      [userId, projectId, hash]
+    );
+    if (!r) break;
+    found = rowToPage(r);
+    if (found.lastCrawlStatus !== 'redirected' || !found.redirectTo) break;
+    next = found.redirectTo;
+  }
+  return found;
 }
 
 // ---------- analysis status / claim ----------

@@ -90,12 +90,18 @@ export async function handlePageUrlsRequest({ request, env }, deps = {}) {
         }
       }
       const records = [];
+      const aliases = [];
       let skipped = 0;
       for (const r of rows) {
         const rec = store.toPageRecord(r, { sitemapKeys });
-        if (rec && store.hostAllowed(rec.url, siteUrl, project.scope)) records.push(rec);
-        else skipped += 1;
+        if (!rec || !store.hostAllowed(rec.url, siteUrl, project.scope)) { skipped += 1; continue; }
+        // Redirects and shortlinks are not pages: the page they lead to has its own crawl row.
+        const target = store.aliasTarget(r);
+        if (target) aliases.push([rec.url, target]);
+        else if (rec.status >= 300 && rec.status < 400) skipped += 1;
+        else records.push(rec);
       }
+      for (const [from, to] of aliases) await store.applyRedirect(userId, projectId, from, to, siteUrl);
       const result = await store.upsertDiscoveredPages(userId, projectId, siteUrl, auditId, records);
       const unseen = body.finalize === true ? await store.markUnseenPages(userId, projectId, auditId) : 0;
       return jsonResponse({ ok: true, ...result, skipped, unseen, summary: await store.pageSummary(userId, projectId) }, 200, headers);

@@ -52,6 +52,8 @@ function slimRow(row, sitemapKeys) {
     canonicalUrl: row.canonicalUrl,
     robotsMeta: row.robotsMeta,
     xRobotsTag: row.xRobotsTag,
+    redirectTo: row.redirectedTo || undefined,
+    signals: row.audit?.pageSignals,
     inSitemap: sitemapKeys.has(row.url) || undefined,
   };
 }
