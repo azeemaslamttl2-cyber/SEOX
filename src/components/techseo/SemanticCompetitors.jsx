@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { getSessionToken } from "../../lib/authSession.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import {
-  COUNTRIES, MAX_COMPETITORS, defaultCountry, keywordCoverage, measureTerms, parseManualUrls, pickResults, serpErrorMessage,
+  COUNTRIES, MAX_COMPETITORS, collectCompetitors, defaultCountry, keywordCoverage, measureTerms, serpErrorMessage,
 } from "../../lib/semanticCompetitors.js";
 
 const EMPTY = { rows: [] };
@@ -22,39 +22,45 @@ async function searchGoogle(keyword, country) {
   return payload.results || [];
 }
 
+async function askAi(projectId, keyword, country) {
+  const response = await fetch("/api/semantic-competitors", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getSessionToken()}` },
+    body: JSON.stringify({ projectId, keyword, country }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `AI request failed (HTTP ${response.status})`);
+  return payload;
+}
+
 /** `measurePage(url)` runs the same analysis as the audit and returns { seoScore, semanticScore, text }. */
-export default function SemanticCompetitors({ project, projectUrl, audit, measurePage }) {
-  const { result: saved, saveResult, persistenceError } = useTechSeoToolResult({ toolKey: "semanticCompetitors", project, projectUrl, emptyResult: EMPTY });
+export default function SemanticCompetitors({ project, projectUrl, audit, measurePage, active }) {
+  const { result: saved, saveResult, persistenceError, savedStatus } = useTechSeoToolResult({ toolKey: "semanticCompetitors", project, projectUrl, emptyResult: EMPTY });
   const [keyword, setKeyword] = useState("");
   const [country, setCountry] = useState("United States");
-  const [urls, setUrls] = useState("");
   const [progress, setProgress] = useState("");
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState(null);
+  const autoRanRef = useRef(false);
 
   useEffect(() => {
     setKeyword(audit.targetKeyword || "");
     setCountry(defaultCountry(projectUrl));
-    setError("");
   }, [projectUrl, audit.targetKeyword]);
 
   const hasAudit = Boolean(audit.url && audit.relevantKeywords?.length);
   const busy = Boolean(progress);
 
-  async function compare(mode) {
-    setError("");
+  async function compare(search, searchCountry) {
+    setFailure(null);
     try {
-      const search = keyword.trim();
-      let competitors;
-      let ownPosition = null;
-      if (mode === "google") {
-        if (!search) throw new Error("Enter the keyword to search for.");
-        setProgress("Searching Google…");
-        ({ competitors, ownPosition } = pickResults(await searchGoogle(search, country), audit.url));
-        if (!competitors.length) throw new Error("Google returned no other websites for this keyword.");
-      } else {
-        competitors = parseManualUrls(urls, audit.url).map((url) => ({ url, position: null, title: "" }));
-        if (!competitors.length) throw new Error("Enter at least one competitor URL (not your own website).");
-      }
+      if (!search) throw new Error("Enter the keyword to search for.");
+      setProgress("Finding competitors…");
+      const found = await collectCompetitors({
+        ownUrl: audit.url,
+        searchGoogle: () => searchGoogle(search, searchCountry),
+        askAi: () => askAi(project?.id, search, searchCountry),
+      });
+      const { competitors, ownPosition } = found;
 
       const terms = [...new Set([search, ...audit.relevantKeywords.map((k) => k.keyword)].map((t) => t.toLowerCase()).filter(Boolean))];
       const measure = async (url) => {
@@ -83,13 +89,28 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
         }
       }));
 
-      await saveResult({ source: mode, keyword: search, country: mode === "google" ? country : "", checkedAt: new Date().toISOString(), terms, own, rows });
+      if (rows.every((row) => row.error)) {
+        throw Object.assign(new Error("None of the competitor pages could be fetched."), { reasons: rows.map((row) => [row.url, row.error]) });
+      }
+      await saveResult({
+        source: found.source, provider: found.provider || "", googleError: found.googleError || "",
+        keyword: search, country: searchCountry, checkedAt: new Date().toISOString(), terms, own, rows,
+      });
     } catch (err) {
-      setError(err?.message || "Could not compare competitors.");
+      setFailure({ message: err?.message || "Could not compare competitors.", reasons: err?.reasons || [] });
     } finally {
       setProgress("");
     }
   }
+
+  // Collect automatically the first time the tab is opened for a website with nothing saved. Not on a failed lookup:
+  // "nothing saved" is unknown then, and a repeat search costs money.
+  useEffect(() => {
+    if (!active || !hasAudit || savedStatus !== "empty" || autoRanRef.current) return;
+    autoRanRef.current = true;
+    compare(audit.targetKeyword || audit.relevantKeywords[0].keyword, defaultCountry(projectUrl));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, hasAudit, savedStatus]);
 
   const data = saved?.rows?.length ? saved : null;
   const maxMatches = data ? Math.max(1, data.own.matches, ...data.rows.map((r) => r.matches || 0)) : 1;
@@ -101,39 +122,45 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-[12px] leading-relaxed text-white/60">
-        <strong className="text-white/80">Where this data comes from:</strong> Google positions are a live search of the top {MAX_COMPETITORS} organic
-        results through DataForSEO (a paid service; each search is charged to your account). Words, keyword counts and scores are measured by
-        fetching each page now and running the same analysis used for your page. Nothing is estimated.
+        <strong className="text-white/80">Where this data comes from:</strong> competitors are collected automatically. First choice is a live
+        Google search of the top {MAX_COMPETITORS} through DataForSEO. If that is unavailable, your active AI provider suggests competitor websites
+        (suggestions, not Google rankings). Either way, words, keyword counts and scores are measured by fetching each page. Nothing is estimated.
       </div>
 
       {!hasAudit && <p className="text-sm text-white/45">Run Analyze first, then compare competitors.</p>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-white/[0.08] p-4">
-          <h4 className="mb-3 text-[13px] font-bold text-white/85">Google top {MAX_COMPETITORS}</h4>
-          <div className="flex flex-wrap items-center gap-2">
-            <input className={`${field} min-w-[160px] flex-1`} value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Keyword to search" aria-label="Keyword" />
-            <select className={field} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
-              {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button type="button" className="ui-button ui-button-primary" disabled={!hasAudit || busy} onClick={() => compare("google")}>
-              <Search className="h-3.5 w-3.5" /> Search Google
-            </button>
-          </div>
-        </div>
-        <div className="rounded-xl border border-white/[0.08] p-4">
-          <h4 className="mb-3 text-[13px] font-bold text-white/85">Or enter competitor pages (free, no Google positions)</h4>
-          <textarea className={`${field} h-20 w-full`} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder={"One URL per line, up to 10\nhttps://competitor.com/page"} aria-label="Competitor URLs" />
-          <button type="button" className="ui-button ui-button-secondary mt-2" disabled={!hasAudit || busy || !urls.trim()} onClick={() => compare("manual")}>
-            Compare these pages
+      {hasAudit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className={`${field} min-w-[160px] flex-1`} value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Keyword" aria-label="Keyword" />
+          <select className={field} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
+            {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => compare(keyword.trim(), country)}>
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} /> {data ? "Refresh" : "Get competitor data"}
           </button>
         </div>
-      </div>
+      )}
 
       {busy && <p className="flex items-center gap-2 text-sm text-white/60" role="status"><Loader2 className="h-4 w-4 animate-spin" /> {progress}</p>}
-      {(error || persistenceError) && <p className="app-alert app-alert-error">{error || persistenceError}</p>}
+      {persistenceError && <p className="app-alert app-alert-error">{persistenceError}</p>}
 
-      {!data && !busy && <p className="py-4 text-center text-sm text-white/40">No competitor comparison has been run for this website yet.</p>}
+      {failure && !busy && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[13px] text-white/80" role="alert">
+          <div className="font-bold">Why the result is not showing: {failure.message}</div>
+          <ul className="mt-2 space-y-1 text-[12px] text-white/65">
+            {failure.reasons.map(([source, why]) => (
+              <li key={source}><span className="font-semibold">{source}:</span> {why}</li>
+            ))}
+          </ul>
+          {data && <p className="mt-2 text-[12px] text-white/50">The last successful comparison is still shown below.</p>}
+        </div>
+      )}
+
+      {data?.source === "ai" && !busy && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-[12px] text-white/70">
+          <strong>These are AI suggestions, not Google rankings.</strong> Google search was not available: {data.googleError}
+        </div>
+      )}
 
       {data && (
         <>
@@ -142,7 +169,8 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
               Relevant words &amp; score {data.source === "google" ? "per position in Google" : "per competitor page"}
             </h4>
             <p className="mb-3 mt-1 text-[11px] text-white/40">
-              {data.source === "google" ? `Source: Google (${data.country}) via DataForSEO, keyword "${data.keyword}"` : "Source: URLs you entered"}
+              {data.source === "google" ? `Source: Google (${data.country}) via DataForSEO` : data.source === "ai" ? `Source: competitors suggested by ${data.provider} AI for ${data.country}` : "Source: URLs entered by hand"}
+              {`, keyword "${data.keyword}"`}
               {` · pages fetched ${new Date(data.checkedAt).toLocaleString()}`}
               {data.source === "google" && data.own.position == null ? " · your site is not in the top 10" : ""}
             </p>

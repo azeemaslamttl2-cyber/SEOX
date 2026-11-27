@@ -1201,7 +1201,7 @@ export default function SemanticAudit() {
         {/* ── COMPETITOR ANALYSIS ── */}
         <div id="semantic-competitors" className={activeSection === "competitors" ? "" : "hidden"}>
           <Section id="competitors" icon={BarChart3} title="Competitor Comparison" description="Real pages measured against yours, with their source">
-            <SemanticCompetitors project={project} projectUrl={projectUrl} audit={d} measurePage={measureCompetitorPage} />
+            <SemanticCompetitors key={projectUrl} active={activeSection === "competitors"} project={project} projectUrl={projectUrl} audit={d} measurePage={measureCompetitorPage} />
           </Section>
         </div>
 

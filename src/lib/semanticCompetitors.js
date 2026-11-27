@@ -1,5 +1,5 @@
-// Competitor comparison for the Semantic Audit. Every figure comes from pages that were actually fetched; positions
-// come from a live Google search (DataForSEO). Nothing is estimated.
+// Competitor comparison for the Semantic Audit. Every figure comes from pages that were actually fetched. Positions
+// come only from a live Google search (DataForSEO); the AI fallback names websites but never positions.
 
 export const MAX_COMPETITORS = 10;
 export const COUNTRIES = ["Pakistan", "United States", "United Kingdom", "United Arab Emirates", "Saudi Arabia", "India", "Canada", "Australia"];
@@ -51,28 +51,35 @@ export function pickResults(results, ownUrl) {
   return { ownPosition, competitors: competitors.slice(0, MAX_COMPETITORS) };
 }
 
-export function parseManualUrls(input, ownUrl) {
-  const ownHost = hostOf(ownUrl);
-  const out = new Set();
-  for (const line of String(input || "").split(/[\n,]+/)) {
-    const raw = line.trim();
-    if (!raw || /\s/.test(raw)) continue;
-    try {
-      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-      if (!url.hostname.includes(".") || hostOf(url.href) === ownHost) continue;
-      url.hash = "";
-      out.add(url.href);
-    } catch {
-      // not a URL
-    }
+/**
+ * Competitor pages for a keyword: Google's top results first, AI suggestions when Google search is unavailable.
+ * Throws with `reasons` ([source, why] pairs) when neither works.
+ */
+export async function collectCompetitors({ ownUrl, searchGoogle, askAi }) {
+  let googleError;
+  try {
+    const picked = pickResults(await searchGoogle(), ownUrl);
+    if (picked.competitors.length) return { source: "google", ...picked };
+    googleError = "Google returned no other websites for this keyword.";
+  } catch (error) {
+    googleError = error?.message || "Google search failed.";
   }
-  return [...out].slice(0, MAX_COMPETITORS);
+  try {
+    const { provider, urls } = await askAi();
+    const { competitors } = pickResults(urls.map((url) => ({ url, rank: null })), ownUrl);
+    if (!competitors.length) throw new Error(`${provider} did not name any competitor websites.`);
+    return { source: "ai", provider, googleError, ownPosition: null, competitors };
+  } catch (error) {
+    const failure = new Error("No competitor data could be collected.");
+    failure.reasons = [["Google search (DataForSEO)", googleError], ["AI", error?.message || "AI request failed."]];
+    throw failure;
+  }
 }
 
 export function serpErrorMessage(status, payload) {
   const detail = payload?.status_message || payload?.message || payload?.error || `HTTP ${status}`;
   if (status === 402 || /payment|balance|money|insufficient/i.test(detail)) {
-    return "The DataForSEO account balance is too low for a Google search. Top it up at app.dataforseo.com, or compare competitor URLs you enter yourself below.";
+    return "The DataForSEO account balance is too low for a Google search. Top it up at app.dataforseo.com.";
   }
   return `Google search failed: ${detail}`;
 }

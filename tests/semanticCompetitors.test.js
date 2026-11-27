@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  defaultCountry, countTerm, measureTerms, pickResults, parseManualUrls, serpErrorMessage, keywordCoverage,
+  defaultCountry, countTerm, measureTerms, pickResults, serpErrorMessage, keywordCoverage,
 } from '../src/lib/semanticCompetitors.js';
 
 test('country defaults from the domain ending', () => {
@@ -32,12 +32,6 @@ test('Google results: own site is reported by position, not listed as a competit
   );
   assert.equal(picked.ownPosition, 2);
   assert.deepEqual(picked.competitors.map((c) => [c.position, c.url]), [[1, 'https://a.com/1'], [4, 'https://b.com/']]);
-});
-
-test('manual URLs: one per line, https added, duplicates, junk and own site dropped, max 10', () => {
-  const list = parseManualUrls('a.com/x\nhttps://b.com\n\nnot a url\nb.com/\nmine.pk/page', 'https://mine.pk');
-  assert.deepEqual(list, ['https://a.com/x', 'https://b.com/']);
-  assert.equal(parseManualUrls(Array.from({ length: 15 }, (_, i) => `s${i}.com`).join('\n'), '').length, 10);
 });
 
 test('a low DataForSEO balance is explained in plain words', () => {

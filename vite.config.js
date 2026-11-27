@@ -15,6 +15,7 @@ import { onRequest as gbpJobsOnRequest } from "./functions/api/gbp/jobs.js";
 import { onRequest as syncJobsOnRequest } from "./functions/api/sync/jobs.js";
 import { onRequest as syncOnRequest } from "./functions/api/sync/index.js";
 import { onRequest as pageUrlsOnRequest } from "./functions/api/page-urls.js";
+import { onRequest as semanticCompetitorsOnRequest } from "./functions/api/semantic-competitors.js";
 import { onRequest as aclOnRequest } from "./functions/api/acl.js";
 import { onRequest as emailSettingsOnRequest } from "./functions/api/email-settings.js";
 import { onRequest as alertsOnRequest } from "./functions/api/alerts.js";
@@ -460,6 +461,7 @@ const GBP_ROUTES = {
   "/api/sync/jobs": syncJobsOnRequest,
   "/api/sync": syncOnRequest,
   "/api/page-urls": pageUrlsOnRequest,
+  "/api/semantic-competitors": semanticCompetitorsOnRequest,
   "/api/acl": aclOnRequest,
   "/api/email-settings": emailSettingsOnRequest,
   "/api/alerts": alertsOnRequest,
