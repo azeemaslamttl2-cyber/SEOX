@@ -1,5 +1,5 @@
 // GET  /api/sync?projectId=            -> { settings, runs, sources }
-// PUT  /api/sync { projectId, settings } -> validated save (partial patch merged onto saved settings)
+// PUT  /api/sync { projectId, settings } -> validated save (partial patch merged onto saved settings, per module)
 // POST /api/sync { projectId, action: 'run', scope, mode } -> 202 { queued: true, scope, mode }
 // GET  /api/sync?view=overview&limit&offset&status&automation&mode&failed=1 -> { projects }
 // GET  /api/sync?projectId=&view=pages&state&limit&offset -> { pages, stats }
@@ -110,7 +110,7 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
     if (!SCOPES.includes(scope)) return fail(400, `scope must be one of: ${SCOPES.join(', ')}`);
     if (!MODES.includes(mode)) return fail(400, `mode must be one of: ${MODES.join(', ')}`);
 
-    if (!applicableSources(settings, scope, 'manual', deps.sources || SOURCES).length) {
+    if (!applicableSources(settings, scope, 'manual', deps.sources || SOURCES, true).length) {
       return fail(422, 'No sync source is enabled for this scope.');
     }
 
@@ -119,7 +119,7 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
     if (!claimed) return fail(409, 'A sync is already running for this project.');
 
     const job = Promise.resolve()
-      .then(() => runProjectSync(env, { userId, projectId, trigger: 'manual', scope, mode, token, settings }))
+      .then(() => runProjectSync(env, { userId, projectId, trigger: 'manual', scope, mode, token, settings, withFollowers: true }))
       .catch((error) => console.error('[sync] manual run failed:', clean(error?.message)));
     if (typeof waitUntil === 'function') waitUntil(job);
     return jsonResponse({ queued: true, scope, mode }, 202, headers);

@@ -50,7 +50,6 @@ function mk(over = {}) {
   const store = {
     getSyncSettings: async (u, p) => (u === 'A' && p === 'p1' ? { ...okSettings } : null),
     saveSyncSettings: async (u, p, s) => { calls.save.push(s); return { ok: true, settings: s }; },
-    mergeSyncSettings: (a, b) => ({ ...a, ...b }),
     listRuns: async () => ({ runs: [{ id: 1, user_id: 'A' }], sources: [] }),
     claimProjectNow: async (u, p, t) => { calls.claim.push(t); return true; },
     listLatestSources: async (u, p) => [{ id: 9, run_id: 3, source: 'gsc', status: 'completed', started_at: '2026-03-04T05:06:07.000Z' }],
@@ -76,6 +75,28 @@ function mk(over = {}) {
 }
 const req = (method, body, qs = '') =>
   new Request(`http://x/api/sync${qs}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+
+const twoModules = { eeat: { enabled: true, frequency: 'daily', startAt: '2030-01-01T09:00:00Z' }, w3c: { enabled: false, frequency: 'daily', startAt: null } };
+
+test('PUT merges one module change without touching the others or its other fields', async () => {
+  const { deps, calls } = mk({ store: { getSyncSettings: async () => ({ timezone: 'UTC', frequency: 'daily', modules: twoModules }) } });
+  const res = await handleSyncRequest({ request: req('PUT', { projectId: 'p1', settings: { modules: { eeat: { frequency: 'weekly' } } } }), env: {} }, deps);
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls.save[0].modules, { eeat: { ...twoModules.eeat, frequency: 'weekly' }, w3c: twoModules.w3c });
+});
+
+test('PUT without modules does not resend the saved ones, so older callers still apply', async () => {
+  const { deps, calls } = mk({ store: { getSyncSettings: async () => ({ timezone: 'UTC', frequency: 'daily', modules: twoModules }) } });
+  await handleSyncRequest({ request: req('PUT', { projectId: 'p1', settings: { frequency: 'weekly' } }), env: {} }, deps);
+  assert.equal(calls.save[0].modules, undefined);
+});
+
+test('POST run of a module also runs the sources that belong to it', async () => {
+  const { deps, calls } = mk();
+  await handleSyncRequest({ request: req('POST', { projectId: 'p1', action: 'run', scope: 'gsc' }), env: {} }, deps);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.run[0].withFollowers, true);
+});
 
 test('GET returns settings, runs, sources', async () => {
   const { deps } = mk();

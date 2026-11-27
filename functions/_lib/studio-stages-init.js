@@ -61,7 +61,9 @@ async function initHandler(job, ctx) {
   const current = await getSettings(job.user_id, job.project_id);
   if (!current) throw permanent('Project not found.');
   if (!current.crawlEnabled) {
-    const saved = await saveSettings(job.user_id, job.project_id, { ...current, crawlEnabled: true });
+    // Without `modules`, so the switch below is applied to the module schedules.
+    const { modules, ...projectWide } = current;
+    const saved = await saveSettings(job.user_id, job.project_id, { ...projectWide, crawlEnabled: true });
     if (!saved?.ok) throw new Error(`Could not enable crawling: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
   }
   return {

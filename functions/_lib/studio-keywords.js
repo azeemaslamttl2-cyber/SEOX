@@ -175,7 +175,9 @@ async function ensureSyncSources(job, ctx) {
   const current = await (deps.getSyncSettings || getSyncSettings)(job.user_id, job.project_id);
   if (!current) throw permanent('Project not found.');
   if (current.enabled && current.gscEnabled) return; // cadence untouched
-  const saved = await (deps.saveSyncSettings || saveSyncSettings)(job.user_id, job.project_id, { ...current, enabled: true, gscEnabled: true });
+  // Without `modules`, so the switch below is applied to the module schedules.
+  const { modules, ...projectWide } = current;
+  const saved = await (deps.saveSyncSettings || saveSyncSettings)(job.user_id, job.project_id, { ...projectWide, enabled: true, gscEnabled: true });
   if (!saved?.ok) throw new Error(`Could not enable Search Console sync: ${(saved?.errors || []).join('; ') || 'unknown error'}`);
 }
 

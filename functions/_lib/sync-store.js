@@ -189,7 +189,15 @@ export function seedFromProject(project) {
  * arrays in the patch replace the saved ones.
  */
 export function mergeSyncSettings(existing, patch) {
-  return { ...(existing || {}), ...(patch || {}) };
+  const merged = { ...(existing || {}), ...(patch || {}) };
+  // A patch without `modules` speaks in project-wide fields; resending the saved modules would override it.
+  if (!patch?.modules) {
+    delete merged.modules;
+    return merged;
+  }
+  merged.modules = { ...(existing?.modules || {}) };
+  for (const [key, change] of Object.entries(patch.modules)) merged.modules[key] = { ...merged.modules[key], ...change };
+  return merged;
 }
 
 // ---------- settings ----------
@@ -360,6 +368,8 @@ function requestedModules(input, s, current) {
 export async function saveSyncSettings(userId, projectId, input, db = defaultDb) {
   const v = validateSyncSettings(input);
   if (!v.ok) return { ok: false, errors: v.errors };
+  const unknown = Object.keys(input?.modules || {}).find((key) => !MODULE_KEYS.includes(key));
+  if (unknown !== undefined) return { ok: false, errors: [`Unknown module: ${unknown.slice(0, 40)}`] };
   await ready(db);
 
   const owned = await db.queryOne(

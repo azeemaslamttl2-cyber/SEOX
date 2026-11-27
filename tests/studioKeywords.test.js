@@ -32,7 +32,7 @@ async function setup(status, extra = {}) {
     getGscStatus: async () => state.status,
     keywordService: fakeService(),
     getProfile: async () => ({ profile: { products_services: ['shoes'], categories: [] } }),
-    getSyncSettings: async () => ({ enabled: false, gscEnabled: false, frequency: 'weekly' }),
+    getSyncSettings: async () => ({ enabled: false, gscEnabled: false, frequency: 'weekly', modules: { gsc: { enabled: false } } }),
     saveSyncSettings: async (u, p, s) => { state.saved.push(s); return { ok: true, settings: s }; },
     ...extra
   };
@@ -68,6 +68,7 @@ test('connected but no sync yet: waits with a re-check, enables sources keeping 
   await tick(db, deps, 2);
   assert.equal(state.saved.length, 1);
   assert.equal(state.saved[0].gscEnabled, true);
+  assert.equal(state.saved[0].modules, undefined);
   assert.equal(state.saved[0].enabled, true);
   assert.equal(state.saved[0].frequency, 'weekly');
   assert.equal(stage(db, 'gsc').status, 'pending');

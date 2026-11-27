@@ -360,6 +360,13 @@ test('an invalid module schedule saves nothing', async () => {
   assert.equal(db.calls.filter((c) => c.kind === 'insert' || c.kind === 'update').length, 0);
 });
 
+test('an unknown module name is rejected', async () => {
+  const db = moduleDb(allStored());
+  const r = await saveSyncSettings(1, 'p1', { enabled: true, modules: { evil: { enabled: true } } }, db);
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0], /Unknown module/);
+});
+
 test('pause keeps module times; resume moves only past ones forward', async () => {
   const rows = allStored().map((r) => (r.module_key === 'eeat' ? { ...r, start_at: '2020-01-01 09:00:00', next_run_at: '2020-01-02 09:00:00' } : r));
   let db = moduleDb(rows);

@@ -16,7 +16,7 @@ function makeDeps(crawlResults, extra = {}) {
     calls,
     deps: {
       loadProject: async () => project,
-      getSyncSettings: async () => ({ enabled: true, crawlEnabled: false, frequency: 'weekly', maxUrls: 50 }),
+      getSyncSettings: async () => ({ enabled: true, crawlEnabled: false, frequency: 'weekly', maxUrls: 50, modules: { crawl: { enabled: false } } }),
       saveSyncSettings: async (u, p, s) => { calls.saved.push(s); return { ok: true, settings: s }; },
       crawlProject: async () => { calls.crawl += 1; const r = queue.shift(); if (r instanceof Error) throw r; return r; },
       ...extra
@@ -56,6 +56,7 @@ test('init enables crawl keeping cadence, then crawl resumes until done and enqu
   assert.equal(calls.saved[0].crawlEnabled, true);
   assert.equal(calls.saved[0].frequency, 'weekly');
   assert.equal(calls.saved[0].enabled, true);
+  assert.equal(calls.saved[0].modules, undefined); // saved module rows would override the switch
   const crawlJobs = db.t.jobs.filter((j) => j.job_type === 'studio.crawl');
   assert.equal(crawlJobs.length, 3);
   assert.equal(new Set(crawlJobs.map((j) => j.idempotency_key)).size, 3);
