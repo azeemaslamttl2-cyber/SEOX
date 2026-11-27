@@ -45,6 +45,17 @@ export function formatAgo(iso, now = new Date()) {
   return `${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
 }
 
+/** "in 5 days"; empty once the time has passed. */
+export function formatUntil(iso, now = new Date()) {
+  const minutes = Math.ceil((Date.parse(iso || "") - now.getTime()) / 60000);
+  if (!(minutes > 0)) return "";
+  const [amount, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 1440 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  return `in ${amount} ${unit}${amount === 1 ? "" : "s"}`;
+}
+
+/** When a saved result was produced; modules name the field differently. */
+export const lastRunTime = (result) => result?.analyzedAt || result?.generatedAt || result?.syncedAt || "";
+
 /** Whether the server holds a newer report, or a newer failure, than the one on screen. */
 export function isNewerStamp(stamp, shown) {
   const later = (a, b) => Boolean(a) && Date.parse(a) > (Date.parse(b || "") || 0);

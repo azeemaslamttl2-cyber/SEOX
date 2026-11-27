@@ -30,6 +30,8 @@ import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils
 import { exportEeatPdf } from "../../lib/eeatExport.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
+import { lastRunTime } from "../../lib/speedSchedule.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 const EEAT_DETAIL_LIBRARY = {
@@ -910,6 +912,8 @@ export default function EeatAudit() {
           </div>
         </div>
       )}
+
+      <RunSchedule lastRunAt={lastRunTime(result)} hasRun={savedStatus === "saved"} failure={result?.lastFailure} />
 
       {/* ─────────── Metric Strip ─────────── */}
       <div className={`mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] transition-opacity ${showLoading ? "animate-pulse opacity-40" : ""}`}>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, BarChart3, ChevronDown, ChevronUp, Clock, FileText, Gauge, History, ListChecks, Loader2, Play, RefreshCw, Settings2, ShieldCheck, Waves } from "lucide-react";
+import { Activity, BarChart3, ChevronDown, ChevronUp, FileText, Gauge, History, ListChecks, Loader2, Play, RefreshCw, Settings2, ShieldCheck, Waves } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useGtmetrix } from "../../hooks/useGtmetrix.js";
 import { gtmetrixApi } from "../../lib/gtmetrixApi.js";
@@ -13,6 +13,7 @@ import GtmetrixWaterfall from "../../components/gtmetrix/GtmetrixWaterfall.jsx";
 import GtmetrixHistory from "../../components/gtmetrix/GtmetrixHistory.jsx";
 import GtmetrixReportDetails from "../../components/gtmetrix/GtmetrixReportDetails.jsx";
 import GtmetrixTestProgress from "../../components/gtmetrix/GtmetrixTestProgress.jsx";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
 
 const STATE_LABEL = { pending: "Submitting", queued: "Queued at GTmetrix", started: "Analysing your page", saving: "Saving the report", completed: "Completed", error: "Failed", failed: "Failed" };
 
@@ -111,7 +112,6 @@ export default function GtmetrixAudit() {
               <h1 className="font-display text-xl font-bold tracking-tight">GTmetrix <span className="font-normal text-white/50">performance</span></h1>
               <p className="mt-0.5 break-all text-sm text-white/55" title="Change the website from the selector in the navigation">{displayUrl}</p>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/45">
-                <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> Last analysis: {report ? formatDate(report.reportCreated || report.createdAt) : "none yet"}</span>
                 {running && <span className="inline-flex items-center gap-1.5 font-semibold text-sky-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {STATE_LABEL[running.state] || running.state}</span>}
                 {!running && dashboard?.tests?.[0] && ["error", "failed"].includes(dashboard.tests[0].state) && <span className="font-semibold text-rose-400">Last test failed</span>}
               </div>
@@ -153,6 +153,8 @@ export default function GtmetrixAudit() {
         {error && <div className="app-alert app-alert-error mt-4" role="alert">{error}</div>}
         {g.fromCache && !error && <p className="mt-3 text-[11px] text-white/35">Showing the copy saved in this browser while the latest report loads from the database…</p>}
       </section>
+
+      <RunSchedule lastRunAt={latest?.reportCreated || latest?.createdAt} hasRun={Boolean(latest)} />
 
       {!connected && tab !== "settings" && settings && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3.5 text-sm">

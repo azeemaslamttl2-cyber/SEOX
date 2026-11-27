@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router-dom";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
 import {
   Gauge,
   Search,
   Download,
   RefreshCw,
-  Clock,
   Globe,
   CheckCircle2,
   XCircle,
@@ -24,7 +23,7 @@ import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { projectIdFor, useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { useSpeedWatch } from "../../hooks/useSpeedWatch.js";
 import { speedRunState, startSpeedRun, subscribeSpeedRuns } from "../../lib/speedRun.js";
-import { describeSpeedSchedule, formatAgo, formatReportTime, isNewerStamp } from "../../lib/speedSchedule.js";
+import { describeSpeedSchedule, formatReportTime, isNewerStamp } from "../../lib/speedSchedule.js";
 import { isFailedToolResult } from "../../lib/toolResultGuards.js";
 
 const EMPTY_SPEED_RESULT = {
@@ -50,40 +49,6 @@ const EMPTY_SPEED_RESULT = {
 };
 
 const measured = (data) => Number.isFinite(data?.lighthouseResult?.categories?.performance?.score);
-
-/* When the report was made and when the next automatic test runs. */
-function ReportSchedule({ report, watch, projectId }) {
-  const hasReport = Boolean(report.analyzedAt) && !report.estimated;
-  const schedule = watch ? describeSpeedSchedule(watch.settings) : null;
-  return (
-    <div className="speed-cache mt-2 space-y-1 text-xs">
-      <div>
-        <Clock className="mr-1 inline h-3 w-3" />
-        <strong>Last Tested:</strong>{" "}
-        {hasReport
-          ? `${formatReportTime(report.analyzedAt)} (${formatAgo(report.analyzedAt)}${report.source === "scheduled" ? ", automatic test" : ""})`
-          : report.estimated ? "No PageSpeed scores yet (live crawl only)" : "Not tested yet"}
-        {hasReport && report.url ? <span className="block break-all">Page: {report.url}</span> : null}
-      </div>
-      {schedule?.enabled && (
-        <>
-          <div><strong>Testing Frequency:</strong> {schedule.frequency}</div>
-          <div>
-            <strong>Next Automatic Test:</strong>{" "}
-            {schedule.due ? "Due now, starts at the next scheduler check" : formatReportTime(schedule.nextAt) || "Being scheduled"}
-          </div>
-        </>
-      )}
-      {schedule && !schedule.enabled && <div><strong>Automatic Testing Disabled</strong> · {schedule.reason}</div>}
-      {schedule && projectId && <Link to={`/sync/${encodeURIComponent(projectId)}`} className="underline">Change schedule</Link>}
-      {report.lastFailure && (
-        <div className="font-semibold text-amber-600">
-          Last attempt failed on {formatReportTime(report.lastFailure.at)}: {report.lastFailure.error}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ── Score Ring Component ── */
 function SpeedRing({ score, size = 120 }) {
@@ -319,7 +284,6 @@ export default function SpeedOptimization() {
           </button>
         </div>
         {(error || run.error || persistenceError) && <p role="alert" className="mt-3 text-center text-xs font-semibold text-amber-600">{error || run.error || persistenceError}</p>}
-        <ReportSchedule report={d} watch={watch} projectId={project?.id} />
         <div className="mt-2 flex justify-end">
           <button onClick={exportReport} className="ui-button speed-export-button">
             <Download className="h-3.5 w-3.5" /> Export Report
@@ -327,6 +291,15 @@ export default function SpeedOptimization() {
         </div>
       </div>
       </div>
+
+      <RunSchedule
+        lastRunAt={d.estimated ? "" : d.analyzedAt}
+        hasRun={Boolean(d.analyzedAt) && !d.estimated}
+        lastRunDetail={d.estimated ? "Live crawl only, no PageSpeed scores" : d.analyzedAt ? `${d.source === "scheduled" ? "automatic · " : ""}${d.url.replace(/^https?:\/\//, "")}` : ""}
+        schedule={watch ? describeSpeedSchedule(watch.settings) : project?.id ? null : "none"}
+        changeTo={watch && project?.id ? `/sync/${encodeURIComponent(project.id)}` : ""}
+        failure={d.lastFailure}
+      />
 
       {/* ─── Score Cards ─── */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">

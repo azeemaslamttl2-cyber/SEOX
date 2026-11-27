@@ -10,6 +10,8 @@ import {
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
+import { lastRunTime } from "../../lib/speedSchedule.js";
 import { getSessionToken } from "../../lib/authSession.js";
 import Pager from "../../components/Pager.jsx";
 import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
@@ -224,6 +226,8 @@ export default function W3CValidator() {
           </div>
         )}
       </div>
+
+      <RunSchedule lastRunAt={lastRunTime(result)} hasRun={result.status !== "idle"} failure={result.lastFailure} />
 
       {/* ─── Summary metrics ─── */}
       <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">

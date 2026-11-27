@@ -13,6 +13,7 @@ import { kickoffInitialSync } from "../_lib/sync-kickoff.js";
 import { autoGenerateSuggestions } from "../_lib/ai-suggestions/autorun.js";
 import { runProjectAuditChecks } from "../_lib/project-audit-autorun.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
+import { withRunTime } from "../_lib/tool-run-time.js";
 import {
   applyProjectDataWrites,
   dropUnchangedWrites,
@@ -439,7 +440,7 @@ async function loadToolResult(userId, projectId, toolKey) {
   // Tool results have their own table so each analysis can be loaded without
   // rewriting the entire project's JSON payload.
   const stored = await queryOne(
-    `SELECT result, project_url, updated_at
+    `SELECT result, project_url, updated_at, UNIX_TIMESTAMP(updated_at) AS saved_epoch
      FROM tool_results
      WHERE user_id = ? AND project_id = ? AND tool_key = ?
      LIMIT 1`,
@@ -453,7 +454,7 @@ async function loadToolResult(userId, projectId, toolKey) {
     await persistToolResultToProjectData(userId, projectId, toolKey, parsedResult, stored.project_url);
     
     return {
-      result: parsedResult,
+      result: withRunTime(parsedResult, stored.saved_epoch),
       projectUrl: stored.project_url || "",
       updatedAt: stored.updated_at || null,
     };

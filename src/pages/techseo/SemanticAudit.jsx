@@ -33,6 +33,8 @@ import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.j
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import SemanticCompetitors from "../../components/techseo/SemanticCompetitors.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
+import { lastRunTime } from "../../lib/speedSchedule.js";
 
 const EMPTY_SEMANTIC_RESULT = {
   url: "",
@@ -668,7 +670,7 @@ function rowsToCsv(headers, rows) {
 
 export default function SemanticAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError, isPending } = useTechSeoToolResult({
+  const { result, saveResult, persistenceError, isPending, savedStatus } = useTechSeoToolResult({
     toolKey: "semantic",
     project,
     projectUrl,
@@ -809,6 +811,8 @@ export default function SemanticAudit() {
           </div>
         </div>
       </div>
+
+      <RunSchedule lastRunAt={lastRunTime(result)} hasRun={savedStatus === "saved"} failure={result?.lastFailure} />
 
       {/* ─────────── Section Navigation (horizontal tabs) ─────────── */}
       <div className="mt-4">

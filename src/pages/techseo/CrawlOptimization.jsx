@@ -18,6 +18,8 @@ import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { downloadTextFile, fetchPageHtml, normalizeToolUrl, csvEscape } from "../../lib/techSeoTools.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
+import { lastRunTime } from "../../lib/speedSchedule.js";
 
 const EMPTY_CRAWL_RESULT = {
   url: "",
@@ -257,6 +259,8 @@ export default function CrawlOptimization() {
         )}
       </div>
       </div>
+
+      <RunSchedule lastRunAt={lastRunTime(d)} hasRun={savedStatus === "saved"} failure={d?.lastFailure} />
 
       <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-5">
         <div className="flex items-center gap-2">
