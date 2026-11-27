@@ -66,10 +66,15 @@ test('a failed run is never treated as a result worth saving over a good one', (
   assert.equal(isFailedToolResult('eeat', null), true);
 });
 
-test('averageCompletedScore can leave tools out (Overall excludes Duplicate Checker)', async () => {
-  const { averageCompletedScore } = await import('../src/lib/projectToolChecks.js');
-  const tools = { a: { status: 'complete', score: 40 }, duplicate: { status: 'complete', score: 100 }, b: { status: 'complete', score: 80 }, c: { status: 'skipped', score: null } };
-  assert.equal(averageCompletedScore(tools), 73);
-  assert.equal(averageCompletedScore(tools, ['duplicate']), 60);
-  assert.equal(averageCompletedScore({}), 0);
+test('Overall averages only the cards shown on the dashboard', async () => {
+  const { overallDashboardScore } = await import('../src/lib/projectToolChecks.js');
+  const done = (score) => ({ status: 'complete', score });
+  const tools = {
+    speed: done(65), eeat: done(82), semantic: done(90), crawlOptimization: done(52), robots: done(47), gsc: done(100), w3c: done(40),
+    // no card on the dashboard, so they must not move the number
+    plagiarism: done(100), duplicate: done(96), backlinks: { status: 'skipped', score: null },
+  };
+  assert.equal(overallDashboardScore(tools), 68);
+  assert.equal(overallDashboardScore({ ...tools, w3c: { status: 'running', score: null } }), 73);
+  assert.equal(overallDashboardScore({}), 0);
 });

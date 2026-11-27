@@ -22,7 +22,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useCrawl } from "../context/CrawlContext.jsx";
 import { useDashboardGscMetrics } from "../hooks/useDashboardGscMetrics.js";
 import { useProjectToolChecks } from "../hooks/useProjectToolChecks.js";
-import { averageCompletedScore } from "../lib/projectToolChecks.js";
+import { overallDashboardScore } from "../lib/projectToolChecks.js";
 import { formatNumber } from "../lib/techSeoTools.js";
 import SecurityCard from "../components/dashboard/SecurityCard.jsx";
 import GbpCard from "../components/dashboard/GbpCard.jsx";
@@ -224,8 +224,6 @@ export default function Dashboard() {
     gscMetrics.status === "complete"
       ? gscMetrics.metrics
       : checks?.metrics || { clicks: 0, impressions: 0, ctr: 0, position: 0 };
-  // Duplicate Checker is shown as its own card but is not part of the Overall average.
-  const overallScore = averageCompletedScore(tools, ["duplicate"]);
   const [autoRunStarted, setAutoRunStarted] = useState(false);
 
   useEffect(() => {
@@ -252,6 +250,8 @@ export default function Dashboard() {
           summary: `${formatNumber(gscMetrics.metrics.clicks)} clicks from GSC`,
         }
       : tool("gsc");
+  // Average exactly what the cards show, including the live GSC card.
+  const overallScore = overallDashboardScore({ ...tools, gsc: gscTool });
 
   return (
     <section className="pb-16">
@@ -379,7 +379,7 @@ export default function Dashboard() {
           subtitle="Average of completed checks"
           score={overallScore}
           status={checks?.status === "complete" ? "complete" : checks?.status || "queued"}
-          summary="Available tool checks only"
+          summary="Average of the checks shown here"
           color="#df3c27"
           iconBg="rgba(249,115,22,0.15)"
         />

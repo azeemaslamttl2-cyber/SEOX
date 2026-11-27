@@ -466,11 +466,12 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
   return state;
 }
 
-export function averageCompletedScore(tools = {}, excludeKeys = []) {
-  const skip = new Set(excludeKeys);
-  const scores = Object.entries(tools)
-    .filter(([key]) => !skip.has(key))
-    .map(([, tool]) => (tool?.status === "complete" && Number.isFinite(tool.score) ? tool.score : null))
+/** The score cards the dashboard shows. Overall is their average, so a tool without a card can never move it. */
+export const DASHBOARD_CARD_KEYS = ["speed", "eeat", "semantic", "crawlOptimization", "robots", "gsc", "w3c"];
+
+export function overallDashboardScore(tools = {}) {
+  const scores = DASHBOARD_CARD_KEYS
+    .map((key) => (tools[key]?.status === "complete" && Number.isFinite(tools[key].score) ? tools[key].score : null))
     .filter((score) => score !== null);
   return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0;
 }
