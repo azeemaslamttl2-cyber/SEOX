@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,6 +11,8 @@ import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.j
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { getSessionToken } from "../../lib/authSession.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const EMPTY_W3C_RESULT = {
   status: "idle",
@@ -57,6 +59,21 @@ export default function W3CValidator() {
   const totalInfoMessages = Array.isArray(result.messages)
     ? result.messages.filter((item) => String(item?.type || "").toLowerCase() === "info").length
     : 0;
+
+  // All messages arrive with the saved report, so paging is done here: no request per page.
+  const messages = Array.isArray(result.messages) ? result.messages : [];
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const listRef = useRef(null);
+  useEffect(() => { setPage(1); }, [projectUrl, result.generatedAt]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(messages.length / pageSize)));
+  const firstIndex = (currentPage - 1) * pageSize;
+
+  // The pager is below the list: bring the top of the new page into view.
+  function goToPage(next) {
+    setPage(next);
+    listRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
 
   const statusMeta = useMemo(() => {
     if (result.status === "valid") {
@@ -237,21 +254,21 @@ export default function W3CValidator() {
         </aside>
 
         {/* ─── Issues ─── */}
-        <div className="w3c-card">
+        <div className="w3c-card min-w-0" ref={listRef}>
           <div className="app-section-header">
             <div className="admin-section-title">
               <AlertTriangle className="h-4 w-4" />
               Issue Details
             </div>
             <span className="w3c-card-label">
-              {Array.isArray(result.messages) ? result.messages.length : 0} total
+              {messages.length} total
             </span>
           </div>
 
           <div className="space-y-3">
-            {Array.isArray(result.messages) && result.messages.length > 0 ? (
-              result.messages.map((item, index) => (
-                <div key={`${item.type}-${index}`} className="w3c-issue">
+            {messages.length > 0 ? (
+              messages.slice(firstIndex, firstIndex + pageSize).map((item, index) => (
+                <div key={`${item.type}-${firstIndex + index}`} className="w3c-issue">
                   <div className="flex items-center justify-between gap-3">
                     <span className={`admin-badge ${item.type === "error" ? "badge-error" : item.type === "warning" ? "badge-warning" : "badge-info"}`}>
                       {item.type}
@@ -270,6 +287,18 @@ export default function W3CValidator() {
               </div>
             )}
           </div>
+
+          {messages.length > 0 && (
+            <div className="mt-4">
+              <Pager
+                page={currentPage}
+                pageSize={pageSize}
+                total={messages.length}
+                onPage={goToPage}
+                onPageSize={(size) => { setPageSize(size); setPage(1); }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>
