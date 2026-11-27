@@ -3,7 +3,6 @@ import {
   ShieldCheck,
   Search,
   Download,
-  RefreshCw,
   Clock,
   CheckCircle2,
   XCircle,
@@ -28,6 +27,7 @@ import {
 } from "lucide-react";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils.js";
+import { exportEeatPdf } from "../../lib/eeatExport.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -735,6 +735,15 @@ export default function EeatAudit() {
     setOpenCheckDetails((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
+  async function exportPdf() {
+    setError("");
+    try {
+      await exportEeatPdf(normalized);
+    } catch (err) {
+      setError(err?.message || "Could not export the PDF.");
+    }
+  }
+
   async function analyze() {
     const startedFor = projectUrl;
     setLoading(true);
@@ -843,15 +852,13 @@ export default function EeatAudit() {
 
             {/* Actions */}
             <div className="mt-3 flex items-center gap-2">
-              <button className="ui-button eeat-secondary-button">
-                <Download className="h-3 w-3" /> Export PDF
-              </button>
               <button
-                onClick={analyze}
-                disabled={loading || !hasProject}
+                type="button"
+                onClick={exportPdf}
+                disabled={!hasData || loading}
                 className="ui-button eeat-secondary-button"
               >
-                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Re-scan
+                <Download className="h-3 w-3" /> Export PDF
               </button>
               <span className="ml-1 text-[11px] text-white">
                 <Clock className="mr-0.5 inline h-3 w-3" /> {d.cachedAgo}
