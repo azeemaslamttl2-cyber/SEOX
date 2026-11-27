@@ -61,6 +61,14 @@ export function describeFrequency(settings) {
   return FREQUENCIES[settings.frequency] || String(settings.frequency);
 }
 
+// One label when every switched-on module runs equally often, otherwise "Set per module".
+export function describeModuleFrequencies(settings) {
+  const on = Object.values(settings?.modules || {}).filter((m) => m.enabled);
+  if (!on.length) return describeFrequency(settings);
+  const labels = new Set(on.map(describeFrequency));
+  return labels.size === 1 ? [...labels][0] : 'Set per module';
+}
+
 // Overview row -> a single state key understood by statusInfo().
 export function deriveRowState(row) {
   if (!row) return 'disabled';

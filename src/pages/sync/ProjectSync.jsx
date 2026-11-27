@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Loader2, Play, RefreshCw } from "lucide-react";
 import { fetchCrawlPages, fetchProjectSync, runProjectSync, saveProjectSync, setProjectPaused } from "../../lib/syncApi.js";
-import { DEFAULT_TIMEZONE, deriveRowState, describeFrequency, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, pickLatestSource, pollIntervalMs, statusInfo } from "./syncStatus.js";
+import { DEFAULT_TIMEZONE, deriveRowState, describeModuleFrequencies, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, pickLatestSource, pollIntervalMs, statusInfo } from "./syncStatus.js";
 import SyncSettingsForm from "./SyncSettingsForm.jsx";
 
 const POLL_MS = 5000;
@@ -609,7 +609,7 @@ export default function ProjectSync() {
               <Stat label="Status"><Chip tone={statusChip.tone}>{statusChip.label}</Chip>{resuming && status !== "resuming" && !running && <span className="ml-2 text-[11px] text-sky-200/80">resuming</span>}{resuming && !running && <span className="ml-2 text-[11px] text-sky-200/80">{status === "resuming" ? "Crawl in progress (resuming)" : ""}</span>}</Stat>
               <Stat label="Last run">{latest ? formatNextRun(latest.started_at, tz) : "Never run"}</Stat>
               <Stat label="Next run">{settings.enabled && settings.nextRunAt ? formatNextRun(settings.nextRunAt, tz) : "Not scheduled"}</Stat>
-              <Stat label="Frequency">{describeFrequency(settings)} · {settings.mode}</Stat>
+              <Stat label="Frequency">{describeModuleFrequencies(settings)} · {settings.mode}</Stat>
             </div>
             {settings.consecutiveFailures > 0 && (
               <p className="text-xs text-amber-300/90">{settings.consecutiveFailures} failed run{settings.consecutiveFailures === 1 ? "" : "s"} in a row.</p>
@@ -641,7 +641,18 @@ export default function ProjectSync() {
         {tab === "gsc" && <GscTab latestSources={latestSources} tz={tz} />}
         {tab === "other" && <OtherTab latestSources={latestSources} settings={settings} tz={tz} />}
         {tab === "history" && <HistoryTab runs={runs} sources={sources} tz={tz} />}
-        {tab === "settings" && <SyncSettingsForm settings={settings} saving={saving} error={saveError} saved={saved} onSave={save} />}
+        {tab === "settings" && (
+          <SyncSettingsForm
+            settings={settings}
+            saving={saving}
+            error={saveError}
+            saved={saved}
+            onSave={save}
+            latestSources={latestSources}
+            busy={busy || Boolean(runningLabel)}
+            onRun={(row) => run({ label: row.label, scope: row.key, mode: settings.mode })}
+          />
+        )}
       </div>
     </section>
   );

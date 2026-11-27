@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settingsToForm, formToSettings, validateForm, FREQUENCY_OPTIONS } from './syncForm.js';
+import { settingsToForm, formToSettings, validateForm, applyToAll, FREQUENCY_OPTIONS } from './syncForm.js';
+import { isoToZonedInput, zonedInputToIso } from '../../lib/zonedTime.js';
 
 const settings = {
   enabled: true, frequency: 'custom', customIntervalMinutes: 90, startAt: '2026-11-12T09:00:00.000Z',
@@ -10,6 +11,55 @@ const settings = {
   nextRunAt: 'x', lastRunAt: 'y'
 };
 const base = () => settingsToForm(settings);
+
+const MODULES = Object.fromEntries(['crawl', 'gsc', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix'].map((k) => [k, {
+  enabled: k !== 'gtmetrix', frequency: k === 'gtmetrix' ? 'weekly' : 'daily', customIntervalMinutes: null,
+  startAt: '2026-12-01T04:00:00.000Z', nextRunAt: '2026-12-02T04:00:00.000Z',
+}]));
+const withModules = () => settingsToForm({ ...settings, modules: MODULES });
+
+test('the picked time is read in the website timezone, whatever the browser timezone is', () => {
+  const before = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    assert.equal(zonedInputToIso('2026-12-01T09:00', 'Asia/Karachi'), '2026-12-01T04:00:00.000Z');
+    assert.equal(isoToZonedInput('2026-12-01T04:00:00.000Z', 'Asia/Karachi'), '2026-12-01T09:00');
+    assert.equal(zonedInputToIso('2026-07-01T09:00', 'America/New_York'), '2026-07-01T13:00:00.000Z');
+    assert.equal(zonedInputToIso('', 'Asia/Karachi'), null);
+    assert.equal(zonedInputToIso('2026-12-01T09:00', 'Nowhere/City'), null);
+    assert.equal(isoToZonedInput(null, 'Asia/Karachi'), '');
+  } finally {
+    if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+  }
+});
+
+test('each module has its own schedule in the form and in what is saved', () => {
+  const form = withModules();
+  assert.equal(form.modules.eeat.start, '2026-12-01T09:00');
+  form.modules.eeat = { ...form.modules.eeat, frequency: 'weekly', start: '2026-12-03T18:30' };
+  const out = formToSettings(form);
+  assert.deepEqual(out.modules.eeat, { enabled: true, frequency: 'weekly', customIntervalMinutes: null, startAt: '2026-12-03T13:30:00.000Z' });
+  assert.deepEqual(out.modules.gsc, { enabled: true, frequency: 'daily', customIntervalMinutes: null, startAt: '2026-12-01T04:00:00.000Z' });
+  assert.equal(formToSettings(settingsToForm(settings)).modules, undefined);
+});
+
+test('apply to all copies the schedule but never makes GTmetrix run more than daily', () => {
+  const next = applyToAll(withModules(), { frequency: '1h', customIntervalMinutes: '', start: '2026-12-05T07:00' });
+  assert.deepEqual([next.modules.eeat.frequency, next.modules.eeat.start, next.modules.eeat.enabled], ['1h', '2026-12-05T07:00', true]);
+  assert.deepEqual([next.modules.gtmetrix.frequency, next.modules.gtmetrix.start, next.modules.gtmetrix.enabled], ['daily', '2026-12-05T07:00', false]);
+});
+
+test('module custom intervals are checked, with a higher minimum for GTmetrix', () => {
+  const form = withModules();
+  form.modules.eeat = { ...form.modules.eeat, frequency: 'custom', customIntervalMinutes: '30' };
+  form.modules.gtmetrix = { ...form.modules.gtmetrix, frequency: 'custom', customIntervalMinutes: '600' };
+  const { ok, errors } = validateForm(form);
+  assert.equal(ok, false);
+  assert.match(errors.module_eeat, /EEAT Audit.*60/);
+  assert.match(errors.module_gtmetrix, /GTmetrix.*1,440/);
+  form.modules.gtmetrix = { ...form.modules.gtmetrix, frequency: '12h' };
+  assert.match(validateForm(form).errors.module_gtmetrix, /once a day/);
+});
 
 test('round-trips every editable field', () => {
   const out = formToSettings(base());

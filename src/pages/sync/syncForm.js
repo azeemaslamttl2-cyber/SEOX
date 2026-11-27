@@ -1,5 +1,7 @@
 // Pure helpers for the sync settings form. Limits mirror the server validator
 // (the crawler additionally hard-caps concurrency at 5).
+import { isoToZonedInput, zonedInputToIso } from '../../lib/zonedTime.js';
+
 export const FREQUENCY_OPTIONS = [
   { value: '1h', label: 'Every hour' },
   { value: '3h', label: 'Every 3 hours' },
@@ -25,6 +27,18 @@ export const LIMITS = {
 };
 export const MAX_PATTERNS = 50;
 export const MAX_PATTERN_LENGTH = 200;
+export const MODULE_ROWS = [
+  { key: 'crawl', label: 'Website crawling' },
+  { key: 'gsc', label: 'Search Console', hint: 'Keywords update with it.' },
+  { key: 'pagespeed', label: 'PageSpeed' },
+  { key: 'eeat', label: 'EEAT Audit' },
+  { key: 'semantic', label: 'Semantic Audit' },
+  { key: 'crawlOptimization', label: 'Crawl Optimization' },
+  { key: 'w3c', label: 'W3C Validation' },
+  { key: 'gtmetrix', label: 'GTmetrix', hint: 'Uses account credits: once a day at most.', minMinutes: 1440 },
+];
+const FREQUENCY_MINUTES = { '1h': 60, '3h': 180, '6h': 360, '12h': 720, daily: 1440, '2d': 2880, weekly: 10080, monthly: 43200 };
+export const frequenciesFor = (row) => FREQUENCY_OPTIONS.filter((o) => o.value === 'custom' || FREQUENCY_MINUTES[o.value] >= (row.minMinutes || 0));
 const DEFAULT_TZ = 'Asia/Karachi';
 const HAS_OFFSET = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
 const NUMERIC = ['maxUrls', 'maxDepth', 'concurrency', 'delayMs', 'timeoutMs'];
@@ -54,8 +68,33 @@ export function settingsToForm(settings) {
     delayMs: textOf(pick('delayMs', 250)),
     timeoutMs: textOf(pick('timeoutMs', 15000)),
     includePatterns: linesOf(s.includePatterns),
-    excludePatterns: linesOf(s.excludePatterns)
+    excludePatterns: linesOf(s.excludePatterns),
+    modules: s.modules ? Object.fromEntries(MODULE_ROWS.filter((r) => s.modules[r.key]).map(({ key }) => {
+      const m = s.modules[key];
+      return [key, {
+        enabled: Boolean(m.enabled),
+        frequency: m.frequency || 'daily',
+        customIntervalMinutes: textOf(m.customIntervalMinutes),
+        start: isoToZonedInput(m.startAt, pick('timezone', DEFAULT_TZ))
+      }];
+    })) : null
   };
+}
+
+// One frequency and start time for every module; a module that cannot run that often gets its fastest allowed one.
+export function applyToAll(form, { frequency, customIntervalMinutes, start }) {
+  const minutes = frequency === 'custom' ? Number(customIntervalMinutes) : FREQUENCY_MINUTES[frequency];
+  const modules = Object.fromEntries(Object.entries(form.modules || {}).map(([key, m]) => {
+    const min = MODULE_ROWS.find((r) => r.key === key)?.minMinutes || 0;
+    const tooFast = minutes < min;
+    return [key, {
+      ...m,
+      frequency: tooFast ? 'daily' : frequency,
+      customIntervalMinutes: !tooFast && frequency === 'custom' ? textOf(customIntervalMinutes) : '',
+      start: start || m.start
+    }];
+  }));
+  return { ...form, modules };
 }
 
 export function formToSettings(form) {
@@ -75,6 +114,14 @@ export function formToSettings(form) {
   for (const key of NUMERIC) out[key] = Number(f[key]);
   out.includePatterns = parseLines(f.includePatterns);
   out.excludePatterns = parseLines(f.excludePatterns);
+  if (f.modules) {
+    out.modules = Object.fromEntries(Object.entries(f.modules).map(([key, m]) => [key, {
+      enabled: Boolean(m.enabled),
+      frequency: m.frequency,
+      customIntervalMinutes: m.frequency === 'custom' && textOf(m.customIntervalMinutes).trim() !== '' ? Number(m.customIntervalMinutes) : null,
+      startAt: zonedInputToIso(m.start, out.timezone)
+    }]));
+  }
   return out;
 }
 
@@ -125,5 +172,18 @@ export function validateForm(form) {
   checkInt(f, 'timeoutMs', 'Timeout (ms)', errors);
   checkPatterns(f.includePatterns, 'includePatterns', 'Include patterns', errors);
   checkPatterns(f.excludePatterns, 'excludePatterns', 'Exclude patterns', errors);
+  for (const row of MODULE_ROWS) {
+    const m = f.modules?.[row.key];
+    if (!m) continue;
+    const id = `module_${row.key}`;
+    if (m.frequency === 'custom') {
+      const min = Math.max(LIMITS.customIntervalMinutes[0], row.minMinutes || 0);
+      const max = LIMITS.customIntervalMinutes[1];
+      const n = Number(textOf(m.customIntervalMinutes).trim());
+      if (!Number.isInteger(n) || n < min || n > max) errors[id] = `${row.label}: custom interval must be ${min.toLocaleString()} to ${max.toLocaleString()} minutes.`;
+    } else if (!frequenciesFor(row).some((o) => o.value === m.frequency)) {
+      errors[id] = row.minMinutes ? `${row.label} can run at most once a day.` : `${row.label}: choose a frequency.`;
+    }
+  }
   return { ok: Object.keys(errors).length === 0, errors };
 }

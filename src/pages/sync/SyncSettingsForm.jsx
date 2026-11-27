@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { FREQUENCY_OPTIONS, LIMITS, MODE_OPTIONS, formToSettings, settingsToForm, validateForm } from "./syncForm.js";
-
-const MODULE_CHECKS = [
-  ["eeat", "EEAT Audit"],
-  ["semantic", "Semantic Audit"],
-  ["crawlOptimization", "Crawl Optimization"],
-  ["w3c", "W3C Validation"],
-  ["gtmetrix", "GTmetrix", "Each test uses GTmetrix credits from your account."],
-];
+import { LIMITS, MODE_OPTIONS, formToSettings, settingsToForm, validateForm } from "./syncForm.js";
+import ModuleScheduleTable from "./ModuleScheduleTable.jsx";
 
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/80 outline-none transition focus:border-brand-500/40";
@@ -46,7 +39,7 @@ function Section({ title, children }) {
   );
 }
 
-export default function SyncSettingsForm({ settings, saving, error, saved, onSave }) {
+export default function SyncSettingsForm({ settings, saving, error, saved, onSave, latestSources, busy, onRun }) {
   const [form, setForm] = useState(() => settingsToForm(settings));
   const [dirty, setDirty] = useState(false);
 
@@ -61,7 +54,10 @@ export default function SyncSettingsForm({ settings, saving, error, saved, onSav
     setForm((cur) => ({ ...cur, [key]: value }));
   };
   const text = (key) => (e) => set(key)(e.target.value);
-  const pagespeedOn = form.integrations.includes("pagespeed");
+  const changeForm = (update) => {
+    setDirty(true);
+    setForm(update);
+  };
   const num = (key, label, hint) => (
     <Field id={`sync-${key}`} label={label} error={errors[key]} hint={hint}>
       <input
@@ -90,48 +86,28 @@ export default function SyncSettingsForm({ settings, saving, error, saved, onSav
     <form onSubmit={submit} className="space-y-5" noValidate>
       <Section title="Schedule">
         <div className="sm:col-span-2">
-          <Check id="sync-enabled" checked={form.enabled} onChange={set("enabled")} label="Automation enabled" hint="When off, no scheduled runs happen. Manual runs still work." />
+          <Check id="sync-enabled" checked={form.enabled} onChange={set("enabled")} label="Automation enabled" hint="Master switch for all modules. When off, no scheduled runs happen. Manual runs still work." />
         </div>
-        <Field id="sync-frequency" label="Frequency" error={errors.frequency}>
-          <select id="sync-frequency" value={form.frequency} onChange={text("frequency")} className={inputClass}>
-            {FREQUENCY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
-        {form.frequency === "custom" && num("customIntervalMinutes", "Custom interval (minutes)", "Minimum 60 minutes.")}
         <Field id="sync-mode" label="Default mode" error={errors.mode} hint="Incremental fetches what changed; full re-reads everything.">
           <select id="sync-mode" value={form.mode} onChange={text("mode")} className={inputClass}>
             {MODE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
-        <Field id="sync-timezone" label="Timezone" error={errors.timezone} hint="IANA name. Run times are shown in this timezone.">
+        <Field id="sync-timezone" label="Timezone" error={errors.timezone} hint="IANA name. All run times are in this timezone.">
           <input id="sync-timezone" value={form.timezone} onChange={text("timezone")} aria-invalid={Boolean(errors.timezone)} className={inputClass} />
-        </Field>
-        <Field id="sync-startAt" label="Start at (optional)" error={errors.startAt} hint="Anchor for the schedule, with an explicit offset or Z, e.g. 2026-11-12T09:00:00+05:00. Leave empty to start now.">
-          <input id="sync-startAt" value={form.startAt} onChange={text("startAt")} aria-invalid={Boolean(errors.startAt)} className={inputClass} />
         </Field>
       </Section>
 
-      <Section title="Sources">
-        <Check id="sync-crawlEnabled" checked={form.crawlEnabled} onChange={set("crawlEnabled")} label="Website crawling" />
-        <Check id="sync-gscEnabled" checked={form.gscEnabled} onChange={set("gscEnabled")} label="Search Console" />
-        <Check
-          id="sync-pagespeed"
-          checked={pagespeedOn}
-          onChange={(on) => set("integrations")(on ? [...new Set([...form.integrations, "pagespeed"])] : form.integrations.filter((k) => k !== "pagespeed"))}
-          label="PageSpeed"
-        />
-        {MODULE_CHECKS.map(([key, label, hint]) => (
-          <Check
-            key={key}
-            id={`sync-${key}`}
-            checked={form.integrations.includes(key)}
-            onChange={(on) => set("integrations")(on ? [...new Set([...form.integrations, key])] : form.integrations.filter((k) => k !== key))}
-            label={label}
-            hint={hint}
-          />
-        ))}
-        <p className="text-[11px] text-white/35 sm:col-span-2">Business Profile syncs on its own schedule.</p>
-      </Section>
+      <ModuleScheduleTable
+        form={form}
+        errors={errors}
+        settings={settings}
+        latestSources={latestSources}
+        dirty={dirty}
+        busy={busy}
+        onRun={onRun}
+        onChange={changeForm}
+      />
 
       <Section title="Crawl limits">
         <div className="sm:col-span-2">
