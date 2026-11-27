@@ -74,7 +74,8 @@ async function run({ env, project, settings, options = {} }) {
     }
 
     const urls = [];
-    for (const raw of candidates) {
+    let homepage = null; // stays null when the homepage address itself is unusable
+    for (const [index, raw] of candidates.entries()) {
       if (!raw) continue;
       let parsed;
       try {
@@ -83,6 +84,7 @@ async function run({ env, project, settings, options = {} }) {
         continue;
       }
       const href = parsed?.href || String(raw);
+      if (index === 0) homepage = href;
       if (!urls.includes(href)) urls.push(href);
     }
     if (!urls.length) return { status: "failed", ...empty, error: "No valid public URL to analyse.", summary: { pages: [] } };
@@ -94,8 +96,11 @@ async function run({ env, project, settings, options = {} }) {
     const remaining = Math.max(0, budgetMs - (clock() - startedAt));
     const timeoutMs = Math.min(55000, remaining);
     const skipped = [];
-    const attempt = async (url) => {
-      const apiUrl = `${PSI_ENDPOINT}?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apiKey)}&strategy=mobile&category=performance&category=accessibility&category=seo&category=best-practices`;
+    // With a report writer, the homepage is also tested on desktop and saved as the Speed page's report.
+    const report = options.report;
+    let homepageMobile = null;
+    const attempt = async (url, strategy = "mobile") => {
+      const apiUrl = `${PSI_ENDPOINT}?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apiKey)}&strategy=${strategy}&category=performance&category=accessibility&category=seo&category=best-practices`;
       let timer;
       try {
         const timeout = new Promise((_, reject) => {
@@ -106,7 +111,8 @@ async function run({ env, project, settings, options = {} }) {
           if (!response.ok) return { error: `PageSpeed API returned HTTP ${response.status}` };
           const data = await response.json().catch(() => ({}));
           const result = toPageResult(url, data);
-          return result ? { result } : { error: "PageSpeed returned incomplete results." };
+          if (!result || (report && url === homepage && result.performance === null)) return { error: "PageSpeed returned incomplete results." };
+          return { result, data };
         })();
         work.catch(() => {});
         return await Promise.race([work, timeout]);
@@ -121,13 +127,35 @@ async function run({ env, project, settings, options = {} }) {
       skipped.push(...urls);
       toRun = [];
     }
-    const settled = await Promise.allSettled(toRun.map(attempt));
+    const wantsReport = Boolean(report) && toRun.includes(homepage);
+    const desktopRun = wantsReport ? attempt(homepage, "desktop") : null;
+    const crawlRun = wantsReport ? Promise.resolve().then(() => report.crawl(homepage)).catch(() => null) : null;
+    const settled = await Promise.allSettled(toRun.map(async (url) => {
+      const outcome = await attempt(url);
+      if (url === homepage) homepageMobile = outcome;
+      return outcome;
+    }));
     const pages = [];
     const errors = [];
     for (const s of settled) {
       const v = s.status === "fulfilled" ? s.value : { error: scrub(s.reason?.message, apiKey) };
       if (v.result) pages.push(v.result);
       else errors.push(v.error);
+    }
+
+    if (wantsReport) {
+      const desktop = await desktopRun;
+      const failure = homepageMobile?.error || desktop.error;
+      try {
+        if (failure) {
+          await report.fail(project, scrub(failure, apiKey));
+          if (desktop.error) errors.push(desktop.error);
+        } else {
+          await report.save(project, { url: homepage, mobile: homepageMobile.data, desktop: desktop.data, crawl: await crawlRun });
+        }
+      } catch (error) {
+        errors.push(scrub(`Could not save the speed report: ${error?.message}`, apiKey));
+      }
     }
 
     if (!pages.length) {

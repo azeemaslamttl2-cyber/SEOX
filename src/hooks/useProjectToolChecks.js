@@ -7,7 +7,9 @@ import {
   runProjectToolChecks,
   saveProjectToolChecks,
   shouldRunProjectToolChecks,
+  syncModuleResultToDashboardCache,
 } from "../lib/projectToolChecks.js";
+import { useSpeedWatch } from "./useSpeedWatch.js";
 import { loadToolResult, saveToolResult } from "../lib/projectsApi.js";
 
 const DASHBOARD_CHECKS_KEY = "dashboardChecks";
@@ -79,6 +81,18 @@ export function useProjectToolChecks(project, user) {
     window.addEventListener("seox:audit-synced", onSynced);
     return () => window.removeEventListener("seox:audit-synced", onSynced);
   }, [project, projectKey]);
+
+  // A scheduled speed test saves on the server: refresh the Speed card when the stored report changes.
+  const speedSeenRef = useRef("");
+  useSpeedWatch(userId ? project?.id : "", async ({ speed }) => {
+    const key = `${project.id}|${speed?.analyzedAt || ""}`;
+    const previous = speedSeenRef.current;
+    speedSeenRef.current = key;
+    // The first answer for a website only sets the baseline; its cards were just loaded from the database.
+    if (!speed?.analyzedAt || previous === key || !previous.startsWith(`${project.id}|`)) return;
+    const result = await loadToolResult(userId, { projectId: project.id, toolKey: "speed" }).catch(() => null);
+    if (result) syncModuleResultToDashboardCache(project, "speed", result, speed.analyzedAt);
+  });
 
   const persistChecks = useCallback(
     (nextChecks) => {

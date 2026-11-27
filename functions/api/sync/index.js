@@ -4,12 +4,14 @@
 // GET  /api/sync?view=overview&limit&offset&status&automation&mode&failed=1 -> { projects }
 // GET  /api/sync?projectId=&view=pages&state&limit&offset -> { pages, stats }
 // PUT  /api/sync { projectId, pause: true|false } -> pause/resume automation
+// GET  /api/sync?view=schedule&projectId= -> { settings, speed: { analyzedAt, failedAt } } (polled by the Speed page)
 // All require a session and only touch the caller's own projects.
 
 import { randomUUID } from 'node:crypto';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { verifyAccessToken as realVerify } from '../../_lib/mysql-storage.js';
 import * as realStore from '../../_lib/sync-store.js';
+import { speedStamp as realSpeedStamp } from '../../_lib/speed-report-store.js';
 import * as realCrawlStore from '../../_lib/sync-crawl-store.js';
 import { runProjectSync as realRunProjectSync, applicableSources, SOURCES, SYNC_SOURCE_KEYS } from '../../_lib/sync-runner.js';
 
@@ -50,6 +52,10 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
       if (!projectId) return fail(400, 'projectId is required');
       const settings = await store.getSyncSettings(userId, projectId);
       if (!settings) return fail(404, 'Project not found');
+      if (view === 'schedule') {
+        const speed = await (deps.speedStamp || realSpeedStamp)(userId, projectId);
+        return jsonResponse({ settings, speed }, 200, headers);
+      }
       if (view === 'pages') {
         const state = q.get('state') || undefined;
         if (state && !realCrawlStore.PAGE_STATES.includes(state)) return fail(400, `state must be one of: ${realCrawlStore.PAGE_STATES.join(', ')}`);

@@ -13,6 +13,7 @@ import { syncSearchConsole, sanitizeMessage } from './sync-gsc.js';
 import { crawlSource } from './sync-crawl.js';
 import { keywordsSource } from './sync-keywords.js';
 import { pagespeedSource } from './sync-pagespeed.js';
+import { scheduledSpeedReport } from './speed-report-store.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { catchUpNextRunAt, nextRunAt, validateSyncSettings } from './sync-schedule.js';
 
@@ -24,8 +25,14 @@ const gscSource = {
   run: ({ env, project, mode, options }) => syncSearchConsole({ env, project, mode, options })
 };
 
+// Project syncs also publish the homepage report to the Speed page and dashboard.
+const speedSource = {
+  ...pagespeedSource,
+  run: (ctx) => pagespeedSource.run({ ...ctx, options: { report: scheduledSpeedReport, ...ctx.options } })
+};
+
 /** Source registry; sources run in this order. */
-export const SOURCES = [gscSource, keywordsSource, crawlSource, pagespeedSource];
+export const SOURCES = [gscSource, keywordsSource, crawlSource, speedSource];
 /** Valid manual scopes are 'all' plus these keys (API validation and UI). */
 export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed'];
 

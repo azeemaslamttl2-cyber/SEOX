@@ -184,6 +184,18 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
       });
   }, [projectId, projectUrl, toolKey, userId]);
 
+  // Re-reads the stored result, for pages whose result can change on the server (scheduled runs).
+  const reload = useCallback(async () => {
+    if (!userId || !projectId) return;
+    const key = `${projectId}|${projectUrl}`;
+    const stored = await loadToolResult(userId, { projectId, toolKey }).catch(() => null);
+    if (!stored || activeKeyRef.current !== key) return;
+    const next = { ...emptyResultRef.current, ...stored };
+    setResultState(next);
+    setSavedStatus("saved");
+    writeLocalResult(toolKey, projectId, projectUrl, next);
+  }, [projectId, projectUrl, toolKey, userId]);
+
   const saveResult = useCallback(
     async (incomingResult) => {
       const saveKey = `${projectId}|${projectUrl}`;
@@ -258,6 +270,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
   return {
     result,
     saveResult,
+    reload,
     persistenceError,
     isLoadingSaved,
     isPending,

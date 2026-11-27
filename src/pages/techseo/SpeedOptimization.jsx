@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router-dom";
 import {
   Gauge,
   Search,
@@ -20,7 +21,11 @@ import { csvEscape, downloadTextFile } from "../../lib/techSeoTools.js";
 import { buildSpeedResult, normalizeSpeedUrl } from "../../lib/speedTestResult.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
-import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { projectIdFor, useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { useSpeedWatch } from "../../hooks/useSpeedWatch.js";
+import { speedRunState, startSpeedRun, subscribeSpeedRuns } from "../../lib/speedRun.js";
+import { describeSpeedSchedule, formatAgo, formatReportTime, isNewerStamp } from "../../lib/speedSchedule.js";
+import { isFailedToolResult } from "../../lib/toolResultGuards.js";
 
 const EMPTY_SPEED_RESULT = {
   url: "",
@@ -43,6 +48,42 @@ const EMPTY_SPEED_RESULT = {
     other: 0,
   },
 };
+
+const measured = (data) => Number.isFinite(data?.lighthouseResult?.categories?.performance?.score);
+
+/* When the report was made and when the next automatic test runs. */
+function ReportSchedule({ report, watch, projectId }) {
+  const hasReport = Boolean(report.analyzedAt) && !report.estimated;
+  const schedule = watch ? describeSpeedSchedule(watch.settings) : null;
+  return (
+    <div className="speed-cache mt-2 space-y-1 text-xs">
+      <div>
+        <Clock className="mr-1 inline h-3 w-3" />
+        <strong>Last Tested:</strong>{" "}
+        {hasReport
+          ? `${formatReportTime(report.analyzedAt)} (${formatAgo(report.analyzedAt)}${report.source === "scheduled" ? ", automatic test" : ""})`
+          : report.estimated ? "No PageSpeed scores yet (live crawl only)" : "Not tested yet"}
+        {hasReport && report.url ? <span className="block break-all">Page: {report.url}</span> : null}
+      </div>
+      {schedule?.enabled && (
+        <>
+          <div><strong>Testing Frequency:</strong> {schedule.frequency}</div>
+          <div>
+            <strong>Next Automatic Test:</strong>{" "}
+            {schedule.due ? "Due now, starts at the next scheduler check" : formatReportTime(schedule.nextAt) || "Being scheduled"}
+          </div>
+        </>
+      )}
+      {schedule && !schedule.enabled && <div><strong>Automatic Testing Disabled</strong> · {schedule.reason}</div>}
+      {schedule && projectId && <Link to={`/sync/${encodeURIComponent(projectId)}`} className="underline">Change schedule</Link>}
+      {report.lastFailure && (
+        <div className="font-semibold text-amber-600">
+          Last attempt failed on {formatReportTime(report.lastFailure.at)}: {report.lastFailure.error}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ── Score Ring Component ── */
 function SpeedRing({ score, size = 120 }) {
@@ -97,17 +138,30 @@ function SectionProgressBar({ passed, total }) {
 
 export default function SpeedOptimization() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError, isPending } = useTechSeoToolResult({
+  const { result: d, saveResult, reload, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "speed",
     project,
     projectUrl,
     emptyResult: EMPTY_SPEED_RESULT,
   });
   const [pagePath, setPagePath] = useState("");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [openSections, setOpenSections] = useState({});
   const [openAffected, setOpenAffected] = useState({});
+  const runKey = projectIdFor(project, projectUrl);
+  const run = useSyncExternalStore(subscribeSpeedRuns, () => speedRunState(runKey));
+  const isAnalyzing = run.running;
+  const watch = useSpeedWatch(project?.id, undefined, run.finished);
+  // A test started before this page was (re)opened saves outside it: read its result once it ends.
+  const startedHereRef = useRef("");
+  useEffect(() => {
+    if (run.finished && startedHereRef.current !== runKey) reload();
+  }, [run.finished, runKey, reload]);
+  // An automatic test saved a newer report (or failed): show it without a manual refresh.
+  useEffect(() => {
+    if (watch && !isPending && !isAnalyzing && isNewerStamp(watch.speed, d)) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watch, isPending]);
 
   useEffect(() => {
     setPagePath("");
@@ -146,11 +200,14 @@ export default function SpeedOptimization() {
     setOpenAffected((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  async function analyzeSpeed() {
-    setIsAnalyzing(true);
+  function analyzeSpeed() {
     setError("");
-    try {
-      if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
+    if (!hasProject) {
+      setError("Select a website in the nav before running this audit.");
+      return;
+    }
+    startedHereRef.current = runKey;
+    startSpeedRun(runKey, async () => {
       const target = normalizeSpeedUrl(projectUrl, pagePath);
       const [crawlData, mobileRes, desktopRes] = await Promise.all([
         fetchCrawlTarget(target),
@@ -169,29 +226,27 @@ export default function SpeedOptimization() {
 
       const mobileData = await parseJsonResponse(mobileRes);
       const desktopData = await parseJsonResponse(desktopRes);
-      const pageSpeedError =
-        mobileRes && !mobileRes.ok && mobileData?.error
-          ? mobileData.error
-          : desktopRes && !desktopRes.ok && desktopData?.error
-          ? desktopData.error
-          : null;
+      const complete = measured(mobileData) && measured(desktopData);
+      const reason = mobileData?.error?.message || mobileData?.error || desktopData?.error?.message || desktopData?.error ||
+        "PageSpeed returned no scores. Check the PageSpeed API key in Settings > General.";
+
+      // Never replace a real report with estimates: keep it and note the failed attempt.
+      if (!complete && d.analyzedAt && !d.estimated && !isFailedToolResult("speed", d)) {
+        await saveResult({ status: "failed", error: String(reason) });
+        throw new Error(`Speed test failed: ${reason} The last successful report is still shown.`);
+      }
 
       const next = buildSpeedResult(target, mobileData, desktopData, crawlData);
-      await saveResult(next);
+      await saveResult(complete ? next : { ...next, estimated: true });
       setOpenSections(Object.fromEntries(next.sections.map((s) => [s.id, true])));
-      if (!mobileData || !desktopData) {
-        setError(pageSpeedError || "Live crawl completed. PageSpeed metrics need the PageSpeed API key to be configured in Settings > General.");
-      }
-    } catch (err) {
-      setError(err?.message || "Could not test this URL");
-    } finally {
-      setIsAnalyzing(false);
-    }
+      if (!complete) throw new Error(`Live crawl completed, but PageSpeed scores are missing: ${reason}`);
+    });
   }
 
   function exportReport() {
     const rows = [
       ["URL", d.url],
+      ["Report generated", formatReportTime(d.analyzedAt) || "Not tested"],
       ["Mobile score", d.mobile.score],
       ["Desktop score", d.desktop.score],
       ["Total resources", d.resourceSummary?.totalResources ?? "Unknown"],
@@ -217,7 +272,12 @@ export default function SpeedOptimization() {
 
   return (
     <div className="">
-      <ToolLoadingBanner active={isPending} />
+      <ToolLoadingBanner active={isPending && !isAnalyzing} />
+      <ToolLoadingBanner
+        active={isAnalyzing}
+        title="Page Speed Test in Progress..."
+        detail="Testing mobile and desktop with Google PageSpeed Insights. This can take about a minute; the previous report stays visible until it finishes."
+      />
       {/* ─── Hero Header ─── */}
         <div className="speed-hero rounded-3xl border border-brand-600 bg-brand-500 p-6 sm:p-8">
         <div className="speed-title-row flex items-center justify-start">
@@ -249,19 +309,17 @@ export default function SpeedOptimization() {
           </div>
           <button
             onClick={analyzeSpeed}
-            disabled={isAnalyzing || !hasProject}
+            disabled={isAnalyzing || isPending || !hasProject}
             className="ui-button speed-test-button rounded-xl"
           >
             <Zap className={`h-4 w-4 ${isAnalyzing ? "animate-pulse" : ""}`} /> {isAnalyzing ? "Testing..." : "Test Speed"}
           </button>
-          <button onClick={analyzeSpeed} disabled={isAnalyzing || !hasProject} className="ui-button speed-retest-button rounded-xl">
+          <button onClick={analyzeSpeed} disabled={isAnalyzing || isPending || !hasProject} className="ui-button speed-retest-button rounded-xl">
             <RefreshCw className="h-4 w-4" /> Re-test
           </button>
         </div>
-        {(error || persistenceError) && <p className="mt-3 text-center text-xs font-semibold text-amber-300">{error || persistenceError}</p>}
-        <div className="speed-cache mt-2 text-center text-xs text-white/35">
-          <Clock className="mr-1 inline h-3 w-3" /> Cached 0h ago
-        </div>
+        {(error || run.error || persistenceError) && <p role="alert" className="mt-3 text-center text-xs font-semibold text-amber-600">{error || run.error || persistenceError}</p>}
+        <ReportSchedule report={d} watch={watch} projectId={project?.id} />
         <div className="mt-2 flex justify-end">
           <button onClick={exportReport} className="ui-button speed-export-button">
             <Download className="h-3.5 w-3.5" /> Export Report
