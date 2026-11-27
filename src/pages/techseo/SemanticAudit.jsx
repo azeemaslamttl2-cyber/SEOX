@@ -3,7 +3,6 @@ import {
   Search,
   Globe,
   Download,
-  RefreshCw,
   Clock,
   CheckCircle2,
   XCircle,
@@ -28,6 +27,7 @@ import {
 } from "lucide-react";
 import { csvEscape, extractEntitiesFromText, extractNgramsFromText } from "../../lib/contentTools.js";
 import { fetchServerEntities } from "../../lib/serverNlp.js";
+import { exportSemanticPdf } from "../../lib/semanticExport.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
@@ -680,6 +680,15 @@ export default function SemanticAudit() {
     setNotice("");
   }, [projectUrl]);
 
+  async function exportPdf() {
+    setError("");
+    try {
+      await exportSemanticPdf(d);
+    } catch (err) {
+      setError(err?.message || "Could not export the PDF.");
+    }
+  }
+
   async function analyze() {
     setLoading(true);
     setError("");
@@ -785,18 +794,11 @@ export default function SemanticAudit() {
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={exportPdf}
+                disabled={!d.url || loading || isPending}
                 className="ui-button semantic-secondary-button"
               >
                 <Download className="h-3 w-3" /> Export PDF
-              </button>
-              <button
-                type="button"
-                onClick={analyze}
-                disabled={loading || !hasProject}
-                className="ui-button semantic-secondary-button"
-              >
-                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Re-scan
               </button>
               <span className="ml-1 text-[11px] text-white"><Clock className="mr-0.5 inline h-3 w-3" /> {d.cachedAgo}</span>
             </div>
