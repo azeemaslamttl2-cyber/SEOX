@@ -84,7 +84,7 @@ export function useProjectToolChecks(project, user) {
 
   // A scheduled speed test saves on the server: refresh the Speed card when the stored report changes.
   const speedSeenRef = useRef("");
-  useSpeedWatch(userId ? project?.id : "", async ({ speed }) => {
+  useSpeedWatch(userId ? project?.id : "", async ({ stamp: speed }) => {
     const key = `${project.id}|${speed?.analyzedAt || ""}`;
     const previous = speedSeenRef.current;
     speedSeenRef.current = key;

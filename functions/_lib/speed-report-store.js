@@ -34,12 +34,25 @@ export function createSpeedReport(db) {
 
 export const scheduledSpeedReport = createSpeedReport();
 
-/** When the stored report was made and when a test last failed, without loading the report itself. */
-export async function speedStamp(userId, projectId, db = defaultDb) {
+// Module -> key in user_projects.project_data. GTmetrix keeps its reports in its own table.
+const DATA_KEYS = { speed: 'speed', eeat: 'eeat', semantic: 'semantic', crawlOptimization: 'crawlOptimization', w3c: 'w3c-validation' };
+
+/** When a module's stored result was made and when it last failed, without loading the result itself. */
+export async function runStamp(userId, projectId, module = 'speed', db = defaultDb) {
   if (db === defaultDb) await ready(db);
+  if (module === 'gtmetrix') {
+    const row = await db.queryOne(
+      `SELECT UNIX_TIMESTAMP(CONVERT_TZ(MAX(created_at), '+00:00', @@session.time_zone)) AS made FROM gtmetrix_reports ${WHERE}`,
+      [userId, projectId]
+    ).catch(() => null);
+    return { analyzedAt: row?.made ? new Date(Number(row.made) * 1000).toISOString() : null, failedAt: null };
+  }
+  if (!Object.hasOwn(DATA_KEYS, module)) return { analyzedAt: null, failedAt: null };
+  const path = `$."${DATA_KEYS[module]}"`;
+  const field = (name) => `JSON_UNQUOTE(JSON_EXTRACT(project_data, '${path}.${name}'))`;
   const row = await db.queryOne(
-    `SELECT JSON_UNQUOTE(JSON_EXTRACT(project_data, '$.speed.analyzedAt')) AS analyzed_at,
-            JSON_UNQUOTE(JSON_EXTRACT(project_data, '$.speed.lastFailure.at')) AS failed_at
+    `SELECT COALESCE(${field('analyzedAt')}, ${field('generatedAt')}, ${field('syncedAt')}) AS analyzed_at,
+            ${field('lastFailure.at')} AS failed_at
        FROM user_projects ${WHERE} LIMIT 1`,
     [userId, projectId]
   );

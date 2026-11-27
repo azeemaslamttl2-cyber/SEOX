@@ -10,14 +10,14 @@ function frequencyLabel({ frequency, customIntervalMinutes: minutes }) {
   return minutes % 60 === 0 ? `Every ${minutes / 60} hours` : `Every ${minutes} minutes`;
 }
 
-export function describeSpeedSchedule(settings, now = new Date()) {
+export function describeSpeedSchedule(settings, now = new Date(), { key = "pagespeed", label = "PageSpeed" } = {}) {
   const off = (reason) => ({ enabled: false, reason, frequency: "", nextAt: null, due: false });
   if (!settings?.enabled) return off("Automatic sync is turned off for this website.");
   if (settings.pausedReason) return off(`Automatic sync is paused: ${settings.pausedReason}`);
-  if (!settings.integrations?.includes("pagespeed")) return off("PageSpeed is not selected in this website's automatic sync.");
+  if (!settings.integrations?.includes(key)) return off(`${label} is not selected in this website's automatic sync.`);
   // A resume slice that only finishes other work does not run PageSpeed; the normal slot does.
   const resume = settings.resumeScope || [];
-  const nextAt = resume.length && !resume.includes("pagespeed") ? settings.normalNextRunAt : settings.nextRunAt;
+  const nextAt = resume.length && !resume.includes(key) ? settings.normalNextRunAt : settings.nextRunAt;
   return {
     enabled: true,
     reason: "",
@@ -59,5 +59,5 @@ export const lastRunTime = (result) => result?.analyzedAt || result?.generatedAt
 /** Whether the server holds a newer report, or a newer failure, than the one on screen. */
 export function isNewerStamp(stamp, shown) {
   const later = (a, b) => Boolean(a) && Date.parse(a) > (Date.parse(b || "") || 0);
-  return later(stamp?.analyzedAt, shown?.analyzedAt) || later(stamp?.failedAt, shown?.lastFailure?.at);
+  return later(stamp?.analyzedAt, lastRunTime(shown)) || later(stamp?.failedAt, shown?.lastFailure?.at);
 }

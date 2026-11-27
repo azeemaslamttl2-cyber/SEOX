@@ -13,6 +13,56 @@ const TEXT_TYPES = [
   "image/svg+xml",
 ];
 
+/** Fetches one page and parses it for the audits; redirects are reported, not followed. */
+export async function crawlPage(targetRaw) {
+  const target = parsePublicHttpUrl(targetRaw);
+
+  const started = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  const response = await fetchPublicHttpUrl(target.toString(), {
+    maxRedirects: 0,
+    signal: controller.signal,
+    headers: {
+      "user-agent":
+        "SEOXBot/1.0 (+https://seox.local/crawler; compatible; site-audit)",
+      accept:
+        "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
+    },
+  }).finally(() => clearTimeout(timeout));
+
+  const contentType = response.headers.get("content-type") || "unknown";
+  const location = response.headers.get("location");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const text = isTextContent(contentType)
+    ? bytes.toString("utf8").slice(0, 2_000_000)
+    : "";
+  const finalUrl = response.url || target.toString();
+  const parsed = parseCrawlText(text, contentType, finalUrl);
+  if (location) {
+    parsed.links = [
+      ...new Set(
+        [
+          ...(parsed.links || []),
+          resolveUrl(location, finalUrl),
+        ].filter(Boolean)
+      ),
+    ];
+  }
+
+  return {
+    url: target.toString(),
+    finalUrl,
+    status: response.status,
+    contentType,
+    redirectedTo: location ? resolveUrl(location, finalUrl) : null,
+    xRobotsTag: response.headers.get("x-robots-tag") || "",
+    sizeKb: Math.round((bytes.length / 1024) * 10) / 10,
+    loadTime: Date.now() - started,
+    ...parsed,
+  };
+}
+
 export default async function handler(req, res) {
   try {
     await requireAuthenticatedUser(req);
@@ -24,52 +74,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    const target = parsePublicHttpUrl(targetParam);
-
-    const started = Date.now();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    const response = await fetchPublicHttpUrl(target.toString(), {
-      maxRedirects: 0,
-      signal: controller.signal,
-      headers: {
-        "user-agent":
-          "SEOXBot/1.0 (+https://seox.local/crawler; compatible; site-audit)",
-        accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
-      },
-    }).finally(() => clearTimeout(timeout));
-
-    const contentType = response.headers.get("content-type") || "unknown";
-    const location = response.headers.get("location");
-    const bytes = Buffer.from(await response.arrayBuffer());
-    const text = isTextContent(contentType)
-      ? bytes.toString("utf8").slice(0, 2_000_000)
-      : "";
-    const finalUrl = response.url || target.toString();
-    const parsed = parseCrawlText(text, contentType, finalUrl);
-    if (location) {
-      parsed.links = [
-        ...new Set(
-          [
-            ...(parsed.links || []),
-            resolveUrl(location, finalUrl),
-          ].filter(Boolean)
-        ),
-      ];
-    }
-
-    sendJson(res, 200, {
-      url: target.toString(),
-      finalUrl,
-      status: response.status,
-      contentType,
-      redirectedTo: location ? resolveUrl(location, finalUrl) : null,
-      xRobotsTag: response.headers.get("x-robots-tag") || "",
-      sizeKb: Math.round((bytes.length / 1024) * 10) / 10,
-      loadTime: Date.now() - started,
-      ...parsed,
-    });
+    sendJson(res, 200, await crawlPage(targetParam));
   } catch (error) {
     const status = error?.name === "AbortError" ? 504 : error?.status || 500;
     sendJson(res, status, {

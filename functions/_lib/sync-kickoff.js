@@ -15,6 +15,9 @@ import { defaultDb, ready, toSqlUtc, seedFromProject, claimProjectNow as realCla
 import { DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
 import { runProjectAuditChecks } from './project-audit-autorun.js';
 
+// Checks a new project runs automatically. GTmetrix is left out: each test spends account credits.
+const NEW_PROJECT_CHECKS = ['pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c'];
+
 export async function kickoffInitialSync(userId, projectId, { now = new Date(), db = defaultDb, env = null, deps = {} } = {}) {
   try {
     await ready(db);
@@ -33,7 +36,7 @@ export async function kickoffInitialSync(userId, projectId, { now = new Date(), 
        SELECT user_id, project_id, 1, 0, ?, ?, ?, ?, ?, 0, ?, ?
          FROM user_projects WHERE user_id = ? AND project_id = ?`,
       [
-        DEFAULT_SYNC_SETTINGS.gscEnabled ? 1 : 0, JSON.stringify(['pagespeed']), seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }),
+        DEFAULT_SYNC_SETTINGS.gscEnabled ? 1 : 0, JSON.stringify(NEW_PROJECT_CHECKS), seed.frequency, JSON.stringify({ maxUrls: seed.maxUrls }),
         nowSql, nowSql, nowSql, userId, projectId
       ]
     );

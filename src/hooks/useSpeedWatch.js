@@ -7,7 +7,7 @@ const CHECK_EVERY_MS = 60000;
  * Reads a website's automatic-test settings and saved-report stamp now, every minute while the tab is visible,
  * and whenever `refreshKey` changes. `onCheck` sees every answer. A failed check is silent: the next one retries.
  */
-export function useSpeedWatch(projectId, onCheck, refreshKey) {
+export function useSpeedWatch(projectId, onCheck, refreshKey, module = "speed") {
   const [data, setData] = useState(null);
   const onCheckRef = useRef(onCheck);
   onCheckRef.current = onCheck;
@@ -22,7 +22,7 @@ export function useSpeedWatch(projectId, onCheck, refreshKey) {
     async function check() {
       if (document.hidden) return;
       try {
-        const response = await fetch(`/api/sync?view=schedule&projectId=${encodeURIComponent(projectId)}`, {
+        const response = await fetch(`/api/sync?view=schedule&module=${module}&projectId=${encodeURIComponent(projectId)}`, {
           headers: { Authorization: `Bearer ${getSessionToken()}` },
         });
         if (!response.ok) return;
@@ -42,7 +42,7 @@ export function useSpeedWatch(projectId, onCheck, refreshKey) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [projectId, refreshKey]);
+  }, [projectId, refreshKey, module]);
 
   return data;
 }

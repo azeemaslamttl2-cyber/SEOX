@@ -14,6 +14,7 @@ import { crawlSource } from './sync-crawl.js';
 import { keywordsSource } from './sync-keywords.js';
 import { pagespeedSource } from './sync-pagespeed.js';
 import { scheduledSpeedReport } from './speed-report-store.js';
+import { auditSources, AUDIT_SOURCE_KEYS } from './sync-audits.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { catchUpNextRunAt, nextRunAt, validateSyncSettings } from './sync-schedule.js';
 
@@ -32,9 +33,9 @@ const speedSource = {
 };
 
 /** Source registry; sources run in this order. */
-export const SOURCES = [gscSource, keywordsSource, crawlSource, speedSource];
+export const SOURCES = [gscSource, keywordsSource, crawlSource, speedSource, ...auditSources];
 /** Valid manual scopes are 'all' plus these keys (API validation and UI). */
-export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed'];
+export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed', ...AUDIT_SOURCE_KEYS];
 
 const MINUTE = 60000;
 const AUXILIARY_SOURCES = ['keywords'];
@@ -55,7 +56,7 @@ const GRACE_MS = 5000;
 export const TICK_DEADLINE_MS = 100000;
 const BUDGET_HEADROOM_MS = 10000;
 /** A source is not started unless this much budget remains (it would be wasted work). */
-export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, keywords: 20000, crawl: 20000, pagespeed: 35000 };
+export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, keywords: 20000, crawl: 20000, pagespeed: 35000, eeat: 20000, semantic: 30000, crawlOptimization: 15000, w3c: 20000, gtmetrix: 10000 };
 /** Per-source ceiling. */
 export const SOURCE_MAX_BUDGET_MS = { gsc: 60000, keywords: 60000, crawl: 60000, pagespeed: 60000 };
 const DEFAULT_MAX_BUDGET_MS = 60000;
@@ -232,8 +233,10 @@ export async function runProjectSync(env, args, deps = {}) {
         }
         results.push(await runOneSource(source, { env, project, settings, mode, options: { budgetMs } }, store, runId));
       }
-      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule.
-      failed = results.some((r) => r.status === 'failed');
+      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule. A failed module check waits for
+      // its next scheduled run: it must not slow the other sources, hammer a public validator or spend more credits.
+      const audit = (r) => AUDIT_SOURCE_KEYS.includes(r.source);
+      failed = results.some((r) => r.status === 'failed' && !audit(r));
       if (leaseLost) failed = false;
       let status = overallStatus(results);
       if (leaseLost) status = 'completed_with_errors';
@@ -242,7 +245,7 @@ export async function runProjectSync(env, args, deps = {}) {
           r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline').map((r) => r.source);
         // Failed sources retry on the chain (under backoff) instead of hiding behind later resume slices.
         // Auxiliary sources (keywords) retry alone on the chain even when nothing else is pending.
-        const failedKeys = results.filter((r) => r.status === 'failed' && (resumeSlice || pending.length || AUXILIARY_SOURCES.includes(r.source))).map((r) => r.source);
+        const failedKeys = results.filter((r) => r.status === 'failed' && !audit(r) && (resumeSlice || pending.length || AUXILIARY_SOURCES.includes(r.source))).map((r) => r.source);
         const wanted = new Set([...pending, ...failedKeys]);
         const resumeKeys = results.map((r) => r.source).filter((k) => wanted.has(k));
         if (resumeKeys.length) {

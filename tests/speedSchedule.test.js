@@ -67,10 +67,10 @@ test('GET view=schedule returns the settings and the stored report stamp for the
   const deps = {
     verifyAccessToken: async () => ({ uid: 7 }),
     store: { getSyncSettings: async (u, p) => (p === 'mine' ? on : null) },
-    speedStamp: async () => ({ analyzedAt: 'a', failedAt: null }),
+    runStamp: async () => ({ analyzedAt: 'a', failedAt: null }),
   };
   const get = (id) => handleSyncRequest({ request: new Request(`http://x/api/sync?view=schedule&projectId=${id}`), env: {} }, deps);
   const res = await get('mine');
-  assert.deepEqual(await res.json(), { settings: on, speed: { analyzedAt: 'a', failedAt: null } });
+  assert.deepEqual(await res.json(), { settings: on, stamp: { analyzedAt: 'a', failedAt: null } });
   assert.equal((await get('theirs')).status, 404);
 });

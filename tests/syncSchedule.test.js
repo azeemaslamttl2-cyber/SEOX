@@ -128,7 +128,7 @@ test('validateSyncSettings: crawl/gsc flags and integrations', () => {
     assert.equal(validateSyncSettings({ crawlEnabled: t }).value.crawlEnabled, true);
   }
   assert.equal(validateSyncSettings({ gscEnabled: 'off' }).value.gscEnabled, false);
-  assert.deepEqual(SYNC_INTEGRATION_KEYS, ['pagespeed', 'gbp']);
+  assert.deepEqual(SYNC_INTEGRATION_KEYS, ['pagespeed', 'gbp', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix']);
   assert.deepEqual(validateSyncSettings({ integrations: ['gbp', 'gbp', 'pagespeed'] }).value.integrations, ['gbp', 'pagespeed']);
   assert.equal(validateSyncSettings({ integrations: ['evil'] }).ok, false);
   assert.equal(validateSyncSettings({ integrations: 'gbp' }).ok, false);

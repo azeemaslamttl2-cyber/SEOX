@@ -124,7 +124,7 @@ export default function SpeedOptimization() {
   }, [run.finished, runKey, reload]);
   // An automatic test saved a newer report (or failed): show it without a manual refresh.
   useEffect(() => {
-    if (watch && !isPending && !isAnalyzing && isNewerStamp(watch.speed, d)) reload();
+    if (watch && !isPending && !isAnalyzing && isNewerStamp(watch.stamp, d)) reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watch, isPending]);
 

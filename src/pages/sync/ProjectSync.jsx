@@ -27,7 +27,7 @@ const TABS = [
   { id: "settings", label: "Settings" },
 ];
 const PAGE_STATES = ["", "new", "updated", "unchanged", "removed", "blocked", "error"];
-const SOURCE_LABELS = { gsc: "Search Console", keywords: "Keywords", crawl: "Website crawl", pagespeed: "PageSpeed" };
+const SOURCE_LABELS = { gsc: "Search Console", keywords: "Keywords", crawl: "Website crawl", pagespeed: "PageSpeed", eeat: "EEAT Audit", semantic: "Semantic Audit", crawlOptimization: "Crawl Optimization", w3c: "W3C Validation", gtmetrix: "GTmetrix" };
 const STATE_TONE = { new: "info", updated: "info", unchanged: "muted", removed: "warning", blocked: "warning", error: "error" };
 
 const panelClass = "rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5";

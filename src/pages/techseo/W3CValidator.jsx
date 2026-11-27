@@ -10,8 +10,7 @@ import {
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
-import RunSchedule from "../../components/techseo/RunSchedule.jsx";
-import { lastRunTime } from "../../lib/speedSchedule.js";
+import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
 import { getSessionToken } from "../../lib/authSession.js";
 import Pager from "../../components/Pager.jsx";
 import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
@@ -42,7 +41,7 @@ function formatTimestamp(value) {
 
 export default function W3CValidator() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: savedResult, saveResult, persistenceError, isPending } = useTechSeoToolResult({
+  const { result: savedResult, saveResult, reload, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "w3c-validation",
     project,
     projectUrl,
@@ -227,7 +226,7 @@ export default function W3CValidator() {
         )}
       </div>
 
-      <RunSchedule lastRunAt={lastRunTime(result)} hasRun={result.status !== "idle"} failure={result.lastFailure} />
+      <ModuleRunSchedule projectId={project?.id} module="w3c" label="W3C Validation" result={result} hasRun={result.status !== "idle"} onNewer={() => { setLocalResult(null); reload(); }} />
 
       {/* ─── Summary metrics ─── */}
       <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">

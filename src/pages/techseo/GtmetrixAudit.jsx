@@ -13,7 +13,7 @@ import GtmetrixWaterfall from "../../components/gtmetrix/GtmetrixWaterfall.jsx";
 import GtmetrixHistory from "../../components/gtmetrix/GtmetrixHistory.jsx";
 import GtmetrixReportDetails from "../../components/gtmetrix/GtmetrixReportDetails.jsx";
 import GtmetrixTestProgress from "../../components/gtmetrix/GtmetrixTestProgress.jsx";
-import RunSchedule from "../../components/techseo/RunSchedule.jsx";
+import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
 
 const STATE_LABEL = { pending: "Submitting", queued: "Queued at GTmetrix", started: "Analysing your page", saving: "Saving the report", completed: "Completed", error: "Failed", failed: "Failed" };
 
@@ -154,7 +154,8 @@ export default function GtmetrixAudit() {
         {g.fromCache && !error && <p className="mt-3 text-[11px] text-white/35">Showing the copy saved in this browser while the latest report loads from the database…</p>}
       </section>
 
-      <RunSchedule lastRunAt={latest?.reportCreated || latest?.createdAt} hasRun={Boolean(latest)} />
+      <ModuleRunSchedule projectId={projectId} module="gtmetrix" label="GTmetrix" result={{ syncedAt: latest?.createdAt }}
+        lastRunAt={latest?.reportCreated || latest?.createdAt || ""} hasRun={Boolean(latest)} onNewer={g.reload} />
 
       {!connected && tab !== "settings" && settings && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3.5 text-sm">

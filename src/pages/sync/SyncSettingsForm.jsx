@@ -2,6 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { FREQUENCY_OPTIONS, LIMITS, MODE_OPTIONS, formToSettings, settingsToForm, validateForm } from "./syncForm.js";
 
+const MODULE_CHECKS = [
+  ["eeat", "EEAT Audit"],
+  ["semantic", "Semantic Audit"],
+  ["crawlOptimization", "Crawl Optimization"],
+  ["w3c", "W3C Validation"],
+  ["gtmetrix", "GTmetrix", "Each test uses GTmetrix credits from your account."],
+];
+
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/80 outline-none transition focus:border-brand-500/40";
 const hintClass = "mt-1 text-[11px] text-white/35";
@@ -112,6 +120,16 @@ export default function SyncSettingsForm({ settings, saving, error, saved, onSav
           onChange={(on) => set("integrations")(on ? [...new Set([...form.integrations, "pagespeed"])] : form.integrations.filter((k) => k !== "pagespeed"))}
           label="PageSpeed"
         />
+        {MODULE_CHECKS.map(([key, label, hint]) => (
+          <Check
+            key={key}
+            id={`sync-${key}`}
+            checked={form.integrations.includes(key)}
+            onChange={(on) => set("integrations")(on ? [...new Set([...form.integrations, key])] : form.integrations.filter((k) => k !== key))}
+            label={label}
+            hint={hint}
+          />
+        ))}
         <p className="text-[11px] text-white/35 sm:col-span-2">Business Profile syncs on its own schedule.</p>
       </Section>
 

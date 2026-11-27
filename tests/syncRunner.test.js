@@ -33,8 +33,8 @@ const deps = (store, sources) => ({
 const args = { userId: 1, projectId: 'p1', trigger: 'scheduled', token: 't' };
 
 test('registry has gsc, keywords, crawl, pagespeed in order', () => {
-  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc', 'keywords', 'crawl', 'pagespeed']);
-  assert.deepEqual(SYNC_SOURCE_KEYS, ['gsc', 'keywords', 'crawl', 'pagespeed']);
+  assert.deepEqual(SOURCES.map((s) => s.key), ['gsc', 'keywords', 'crawl', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix']);
+  assert.deepEqual(SYNC_SOURCE_KEYS, ['gsc', 'keywords', 'crawl', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix']);
 });
 
 test('keywords: failure does not stop later sources; hasMore joins the resume chain; resume runs only keywords', async () => {
