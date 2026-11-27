@@ -23,14 +23,18 @@ function statementFor(calls, table) {
   return calls.find((c) => new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`).test(c.sql))?.sql;
 }
 
-test("ensureSyncTables issues exactly three CREATE TABLE IF NOT EXISTS statements", async () => {
+test("ensureSyncTables issues exactly four CREATE TABLE IF NOT EXISTS statements", async () => {
   const pool = fakePool();
   await ensureSyncTables(pool);
-  assert.equal(pool.calls.length, 3);
+  assert.equal(pool.calls.length, 4);
   for (const c of pool.calls) assert.match(c.sql, /^\s*CREATE TABLE IF NOT EXISTS /);
   assert.ok(statementFor(pool.calls, "project_sync_settings"));
   assert.ok(statementFor(pool.calls, "project_sync_runs"));
   assert.ok(statementFor(pool.calls, "project_sync_source_runs"));
+  const modules = statementFor(pool.calls, "project_sync_module_schedules");
+  assert.match(modules, /UNIQUE KEY \w+ \(user_id, project_id, module_key\)/);
+  assert.doesNotMatch(modules, /REFERENCES\s+user_projects/i);
+  assert.match(MYSQL_TABLES, /CREATE TABLE IF NOT EXISTS `project_sync_module_schedules`/);
 });
 
 test("ensureSyncTables is additive only (no DROP or ALTER)", async () => {

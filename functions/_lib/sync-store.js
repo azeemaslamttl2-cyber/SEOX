@@ -11,6 +11,7 @@ import { ensureSyncTables, ensureSyncResumeColumns } from './sync-schema.js';
 import { ensureSyncCrawlTables } from './sync-crawl-schema.js';
 import { ensureKwTables, ensureKwProgressColumn } from './kw-schema.js';
 import { validateSyncSettings, nextRunAt, backoffMinutes, DEFAULT_SYNC_SETTINGS } from './sync-schedule.js';
+import { MODULE_KEYS, seedModules, validateModules, scheduleChanged } from './sync-modules.js';
 
 export const defaultDb = {
   query: (sql, params) => mysql.query(sql, params),
@@ -199,14 +200,14 @@ export async function getSyncSettings(userId, projectId, db = defaultDb) {
     `SELECT ${SETTINGS_COLUMNS} FROM project_sync_settings WHERE user_id = ? AND project_id = ? LIMIT 1`,
     [userId, projectId]
   );
-  if (row) return rowToSettings(row);
+  if (row) return withModules(userId, projectId, rowToSettings(row), db);
 
   const project = await db.queryOne(
     'SELECT schedule, url_limit FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1',
     [userId, projectId]
   );
   if (!project) return null;
-  return {
+  return withModules(userId, projectId, {
     ...DEFAULT_SYNC_SETTINGS,
     includePatterns: [],
     excludePatterns: [],
@@ -218,7 +219,142 @@ export async function getSyncSettings(userId, projectId, db = defaultDb) {
     pausedReason: null,
     resumeScope: [],
     normalNextRunAt: null
-  };
+  }, db);
+}
+
+// ---------- module schedules ----------
+
+const MODULE_TABLE = 'project_sync_module_schedules';
+const INTEGRATION_MODULES = ['pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix'];
+
+const rowToModule = (row) => ({
+  enabled: !!row.enabled,
+  frequency: row.frequency,
+  customIntervalMinutes: row.custom_interval_minutes ?? null,
+  startAt: fromSqlUtc(row.start_at)?.toISOString() ?? null,
+  nextRunAt: fromSqlUtc(row.next_run_at)?.toISOString() ?? null,
+  lastRunAt: fromSqlUtc(row.last_run_at)?.toISOString() ?? null,
+  lastStatus: row.last_status ?? null,
+  lastError: row.last_error ?? null,
+  consecutiveFailures: Number(row.consecutive_failures) || 0,
+  resumeSources: parseResumeScope(row.resume_sources),
+  normalNextRunAt: fromSqlUtc(row.normal_next_run_at)?.toISOString() ?? null
+});
+
+async function storedModules(userId, projectId, db) {
+  const rows = await db.query(`SELECT * FROM ${MODULE_TABLE} WHERE user_id = ? AND project_id = ?`, [userId, projectId]);
+  return new Map((rows || []).filter((r) => MODULE_KEYS.includes(r.module_key)).map((r) => [r.module_key, rowToModule(r)]));
+}
+
+/** Stored module schedules; a module without a row shows the project-wide schedule. Never writes. */
+export async function getModuleSchedules(userId, projectId, settings, db = defaultDb) {
+  await ready(db);
+  const stored = await storedModules(userId, projectId, db);
+  const seeded = seedModules(settings);
+  return Object.fromEntries(MODULE_KEYS.map((key) => [key, stored.get(key) || seeded[key]]));
+}
+
+async function withModules(userId, projectId, settings, db) {
+  return { ...settings, modules: await getModuleSchedules(userId, projectId, settings, db) };
+}
+
+const MODULE_COLUMNS = `user_id, project_id, module_key, enabled, frequency, custom_interval_minutes, start_at, next_run_at,
+  consecutive_failures, resume_sources, normal_next_run_at, created_at, updated_at`;
+
+const moduleParams = (userId, projectId, key, m, nowSql) => [
+  userId, projectId, key, m.enabled ? 1 : 0, m.frequency, m.customIntervalMinutes ?? null, toSqlUtc(m.startAt), toSqlUtc(m.nextRunAt),
+  m.consecutiveFailures || 0, m.resumeSources?.length ? m.resumeSources.join(',') : null, toSqlUtc(m.normalNextRunAt), nowSql, nowSql
+];
+const MODULE_PLACEHOLDERS = MODULE_COLUMNS.split(',').map(() => '?').join(', ');
+
+/** Gives a website its module rows (copied from the project schedule) before a run reads or records them. */
+export async function ensureModuleSchedules(userId, projectId, settings, db = defaultDb) {
+  await ready(db);
+  const seeded = seedModules(settings);
+  const nowSql = toSqlUtc(new Date());
+  for (const key of MODULE_KEYS) {
+    await db.insert(
+      `INSERT IGNORE INTO ${MODULE_TABLE} (${MODULE_COLUMNS}) VALUES (${MODULE_PLACEHOLDERS})`,
+      moduleParams(userId, projectId, key, seeded[key], nowSql)
+    );
+  }
+  return getModuleSchedules(userId, projectId, settings, db);
+}
+
+/**
+ * Stores one module's run. The new next time only replaces one that was due when the run was claimed, so a time
+ * saved while the run was in progress wins. keepSchedule (manual runs) records the result only.
+ */
+export async function recordModuleRun(userId, projectId, key, patch, { claimedAt = new Date(), keepSchedule = false } = {}, db = defaultDb) {
+  await ready(db);
+  const nowSql = toSqlUtc(new Date());
+  const result = [toSqlUtc(patch.lastRunAt), patch.lastStatus ?? null, clip(patch.lastError)];
+  const where = 'WHERE user_id = ? AND project_id = ? AND module_key = ?';
+  if (keepSchedule) {
+    await db.update(
+      `UPDATE ${MODULE_TABLE} SET last_run_at = ?, last_status = ?, last_error = ?, updated_at = ? ${where}`,
+      [...result, nowSql, userId, projectId, key]
+    );
+    return;
+  }
+  const claimed = toSqlUtc(claimedAt);
+  // MySQL evaluates SET left to right, so next_run_at is assigned last.
+  await db.update(
+    `UPDATE ${MODULE_TABLE} SET last_run_at = ?, last_status = ?, last_error = ?, consecutive_failures = ?,
+        resume_sources = IF(next_run_at <= ?, ?, resume_sources),
+        normal_next_run_at = IF(next_run_at <= ?, ?, normal_next_run_at),
+        next_run_at = IF(next_run_at <= ?, ?, next_run_at), updated_at = ?
+      ${where}`,
+    [...result, patch.consecutiveFailures || 0,
+      claimed, patch.resumeSources?.length ? patch.resumeSources.join(',') : null,
+      claimed, toSqlUtc(patch.normalNextRunAt),
+      claimed, toSqlUtc(patch.nextRunAt), nowSql, userId, projectId, key]
+  );
+}
+
+/** Ends a scheduled run: the project becomes due when its earliest switched-on module is. */
+export async function releaseModuleLease(userId, projectId, token, now = new Date(), db = defaultDb) {
+  await ready(db);
+  const nowSql = toSqlUtc(now);
+  const mine = `FROM ${MODULE_TABLE} m WHERE m.user_id = s.user_id AND m.project_id = s.project_id AND m.enabled = 1`;
+  await db.update(
+    `UPDATE project_sync_settings s
+        SET s.resume_scope = (SELECT NULLIF(GROUP_CONCAT(m.resume_sources), '') ${mine}),
+            s.normal_next_run_at = (SELECT MIN(m.normal_next_run_at) ${mine}),
+            s.consecutive_failures = COALESCE((SELECT MAX(m.consecutive_failures) ${mine}), 0),
+            s.next_run_at = CASE WHEN s.enabled = 0 THEN NULL ELSE (
+              SELECT CASE WHEN MIN(m.next_run_at) IS NULL THEN NULL ELSE GREATEST(MIN(m.next_run_at), ?) END ${mine}) END,
+            s.lease_token = NULL, s.lease_expires_at = NULL, s.last_run_at = ?, s.updated_at = ?
+      WHERE s.user_id = ? AND s.project_id = ? AND s.lease_token = ?`,
+    [toSqlUtc(new Date(now.getTime() + MINUTE)), nowSql, nowSql, userId, projectId, token]
+  );
+}
+
+const isPast = (iso, now) => Boolean(iso) && Date.parse(iso) <= now.getTime();
+const pick = ({ enabled, frequency, customIntervalMinutes, startAt }) => ({ enabled, frequency, customIntervalMinutes, startAt });
+
+/** The module schedules a save asks for. Callers that send no `modules` change the project-wide fields instead. */
+function requestedModules(input, s, current) {
+  const out = {};
+  const legacy = !input.modules;
+  const legacyCopy = legacy ? seedModules({ ...s, nextRunAt: null, resumeScope: [] }) : null;
+  const scheduleMoved = legacy && (s.frequency !== current.frequency
+    || (s.customIntervalMinutes ?? null) !== (current.customIntervalMinutes ?? null)
+    || Date.parse(s.startAt || '') !== Date.parse(current.startAt || '') && Boolean(s.startAt || current.startAt));
+  const flagsGiven = legacy && ['crawlEnabled', 'gscEnabled', 'integrations'].some((k) => input[k] !== undefined);
+  for (const key of MODULE_KEYS) {
+    const base = pick(current.modules[key]);
+    if (!legacy) {
+      out[key] = { ...base, ...(input.modules[key] ? pick({ ...base, ...input.modules[key] }) : {}) };
+      continue;
+    }
+    out[key] = {
+      ...base,
+      ...(flagsGiven ? { enabled: legacyCopy[key].enabled } : {}),
+      ...(scheduleMoved ? { frequency: legacyCopy[key].frequency, customIntervalMinutes: legacyCopy[key].customIntervalMinutes, startAt: s.startAt } : {})
+    };
+  }
+  return out;
 }
 
 export async function saveSyncSettings(userId, projectId, input, db = defaultDb) {
@@ -234,7 +370,40 @@ export async function saveSyncSettings(userId, projectId, input, db = defaultDb)
 
   const s = v.value;
   const now = new Date();
-  const next = s.enabled ? nextRunAt(s, now) : null;
+  const current = await getSyncSettings(userId, projectId, db);
+  const stored = await storedModules(userId, projectId, db);
+  const asked = validateModules(requestedModules(input || {}, s, current));
+  if (!asked.ok) return { ok: false, errors: asked.errors };
+
+  // Only a module that changed (or has no row yet) is written: editing one never moves another.
+  const timezoneMoved = s.timezone !== current.timezone;
+  const resuming = s.enabled && !current.enabled;
+  const modules = {};
+  const writes = [];
+  for (const key of MODULE_KEYS) {
+    const before = current.modules[key];
+    const after = { ...before, ...asked.value[key] };
+    const changed = scheduleChanged(before, after);
+    const recompute = after.enabled && (changed || timezoneMoved || !after.nextRunAt || (resuming && isPast(after.nextRunAt, now)));
+    if (recompute) {
+      Object.assign(after, {
+        nextRunAt: nextRunAt({ ...after, timezone: s.timezone }, now).toISOString(),
+        resumeSources: [], normalNextRunAt: null, consecutiveFailures: 0
+      });
+    } else if (!after.enabled) {
+      Object.assign(after, { nextRunAt: null, resumeSources: [], normalNextRunAt: null });
+    }
+    modules[key] = after;
+    if (!stored.has(key) || changed || recompute) writes.push(key);
+  }
+  s.crawlEnabled = modules.crawl.enabled;
+  s.gscEnabled = modules.gsc.enabled;
+  s.integrations = [
+    ...s.integrations.filter((k) => !INTEGRATION_MODULES.includes(k)),
+    ...INTEGRATION_MODULES.filter((k) => modules[k].enabled)
+  ];
+  const times = MODULE_KEYS.filter((k) => modules[k].enabled && modules[k].nextRunAt).map((k) => Date.parse(modules[k].nextRunAt));
+  const next = s.enabled && times.length ? new Date(Math.min(...times)) : null;
   const options = JSON.stringify({
     respectRobots: s.respectRobots,
     maxUrls: s.maxUrls,
@@ -268,9 +437,20 @@ export async function saveSyncSettings(userId, projectId, input, db = defaultDb)
     ]
   );
 
+  for (const key of writes) {
+    await db.insert(
+      `INSERT INTO ${MODULE_TABLE} (${MODULE_COLUMNS}) VALUES (${MODULE_PLACEHOLDERS})
+       ON DUPLICATE KEY UPDATE
+         enabled = VALUES(enabled), frequency = VALUES(frequency), custom_interval_minutes = VALUES(custom_interval_minutes),
+         start_at = VALUES(start_at), next_run_at = VALUES(next_run_at), consecutive_failures = VALUES(consecutive_failures),
+         resume_sources = VALUES(resume_sources), normal_next_run_at = VALUES(normal_next_run_at), updated_at = VALUES(updated_at)`,
+      moduleParams(userId, projectId, key, modules[key], nowSql)
+    );
+  }
+
   return {
     ok: true,
-    settings: { ...s, crawlEnabled: !!crawl, gscEnabled: !!gsc, nextRunAt: next ? next.toISOString() : null }
+    settings: { ...s, crawlEnabled: !!crawl, gscEnabled: !!gsc, nextRunAt: next ? next.toISOString() : null, modules }
   };
 }
 

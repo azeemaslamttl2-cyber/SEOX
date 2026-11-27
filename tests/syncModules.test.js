@@ -48,6 +48,8 @@ test('only a real change of schedule counts', () => {
   assert.equal(scheduleChanged(mod(), mod({ frequency: 'weekly' })), true);
   assert.equal(scheduleChanged(mod(), mod({ startAt: '2026-05-01T08:00:00.000Z' })), true);
   assert.equal(scheduleChanged(mod(), mod({ enabled: false })), true);
+  // The page's date-time box has no seconds.
+  assert.equal(scheduleChanged(mod({ startAt: '2026-05-01T09:00:37.000Z' }), mod({ startAt: '2026-05-01T09:00:00.000Z' })), false);
 });
 
 test('only switched-on modules whose time has come are due', () => {

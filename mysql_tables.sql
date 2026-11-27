@@ -587,6 +587,30 @@ CREATE TABLE IF NOT EXISTS `project_sync_settings` (
   CONSTRAINT `fk_project_sync_settings_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Dumping structure for table code-step-mysql.project_sync_module_schedules
+CREATE TABLE IF NOT EXISTS `project_sync_module_schedules` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `module_key` varchar(40) COLLATE utf8mb4_general_ci NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `frequency` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'daily',
+  `custom_interval_minutes` int DEFAULT NULL,
+  `start_at` datetime DEFAULT NULL,
+  `next_run_at` datetime DEFAULT NULL,
+  `last_run_at` datetime DEFAULT NULL,
+  `last_status` varchar(30) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `last_error` varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `consecutive_failures` int NOT NULL DEFAULT '0',
+  `resume_sources` varchar(100) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `normal_next_run_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_project_sync_module_schedules` (`user_id`,`project_id`,`module_key`),
+  CONSTRAINT `fk_project_sync_module_schedules_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Dumping structure for table code-step-mysql.project_sync_runs
 CREATE TABLE IF NOT EXISTS `project_sync_runs` (
   `id` bigint NOT NULL AUTO_INCREMENT,

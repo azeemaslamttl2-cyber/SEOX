@@ -4,6 +4,7 @@ import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
   claimDueProjects, claimProjectNow, releaseLease, extendLease, createRun, finishRun,
   createSourceRun, finishSourceRun, listRuns, listOverview, listLatestSources, setPaused, mergeSyncSettings,
+  getModuleSchedules, ensureModuleSchedules, recordModuleRun, releaseModuleLease,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
 
@@ -275,6 +276,125 @@ test('listOverview scoped by user', async () => {
   await listOverview(4, { limit: 20, offset: 0 }, db);
   assert.match(db.calls[0].sql, /WHERE s\.user_id = \?/);
   assert.match(db.calls[0].sql, /LIMIT 20 OFFSET 0$/);
+});
+
+const stored = (key, over = {}) => ({
+  module_key: key, enabled: 1, frequency: 'daily', custom_interval_minutes: null, start_at: '2030-01-01 09:00:00',
+  next_run_at: '2030-01-02 09:00:00', last_run_at: null, last_status: null, last_error: null, consecutive_failures: 0,
+  resume_sources: null, normal_next_run_at: null, ...over
+});
+const KEYS = ['crawl', 'gsc', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix'];
+const settingsRow = (over = {}) => ({
+  enabled: 1, crawl_enabled: 1, gsc_enabled: 1, integrations_enabled: '["gbp","eeat"]', frequency: 'daily',
+  timezone: 'UTC', mode: 'incremental', next_run_at: '2030-01-01 09:00:00', ...over
+});
+const moduleDb = (rows, row = settingsRow()) => fakeDb({
+  queryOne: (sql) => (/FROM project_sync_settings/.test(sql) ? row : /FROM user_projects/.test(sql) ? { project_id: 'p1' } : null),
+  query: (sql) => (/FROM project_sync_module_schedules/.test(sql) ? rows : [])
+});
+const moduleWrites = (db) => db.calls.filter((c) => c.kind === 'insert' && /INTO project_sync_module_schedules/.test(c.sql));
+const projectWrite = (db) => db.calls.find((c) => c.kind === 'insert' && /INTO project_sync_settings/.test(c.sql));
+const allStored = () => KEYS.map((k) => stored(k, k === 'eeat' || k === 'crawl' || k === 'gsc' ? {} : { enabled: 0, next_run_at: null }));
+const patchOf = (settings, key, patch) => ({ ...settings, modules: { ...settings.modules, [key]: { ...settings.modules[key], ...patch } } });
+
+test('getModuleSchedules lays stored rows over the seeded ones without writing', async () => {
+  const db = moduleDb([stored('eeat', { frequency: 'weekly' })]);
+  const m = await getModuleSchedules(1, 'p1', { enabled: true, gscEnabled: true, frequency: 'daily', integrations: [] }, db);
+  assert.deepEqual([m.eeat.frequency, m.eeat.enabled, m.eeat.nextRunAt], ['weekly', true, '2030-01-02T09:00:00.000Z']);
+  assert.deepEqual([m.gsc.enabled, m.semantic.enabled], [true, false]);
+  assert.equal(db.calls.filter((c) => c.kind !== 'query').length, 0);
+});
+
+test('ensureModuleSchedules inserts all eight without overwriting', async () => {
+  const db = moduleDb([]);
+  await ensureModuleSchedules(1, 'p1', { gscEnabled: true, frequency: 'daily', integrations: [] }, db);
+  assert.equal(moduleWrites(db).length, 8);
+  for (const c of moduleWrites(db)) assert.match(c.sql, /^INSERT IGNORE/);
+});
+
+test('saving one module change writes only that module and keeps the others', async () => {
+  const db = moduleDb(allStored());
+  const current = await getSyncSettings(1, 'p1', db);
+  db.calls.length = 0;
+  const r = await saveSyncSettings(1, 'p1', patchOf(current, 'eeat', { frequency: 'weekly', startAt: '2031-05-05T08:00:00Z' }), db);
+  assert.equal(r.ok, true);
+  assert.deepEqual(moduleWrites(db).map((c) => c.params[2]), ['eeat']);
+  assert.equal(r.settings.modules.eeat.nextRunAt, '2031-05-05T08:00:00.000Z');
+  assert.equal(r.settings.modules.gsc.nextRunAt, '2030-01-02T09:00:00.000Z');
+  assert.equal(r.settings.nextRunAt, '2030-01-02T09:00:00.000Z');
+});
+
+test('saving mirrors the module switches onto the project row and keeps gbp', async () => {
+  const db = moduleDb(allStored());
+  const current = await getSyncSettings(1, 'p1', db);
+  db.calls.length = 0;
+  await saveSyncSettings(1, 'p1', patchOf(patchOf(current, 'crawl', { enabled: false }), 'w3c', { enabled: true }), db);
+  const p = projectWrite(db).params;
+  assert.equal(p[3], 0);
+  assert.equal(p[4], 1);
+  assert.deepEqual(JSON.parse(p[5]), ['gbp', 'eeat', 'w3c']);
+});
+
+test('a timezone change recalculates every switched-on module', async () => {
+  const db = moduleDb(allStored());
+  const current = await getSyncSettings(1, 'p1', db);
+  db.calls.length = 0;
+  await saveSyncSettings(1, 'p1', { ...current, timezone: 'Asia/Karachi' }, db);
+  assert.ok(['crawl', 'gsc', 'eeat'].every((k) => moduleWrites(db).some((c) => c.params[2] === k)));
+});
+
+test('a save without modules (older callers) applies a changed frequency and switches to the modules', async () => {
+  const db = moduleDb(allStored());
+  const r = await saveSyncSettings(1, 'p1', { enabled: true, timezone: 'UTC', frequency: 'weekly', crawlEnabled: false, gscEnabled: true, integrations: ['semantic'] }, db);
+  const m = r.settings.modules;
+  assert.deepEqual([m.crawl.enabled, m.gsc.enabled, m.eeat.enabled, m.semantic.enabled], [false, true, false, true]);
+  assert.equal(m.gsc.frequency, 'weekly');
+});
+
+test('an invalid module schedule saves nothing', async () => {
+  const db = moduleDb(allStored());
+  const current = await getSyncSettings(1, 'p1', db);
+  db.calls.length = 0;
+  const r = await saveSyncSettings(1, 'p1', patchOf(current, 'gtmetrix', { enabled: true, frequency: '1h' }), db);
+  assert.equal(r.ok, false);
+  assert.equal(db.calls.filter((c) => c.kind === 'insert' || c.kind === 'update').length, 0);
+});
+
+test('pause keeps module times; resume moves only past ones forward', async () => {
+  const rows = allStored().map((r) => (r.module_key === 'eeat' ? { ...r, start_at: '2020-01-01 09:00:00', next_run_at: '2020-01-02 09:00:00' } : r));
+  let db = moduleDb(rows);
+  await setPaused(1, 'p1', true, 'why', db);
+  assert.equal(moduleWrites(db).length, 0);
+  assert.equal(projectWrite(db).params[12], null);
+  db = moduleDb(rows, settingsRow({ enabled: 0, next_run_at: null }));
+  const r = await setPaused(1, 'p1', false, undefined, db);
+  assert.deepEqual(moduleWrites(db).map((c) => c.params[2]), ['eeat']);
+  assert.ok(Date.parse(r.settings.modules.eeat.nextRunAt) > Date.now());
+});
+
+test('recordModuleRun never overwrites a time saved during the run', async () => {
+  const patch = { nextRunAt: '2030-02-01T00:00:00Z', normalNextRunAt: null, resumeSources: [], consecutiveFailures: 0, lastRunAt: '2030-01-01T00:00:00Z', lastStatus: 'completed', lastError: null };
+  let db = fakeDb();
+  await recordModuleRun(1, 'p1', 'eeat', patch, { claimedAt: new Date('2030-01-01T00:00:00Z') }, db);
+  assert.match(db.calls[0].sql, /next_run_at = IF\(next_run_at <= \?, \?, next_run_at\)/);
+  assert.ok(db.calls[0].sql.indexOf('resume_sources = IF') < db.calls[0].sql.indexOf('next_run_at = IF(next_run_at'));
+  db = fakeDb();
+  await recordModuleRun(1, 'p1', 'eeat', patch, { keepSchedule: true }, db);
+  assert.doesNotMatch(db.calls[0].sql, /next_run_at|consecutive_failures/);
+  assert.match(db.calls[0].sql, /last_run_at = \?, last_status = \?, last_error = \?/);
+});
+
+test('releaseModuleLease is token guarded and takes the earliest module time', async () => {
+  const db = fakeDb();
+  await releaseModuleLease(1, 'p1', 'tok', new Date('2030-01-01T00:00:00Z'), db);
+  const c = db.calls[0];
+  assert.match(c.sql, /GREATEST\(MIN\(m\.next_run_at\), \?\)/);
+  assert.match(c.sql, /WHEN s\.enabled = 0 THEN NULL/);
+  assert.match(c.sql, /MAX\(m\.consecutive_failures\)/);
+  assert.match(c.sql, /GROUP_CONCAT\(m\.resume_sources\)/);
+  assert.match(c.sql, /WHERE s\.user_id = \? AND s\.project_id = \? AND s\.lease_token = \?$/);
+  assert.ok(c.params.includes('2030-01-01 00:01:00'));
+  assert.equal(c.params.at(-1), 'tok');
 });
 
 test('schema memo reset hook exists', () => {

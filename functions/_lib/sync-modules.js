@@ -85,9 +85,12 @@ export function validateModules(input) {
   return errors.length ? { ok: false, errors } : { ok: true, value };
 }
 
+// Start times are compared to the minute: the page's date-time box has no seconds.
+const minute = (value) => (time(value) === null ? null : Math.floor(time(value) / 60000));
+
 export function scheduleChanged(a, b) {
   return a.enabled !== b.enabled || a.frequency !== b.frequency
-    || (a.customIntervalMinutes ?? null) !== (b.customIntervalMinutes ?? null) || time(a.startAt) !== time(b.startAt);
+    || (a.customIntervalMinutes ?? null) !== (b.customIntervalMinutes ?? null) || minute(a.startAt) !== minute(b.startAt);
 }
 
 export function dueModules(modules, now) {

@@ -71,6 +71,30 @@ const SYNC_TABLE_STATEMENTS = [
       CONSTRAINT fk_project_sync_source_runs_run FOREIGN KEY (run_id) REFERENCES project_sync_runs (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   `,
+  `
+    CREATE TABLE IF NOT EXISTS project_sync_module_schedules (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      project_id VARCHAR(255) NOT NULL,
+      module_key VARCHAR(40) NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 0,
+      frequency VARCHAR(20) NOT NULL DEFAULT 'daily',
+      custom_interval_minutes INT NULL,
+      start_at DATETIME NULL,
+      next_run_at DATETIME NULL,
+      last_run_at DATETIME NULL,
+      last_status VARCHAR(30) NULL,
+      last_error VARCHAR(1000) NULL,
+      consecutive_failures INT NOT NULL DEFAULT 0,
+      resume_sources VARCHAR(100) NULL,
+      normal_next_run_at DATETIME NULL,
+      created_at DATETIME NOT NULL,
+      updated_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_project_sync_module_schedules (user_id, project_id, module_key),
+      CONSTRAINT fk_project_sync_module_schedules_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  `,
 ];
 
 export async function ensureSyncTables(pool) {
