@@ -1,5 +1,5 @@
 // PDF export for the Semantic audit. Built client-side from the saved result on screen, so nothing is re-crawled.
-// The Competitors tab is left out on purpose: its figures are estimates derived from the page itself, not measurements.
+// The Competitors comparison is stored separately and is not part of this report.
 
 import { slugForFilename } from "./auditorExport.js";
 

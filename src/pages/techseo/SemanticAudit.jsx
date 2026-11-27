@@ -31,6 +31,7 @@ import { exportSemanticPdf } from "../../lib/semanticExport.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
+import SemanticCompetitors from "../../components/techseo/SemanticCompetitors.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 
 const EMPTY_SEMANTIC_RESULT = {
@@ -51,12 +52,6 @@ const EMPTY_SEMANTIC_RESULT = {
   imageAlts: [],
   languageEncoding: [],
   performance: [],
-  competitorAnalysis: {
-    keyword: "",
-    yourPage: { totalWords: 0, relevantWords: 0, seoScore: 0, semanticScore: 0 },
-    competition: { totalWords: 0, relevantWords: 0, seoScore: 0, semanticScore: 0 },
-    chartData: [],
-  },
   plainText: "",
 };
 
@@ -145,27 +140,50 @@ function Section({ id, icon: Icon, title, description, children, defaultOpen = t
   );
 }
 
-/* ── Keyword Cloud ── */
-function KeywordCloud({ keywords = [] }) {
-  const colors = ["text-cyan-300", "text-blue-300", "text-violet-300", "text-emerald-300", "text-amber-300", "text-pink-300", "text-sky-300", "text-indigo-300", "text-teal-300", "text-orange-300"];
-  if (!keywords.length) {
+/* ── Top Keywords (ranked list) ── */
+const CORE_TAGS = [["inTitle", "Title"], ["inMeta", "Meta"], ["inH1", "H1"]];
+
+function TopKeywords({ keywords = [] }) {
+  const rows = keywords.slice(0, 10);
+  if (!rows.length) {
     return (
       <div className="app-empty-state">
-        <p>No keyword cloud data for this page yet.</p>
+        <p>No keyword data for this page yet.</p>
       </div>
     );
   }
+  const max = Math.max(1, ...rows.map((kw) => kw.count));
+  const columns = "grid grid-cols-[1.5rem_minmax(0,1fr)_3rem_3.5rem] items-center gap-3 px-3";
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3 py-4">
-      {keywords.map((kw, i) => (
-        <span
-          key={i}
-          className={`font-bold transition hover:opacity-80 cursor-default ${colors[i % colors.length]}`}
-          style={{ fontSize: `${kw.size * 0.4 + 0.6}rem` }}
-        >
-          {kw.word}
-        </span>
-      ))}
+    <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+      <div className={`${columns} border-b border-white/[0.08] py-2 text-[10px] font-bold uppercase tracking-wider text-white/40`}>
+        <span>#</span>
+        <span>Keyword</span>
+        <span className="text-right">Count</span>
+        <span className="text-right">Density</span>
+      </div>
+      <ol>
+        {rows.map((kw, i) => (
+          <li key={kw.keyword} className={`${columns} border-b border-white/[0.04] py-2 transition last:border-b-0 hover:bg-white/[0.03]`}>
+            <span className="text-[11px] font-semibold tabular-nums text-white/35">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[13px] font-semibold text-white/85" title={kw.keyword}>{kw.keyword}</span>
+                {CORE_TAGS.filter(([key]) => kw[key]).map(([key, label]) => (
+                  <span key={key} className="shrink-0 rounded border border-white/10 px-1.5 text-[9px] font-semibold uppercase text-white/45" title={`Used in the ${label} tag`}>
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-full rounded-full" style={{ width: `${(kw.count / max) * 100}%`, backgroundColor: "#2a78d6" }} />
+              </div>
+            </div>
+            <span className="text-right text-[12px] font-semibold tabular-nums text-white/80">{kw.count}</span>
+            <span className="text-right text-[12px] tabular-nums text-white/50">{kw.density}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -501,37 +519,6 @@ function buildPerformanceRows(crawlData, html, plainText, imageAlts) {
   ];
 }
 
-function buildCompetitorBenchmark(keyword, wordCount, relevantCount, seoScore, semanticScore) {
-  const benchmarkWords = Math.max(900, Math.round(wordCount * 1.15));
-  const benchmarkRelevant = Math.max(400, Math.round(benchmarkWords * 0.65));
-  const ratios = [1.2, 1.05, 0.92, 0.78, 0.68, 0.88, 0.55, 0.72, 1.1, 0.62];
-  return {
-    keyword,
-    yourPage: {
-      totalWords: wordCount,
-      relevantWords: relevantCount,
-      seoScore,
-      semanticScore,
-    },
-    competition: {
-      totalWords: benchmarkWords,
-      relevantWords: benchmarkRelevant,
-      seoScore: Math.min(95, Math.max(70, seoScore + 12)),
-      semanticScore: Math.min(95, Math.max(72, semanticScore + 10)),
-    },
-    chartData: ratios.map((ratio, index) => {
-      const totalWords = Math.round(benchmarkWords * ratio);
-      return {
-        pos: (index + 1) * 5,
-        totalWords,
-        relevantWords: Math.round(totalWords * (0.5 + (index % 4) * 0.07)),
-        semanticScore: Math.max(35, Math.min(92, Math.round(semanticScore + 22 - index * 3 + (index % 2) * 5))),
-        seoScore: Math.max(42, Math.min(94, Math.round(seoScore + 18 - index * 2))),
-      };
-    }),
-  };
-}
-
 // `serverEntities` (optional) are spaCy + BERT entities from the server; without them the local extractor is used.
 function buildSemanticResult(targetUrl, crawlData, html, serverEntities = null) {
   const doc = parseDocument(html);
@@ -604,7 +591,6 @@ function buildSemanticResult(targetUrl, crawlData, html, serverEntities = null) 
   ];
   const semanticScore = Math.round((semanticChecks.filter(Boolean).length / semanticChecks.length) * 100);
   const performanceScore = weightedScore(performance);
-  const relevantWordCount = relevantKeywords.reduce((sum, item) => sum + item.count, 0);
 
   return {
     url: finalUrl,
@@ -633,9 +619,32 @@ function buildSemanticResult(targetUrl, crawlData, html, serverEntities = null) 
       { criterion: "Target country detected", value: pageHost(finalUrl).split(".").pop()?.toUpperCase() || "not detected" },
     ],
     performance,
-    competitorAnalysis: buildCompetitorBenchmark(targetKeyword, wordCount, relevantWordCount, seoScore, semanticScore),
     plainText: plainText ? plainText.slice(0, 12000) : "No visible text could be extracted from this page.",
   };
+}
+
+/** Fetch and analyse one page exactly as the audit does. `text` is its full visible text. */
+async function auditPage(url) {
+  let target = normalizeAuditUrl(url);
+  let crawlData = await fetchCrawlTarget(target);
+
+  if (crawlData.redirectedTo && crawlData.status >= 300 && crawlData.status < 400) {
+    target = crawlData.redirectedTo;
+    crawlData = await fetchCrawlTarget(target);
+  }
+
+  const finalUrl = crawlData.finalUrl || crawlData.url || target;
+  const html = await fetchPageHtml(finalUrl);
+  const text = extractVisibleText(parseDocument(html), html);
+  const serverEntities = await fetchServerEntities(text, 12);
+  return { status: crawlData.status, html, text, result: buildSemanticResult(finalUrl, crawlData, html, serverEntities) };
+}
+
+async function measureCompetitorPage(url) {
+  const page = await auditPage(url);
+  if (page.status >= 400) throw new Error(`The page returned HTTP ${page.status}`);
+  if (!page.html) throw new Error("The site did not return the page content");
+  return { seoScore: page.result.seoScore, semanticScore: page.result.semanticScore, text: page.text };
 }
 
 function downloadTextFile(filename, text, type = "text/plain;charset=utf-8") {
@@ -696,18 +705,7 @@ export default function SemanticAudit() {
 
     try {
       if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
-      let target = normalizeAuditUrl(projectUrl);
-      let crawlData = await fetchCrawlTarget(target);
-
-      if (crawlData.redirectedTo && crawlData.status >= 300 && crawlData.status < 400) {
-        target = crawlData.redirectedTo;
-        crawlData = await fetchCrawlTarget(target);
-      }
-
-      const finalUrl = crawlData.finalUrl || crawlData.url || target;
-      const html = await fetchPageHtml(finalUrl);
-      const serverEntities = await fetchServerEntities(extractVisibleText(parseDocument(html), html), 12);
-      const next = buildSemanticResult(finalUrl, crawlData, html, serverEntities);
+      const { result: next } = await auditPage(projectUrl);
 
       await saveResult(next);
       setLinkPage(1);
@@ -842,11 +840,11 @@ export default function SemanticAudit() {
 
         {/* ── SUMMARY ── */}
         <div id="semantic-summary" className={activeSection === "summary" ? "" : "hidden"}>
-          <Section id="summary" icon={BarChart3} title="Summary Overview" description="Keyword cloud and occurrence distribution" defaultOpen={true}>
+          <Section id="summary" icon={BarChart3} title="Summary Overview" description="Top keywords and occurrence distribution" defaultOpen={true}>
             <div className="grid gap-6 lg:grid-cols-2">
               <div>
                 <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">Page Optimized For</h4>
-                <KeywordCloud keywords={d.keywordCloud} />
+                <TopKeywords keywords={d.relevantKeywords} />
               </div>
               <div>
                 <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">Keyword Occurrences</h4>
@@ -1202,38 +1200,8 @@ export default function SemanticAudit() {
 
         {/* ── COMPETITOR ANALYSIS ── */}
         <div id="semantic-competitors" className={activeSection === "competitors" ? "" : "hidden"}>
-          <Section id="competitors" icon={BarChart3} title={`Content Benchmark: "${d.competitorAnalysis.keyword}"`} description="Automated benchmark from page size, topical coverage, and semantic signals">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <CompetitorStat label="Total Words" yours={`${d.competitorAnalysis.yourPage.totalWords} words`} competition={`${d.competitorAnalysis.competition.totalWords} words`} />
-              <CompetitorStat label="Relevant Words" yours={`${d.competitorAnalysis.yourPage.relevantWords} words`} competition={`${d.competitorAnalysis.competition.relevantWords} words`} />
-              <CompetitorStat label="SEO Score" yours={`${d.competitorAnalysis.yourPage.seoScore} / 100`} competition={`${d.competitorAnalysis.competition.seoScore} / 100`} />
-              <CompetitorStat label="Semantic Score" yours={`${d.competitorAnalysis.yourPage.semanticScore} / 100`} competition={`${d.competitorAnalysis.competition.semanticScore} / 100`} />
-            </div>
-            {/* Simple bar chart visualization */}
-            <div className="mt-6">
-              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">Relevant Words & Score per Position in Google</h4>
-              <div className="flex items-end gap-1 h-40 rounded-xl border border-white/[0.06] bg-white/[0.01] p-4">
-                {d.competitorAnalysis.chartData.map((point, i) => (
-                  <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                    <div className="w-full flex flex-col items-center gap-0.5">
-                      <div className="w-full rounded-t bg-gradient-to-t from-blue-500/60 to-cyan-400/40" style={{ height: `${(point.totalWords / 2000) * 100}%`, minHeight: "4px" }} />
-                    </div>
-                    <span className="text-[8px] text-white/25">{point.pos}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 flex items-center justify-center gap-4">
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-blue-400" /> Total words
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-cyan-400" /> Relevant words
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" /> Semantic score
-                </div>
-              </div>
-            </div>
+          <Section id="competitors" icon={BarChart3} title="Competitor Comparison" description="Real pages measured against yours, with their source">
+            <SemanticCompetitors project={project} projectUrl={projectUrl} audit={d} measurePage={measureCompetitorPage} />
           </Section>
         </div>
 
@@ -1260,17 +1228,4 @@ function TagDot({ color }) {
 }
 function TagDotEmpty() {
   return <span className="inline-block h-3 w-3 rounded-full border border-white/10 bg-transparent" />;
-}
-
-/* ── Helper: Competitor stat card ── */
-function CompetitorStat({ label, yours, competition }) {
-  return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-center">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-white/35">{label}</div>
-      <div className="mt-1.5 text-[13px] font-bold text-white/80">
-        <span className="text-blue-300">{yours}</span>
-      </div>
-      <div className="mt-0.5 text-[11px] text-white/35">vs {competition}</div>
-    </div>
-  );
 }

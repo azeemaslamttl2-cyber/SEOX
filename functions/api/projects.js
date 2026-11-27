@@ -36,6 +36,7 @@ const TOOL_RESULT_KEYS = new Set([
   "dashboardChecks",
   "eeat",
   "semantic",
+  "semanticCompetitors",
   "robots",
   "crawlOptimization",
   "speed",
