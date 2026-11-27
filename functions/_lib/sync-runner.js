@@ -16,7 +16,8 @@ import { pagespeedSource } from './sync-pagespeed.js';
 import { scheduledSpeedReport } from './speed-report-store.js';
 import { auditSources, AUDIT_SOURCE_KEYS } from './sync-audits.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
-import { catchUpNextRunAt, nextRunAt, validateSyncSettings } from './sync-schedule.js';
+import { backoffMinutes } from './sync-schedule.js';
+import { RETRYING, afterRun, dueModules, moduleOf, nextSlot } from './sync-modules.js';
 
 const DAY = 86400000;
 
@@ -38,9 +39,6 @@ export const SOURCES = [gscSource, keywordsSource, crawlSource, speedSource, ...
 export const SYNC_SOURCE_KEYS = ['gsc', 'keywords', 'crawl', 'pagespeed', ...AUDIT_SOURCE_KEYS];
 
 const MINUTE = 60000;
-const AUXILIARY_SOURCES = ['keywords'];
-// 4.5 min (not 5): a slice released at tick start + 4:30 is always due by the next */5 cron tick.
-const RESUME_DELAY_MS = 4.5 * MINUTE;
 const GRACE_MS = 5000;
 /**
  * The scheduler's curl has a 120 s limit. A tick therefore has a 100 s deadline;
@@ -49,9 +47,9 @@ const GRACE_MS = 5000;
  * that cannot start is recorded as skipped:'deadline' and joins the resume set.
  * Exactly one project is claimed per tick (12 projects/hour with a 5-minute cron).
  *
- * Resume chain: sources that report hasMore / budgetExhausted or were skipped for the
- * deadline are stored in resume_scope with the regular slot in normal_next_run_at; the
- * next claim (<= 5 min later) runs ONLY those sources until the normal slot arrives.
+ * Each module has its own schedule: a scheduled run executes only the due modules and reschedules each one
+ * separately. A module whose source reports hasMore / budgetExhausted, or had no time to start, is due again in
+ * 4.5 minutes and runs only the unfinished sources until its regular slot (see sync-modules.js).
  */
 export const TICK_DEADLINE_MS = 100000;
 const BUDGET_HEADROOM_MS = 10000;
@@ -73,34 +71,6 @@ function resolveNow(deps) {
 }
 
 const safeError = (error) => sanitizeMessage(error?.message || 'Sync failed.');
-
-const isValidDate = (d) => d instanceof Date && !Number.isNaN(d.getTime());
-
-/** Always returns a valid Date: the next slot, or now + 1 day as a last resort. */
-function computeNextSlot(settings, now, trigger) {
-  const fallback = new Date(now.getTime() + DAY);
-  try {
-    if (!settings) return fallback;
-    const v = validateSyncSettings(settings);
-    if (!v.ok) return fallback;
-    let sched = v.value;
-    let base = settings.lastRunAt ? new Date(settings.lastRunAt) : null;
-    if (trigger !== 'manual') {
-      // Anchor on the claimed slot so a late start does not shift the grid.
-      const claimed = settings.nextRunAt ? new Date(settings.nextRunAt) : null;
-      if (isValidDate(claimed) && claimed.getTime() <= now.getTime()) {
-        base = claimed;
-        if (!sched.startAt) sched = { ...sched, startAt: claimed.toISOString() };
-      }
-    }
-    const lastRunAt = isValidDate(base) ? base : null;
-    let next = settings.enabled ? catchUpNextRunAt(sched, lastRunAt, now) : null;
-    if (!isValidDate(next)) next = nextRunAt(sched, now);
-    return isValidDate(next) ? next : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function overallStatus(results) {
   const counted = results.filter((r) => r.status !== 'skipped');
@@ -142,55 +112,83 @@ async function runOneSource(source, ctx, store, runId) {
   return result;
 }
 
-/** Sources a run would execute. A manual run of an explicit source ignores its enabled flag. */
-export function applicableSources(settings, scope = 'all', trigger = 'scheduled', sources = SOURCES) {
+/**
+ * Sources a manual run would execute (or, for scheduled callers, the enabled ones). A manual run of an explicit source
+ * ignores its enabled flag; `withFollowers` adds the sources that belong to it (keywords with Search Console).
+ */
+export function applicableSources(settings, scope = 'all', trigger = 'scheduled', sources = SOURCES, withFollowers = false) {
   const explicitManual = trigger === 'manual' && scope !== 'all';
-  return sources.filter((s) => (scope === 'all' || s.key === scope) && (explicitManual || s.enabled(settings || {})));
+  const inScope = (s) => scope === 'all' || s.key === scope || (withFollowers && moduleOf(s.key) === scope);
+  return sources.filter((s) => inScope(s) && (explicitManual || s.enabled(settings || {})));
+}
+
+/** The sources of the due modules. Unfinished work goes first so it cannot be starved; keywords then go last. */
+function scheduledSources(modules, due, sources) {
+  const resumed = (s) => modules[moduleOf(s.key)]?.resumeSources?.length > 0;
+  const wanted = sources.filter((s) => {
+    const key = moduleOf(s.key);
+    return due.includes(key) && (!resumed(s) || modules[key].resumeSources.includes(s.key));
+  });
+  if (!wanted.some(resumed)) return wanted;
+  const rest = wanted.filter((s) => s.key !== 'keywords');
+  return [
+    ...rest.filter((s) => s.key === 'pagespeed' && resumed(s)),
+    ...rest.filter((s) => s.key !== 'pagespeed' && resumed(s)),
+    ...rest.filter((s) => !resumed(s)),
+    ...wanted.filter((s) => s.key === 'keywords')
+  ];
+}
+
+/** After a crash: move a due module on, so it is not re-run on every tick. Paid or public checks wait a full period. */
+function afterCrash(module, key, timezone, now, error) {
+  const normal = module.normalNextRunAt && Date.parse(module.normalNextRunAt) > now.getTime()
+    ? new Date(module.normalNextRunAt) : nextSlot(module, timezone, now);
+  const failures = module.consecutiveFailures || 0;
+  const next = RETRYING.includes(key) ? new Date(Math.min(normal.getTime(), now.getTime() + backoffMinutes(failures) * MINUTE)) : normal;
+  return {
+    nextRunAt: next.toISOString(),
+    normalNextRunAt: module.resumeSources?.length ? normal.toISOString() : null,
+    resumeSources: module.resumeSources || [],
+    consecutiveFailures: failures + 1,
+    lastRunAt: now.toISOString(),
+    lastStatus: 'failed',
+    lastError: error
+  };
 }
 
 export async function runProjectSync(env, args, deps = {}) {
-  const { userId, projectId, trigger, scope = 'all', token, deadlineMs } = args;
+  const { userId, projectId, trigger, scope = 'all', token, deadlineMs, withFollowers = false } = args;
   const store = { ...realStore, ...(deps.store || {}) };
   const sources = deps.sources || SOURCES;
   const loadProject = deps.loadProject || defaultLoadProject;
-  // The tick passes its start time so a resume slice is due on the next cron tick.
+  // The tick passes its start time so unfinished work is due on the next cron tick.
   const now = args.now instanceof Date ? args.now : resolveNow(deps);
-
-  let nextSlot = new Date(now.getTime() + DAY);
-  let failed = false;
-  let resumeState; // undefined: leave saved state; null: clear; object: store
-  let resumeNext = null;
-  let keepFailures = false;
   const manual = trigger === 'manual';
+
+  let modules = null;
+  let due = [];
+  let timezone = 'Asia/Karachi';
+  let crash = null;
+  const recorded = new Set();
+  const record = async (key, patch) => {
+    await store.recordModuleRun(userId, projectId, key, patch, { claimedAt: now, keepSchedule: manual });
+    recorded.add(key);
+  };
   try {
     const settings = args.settings || (await store.getSyncSettings(userId, projectId));
-    const savedNormal = settings?.normalNextRunAt ? new Date(settings.normalNextRunAt) : null;
-    const savedScope = Array.isArray(settings?.resumeScope) ? settings.resumeScope : [];
-    const chainActive = isValidDate(savedNormal) && savedNormal.getTime() > now.getTime();
-    const resumeSlice = trigger !== 'manual' && savedScope.length > 0 && chainActive;
-    // Resume slices never move the normal grid: the stored slot stays the target.
-    // A full run that arrives after the chain's normal slot anchors on that slot, not on
-    // the (earlier) resume slot it was claimed at, so the grid never drifts.
-    const anchored = settings && isValidDate(savedNormal) && savedScope.length && !chainActive && trigger !== 'manual'
-      ? { ...settings, nextRunAt: savedNormal.toISOString() } : settings;
-    const normalSlot = chainActive ? savedNormal : computeNextSlot(anchored, now, trigger);
-    nextSlot = normalSlot;
-    // Only the first (full) slice honours 'full'; resume slices are always incremental.
-    const mode = resumeSlice ? 'incremental' : (args.mode || settings?.mode || 'incremental');
+    timezone = settings?.timezone || timezone;
+    if (settings) modules = await store.ensureModuleSchedules(userId, projectId, settings);
+    due = manual || !modules ? [] : dueModules(modules, now);
 
-    let applicable = applicableSources(settings, scope, trigger, sources);
-    if (resumeSlice) {
-      applicable = applicable.filter((s) => savedScope.includes(s.key));
-      // Pending PageSpeed goes first so the crawl cannot starve it slice after slice; keywords go last
-      // (lowest priority) so they can never starve the crawl.
-      const rest = (s) => s.key !== 'pagespeed' && s.key !== 'keywords';
-      applicable = [...applicable.filter((s) => s.key === 'pagespeed'), ...applicable.filter(rest), ...applicable.filter((s) => s.key === 'keywords')];
+    const applicable = manual
+      ? applicableSources(settings, scope, trigger, sources, withFollowers)
+      : scheduledSources(modules || {}, due, sources);
+    // A due module with no source to run is moved on; left due it would be claimed again every tick.
+    for (const key of due.filter((k) => !applicable.some((s) => moduleOf(s.key) === k))) {
+      const m = modules[key];
+      await record(key, { ...m, nextRunAt: nextSlot(m, timezone, now).toISOString(), resumeSources: [], normalNextRunAt: null });
     }
-    keepFailures = resumeSlice;
-    if (!applicable.length) {
-      if (settings?.resumeScope?.length) resumeState = null;
-      return { runId: null, status: 'skipped' };
-    }
+    if (!applicable.length) return { runId: null, status: 'skipped' };
 
     const project = await loadProject(userId, projectId);
     if (!project) {
@@ -199,7 +197,11 @@ export async function runProjectSync(env, args, deps = {}) {
       throw error;
     }
 
-    const runId = await store.createRun({ userId, projectId, trigger, mode, scope: resumeSlice ? savedScope.join(',') : scope });
+    const isResume = (key) => !manual && modules[moduleOf(key)]?.resumeSources?.length > 0;
+    const baseMode = args.mode || settings?.mode || 'incremental';
+    const mode = applicable.every((s) => isResume(s.key)) ? 'incremental' : baseMode;
+    const scopeText = manual ? scope : applicable.map((s) => s.key).join(',');
+    const runId = await store.createRun({ userId, projectId, trigger, mode, scope: scopeText.length > 50 ? 'all' : scopeText });
     const results = [];
     let leaseLost = false;
     try {
@@ -231,31 +233,27 @@ export async function runProjectSync(env, args, deps = {}) {
           }
           budgetMs = Math.min(cap, remaining);
         }
-        results.push(await runOneSource(source, { env, project, settings, mode, options: { budgetMs } }, store, runId));
+        const sourceMode = isResume(source.key) ? 'incremental' : baseMode;
+        results.push(await runOneSource(source, { env, project, settings, mode: sourceMode, options: { budgetMs } }, store, runId));
       }
-      // Only hard failures trigger backoff; reauth-only runs keep the normal schedule. A failed module check waits for
-      // its next scheduled run: it must not slow the other sources, hammer a public validator or spend more credits.
-      const audit = (r) => AUDIT_SOURCE_KEYS.includes(r.source);
-      failed = results.some((r) => r.status === 'failed' && !audit(r));
-      if (leaseLost) failed = false;
+
+      const byModule = new Map();
+      for (const r of results) {
+        const key = moduleOf(r.source);
+        byModule.set(key, [...(byModule.get(key) || []), r]);
+      }
+      const pending = [];
+      for (const [key, own] of byModule) {
+        if (!modules?.[key]) continue;
+        const patch = afterRun(modules[key], key, own, { timezone, now });
+        // A manual run reports its result only; a module that never started has none.
+        if (manual && own.every((r) => r.summary?.skipped === 'deadline')) continue;
+        if (!manual) pending.push(...patch.resumeSources);
+        await record(key, patch);
+      }
+
       let status = overallStatus(results);
       if (leaseLost) status = 'completed_with_errors';
-      if (!leaseLost && !manual) {
-        const pending = results.filter((r) =>
-          r.summary?.hasMore === true || r.summary?.budgetExhausted === true || r.summary?.skipped === 'deadline').map((r) => r.source);
-        // Failed sources retry on the chain (under backoff) instead of hiding behind later resume slices.
-        // Auxiliary sources (keywords) retry alone on the chain even when nothing else is pending.
-        const failedKeys = results.filter((r) => r.status === 'failed' && !audit(r) && (resumeSlice || pending.length || AUXILIARY_SOURCES.includes(r.source))).map((r) => r.source);
-        const wanted = new Set([...pending, ...failedKeys]);
-        const resumeKeys = results.map((r) => r.source).filter((k) => wanted.has(k));
-        if (resumeKeys.length) {
-          // A failed release must use the normal slot so SQL applies LEAST(slot, now + backoff).
-          resumeNext = failed ? normalSlot : new Date(Math.min(now.getTime() + RESUME_DELAY_MS, normalSlot.getTime()));
-          resumeState = { scope: resumeKeys, normalNextRunAt: normalSlot };
-        } else {
-          resumeState = null;
-        }
-      }
       const errors = results.filter((r) => r.error).map((r) => `${r.source}: ${r.error}`).join('; ');
       await store.finishRun(runId, {
         status,
@@ -265,14 +263,13 @@ export async function runProjectSync(env, args, deps = {}) {
             recordsProcessed: r.recordsProcessed, recordsChanged: r.recordsChanged,
             ...(r.warnings ? { warnings: r.warnings } : {})
           })),
-          ...(resumeState ? { resume: resumeState.scope } : {}),
+          ...(pending.length ? { resume: pending } : {}),
           ...(leaseLost ? { leaseLost: true } : {})
         },
         error: errors || undefined
       });
       return { runId, status };
     } catch (error) {
-      failed = true;
       try {
         await store.finishRun(runId, { status: 'failed', summary: { sources: results }, error: safeError(error) });
       } catch (inner) {
@@ -281,11 +278,25 @@ export async function runProjectSync(env, args, deps = {}) {
       throw error;
     }
   } catch (error) {
-    failed = true;
+    crash = error;
     throw error;
   } finally {
     try {
-      await store.releaseLease(userId, projectId, token, { nextRunAt: resumeNext || nextSlot, failed, resume: resumeState, ...(manual ? { keepSchedule: true } : {}), ...(keepFailures ? { keepFailures: true } : {}) }, now);
+      if (crash && !manual) {
+        for (const key of due.filter((k) => !recorded.has(k))) await record(key, afterCrash(modules[key], key, timezone, now, safeError(crash)));
+      }
+    } catch (error) {
+      console.error('[sync-runner] could not reschedule after a failure:', safeError(error));
+    }
+    try {
+      if (manual) {
+        await store.releaseLease(userId, projectId, token, { failed: Boolean(crash), keepSchedule: true }, now);
+      } else if (modules) {
+        await store.releaseModuleLease(userId, projectId, token, now);
+      } else {
+        // The module schedules could not be read: back off the whole project.
+        await store.releaseLease(userId, projectId, token, { nextRunAt: new Date(now.getTime() + DAY), failed: true }, now);
+      }
     } catch (error) {
       console.error('[sync-runner] releaseLease failed:', safeError(error));
     }

@@ -69,13 +69,18 @@ test('a failed audit does not back off or retry the rest of the project sync', a
   const store = {
     extendLease: async () => true, createRun: async () => 1, createSourceRun: async () => 1,
     finishSourceRun: async () => {}, finishRun: async () => {},
-    releaseLease: async (u, p, t, next) => releases.push(next),
+    ensureModuleSchedules: async () => Object.fromEntries(['gsc', 'w3c', 'gtmetrix'].map((k) => [k, { enabled: true, frequency: 'daily', nextRunAt: new Date(Date.now() - 1000).toISOString(), consecutiveFailures: 0, resumeSources: [] }])),
+    recordModuleRun: async (u, p, key, patch) => releases.push([key, patch]),
+    releaseModuleLease: async () => {},
   };
   const src = (key, status) => ({ key, enabled: () => true, run: async () => ({ status }) });
   await runProjectSync({}, { userId: 7, projectId: 'p1', trigger: 'scheduled', token: 't', settings: { enabled: true, frequency: 'daily', nextRunAt: new Date().toISOString() } },
     { store, sources: [src('gsc', 'completed'), src('w3c', 'failed'), src('gtmetrix', 'failed')], loadProject: async () => project });
-  assert.equal(releases[0].failed, false);
-  assert.ok(!releases[0].resume);
+  assert.deepEqual(releases.map(([k]) => k), ['gsc', 'w3c', 'gtmetrix']);
+  for (const [, patch] of releases) {
+    assert.deepEqual(patch.resumeSources, []);
+    assert.ok(Date.parse(patch.nextRunAt) > Date.now() + 3600000);
+  }
 });
 
 test('server audits run the page code on server-fetched HTML', async () => {
