@@ -176,16 +176,23 @@ function WordCountHistogram({ buckets }) {
   const max = Math.max(...buckets.map((bucket) => bucket.value), 1);
   return (
     <div>
-      <div className="flex h-44 items-end gap-2">
-        {buckets.map((bucket) => (
-          <div key={bucket.range} className="flex flex-1 flex-col items-center gap-1">
-            <div
-              className="w-full rounded-t-md bg-gradient-to-t from-brand-500/40 to-amber-400 transition-all"
-              style={{ height: `${(bucket.value / max) * 100}%`, minHeight: 4 }}
-              title={`${bucket.value} URLs`}
-            />
-          </div>
-        ))}
+      {/* columns stretch to the row's height, so the bars' percentages have something to measure against */}
+      <div className="flex h-48 gap-2 pt-5">
+        {buckets.map((bucket) => {
+          const percent = (bucket.value / max) * 100;
+          return (
+            <div key={bucket.range} className="relative flex-1">
+              <span className="absolute inset-x-0 text-center text-[11px] font-semibold text-white/65" style={{ bottom: `calc(${percent}% + 6px)` }}>
+                {bucket.value}
+              </span>
+              <div
+                className="absolute inset-x-0 bottom-0 rounded-t-md bg-gradient-to-t from-brand-500/40 to-amber-400 transition-all"
+                style={{ height: `${percent}%`, minHeight: bucket.value ? 4 : 1 }}
+                title={`${bucket.value} URLs`}
+              />
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2 flex gap-2">
         {buckets.map((bucket) => (

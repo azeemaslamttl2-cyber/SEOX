@@ -49,10 +49,10 @@ function SimpleHistogram({ title, buckets, max = Math.max(...buckets.map((item) 
         </div>
         <div className="relative flex h-full items-end gap-1 px-2 pb-5">
           {buckets.map((bucket) => (
-            <div key={bucket.label} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+            <div key={bucket.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
               <div
                 className={`w-full rounded-t-sm ${color}`}
-                style={{ height: `${Math.max(8, (bucket.value / max) * 100)}%` }}
+                style={{ height: bucket.value ? `${Math.max(8, (bucket.value / max) * 100)}%` : 0 }}
                 title={`${bucket.label}: ${bucket.value}`}
               />
               <span className="absolute bottom-0 text-[10px] text-white/45">{bucket.label}</span>
