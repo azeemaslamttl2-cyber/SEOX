@@ -46,6 +46,7 @@ import {
     writeStoredGscSession
 } from '../lib/gscSession';
 import { getGscAuthUrl } from '../../lib/googleOAuthConfig.js';
+import { periodTotals } from '../../lib/gscTotals.js';
 
 // The Google OAuth client id lives in admin_settings and is applied by the
 // server when it builds the authorisation URL (see getGscAuthUrl), so no client
@@ -57,8 +58,6 @@ const LS_KEYS = {
     DATE_RANGE: 'bulkAnalysis_dateRange',
     VIEW_MODE: 'bulkAnalysis_viewMode',
     DETAIL_METRIC: 'bulkAnalysis_detailMetric',
-    DETAIL_DATE_RANGE: 'bulkAnalysis_detailDateRange',
-    DETAIL_ACTIVE_METRICS: 'bulkAnalysis_detailActiveMetrics',
 };
 
 // Country code (3-letter ISO to full name) mapping
@@ -481,13 +480,8 @@ const GSCConnectScreen = ({ onConnect, isLoading }) => {
 };
 
 // Site Detail View Component
-const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
+const SiteDetailView = ({ site, getValidAccessToken, onBack, dateRange, setDateRange, activeMetrics, setActiveMetrics }) => {
     const [activeTab, setActiveTab] = useState('dashboard');
-    const [dateRange, setDateRange] = useState(() => {
-        try {
-            return sessionStorage.getItem(LS_KEYS.DETAIL_DATE_RANGE) || '90';
-        } catch { return '90'; }
-    });
     const [dateTab, setDateTab] = useState('day');
     const [comparisonPeriod, setComparisonPeriod] = useState('disabled');
     const [comparisonSettings, setComparisonSettings] = useState({
@@ -499,13 +493,6 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
     const [detailData, setDetailData] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
 
-    // Enhanced states for metrics and filters - now supports multi-metric selection
-    const [activeDetailMetrics, setActiveDetailMetrics] = useState(() => {
-        try {
-            const saved = sessionStorage.getItem(LS_KEYS.DETAIL_ACTIVE_METRICS);
-            return saved ? JSON.parse(saved) : ['impressions']; // Default to impressions only
-        } catch { return ['impressions']; }
-    });
     const [selectedMetric, setSelectedMetric] = useState('impressions'); // For backward compatibility
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [queriesFilter, setQueriesFilter] = useState('all');
@@ -515,19 +502,6 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
     const [newRankingsTab, setNewRankingsTab] = useState('queries');
     const [expandedSection, setExpandedSection] = useState(null);
     const datePickerRef = useRef(null);
-
-    // Persist detail view state to sessionStorage
-    useEffect(() => {
-        try {
-            sessionStorage.setItem(LS_KEYS.DETAIL_DATE_RANGE, dateRange);
-        } catch { }
-    }, [dateRange]);
-
-    useEffect(() => {
-        try {
-            sessionStorage.setItem(LS_KEYS.DETAIL_ACTIVE_METRICS, JSON.stringify(activeDetailMetrics));
-        } catch { }
-    }, [activeDetailMetrics]);
 
     // Date range options
     const dateRangeGroups = {
@@ -816,21 +790,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
                 position: site.data?.position || 0
             };
         }
-        let clicks = 0;
-        let impressions = 0;
-        let positionWeighted = 0;
-        let positionWeight = 0;
-        detailDailyData.forEach((d) => {
-            clicks += d.clicks || 0;
-            impressions += d.impressions || 0;
-            if (d.position && (d.impressions || 0) > 0) {
-                positionWeighted += d.position * d.impressions;
-                positionWeight += d.impressions;
-            }
-        });
-        const ctr = impressions > 0 ? (clicks / impressions) * 100 : 0;
-        const position = positionWeight > 0 ? positionWeighted / positionWeight : 0;
-        return { clicks, impressions, ctr, position };
+        return periodTotals(detailDailyData);
     }, [detailDailyData, site.data]);
 
     // Country code to emoji map
@@ -860,14 +820,14 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
             {/* Toolbar with Metric Selector and Date Range */}
             <div className="flex items-center gap-3 flex-wrap">
                 {/* Metric Toggle Buttons - Multi-select */}
-                <div className="bg-white/[0.06] rounded-lg p-1 flex items-center gap-1">
+                <div className="flex items-center gap-1">
                     {metricOptions.map((metric) => {
-                        const isActive = activeDetailMetrics.includes(metric.id);
+                        const isActive = activeMetrics.includes(metric.id);
                         const toggleMetric = () => {
-                            if (isActive && activeDetailMetrics.length > 1) {
-                                setActiveDetailMetrics(activeDetailMetrics.filter(m => m !== metric.id));
+                            if (isActive && activeMetrics.length > 1) {
+                                setActiveMetrics(activeMetrics.filter(m => m !== metric.id));
                             } else if (!isActive) {
-                                setActiveDetailMetrics([...activeDetailMetrics, metric.id]);
+                                setActiveMetrics([...activeMetrics, metric.id]);
                             }
                             // Also update selectedMetric for backward compatibility
                             if (!isActive) setSelectedMetric(metric.id);
@@ -876,10 +836,8 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
                             <button
                                 key={metric.id}
                                 onClick={toggleMetric}
-                                className={`p-2 rounded-md transition-all group relative ${isActive
-                                    ? 'bg-white/[0.1] shadow-sm ' + metric.color
-                                    : 'text-stone-500 hover:text-stone-300'
-                                    }`}
+                                className={`ui-button bulk-metric-btn group relative ${isActive ? 'active' : ''}`}
+                                aria-pressed={isActive}
                                 title={metric.label}
                             >
                                 <metric.icon className="w-4 h-4" />
@@ -1061,12 +1019,13 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
             </div>
 
             {/* Tabs */}
-            <div className="flex gap-1 p-1 bg-white/[0.06] rounded-xl w-fit">
+            <div className="ctool-seg w-fit">
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === tab.id ? 'bg-white/[0.1] text-white shadow-sm' : 'text-stone-500 hover:text-stone-300'}`}
+                        className={`ui-button ctool-seg-btn ${activeTab === tab.id ? 'active' : ''}`}
+                        aria-pressed={activeTab === tab.id}
                     >
                         {tab.label}
                     </button>
@@ -1171,16 +1130,16 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
                                                     }}
                                                 />
                                                 <Legend />
-                                                {activeDetailMetrics.includes('impressions') && (
+                                                {activeMetrics.includes('impressions') && (
                                                     <Area yAxisId="impressions" type="monotone" dataKey="impressions" stroke="#6366f1" strokeWidth={2} fill="url(#impressionsGradient)" name="Impressions" filter="url(#lineShadow)" />
                                                 )}
-                                                {activeDetailMetrics.includes('clicks') && (
+                                                {activeMetrics.includes('clicks') && (
                                                     <Area yAxisId="clicks" type="monotone" dataKey="clicks" stroke="#10b981" strokeWidth={2} fill="url(#clicksGradient)" name="Clicks" filter="url(#lineShadow)" />
                                                 )}
-                                                {activeDetailMetrics.includes('ctr') && (
+                                                {activeMetrics.includes('ctr') && (
                                                     <Line yAxisId="ctr" type="monotone" dataKey="ctr" stroke="#f59e0b" strokeWidth={2} dot={false} name="CTR (%)" filter="url(#lineShadow)" />
                                                 )}
-                                                {activeDetailMetrics.includes('position') && (
+                                                {activeMetrics.includes('position') && (
                                                     <Line yAxisId="position" type="monotone" dataKey="position" stroke="#8b5cf6" strokeWidth={2} dot={false} name="Position" filter="url(#lineShadow)" />
                                                 )}
                                             </ComposedChart>
@@ -1931,21 +1890,12 @@ const BulkAnalysisPage = () => {
             const currentRows = currentData.rows || [];
             const prevRows = prevData.rows || [];
 
-            const currentTotals = currentRows.reduce((acc, r) => ({
-                clicks: acc.clicks + (r.clicks || 0),
-                impressions: acc.impressions + (r.impressions || 0),
-                ctr: 0,
-                position: acc.position + (r.position || 0),
-                count: acc.count + 1
-            }), { clicks: 0, impressions: 0, ctr: 0, position: 0, count: 0 });
+            const currentTotals = periodTotals(currentRows);
 
             const prevTotals = prevRows.reduce((acc, r) => ({
                 clicks: acc.clicks + (r.clicks || 0),
                 impressions: acc.impressions + (r.impressions || 0)
             }), { clicks: 0, impressions: 0 });
-
-            currentTotals.ctr = currentTotals.impressions > 0 ? (currentTotals.clicks / currentTotals.impressions) * 100 : 0;
-            currentTotals.position = currentTotals.count > 0 ? currentTotals.position / currentTotals.count : 0;
 
             // Calculate trends
             const impressionsTrend = prevTotals.impressions > 0
@@ -2086,7 +2036,15 @@ const BulkAnalysisPage = () => {
         return (
             <div className="bulk-page">
                 <div className="">
-                    <SiteDetailView site={selectedSite} getValidAccessToken={getValidAccessToken} onBack={handleBack} />
+                    <SiteDetailView
+                        site={selectedSite}
+                        getValidAccessToken={getValidAccessToken}
+                        onBack={handleBack}
+                        dateRange={mainDateRange}
+                        setDateRange={setMainDateRange}
+                        activeMetrics={activeMetrics}
+                        setActiveMetrics={setActiveMetrics}
+                    />
                 </div>
             </div>
         );
