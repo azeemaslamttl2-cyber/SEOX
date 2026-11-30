@@ -1,3 +1,5 @@
+import { speedMetricStatus } from "./speedMetrics.js";
+
 const CDN_PATTERNS = [
   "cloudflare",
   "cloudfront",
@@ -24,6 +26,24 @@ export function normalizeSpeedUrl(domain, path = "") {
 
 function metricValue(lhr, key, fallback = "--") {
   return lhr?.audits?.[key]?.displayValue || fallback;
+}
+
+const CWV_AUDITS = [
+  ["LCP", "largest-contentful-paint", "Largest Contentful Paint"],
+  ["FCP", "first-contentful-paint", "First Contentful Paint"],
+  ["CLS", "cumulative-layout-shift", "Cumulative Layout Shift"],
+  ["TBT", "total-blocking-time", "Total Blocking Time"],
+  ["SI", "speed-index", "Speed Index"],
+  ["TTFB", "server-response-time", "Server Response Time"],
+];
+
+function coreWebVital(lhr, [metric, key, full], fallback) {
+  const audit = lhr?.audits?.[key];
+  const entry = { metric, value: metricValue(lhr, key, fallback), full };
+  if (Number.isFinite(audit?.numericValue)) entry.numericValue = audit.numericValue;
+  if (metric === "TTFB" && !audit?.displayValue) entry.source = "crawl";
+  const status = speedMetricStatus(entry);
+  return { ...entry, status, good: status ? status === "good" : null };
 }
 
 function scoreFromCategory(data) {
@@ -216,14 +236,9 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
   const mobileScore = scoreFromCategory(mobileData) || Math.max(0, Math.min(100, 100 - Math.round((crawlData?.loadTime || 0) / 100)));
   const desktopScore = scoreFromCategory(desktopData) || mobileScore;
 
-  const cwv = [
-    { metric: "LCP", value: metricValue(mobileLhr, "largest-contentful-paint"), full: "Largest Contentful Paint", good: getAuditScore(mobileLhr, "largest-contentful-paint") !== 0 },
-    { metric: "FCP", value: metricValue(mobileLhr, "first-contentful-paint"), full: "First Contentful Paint", good: getAuditScore(mobileLhr, "first-contentful-paint") !== 0 },
-    { metric: "CLS", value: metricValue(mobileLhr, "cumulative-layout-shift"), full: "Cumulative Layout Shift", good: getAuditScore(mobileLhr, "cumulative-layout-shift") !== 0 },
-    { metric: "TBT", value: metricValue(mobileLhr, "total-blocking-time"), full: "Total Blocking Time", good: getAuditScore(mobileLhr, "total-blocking-time") !== 0 },
-    { metric: "SI", value: metricValue(mobileLhr, "speed-index"), full: "Speed Index", good: getAuditScore(mobileLhr, "speed-index") !== 0 },
-    { metric: "TTFB", value: metricValue(mobileLhr, "server-response-time", `${crawlData?.loadTime || 0} ms`), full: "Server Response Time", good: (crawlData?.loadTime || 0) < 800 },
-  ];
+  const cwv = CWV_AUDITS.map((item) =>
+    coreWebVital(mobileLhr, item, item[0] === "TTFB" ? `${crawlData?.loadTime || 0} ms` : undefined)
+  );
 
   const sections = [
     sectionFromChecks("cache", "Caching & Compression", [

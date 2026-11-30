@@ -18,6 +18,7 @@ import {
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { csvEscape, downloadTextFile } from "../../lib/techSeoTools.js";
 import { buildSpeedResult, normalizeSpeedUrl } from "../../lib/speedTestResult.js";
+import { STATUS_META, UNMEASURED, scoreBand, speedMetricDisplay, speedMetricStatus } from "../../lib/speedMetrics.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { projectIdFor, useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
@@ -55,9 +56,7 @@ function SpeedRing({ score, size = 120 }) {
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (score / 100) * circ;
-  let color = "#10b981";
-  if (score < 50) color = "#f43f5e";
-  else if (score < 90) color = "#f59e0b";
+  const { color } = STATUS_META[scoreBand(score)];
   return (
     <div className="relative flex flex-col items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -329,16 +328,25 @@ export default function SpeedOptimization() {
         <div className="flex items-center gap-2 mb-4">
           <Activity className="h-5 w-5 text-emerald-400" />
           <span className="font-display text-base font-bold">Core Web Vitals</span>
+          <span className="text-[11px] text-white/40">Measured on mobile</span>
+          <span className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-white/50">
+            {Object.values(STATUS_META).map((item) => (
+              <span key={item.label} className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                {item.label}
+              </span>
+            ))}
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {d.cwv.slice(0, 4).map((v) => (
-            <CwvCard key={v.metric} {...v} />
+            <CwvCard key={v.metric} entry={v} estimated={d.estimated} />
           ))}
         </div>
         {d.cwv.length > 4 && (
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {d.cwv.slice(4).map((v) => (
-              <CwvCard key={v.metric} {...v} />
+              <CwvCard key={v.metric} entry={v} estimated={d.estimated} />
             ))}
           </div>
         )}
@@ -476,15 +484,16 @@ export default function SpeedOptimization() {
   );
 }
 
-function CwvCard({ metric, value, full, good }) {
+function CwvCard({ entry, estimated }) {
+  const status = STATUS_META[speedMetricStatus(entry, { estimated })] || UNMEASURED;
   return (
     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-white/50">{metric}</span>
-        <span className={`h-2.5 w-2.5 rounded-full ${good ? "bg-emerald-400" : "bg-amber-400"}`} />
+        <span className="text-xs font-bold text-white/50">{entry.metric}</span>
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: status.color }} role="img" aria-label={status.label} title={status.label} />
       </div>
-      <div className="mt-1 font-display text-xl font-bold">{value}</div>
-      <div className="text-[10px] text-white/30">{full}</div>
+      <div className="mt-1 font-display text-xl font-bold">{speedMetricDisplay(entry)}</div>
+      <div className="text-[10px] text-white/30">{entry.full}</div>
     </div>
   );
 }
