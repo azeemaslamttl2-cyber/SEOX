@@ -6,6 +6,7 @@ import { useCrawlProgress } from "../../context/CrawlContext.jsx";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 import { downloadTableCsv } from "../../lib/auditorExport.js";
+import { activeRules, matchesRules } from "../../lib/auditorAdvancedFilter.js";
 
 const FILTER_TABS = [
   { key: "all", label: "All URLs", filter: "all" },
@@ -47,6 +48,17 @@ const ADVANCED_OPERATORS = [
 ];
 
 const DEFAULT_ADVANCED_RULE = { field: "url", operator: "exists", value: "" };
+
+const TOGGLE_COLUMNS = [
+  { position: 1, label: "PR" },
+  { position: 3, label: "Organic traffic" },
+  { position: 4, label: "HTTP status code" },
+  { position: 5, label: "Content type" },
+  { position: 6, label: "Depth" },
+  { position: 7, label: "Is indexable page" },
+  { position: 8, label: "No. of all inlinks" },
+  { position: 9, label: "First found at" },
+];
 
 /* ─── Helper: classify content type label ─── */
 function classifyContentType(contentType, url) {
@@ -361,28 +373,6 @@ function advancedFieldValue(row, field) {
   }
 }
 
-function matchesAdvancedRule(row, rule) {
-  const value = advancedFieldValue(row, rule.field);
-  const raw = String(value ?? "");
-  const query = String(rule.value || "").trim();
-  const lowerRaw = raw.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-
-  if (rule.operator === "exists") return raw.trim().length > 0;
-  if (rule.operator === "not-exists") return raw.trim().length === 0;
-  if (!query) return true;
-  if (rule.operator === "contains") return lowerRaw.includes(lowerQuery);
-  if (rule.operator === "not-contains") return !lowerRaw.includes(lowerQuery);
-  if (rule.operator === "equals") return lowerRaw === lowerQuery;
-  if (rule.operator === "not-equals") return lowerRaw !== lowerQuery;
-
-  const numericValue = Number(value);
-  const numericQuery = Number(query);
-  if (!Number.isFinite(numericValue) || !Number.isFinite(numericQuery)) return true;
-  if (rule.operator === "greater-than") return numericValue > numericQuery;
-  if (rule.operator === "less-than") return numericValue < numericQuery;
-  return true;
-}
 
 function computePR(status, index, total) {
   if (status === 0 || status >= 400) return 0;
@@ -940,20 +930,13 @@ function FilterMenuDropdown({ items, activeFilter, onSelect }) {
   );
 }
 
-function AdvancedFilterPanel({
-  rule,
-  setRule,
-  logic,
-  setLogic,
-  version,
-  setVersion,
-  resultCount,
-  operator,
-  onReset,
-}) {
-  const needsValue = Boolean(operator?.needsValue);
+function AdvancedFilterPanel({ rules, setRules, logic, setLogic, resultCount, onApply, onReset }) {
+  const update = (index, patch) => setRules((current) => current.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
+  const remove = (index) =>
+    setRules((current) => (current.length > 1 ? current.filter((_, i) => i !== index) : [DEFAULT_ADVANCED_RULE]));
+  const incomplete = activeRules(rules).length < rules.length;
   return (
-    <div className="advf">
+    <form className="advf" onSubmit={(event) => { event.preventDefault(); if (!incomplete) onApply(); }}>
       <div className="advf-body">
         <div className="advf-row">
           <span className="advf-label">Match</span>
@@ -963,101 +946,78 @@ function AdvancedFilterPanel({
               { key: "or", label: "OR" },
             ].map((item) => (
               <button
+                type="button"
                 key={item.key}
                 onClick={() => setLogic(item.key)}
+                aria-pressed={logic === item.key}
                 className={`ui-button ctool-seg-btn ${logic === item.key ? "active" : ""}`}
               >
                 {item.label}
               </button>
             ))}
           </div>
+          <span className="text-xs text-white/40">{logic === "and" ? "Every rule must match" : "Any rule may match"}</span>
         </div>
 
-        <div className="advf-row advf-rule">
-          <div className="ctool-seg advf-seg">
-            {[
-              { key: "previous", label: "Previous" },
-              { key: "current", label: "Current" },
-            ].map((item) => (
-              <button
-                key={item.key}
-                onClick={() => setVersion(item.key)}
-                className={`ui-button ctool-seg-btn ${version === item.key ? "active" : ""}`}
+        {rules.map((rule, index) => {
+          const needsValue = Boolean(ADVANCED_OPERATORS.find((item) => item.key === rule.operator)?.needsValue);
+          return (
+            <div className="advf-row advf-rule" key={index}>
+              <select
+                value={rule.field}
+                onChange={(event) => update(index, { field: event.target.value })}
+                className="schema-input advf-field advf-field-lg"
+                aria-label={`Rule ${index + 1} field`}
               >
-                {item.label}
+                {ADVANCED_FIELDS.map((field) => (
+                  <option key={field.key} value={field.key}>{field.label}</option>
+                ))}
+              </select>
+              <select
+                value={rule.operator}
+                onChange={(event) => update(index, { operator: event.target.value })}
+                className="schema-input advf-field"
+                aria-label={`Rule ${index + 1} condition`}
+              >
+                {ADVANCED_OPERATORS.map((item) => (
+                  <option key={item.key} value={item.key}>{item.label}</option>
+                ))}
+              </select>
+              {needsValue && (
+                <input
+                  value={rule.value}
+                  onChange={(event) => update(index, { value: event.target.value })}
+                  placeholder="Value"
+                  className="schema-input advf-field"
+                  aria-label={`Rule ${index + 1} value`}
+                />
+              )}
+              <button type="button" onClick={() => remove(index)} className="ui-button schema-remove advf-remove" aria-label={`Remove rule ${index + 1}`}>
+                <X className="h-4 w-4" />
               </button>
-            ))}
-          </div>
-          <select
-            value={rule.field}
-            onChange={(event) => setRule((current) => ({ ...current, field: event.target.value }))}
-            className="schema-input advf-field advf-field-lg"
-          >
-            {ADVANCED_FIELDS.map((field) => (
-              <option key={field.key} value={field.key}>
-                {field.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={rule.operator}
-            onChange={(event) => {
-              const nextOperator = event.target.value;
-              const nextMeta = ADVANCED_OPERATORS.find((item) => item.key === nextOperator);
-              setRule((current) => ({
-                ...current,
-                operator: nextOperator,
-                value: nextMeta?.needsValue ? current.value : "",
-              }));
-            }}
-            className="schema-input advf-field"
-          >
-            {ADVANCED_OPERATORS.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          {needsValue && (
-            <input
-              value={rule.value}
-              onChange={(event) => setRule((current) => ({ ...current, value: event.target.value }))}
-              placeholder="Value"
-              className="schema-input advf-field"
-            />
-          )}
-          <button
-            onClick={onReset}
-            className="ui-button schema-remove advf-remove"
-            aria-label="Reset advanced rule"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+            </div>
+          );
+        })}
 
         <div className="advf-row advf-addrow">
-          <button className="ui-button ctool-tool-btn advf-add">
+          <button type="button" onClick={() => setRules((current) => [...current, { ...DEFAULT_ADVANCED_RULE, operator: "contains" }])} className="ui-button ctool-tool-btn advf-add">
             <Plus className="h-3.5 w-3.5" /> Rule
-          </button>
-          <button className="ui-button ctool-tool-btn advf-add">
-            <Plus className="h-3.5 w-3.5" /> Group
           </button>
         </div>
       </div>
 
       <div className="advf-foot">
-        <button
-          disabled={needsValue && !String(rule.value || "").trim()}
-          className="ui-button ui-button-primary advf-apply"
-        >
+        <button type="button" onClick={onApply} disabled={incomplete} className="ui-button ui-button-primary advf-apply">
           Apply
         </button>
-        <span className="advf-count">{Number(resultCount || 0).toLocaleString()} results matching</span>
-        <button onClick={onReset} className="schema-addlink">
+        <span className="advf-count">
+          {incomplete ? "Enter a value to apply this rule" : `${Number(resultCount || 0).toLocaleString()} results matching`}
+        </span>
+        <button type="button" onClick={onReset} className="schema-addlink">
           Reset
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -1072,8 +1032,11 @@ export default function PageExplorer() {
   const [openMenu, setOpenMenu] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedLogic, setAdvancedLogic] = useState("and");
-  const [advancedVersion, setAdvancedVersion] = useState("current");
-  const [advancedRule, setAdvancedRule] = useState(DEFAULT_ADVANCED_RULE);
+  const [advancedRules, setAdvancedRules] = useState([DEFAULT_ADVANCED_RULE]); // what the form shows
+  const [applied, setApplied] = useState({ rules: [], logic: "and" }); // what filters the table
+  const [resultView, setResultView] = useState("all");
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [hiddenColumns, setHiddenColumns] = useState([]);
   const [titleOverrides, setTitleOverrides] = useState({});
   const { project } = useAuditData();
   const { stats } = useCrawlProgress();
@@ -1090,24 +1053,27 @@ export default function PageExplorer() {
   const rowsByUrl = useMemo(() => new Map(urls.map((row) => [row.url, row])), [urls]);
   const filterMenus = useMemo(() => buildFilterMenus(urls, auditIssues), [urls, auditIssues]);
   const currentSearchScope = SEARCH_SCOPES.find((scope) => scope.key === searchScope) || SEARCH_SCOPES[0];
-  const activeAdvancedOperator = ADVANCED_OPERATORS.find((operator) => operator.key === advancedRule.operator) || ADVANCED_OPERATORS[0];
 
-  // Apply search filter
-  const filteredUrls = useMemo(() => {
-    let filterMatched = urls.filter((u) => matchesExplorerFilter(u, urlFilter, rowsByUrl));
-    if (advancedOpen) {
-      filterMatched = filterMatched.filter((u) => matchesAdvancedRule(u, advancedRule));
-    }
+  // The tab filter and the search box; the advanced rules apply on top.
+  const baseUrls = useMemo(() => {
+    const filterMatched = urls.filter((u) => matchesExplorerFilter(u, urlFilter, rowsByUrl));
     if (!deferredSearchQuery.trim()) return filterMatched;
     const q = deferredSearchQuery.toLowerCase();
-    return filterMatched.filter(
-      (u) => rowSearchHaystack(u, searchScope).toLowerCase().includes(q)
-    );
-  }, [urls, deferredSearchQuery, urlFilter, rowsByUrl, searchScope, advancedOpen, advancedRule]);
+    return filterMatched.filter((u) => rowSearchHaystack(u, searchScope).toLowerCase().includes(q));
+  }, [urls, deferredSearchQuery, urlFilter, rowsByUrl, searchScope]);
+
+  const filteredUrls = useMemo(
+    () => baseUrls.filter((u) => matchesRules(u, applied.rules, applied.logic, advancedFieldValue)),
+    [baseUrls, applied]
+  );
+  const previewCount = useMemo(
+    () => (advancedOpen ? baseUrls.filter((u) => matchesRules(u, advancedRules, advancedLogic, advancedFieldValue)).length : 0),
+    [advancedOpen, baseUrls, advancedRules, advancedLogic]
+  );
 
   const { pageRows, offset, pagerProps } = useClientPagination(
     filteredUrls,
-    JSON.stringify([deferredSearchQuery, filter, urlFilter, searchScope, advancedOpen, advancedRule])
+    JSON.stringify([deferredSearchQuery, filter, urlFilter, searchScope, applied])
   );
 
   useEffect(() => {
@@ -1162,10 +1128,11 @@ export default function PageExplorer() {
     };
   }, [urls, titleOverrides]);
 
+  // "Lost" needs a comparison with an earlier crawl, which is not recorded: the tabs say so instead of showing 0.
   const resultTabs = [
-    { label: "All filter results", count: totalCount, active: true },
-    { label: "Lost from filter results", count: 0 },
-    { label: "Lost", count: 0 },
+    { key: "all", label: "All filter results", count: totalCount },
+    { key: "lostFilter", label: "Lost from filter results", count: "–" },
+    { key: "lost", label: "Lost", count: "–" },
   ];
 
   return (
@@ -1268,22 +1235,20 @@ export default function PageExplorer() {
               advancedOpen ? "border-brand-500/40 bg-brand-500/20 text-brand-100" : "border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/[0.08]"
             }`}
           >
-            Advanced filter <ChevronDown className={`h-3 w-3 transition ${advancedOpen ? "rotate-180" : ""}`} />
+            Advanced filter{applied.rules.length ? ` (${applied.rules.length})` : ""} <ChevronDown className={`h-3 w-3 transition ${advancedOpen ? "rotate-180" : ""}`} />
           </button>
         </div>
       </div>
 
       {advancedOpen && (
         <AdvancedFilterPanel
-          rule={advancedRule}
-          setRule={setAdvancedRule}
+          rules={advancedRules}
+          setRules={setAdvancedRules}
           logic={advancedLogic}
           setLogic={setAdvancedLogic}
-          version={advancedVersion}
-          setVersion={setAdvancedVersion}
-          resultCount={filteredUrls.length}
-          operator={activeAdvancedOperator}
-          onReset={() => setAdvancedRule(DEFAULT_ADVANCED_RULE)}
+          resultCount={previewCount}
+          onApply={() => { setApplied({ rules: activeRules(advancedRules), logic: advancedLogic }); setResultView("all"); }}
+          onReset={() => { setAdvancedRules([DEFAULT_ADVANCED_RULE]); setAdvancedLogic("and"); setApplied({ rules: [], logic: "and" }); }}
         />
       )}
 
@@ -1297,39 +1262,71 @@ export default function PageExplorer() {
         </summary>
       </details>
 
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
+      <div className="rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {resultTabs.map((t) => (
-              <button
-                key={t.label}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  t.active ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"
-                }`}
-              >
-                {t.label}
-                <span className={`rounded px-1.5 py-0.5 text-[10px] ${t.active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{t.count}</span>
-              </button>
-            ))}
+            {resultTabs.map((t) => {
+              const active = resultView === t.key;
+              return (
+                <button
+                  type="button"
+                  key={t.key}
+                  onClick={() => setResultView(t.key)}
+                  aria-pressed={active}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    active ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "bg-white/[0.04] text-white/55 hover:bg-white/[0.08]"
+                  }`}
+                >
+                  {t.label}
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] ${active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{t.count}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              <Plus className="h-3.5 w-3.5" /> Patches <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              Changes: Don't show <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              <Columns3 className="h-3.5 w-3.5" /> Columns
-            </button>
-            <button type="button" onClick={() => downloadTableCsv(`${project?.domain || project?.name || "site"}-pages`, PAGE_COLUMNS(titleOverrides), filteredUrls)} disabled={!filteredUrls.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setColumnsOpen((open) => !open)}
+                aria-expanded={columnsOpen}
+                className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]"
+              >
+                <Columns3 className="h-3.5 w-3.5" /> Columns{hiddenColumns.length ? ` (${TOGGLE_COLUMNS.length + 1 - hiddenColumns.length})` : ""}
+              </button>
+              {columnsOpen && (
+                <div className="pe-menu pe-menu-right" role="group" aria-label="Show columns">
+                  {TOGGLE_COLUMNS.map((column) => (
+                    <label key={column.position} className="pe-menu-item flex cursor-pointer items-center gap-2" style={{ justifyContent: "flex-start" }}>
+                      <input
+                        type="checkbox"
+                        checked={!hiddenColumns.includes(column.position)}
+                        onChange={() => setHiddenColumns((current) =>
+                          current.includes(column.position) ? current.filter((c) => c !== column.position) : [...current, column.position]
+                        )}
+                      />
+                      {column.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" onClick={() => downloadTableCsv(`${project?.domain || project?.name || "site"}-pages`, PAGE_COLUMNS(titleOverrides), filteredUrls)} disabled={resultView !== "all" || !filteredUrls.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-sm">
+        {hiddenColumns.length > 0 && (
+          <style>{hiddenColumns.map((n) => `.pe-results th:nth-child(${n}), .pe-results td:nth-child(${n}):not([colspan]) { display: none; }`).join("\n")}</style>
+        )}
+        {resultView !== "all" && (
+          <div className="px-4 py-14 text-center" role="status">
+            <p className="text-sm font-semibold text-white/60">Lost URLs are not available yet</p>
+            <p className="mt-1 text-xs text-white/40">Finding lost URLs means comparing with an earlier crawl, and earlier crawls are not kept.</p>
+          </div>
+        )}
+        <div className="overflow-x-auto" hidden={resultView !== "all"}>
+          <table className="pe-results w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wider text-white/40">
                 <th className="px-3 py-3 font-medium">PR&nbsp;▾</th>
@@ -1401,7 +1398,7 @@ export default function PageExplorer() {
           </table>
         </div>
 
-        <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
+        {resultView === "all" && <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />}
       </div>
       {selectedUrl && <InlinksPanel page={selectedUrl} onClose={() => setSelectedUrl(null)} />}
     </div>
