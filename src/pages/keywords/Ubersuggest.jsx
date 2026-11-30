@@ -21,7 +21,6 @@ import {
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
-import GscKeywordsPanel from "../../components/keywords/GscKeywordsPanel.jsx";
 
 const categoryIcons = {
   questions: MessageCircleQuestion,
@@ -210,8 +209,6 @@ export default function Ubersuggest() {
           </div>
         </div>
       </div>
-
-      <GscKeywordsPanel projectId={projectId} compact onUseKeyword={(value) => setQuery(value)} />
 
       <div className="ub-controls">
         <div className="ub-field">

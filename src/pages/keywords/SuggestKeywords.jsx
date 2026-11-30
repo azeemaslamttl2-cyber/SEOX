@@ -19,8 +19,9 @@ import {
   uniqueKeywords,
 } from "../../lib/keywordTools.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
-import GscKeywordsPanel, { InGscBadge } from "../../components/keywords/GscKeywordsPanel.jsx";
+import { InGscBadge } from "../../components/keywords/GscKeywordsPanel.jsx";
 import { matchGscKeywords, normalizeKeyword } from "../../lib/gscKeywordMatch.js";
+import { fetchKeywords } from "../../lib/keywordIntelApi.js";
 
 export default function SuggestKeywords() {
   const [keyword, setKeyword] = useState("");
@@ -39,6 +40,17 @@ export default function SuggestKeywords() {
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const generateStartedRef = useRef(false);
+
+  // Search Console rows only mark which suggestions the site already appears for; a failure just hides the marks.
+  useEffect(() => {
+    setGscRows([]);
+    if (!projectId) return undefined;
+    const controller = new AbortController();
+    fetchKeywords("all", { projectId, scope: "gsc", sort: "impressions", limit: 100, signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setGscRows(Array.isArray(data?.rows) ? data.rows : []); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [projectId]);
 
   // Opening the page, or switching project in the top bar, restores that
   // project's last saved suggestions from the database (or clears the page).
@@ -169,12 +181,6 @@ export default function SuggestKeywords() {
           </div>
         </div>
       </div>
-
-      <GscKeywordsPanel
-        projectId={projectId}
-        onRowsLoaded={setGscRows}
-        onUseKeyword={(value) => setKeyword(value)}
-      />
 
       <div className="kw-panel">
         <div className="kw-fields kw-fields-2">
