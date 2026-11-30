@@ -5,6 +5,7 @@ import { useAuditData } from "../../hooks/useAuditData.js";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
 
 const FILTER_TABS = [
   { key: "all", label: "All URLs", filter: "all" },
@@ -391,6 +392,26 @@ function computePR(status, index, total) {
 }
 
 /* ─── Build Page Explorer rows from real crawl data ─── */
+// Only measured values: the table's PR and organic-traffic cells are not real measurements and are left out.
+const PAGE_COLUMNS = (titleOverrides) => [
+  ["URL", (u) => u.url],
+  ["Title", (u) => titleOverrides[u.url] || u.title],
+  ["HTTP status code", (u) => u.status || "ERR"],
+  ["Content type", (u) => u.ct],
+  ["Depth", (u) => u.depth],
+  ["Is indexable page", (u) => (u.indexable ? "Yes" : "No")],
+  ["No. of all inlinks", (u) => u.inlinks],
+  ["First found at", (u) => (u.time ? new Date(u.time).toISOString() : "")],
+];
+
+const PANEL_COLUMNS = [
+  ["URL", (link) => link.url],
+  ["HTTP status code", (link) => link.status],
+  ["Anchor", (link) => link.anchor],
+  ["Link type", (link) => link.type],
+  ["Follow", (link) => (link.dofollow === false ? "nofollow" : "dofollow")],
+];
+
 function buildPageRows(latestUrls, auditIssues) {
   const noindexUrls = new Set();
   const noindexIssue = auditIssues?.["noindex-page"];
@@ -1301,7 +1322,7 @@ export default function PageExplorer() {
             <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
               <Columns3 className="h-3.5 w-3.5" /> Columns
             </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <button type="button" onClick={() => downloadTableCsv(`${project?.domain || project?.name || "site"}-pages`, PAGE_COLUMNS(titleOverrides), filteredUrls)} disabled={!filteredUrls.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
@@ -1455,7 +1476,7 @@ function InlinksPanel({ page, onClose }) {
               </a>
             </div>
             <div className="flex items-center gap-2">
-              <button className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/[0.08]">
+              <button type="button" onClick={() => downloadTableCsv(`${page.title || "page"}-links`, PANEL_COLUMNS, filteredLinks)} disabled={!filteredLinks.length} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/80 hover:bg-white/[0.08]">
                 <Download className="h-3.5 w-3.5" /> Export
               </button>
               <button onClick={onClose} className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white">

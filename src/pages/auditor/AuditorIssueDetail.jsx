@@ -15,6 +15,7 @@ import { useAuditData } from "../../hooks/useAuditData.js";
 import JiraIssuePanel from "../../components/auditor/JiraIssuePanel.jsx";
 import { buildAuditorFinding } from "../../lib/jiraFindings.js";
 import { getIssueGuidance } from "../../lib/issueGuidance.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
 
 const filterTabs = [
   "All URLs",
@@ -25,6 +26,13 @@ const filterTabs = [
   "Redirects",
   "Indexability",
   "Sitemaps",
+];
+
+const AFFECTED_COLUMNS = [
+  ["URL", (u) => u.url],
+  ["Title", (u) => pageLabelForRow(u)],
+  ["HTTP status code", (u) => u.status],
+  ["Is indexable page", (u) => (u.indexable === undefined ? "" : u.indexable ? "Yes" : "No")],
 ];
 
 export default function AuditorIssueDetail() {
@@ -173,7 +181,7 @@ export default function AuditorIssueDetail() {
             <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
               <Columns3 className="h-3.5 w-3.5" /> Columns
             </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <button type="button" onClick={() => downloadTableCsv(`${data.slug || "issue"}-urls`, AFFECTED_COLUMNS, data.urls)} disabled={!data.urls.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>

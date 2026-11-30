@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronDown, Copy, Download, HelpCircle, Link2, Netw
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
 
 /* ─── Seed-based deterministic random ─── */
 function seededRng(seed) {
@@ -611,6 +612,16 @@ function buildOpportunities(pages) {
   }
 }
 
+// The score columns on screen are formula estimates, not measurements, so the file holds only crawl findings.
+const OPPORTUNITY_COLUMNS = [
+  ["Source page", (r) => r.source],
+  ["Target page", (r) => r.target],
+  ["Keyword", (r) => r.keyword],
+  ["Anchor", (r) => r.anchor],
+  ["Context", (r) => r.context],
+  ["Reason", (r) => r.reason],
+];
+
 export default function InternalLinks() {
   const { stats } = useCrawlProgress();
 
@@ -705,7 +716,7 @@ export default function InternalLinks() {
             <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
               <span className="h-3.5 w-3.5 text-center">≡</span> Columns
             </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <button type="button" onClick={() => downloadTableCsv("internal-link-opportunities", OPPORTUNITY_COLUMNS, filteredRows)} disabled={!filteredRows.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>

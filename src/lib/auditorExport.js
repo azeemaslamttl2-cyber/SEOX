@@ -66,6 +66,18 @@ function spreadsheetCsv(headers, rows) {
   return `\uFEFF${rowsToCsv(headers, safe)}`;
 }
 
+/** CSV of any table: columns are [header, row => value] pairs. */
+export function tableCsv(columns, rows) {
+  return spreadsheetCsv(
+    columns.map(([header]) => header),
+    rows.map((row) => Object.fromEntries(columns.map(([header, value]) => [header, value(row) ?? ""])))
+  );
+}
+
+export function downloadTableCsv(name, columns, rows) {
+  if (rows.length) downloadTextFile(`${slugForFilename(name)}.csv`, tableCsv(columns, rows));
+}
+
 /** The CSV text of every issue and affected URL, or "" when there is nothing to export. */
 export function issuesCsv(categories) {
   const rows = issueExportRows(categories);

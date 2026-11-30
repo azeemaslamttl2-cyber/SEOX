@@ -4,6 +4,7 @@ import { ChevronDown, Columns3, Download, HelpCircle, Link2, Plus, Search, X } f
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
 
 const FILTER_TABS = [
   { id: "all", label: "All links", filter: "all" },
@@ -796,6 +797,18 @@ function AdvancedFilterPanel({ rule, setRule, resultCount, operator, onReset }) 
   );
 }
 
+const LINK_COLUMNS = [
+  ["Link type", (l) => l.type],
+  ["Is nofollow", (l) => (l.nofollow ? "Yes" : "No")],
+  ["Source URL", (l) => l.source],
+  ["Source HTTP status code", (l) => l.sStatus],
+  ["Target URL", (l) => l.target],
+  ["Target HTTP status code", (l) => l.tStatus ?? "Not crawled"],
+  ["Target no-crawl reason", (l) => l.noCrawl],
+  ["Anchor", (l) => l.anchor],
+  ["Image type", (l) => l.img],
+];
+
 export default function LinkExplorer() {
   const [searchParams] = useSearchParams();
   const urlFilter = searchParams.get("filter") || "all";
@@ -1021,7 +1034,7 @@ export default function LinkExplorer() {
             <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
               <Columns3 className="h-3.5 w-3.5" /> Columns
             </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <button type="button" onClick={() => downloadTableCsv("link-explorer", LINK_COLUMNS, filteredLinks)} disabled={!filteredLinks.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
