@@ -61,6 +61,7 @@ const groups = {
     sections: [
       {
         label: "Knowledge Base",
+        hidden: true, // hidden from the menu on request; remove to show it again
         items: [
           { label: "Resources", to: "/semantic-seo/resources", icon: FileText },
           { label: "AI Agents", to: "/semantic-seo/ai-agents", icon: Bot },
@@ -165,7 +166,7 @@ export default function FeatureGroupLayout({ group }) {
       <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block no-scrollbar">
         <nav className="space-y-5">
           {filterNav(config.sections, canRoute).map((section) => (
-            <div key={section.label}>
+            <div key={section.label} style={section.hidden ? { display: "none" } : undefined}>
               <h4 className="flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">
                 <GroupIcon className="h-3.5 w-3.5" />
                 {section.label}
