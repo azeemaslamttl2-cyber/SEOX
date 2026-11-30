@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyModuleCards,
+  checkRobots,
   createEmptyProjectToolChecks,
   loadModuleCards,
   loadProjectToolChecks,
@@ -81,6 +82,50 @@ export function useProjectToolChecks(project, user) {
     window.addEventListener("seox:audit-synced", onSynced);
     return () => window.removeEventListener("seox:audit-synced", onSynced);
   }, [project, projectKey]);
+
+  // A module page open in another tab can save a new result: pick it up as soon as this tab is looked at again.
+  useEffect(() => {
+    if (!userId || !project?.id) return undefined;
+    let cancelled = false;
+    const refresh = async () => {
+      if (document.visibilityState === "hidden") return;
+      const cards = await loadModuleCards(userId, project).catch(() => ({}));
+      const current = loadProjectToolChecks(project);
+      if (cancelled || !current) return;
+      const merged = applyModuleCards(current, cards);
+      if (merged === current) return;
+      saveProjectToolChecks(project, merged);
+      setChecks(merged);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [project, userId]);
+
+  // Older dashboard records hold a Robots score that no Robots.txt analysis stands behind. Replace it with the real
+  // analysis (the saved one, or a new one that the Robots page then shows too).
+  const robotsCheckedRef = useRef("");
+  useEffect(() => {
+    const robots = checks?.tools?.robots;
+    if (!userId || !project?.id || hydratedKey !== `${userId}:${projectKey}`) return;
+    if (checks?.status === "running" || robots?.status !== "complete" || robots.source === "module") return;
+    if (robotsCheckedRef.current === hydratedKey) return;
+    robotsCheckedRef.current = hydratedKey;
+    checkRobots(project, checks.projectUrl, userId)
+      .then((card) => {
+        const current = loadProjectToolChecks(project) || checks;
+        const merged = applyModuleCards(current, { robots: card });
+        saveProjectToolChecks(project, merged);
+        setChecks((shown) => (shown?.projectUrl === merged.projectUrl ? merged : shown));
+      })
+      .catch(() => {
+        // robots.txt could not be fetched: the card keeps what it had until the next visit
+      });
+  }, [checks, hydratedKey, project, projectKey, userId]);
 
   // A scheduled speed test saves on the server: refresh the Speed card when the stored report changes.
   const speedSeenRef = useRef("");

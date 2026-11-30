@@ -11,7 +11,8 @@ import {
 } from "./techSeoTools.js";
 import { fetchCrawlTarget } from "./siteCrawler.js";
 import { fetchProjectGscPerformance } from "./gscPerformance.js";
-import { loadToolResult, loadToolResults } from "./projectsApi.js";
+import { loadToolResult, loadToolResults, saveToolResult } from "./projectsApi.js";
+import { analyzeRobots } from "./robotsAnalysis.js";
 import { getSessionToken } from "./authSession.js";
 
 const STORAGE_PREFIX = "seox.projectToolChecks.";
@@ -249,21 +250,29 @@ function runSemantic(snapshot) {
   return toolResult(score, `${formatNumber(words)} words, ${headings.length} headings`, failed.length ? `Needs: ${failed.slice(0, 4).join(", ")}` : "Semantic structure looks healthy.");
 }
 
-async function runRobots(projectUrl) {
-  const robotsUrl = new URL("/robots.txt", new URL(projectUrl).origin).toString();
-  const text = await fetchText(robotsUrl);
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const hasUserAgent = /^user-agent:/im.test(text);
-  const hasSitemap = /^sitemap:/im.test(text);
-  const blocksAll = /user-agent:\s*\*[\s\S]*?disallow:\s*\/\s*(?:#.*)?$/im.test(text);
-  const checks = [
-    { pass: lines.length > 0, label: "robots.txt accessible" },
-    { pass: hasUserAgent, label: "User-agent directives" },
-    { pass: hasSitemap, label: "Sitemap declared" },
-    { pass: !blocksAll, label: "Site not fully blocked" },
-  ];
-  const score = scoreFromChecks(checks);
-  return toolResult(score, hasSitemap ? "robots.txt found with sitemap" : "robots.txt found", blocksAll ? "Robots.txt appears to block all crawlers." : `${lines.length} directive lines found.`);
+/**
+ * The dashboard's Robots card when the project has no card yet: the saved analysis if there is one, otherwise the same
+ * analysis the Robots.txt Analyzer page runs, saved so that page shows it too. Never writes when the saved copy could
+ * not be read. deps are for tests.
+ */
+export async function checkRobots(project, projectUrl, userId, deps = {}) {
+  const { load = loadToolResult, save = saveToolResult, analyze = analyzeRobots } = deps;
+  const target = userId && project?.id ? { projectId: project.id, toolKey: "robots" } : null;
+  let nothingSaved = false;
+  if (target) {
+    try {
+      const stored = await load(userId, target);
+      const card = cardFromModuleResult("robots", stored);
+      if (card) return card;
+      nothingSaved = !stored;
+    } catch {
+      // unknown whether something is saved: show a fresh analysis, but do not store it
+    }
+  }
+  const syncedAt = new Date().toISOString();
+  const result = { ...(await analyze(projectUrl)), syncedAt };
+  if (nothingSaved) await save(userId, { ...target, projectUrl, result }).catch(() => {});
+  return cardFromModuleResult("robots", result, syncedAt);
 }
 
 function runCrawlOptimization(snapshot) {
@@ -449,7 +458,7 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
 
   await Promise.allSettled([
     snapshotTrack,
-    runTool("robots", () => runRobots(projectUrl)),
+    runTool("robots", () => checkRobots(project, projectUrl, userId)),
     runTool("duplicate", () => runDuplicate(projectUrl)),
     runTool("gsc", () => runGsc(projectUrl, userId)),
     runTool("speed", () => runSpeed(project, projectUrl, userId)),
