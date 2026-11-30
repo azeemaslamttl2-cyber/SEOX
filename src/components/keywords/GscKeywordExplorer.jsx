@@ -22,7 +22,8 @@ import { useGscKeywordData } from "../../hooks/useGscKeywordData.js";
 import { useSyncedKeywordProjectSite } from "../../hooks/useSyncedKeywordProjectSite.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useSavedKeywordAnalysis } from "../../hooks/useSavedKeywordAnalysis.js";
-import KeywordPagination from "./KeywordPagination.jsx";
+import Pager from "../Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 import {
   buildKeywordRows,
   downloadCsv,
@@ -84,7 +85,6 @@ export default function GscKeywordExplorer({ kind }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [sortField, setSortField] = useState("clicks");
   const [sortDirection, setSortDirection] = useState("desc");
-  const [page, setPage] = useState(1);
 
   const persistKeywordSnapshot = useCallback(
     async ({ current, previous, selectedSite, currentStart, currentEnd, previousStart, previousEnd }) => {
@@ -174,16 +174,7 @@ export default function GscKeywordExplorer({ kind }) {
         return (Number(a[sortField] || 0) - Number(b[sortField] || 0)) * direction;
       });
   }, [rows, searchTerm, sortDirection, sortField]);
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / 20));
-  const visibleRows = filteredRows.slice((page - 1) * 20, page * 20);
-
-  useEffect(() => {
-    setPage(1);
-  }, [projectId, kind, searchTerm, sortField, sortDirection]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  const { pageRows: visibleRows, pagerProps } = useClientPagination(filteredRows, `${projectId}|${kind}|${searchTerm}|${sortField}|${sortDirection}`);
   const totals = useMemo(
     () => ({
       clicks: rows.reduce((sum, row) => sum + row.clicks, 0),
@@ -420,7 +411,7 @@ export default function GscKeywordExplorer({ kind }) {
             <p className="mt-3 text-sm text-white/25">{gsc.currentRows.length || gsc.previousRows.length ? config.empty : "Connect a property and apply a date range to load keyword data."}</p>
           </div>
         )}
-        <KeywordPagination page={page} setPage={setPage} totalPages={totalPages} total={filteredRows.length} />
+        <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />
       </div>
     </div>
   );

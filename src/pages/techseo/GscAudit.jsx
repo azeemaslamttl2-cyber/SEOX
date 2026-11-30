@@ -6,8 +6,6 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
-  ChevronRight,
   Search,
   TrendingUp,
   Target,
@@ -22,6 +20,8 @@ import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { restoreGscSession } from "../../lib/gscSession.js";
 import { csvEscape, downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
 import { findMatchingSiteForProject, runGscAudit } from "../../lib/gscAuditCore.js";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const RANGE_OPTIONS = [7, 28, 90];
 const EMPTY_GSC_AUDIT_DATA = {
@@ -447,12 +447,8 @@ function TopList({ title, icon, rows }) {
   );
 }
 
-const INSIGHT_PAGE_SIZE = 10;
-
 function InsightCard({ icon, title, subtitle, badge, badgeColor, open, toggle, rows, type }) {
-  const [page, setPage] = useState(0);
-  const totalPages = Math.max(1, Math.ceil(rows.length / INSIGHT_PAGE_SIZE));
-  const pagedRows = rows.slice(page * INSIGHT_PAGE_SIZE, (page + 1) * INSIGHT_PAGE_SIZE);
+  const { pageRows, offset, pagerProps } = useClientPagination(rows, title);
 
   return (
     <div className="mt-3 overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
@@ -473,27 +469,8 @@ function InsightCard({ icon, title, subtitle, badge, badgeColor, open, toggle, r
         <div className="border-t border-white/[0.04] px-5 py-4">
           {rows.length ? (
             <>
-              {pagedRows.map((row, i) => <InsightRow key={page * INSIGHT_PAGE_SIZE + i} row={row} type={type} />)}
-              {totalPages > 1 && (
-                <div className="mt-4 flex items-center justify-between">
-                  <span className="text-[11px] text-white/30">
-                    Showing {page * INSIGHT_PAGE_SIZE + 1}–{Math.min((page + 1) * INSIGHT_PAGE_SIZE, rows.length)} of {rows.length}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent">
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                    {Array.from({ length: totalPages }, (_, i) => (
-                      <button key={i} onClick={() => setPage(i)} className={`min-w-[28px] rounded-lg px-1.5 py-1 text-[11px] font-bold transition ${i === page ? "bg-brand-500/20 text-brand-300" : "text-white/40 hover:bg-white/[0.06]"}`}>
-                        {i + 1}
-                      </button>
-                    ))}
-                    <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent">
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              {pageRows.map((row, i) => <InsightRow key={offset + i} row={row} type={type} />)}
+              <Pager {...pagerProps} className="mt-4" />
             </>
           ) : <p className="text-xs text-white/30">No rows in this group for the loaded date range.</p>}
         </div>

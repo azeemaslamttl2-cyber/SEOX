@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   toSqlUtc, fromSqlUtc, backoffMinutes, getSyncSettings, saveSyncSettings,
   claimDueProjects, claimProjectNow, releaseLease, extendLease, createRun, finishRun,
-  createSourceRun, finishSourceRun, listRuns, listOverview, listLatestSources, setPaused, mergeSyncSettings,
+  createSourceRun, finishSourceRun, listRuns, listOverview, countOverview, listLatestSources, setPaused, mergeSyncSettings,
   getModuleSchedules, ensureModuleSchedules, recordModuleRun, releaseModuleLease,
   __resetSyncSchemaMemoForTests
 } from '../functions/_lib/sync-store.js';
@@ -644,4 +644,18 @@ test('source scan: every sync-*.js join against user_projects/users on a string 
       }
     }
   }
+});
+
+test('countOverview applies the same filters as listOverview and returns a number', async () => {
+  const calls = [];
+  const db = {
+    query: async () => [],
+    queryOne: async (sql, params) => { calls.push({ sql: sql.replace(/\s+/g, ' '), params }); return { n: '73' }; },
+    insert: async () => ({}), update: async () => ({})
+  };
+  assert.equal(await countOverview(4, { status: 'failed', automation: 'on' }, db), 73);
+  const call = calls.at(-1);
+  assert.match(call.sql, /SELECT COUNT\(\*\) AS n FROM project_sync_settings s .*WHERE s\.user_id = \? AND r\.status = \? AND s\.enabled = \?/);
+  assert.doesNotMatch(call.sql, /LIMIT \d+ OFFSET/);
+  assert.deepEqual(call.params, [4, 'failed', 1]);
 });

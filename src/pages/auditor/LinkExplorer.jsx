@@ -2,6 +2,8 @@ import { useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronDown, Code2, Columns3, Download, HelpCircle, Link2, Plus, Search, X } from "lucide-react";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const FILTER_TABS = [
   { id: "all", label: "All links", filter: "all" },
@@ -43,7 +45,6 @@ const ADVANCED_OPERATORS = [
 ];
 
 const DEFAULT_ADVANCED_RULE = { field: "source", operator: "exists", value: "" };
-const PAGE_SIZE = 50;
 
 function itemUrl(item) {
   return typeof item === "string" ? item : item?.url || "";
@@ -813,11 +814,9 @@ export default function LinkExplorer() {
   const [advancedRule, setAdvancedRule] = useState(DEFAULT_ADVANCED_RULE);
   const [chartVisible, setChartVisible] = useState(true);
   const [resultTab, setResultTab] = useState("all");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setActiveFilter(urlFilter);
-    setVisibleCount(PAGE_SIZE);
   }, [urlFilter]);
 
   // Build all links/resources from real crawl data
@@ -833,10 +832,14 @@ export default function LinkExplorer() {
     [allLinks, activeFilter, searchQuery, searchScope, advancedOpen, advancedRule]
   );
 
+  const { pageRows, pagerProps } = useClientPagination(
+    filteredLinks,
+    JSON.stringify([activeFilter, searchQuery, searchScope, advancedOpen, advancedRule])
+  );
+
   const applyFilter = (item) => {
     setActiveFilter(item.filter || "all");
     setOpenMenu(null);
-    setVisibleCount(PAGE_SIZE);
   };
 
   // Crawl history bar data from the active crawl session.
@@ -899,7 +902,7 @@ export default function LinkExplorer() {
             <input
               placeholder="Word or phrase"
               value={searchQuery}
-              onChange={(e) => { setSearchQuery(e.target.value); setVisibleCount(PAGE_SIZE); }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               className="w-32 bg-transparent placeholder:text-white/30 focus:outline-none"
             />
           </div>
@@ -918,7 +921,6 @@ export default function LinkExplorer() {
                     onClick={() => {
                       setSearchScope(scope.key);
                       setOpenMenu(null);
-                      setVisibleCount(PAGE_SIZE);
                     }}
                     className={`pe-menu-item ${searchScope === scope.key ? "active" : ""}`}
                   >
@@ -945,16 +947,10 @@ export default function LinkExplorer() {
       {advancedOpen && (
         <AdvancedFilterPanel
           rule={advancedRule}
-          setRule={(next) => {
-            setAdvancedRule(next);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          setRule={setAdvancedRule}
           resultCount={filteredLinks.length}
           operator={activeAdvancedOperator}
-          onReset={() => {
-            setAdvancedRule(DEFAULT_ADVANCED_RULE);
-            setVisibleCount(PAGE_SIZE);
-          }}
+          onReset={() => setAdvancedRule(DEFAULT_ADVANCED_RULE)}
         />
       )}
 
@@ -1057,7 +1053,7 @@ export default function LinkExplorer() {
                   </td>
                 </tr>
               ) : (
-                filteredLinks.slice(0, visibleCount).map((l, i) => (
+                pageRows.map((l, i) => (
                   <tr key={i} className="border-b border-white/[0.04] hover:bg-white/[0.025]">
                     <td className="px-3 py-3 text-white">{l.type}</td>
                     <td className="px-3 py-3 text-white/70">{l.nofollow ? "Yes" : "No"}</td>
@@ -1081,30 +1077,7 @@ export default function LinkExplorer() {
           </table>
         </div>
 
-        {/* Show more footer */}
-        {filteredLinks.length > 0 && (
-          <div className="flex flex-col items-center gap-2 border-t border-white/10 py-4">
-            {visibleCount < filteredLinks.length && (
-              <button
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="text-sm font-semibold text-brand-300 hover:underline"
-              >
-                Show more
-              </button>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (Math.min(visibleCount, filteredLinks.length) / filteredLinks.length) * 100)}%` }}
-                />
-              </div>
-              <span className="text-xs text-white/40">
-                Showing {Math.min(visibleCount, filteredLinks.length).toLocaleString()} of {filteredLinks.length.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        )}
+        <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
       </div>
     </div>
   );

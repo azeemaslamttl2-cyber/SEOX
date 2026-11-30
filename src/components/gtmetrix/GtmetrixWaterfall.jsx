@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Card, Empty } from "./ui.jsx";
 import { gtmetrixApi } from "../../lib/gtmetrixApi.js";
 import { RESOURCE_COLORS, formatBytes, formatMs, shortUrl } from "../../lib/gtmetrixFormat.js";
+import Pager from "../Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const TYPES = ["all", "document", "stylesheet", "script", "image", "font", "media", "other"];
 const PHASES = [
@@ -18,6 +20,7 @@ export default function GtmetrixWaterfall({ reportId, hasHar = true }) {
   const [type, setType] = useState("all");
   const [sort, setSort] = useState("seq");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -28,15 +31,14 @@ export default function GtmetrixWaterfall({ reportId, hasHar = true }) {
     let live = true;
     setLoading(true);
     setError("");
-    gtmetrixApi.report(reportId, { type: type === "all" ? "" : type, sort, page })
+    gtmetrixApi.report(reportId, { type: type === "all" ? "" : type, sort, page, pageSize })
       .then((res) => { if (live) setData(res.waterfall); })
       .catch((e) => { if (live) setError(e.message); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [reportId, type, sort, page]);
+  }, [reportId, type, sort, page, pageSize]);
 
   const maxEnd = useMemo(() => Math.max(1, ...(data?.rows || []).map((r) => (r.startMs || 0) + (r.durationMs || 0))), [data]);
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   if (!hasHar && !loading && (!data || data.total === 0)) {
     return <Card title="Waterfall"><Empty title="No waterfall data for this report">GTmetrix did not provide a HAR file for this test, so request timings are not available.</Empty></Card>;
@@ -114,14 +116,17 @@ export default function GtmetrixWaterfall({ reportId, hasHar = true }) {
               </tbody>
             </table>
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-white/45">
-            <span>{data.total.toLocaleString()} request{data.total === 1 ? "" : "s"}{data.total >= 500 ? " (first 500 stored)" : ""}</span>
-            <div className="flex items-center gap-2">
-              <button type="button" className="ui-button" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
-              <span className="tabular-nums">Page {page} of {pages}</span>
-              <button type="button" className="ui-button" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></button>
-            </div>
-          </div>
+          <Pager
+            className="mt-3"
+            page={page}
+            pageSize={pageSize}
+            total={data.total}
+            onPage={setPage}
+            onPageSize={(size) => { setPageSize(size); setPage(1); }}
+            disabled={loading}
+          >
+            {data.total >= 500 && <span>(first 500 stored)</span>}
+          </Pager>
         </>
       )}
     </Card>

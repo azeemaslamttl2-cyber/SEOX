@@ -12,7 +12,7 @@ import {
   isValidKind, normalizeBrand, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
 } from "../../lib/keywordIntelExplorerModel.js";
 import KeywordIntelTable from "./KeywordIntelTable.jsx";
-import KeywordPageControls from "./KeywordPageControls.jsx";
+import Pager from "../Pager.jsx";
 import KeywordRelevanceAdmin from "./KeywordRelevanceAdmin.jsx";
 
 const KIND_CONFIG = {
@@ -264,14 +264,15 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
         )}
 
         {data && total > 0 && state.status !== "error" ? (
-          <KeywordPageControls
+          <Pager
+            className="border-t border-white/[0.06] px-5 py-3"
             total={total}
             page={paging.page}
             pageSize={pageSize}
             onPage={setPage}
             onPageSize={(size) => { setChosenSize(size); setPage(1); }}
             disabled={loading}
-            label={config.title}
+            label={`${config.title} pagination`}
           />
         ) : null}
       </div>

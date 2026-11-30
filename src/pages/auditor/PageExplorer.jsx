@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronDown, Code2, Columns3, Download, ExternalLink, FileSearch, Folder, HelpCircle, Plus, RotateCcw, Search, X } from "lucide-react";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const FILTER_TABS = [
   { key: "all", label: "All URLs", filter: "all" },
@@ -674,7 +676,6 @@ function buildFilterMenus(urls, auditIssues) {
   };
 }
 
-const PAGE_SIZE = 50;
 
 function matchesExplorerFilter(row, filter, rowsByUrl = new Map()) {
   switch (filter) {
@@ -1052,7 +1053,6 @@ export default function PageExplorer() {
   const [advancedLogic, setAdvancedLogic] = useState("and");
   const [advancedVersion, setAdvancedVersion] = useState("current");
   const [advancedRule, setAdvancedRule] = useState(DEFAULT_ADVANCED_RULE);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [titleOverrides, setTitleOverrides] = useState({});
   const { project } = useAuditData();
   const { stats } = useCrawlProgress();
@@ -1084,9 +1084,10 @@ export default function PageExplorer() {
     );
   }, [urls, deferredSearchQuery, urlFilter, rowsByUrl, searchScope, advancedOpen, advancedRule]);
 
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [deferredSearchQuery, filter, urlFilter, searchScope, advancedOpen, advancedRule]);
+  const { pageRows, offset, pagerProps } = useClientPagination(
+    filteredUrls,
+    JSON.stringify([deferredSearchQuery, filter, urlFilter, searchScope, advancedOpen, advancedRule])
+  );
 
   useEffect(() => {
     setFilter(tabLabelForExplorerFilter(urlFilter));
@@ -1340,14 +1341,14 @@ export default function PageExplorer() {
                   </td>
                 </tr>
               ) : (
-                filteredUrls.slice(0, visibleCount).map((u, i) => {
+                pageRows.map((u, i) => {
                   const displayTitle = titleOverrides[u.url] || u.title;
                   const typeLabel = u.ct.includes("html") ? "HTML" : u.ct.includes("css") ? "CSS" : u.ct.includes("javascript") ? "JS" : u.ct.includes("image") ? "IMG" : u.ct.includes("xml") ? "XML" : "—";
                   const typeColor = u.ct.includes("html") ? "is-html" : u.ct.includes("css") ? "is-css" : u.ct.includes("javascript") ? "is-js" : u.ct.includes("image") ? "is-img" : "";
                   const crawledAt = u.time ? new Date(u.time).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "—";
 
                   return (
-                    <tr key={i} className="border-b border-white/[0.04] transition-colors hover:bg-white/[0.025]">
+                    <tr key={offset + i} className="border-b border-white/[0.04] transition-colors hover:bg-white/[0.025]">
                       <td className="px-3 py-3">
                         <PRBadge value={u.pr} />
                       </td>
@@ -1382,30 +1383,7 @@ export default function PageExplorer() {
           </table>
         </div>
 
-        {/* Show more footer */}
-        {filteredUrls.length > 0 && (
-          <div className="flex flex-col items-center gap-2 border-t border-white/10 py-4">
-            {visibleCount < filteredUrls.length && (
-              <button
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="text-sm font-semibold text-brand-300 hover:underline"
-              >
-                Show more
-              </button>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (Math.min(visibleCount, filteredUrls.length) / filteredUrls.length) * 100)}%` }}
-                />
-              </div>
-              <span className="text-xs text-white/40">
-                Showing {Math.min(visibleCount, filteredUrls.length).toLocaleString()} of {filteredUrls.length.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        )}
+        <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
       </div>
       {selectedUrl && <InlinksPanel page={selectedUrl} onClose={() => setSelectedUrl(null)} />}
     </div>

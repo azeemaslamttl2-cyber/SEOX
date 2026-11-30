@@ -4,8 +4,6 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Globe,
   Loader2,
@@ -28,8 +26,8 @@ import {
   projectToFormValues,
   validateProjectForm,
 } from "../../lib/projectFormFields.js";
+import Pager from "../../components/Pager.jsx";
 
-const PAGE_SIZE = 10;
 
 const STATUS_STYLES = {
   crawling: { label: "Crawling", cls: "bg-amber-500/15 text-amber-300" },
@@ -397,11 +395,7 @@ export default function ProjectsList() {
       });
   }, [projects, search, statusFilter, statusOf]);
 
-  const { page, setPage, totalPages, pageRows, total } = useClientPagination(
-    rows,
-    `${search}|${statusFilter}`,
-    PAGE_SIZE
-  );
+  const { pageRows, pagerProps } = useClientPagination(rows, `${search}|${statusFilter}`);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -675,36 +669,7 @@ export default function ProjectsList() {
           </table>
         </div>
 
-        {!isLoading && total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3">
-            <span className="text-[11px] text-white/35">
-              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
-            </span>
-            {totalPages > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setPage(Math.max(1, page - 1))}
-                  disabled={page <= 1}
-                  className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="text-[11px] text-white/45">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage(Math.min(totalPages, page + 1))}
-                  disabled={page >= totalPages}
-                  className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                  aria-label="Next page"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {!isLoading && <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />}
       </div>
 
       {editing && (

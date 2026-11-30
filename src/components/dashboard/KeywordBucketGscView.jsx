@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Loader2 } from "lucide-react";
 import RelevanceBadge from "../keywords/RelevanceBadge.jsx";
-import KeywordPageControls from "../keywords/KeywordPageControls.jsx";
+import Pager from "../Pager.jsx";
 import { RANGE_OPTIONS, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
 import {
   bucketSummary, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
@@ -239,17 +239,18 @@ export default function KeywordBucketGscView({ gsc, tab }) {
           <KeywordRows tab={tab} rows={rows} />
         )}
         {total > 0 && (
-          <KeywordPageControls
+          <Pager
+            className="border-t border-white/5 px-6 py-3"
             total={total}
             page={gsc.page}
             pageSize={gsc.pageSize}
             onPage={gsc.setPage}
             onPageSize={gsc.setPageSize}
             disabled={!list || list.status === "loading"}
-            label={card?.title || "Keywords"}
+            label={`${card?.title || "Keywords"} pagination`}
           >
             {card && <Link to={card.href} className="font-semibold underline">Search and sort all</Link>}
-          </KeywordPageControls>
+          </Pager>
         )}
       </div>
     </>

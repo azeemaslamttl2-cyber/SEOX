@@ -21,6 +21,8 @@ import {
   updateRole,
   updateUser,
 } from "../../lib/aclApi.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const ACTION_LABELS = { view: "View", create: "Create", edit: "Edit", delete: "Delete", manage: "Manage", export: "Export", import: "Import", execute: "Execute" };
 const STANDARD = Object.keys(ACTION_LABELS);
@@ -283,6 +285,7 @@ function UsersTab({ canCreate, canEdit, canManage, notify }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [detail, setDetail] = useState(null);
   const [dialog, setDialog] = useState(null); // { mode: "create" } | { mode: "edit", user, currentRoleId, isSelf }
   const [busy, setBusy] = useState(false);
@@ -293,20 +296,19 @@ function UsersTab({ canCreate, canEdit, canManage, notify }) {
 
   const load = useCallback(async () => {
     try {
-      const [u, r] = await Promise.all([listAclUsers({ q, status, page, pageSize: 25 }), listRoles({ forAssignment: 1 })]);
+      const [u, r] = await Promise.all([listAclUsers({ q, status, page, pageSize }), listRoles({ forAssignment: 1 })]);
       setData(u);
       setRoles(r.roles);
     } catch (e) {
       notify(e.message, "error");
     }
-  }, [q, status, page, notify]);
+  }, [q, status, page, pageSize, notify]);
   useEffect(() => { load(); }, [load]);
 
   async function run(fn, ok) {
     setBusy(true);
     try { await fn(); notify(ok, "success"); await load(); } catch (e) { notify(e.message, "error"); } finally { setBusy(false); }
   }
-  const pages = Math.max(1, Math.ceil(data.total / 25));
 
   async function openEdit(u) {
     try {
@@ -400,14 +402,13 @@ function UsersTab({ canCreate, canEdit, canManage, notify }) {
           </tbody>
         </table>
       </div>
-      <div className="flex items-center justify-between text-xs text-white/50">
-        <span>{data.total} user{data.total === 1 ? "" : "s"}</span>
-        <div className="flex items-center gap-2">
-          <button type="button" className="ui-button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</button>
-          <span>Page {page} of {pages}</span>
-          <button type="button" className="ui-button" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>Next</button>
-        </div>
-      </div>
+      <Pager
+        page={page}
+        pageSize={pageSize}
+        total={data.total}
+        onPage={setPage}
+        onPageSize={(size) => { setPageSize(size); setPage(1); }}
+      />
 
       {detail && (
         <div className="admin-card p-4">
@@ -434,14 +435,15 @@ function AuditTab({ canManage, notify }) {
   const [mode, setMode] = useState(null);
   const [modules, setModules] = useState([]);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [action, setAction] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [a, d, m, mods] = await Promise.all([listAudit({ page, pageSize: 25, action }), listDenials(14), getEnforcement(), getModules()]);
+      const [a, d, m, mods] = await Promise.all([listAudit({ page, pageSize, action }), listDenials(14), getEnforcement(), getModules()]);
       setAudit(a); setDenials(d.denials); setMode(m.mode); setModules(mods.modules);
     } catch (e) { notify(e.message, "error"); }
-  }, [page, action, notify]);
+  }, [page, pageSize, action, notify]);
   useEffect(() => { load(); }, [load]);
 
   async function change(payload) {
@@ -509,14 +511,14 @@ function AuditTab({ canManage, notify }) {
             {!audit.items.length && <tr><td colSpan={5} className="py-6 text-center text-white/45">No entries.</td></tr>}
           </tbody>
         </table>
-        <div className="flex items-center justify-between px-4 py-3 text-xs text-white/50">
-          <span>{audit.total} entries</span>
-          <div className="flex items-center gap-2">
-            <button type="button" className="ui-button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</button>
-            <span>Page {page}</span>
-            <button type="button" className="ui-button" disabled={page * 25 >= audit.total} onClick={() => setPage((p) => p + 1)}>Next</button>
-          </div>
-        </div>
+        <Pager
+          className="px-4 py-3"
+          page={page}
+          pageSize={pageSize}
+          total={audit.total}
+          onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(1); }}
+        />
       </div>
     </div>
   );

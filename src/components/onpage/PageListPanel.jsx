@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   Home,
@@ -18,7 +16,8 @@ import {
   syncAuditPages,
 } from "../../lib/pageUrlsApi.js";
 import { useCrawlProgress, useFullCrawlState } from "../../context/CrawlContext.jsx";
-import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, pageItems, pageRange } from "../../lib/pagination.js";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
+import Pager from "../Pager.jsx";
 
 const BULK_CONCURRENCY = 2; // never hammer the target site
 const BULK_START_DELAY_MS = 400;
@@ -159,7 +158,6 @@ export default function PageListPanel({ project, onOpenPage, analyzePage, refres
 
   const summary = data.summary;
   const totalPages = Math.max(1, Math.ceil((data.total || 0) / pageSize));
-  const [firstRow, lastRow] = pageRange(Math.min(page, totalPages), pageSize, data.total || 0);
 
   // The list can shrink under us (re-sync, analysis filter): never sit on a page past the end.
   useEffect(() => {
@@ -466,47 +464,15 @@ export default function PageListPanel({ project, onOpenPage, analyzePage, refres
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-white/50">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2">
-            Rows per page
-            <select
-              className={selectClass}
-              value={pageSize}
-              onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-          <span>
-            Showing {firstRow.toLocaleString()}–{lastRow.toLocaleString()} of {data.total.toLocaleString()} page{data.total === 1 ? "" : "s"}
-            {summary?.lastDiscoveredAt ? ` · last discovered ${fmtDate(summary.lastDiscoveredAt)}` : ""}
-          </span>
-        </div>
-        <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
-          <button type="button" className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            <ChevronLeft className="h-4 w-4" /> Previous
-          </button>
-          {pageItems(Math.min(page, totalPages), totalPages).map((item) =>
-            typeof item === "number" ? (
-              <button
-                key={item}
-                type="button"
-                className={`ui-button ${item === page ? "ui-button-primary" : "ui-button-secondary"}`}
-                aria-current={item === page ? "page" : undefined}
-                onClick={() => setPage(item)}
-              >
-                {item}
-              </button>
-            ) : (
-              <span key={item} className="px-1">…</span>
-            )
-          )}
-          <button type="button" className="ui-button ui-button-secondary" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-            Next <ChevronRight className="h-4 w-4" />
-          </button>
-        </nav>
-      </div>
+      <Pager
+        page={Math.min(page, totalPages)}
+        pageSize={pageSize}
+        total={data.total || 0}
+        onPage={setPage}
+        onPageSize={(size) => { setPageSize(size); setPage(1); }}
+      >
+        {summary?.lastDiscoveredAt ? <span>last discovered {fmtDate(summary.lastDiscoveredAt)}</span> : null}
+      </Pager>
     </div>
   );
 }

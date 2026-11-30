@@ -1,7 +1,7 @@
 // GET  /api/sync?projectId=            -> { settings, runs, sources }
 // PUT  /api/sync { projectId, settings } -> validated save (partial patch merged onto saved settings, per module)
 // POST /api/sync { projectId, action: 'run', scope, mode } -> 202 { queued: true, scope, mode }
-// GET  /api/sync?view=overview&limit&offset&status&automation&mode&failed=1 -> { projects }
+// GET  /api/sync?view=overview&limit&offset&status&automation&mode&failed=1 -> { projects, total }
 // GET  /api/sync?projectId=&view=pages&state&limit&offset -> { pages, stats }
 // PUT  /api/sync { projectId, pause: true|false } -> pause/resume automation
 // GET  /api/sync?view=schedule&projectId=&module= -> { settings, stamp: { analyzedAt, failedAt } } (polled by module pages)
@@ -39,14 +39,15 @@ export async function handleSyncRequest({ request, env, waitUntil }, deps = {}) 
       const limit = Math.max(1, Math.min(Number.parseInt(q.get('limit'), 10) || 50, 200));
       const offset = Math.max(0, Number.parseInt(q.get('offset'), 10) || 0);
       if (view === 'overview') {
-        const rows = await store.listOverview(userId, {
-          limit, offset,
+        const filters = {
           status: q.get('status') || undefined,
           automation: q.get('automation') || undefined,
           mode: q.get('mode') || undefined,
           failed: q.get('failed') === '1'
-        });
-        return jsonResponse({ projects: rows.map(({ user_id, ...rest }) => rest), limit, offset }, 200, headers);
+        };
+        const rows = await store.listOverview(userId, { limit, offset, ...filters });
+        const total = store.countOverview ? await store.countOverview(userId, filters) : undefined;
+        return jsonResponse({ projects: rows.map(({ user_id, ...rest }) => rest), total, limit, offset }, 200, headers);
       }
       const projectId = q.get('projectId');
       if (!projectId) return fail(400, 'projectId is required');

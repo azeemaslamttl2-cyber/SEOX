@@ -29,6 +29,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { downloadScreamingFrogPdf } from '../lib/toolPdfReports';
 import { useProjectSelection } from '../../context/CrawlContext.jsx';
 import { getSessionToken } from '../../lib/authSession.js';
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 // CSV Parser utility
 const parseCSV = (text) => {
@@ -709,13 +711,13 @@ const analyzeData = (data) => {
 
 // Component to render detailed table for title/meta/h1 issues
 const DetailedIssueTable = ({ details, type, itemId, tablePage, setTablePage }) => {
+    const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
     if (!details || details.length === 0) return null;
 
-    const ITEMS_PER_PAGE = 20;
-    const currentPage = tablePage?.[itemId] || 1;
-    const totalPages = Math.ceil(details.length / ITEMS_PER_PAGE);
-    const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
-    const endIdx = startIdx + ITEMS_PER_PAGE;
+    const currentPage = Math.min(tablePage?.[itemId] || 1, Math.ceil(details.length / pageSize));
+    const startIdx = (currentPage - 1) * pageSize;
+    const endIdx = startIdx + pageSize;
+    const goTo = (page) => setTablePage(prev => ({ ...prev, [itemId]: page }));
     const paginatedDetails = details.slice(startIdx, endIdx);
 
     const getLabel = () => {
@@ -768,33 +770,15 @@ const DetailedIssueTable = ({ details, type, itemId, tablePage, setTablePage }) 
                     ))}
                 </tbody>
             </table>
-            {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-200 px-3">
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setTablePage(prev => ({ ...prev, [itemId]: Math.max(1, currentPage - 1) }));
-                        }}
-                        disabled={currentPage === 1}
-                        className="px-3 py-1.5 text-sm font-medium text-emerald-700 bg-emerald-100 rounded-lg hover:bg-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        ← Previous
-                    </button>
-                    <span className="text-sm text-gray-500">
-                        Page {currentPage} of {totalPages} ({details.length} items)
-                    </span>
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setTablePage(prev => ({ ...prev, [itemId]: Math.min(totalPages, currentPage + 1) }));
-                        }}
-                        disabled={currentPage >= totalPages}
-                        className="px-3 py-1.5 text-sm font-medium text-emerald-700 bg-emerald-100 rounded-lg hover:bg-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        Next →
-                    </button>
-                </div>
-            )}
+            <div className="mt-3 border-t border-gray-200 px-3 pt-3" onClick={(e) => e.stopPropagation()}>
+                <Pager
+                    page={currentPage}
+                    pageSize={pageSize}
+                    total={details.length}
+                    onPage={goTo}
+                    onPageSize={(size) => { setPageSize(size); goTo(1); }}
+                />
+            </div>
         </div>
     );
 };
@@ -815,7 +799,7 @@ const ScreamingFrogAnalyzer = () => {
     const [markedUrls, setMarkedUrls] = useState({}); // Track marked URLs per issue: { issueId: { url: true } }
     const [fileErrors, setFileErrors] = useState([]);
     const [persistenceMessage, setPersistenceMessage] = useState('');
-    const URLS_PER_PAGE = 20;
+    const [urlPageSizes, setUrlPageSizes] = useState({});
     const STORAGE_KEY = 'screaming_frog_analysis';
 
     // Load from localStorage on mount
@@ -1537,10 +1521,10 @@ const ScreamingFrogAnalyzer = () => {
                                                                                     Affected URLs ({result.urls.length}):
                                                                                 </p>
                                                                                 {(() => {
-                                                                                    const currentPage = urlPages[item.id] || 1;
-                                                                                    const totalPages = Math.ceil(result.urls.length / URLS_PER_PAGE);
-                                                                                    const startIdx = (currentPage - 1) * URLS_PER_PAGE;
-                                                                                    const endIdx = startIdx + URLS_PER_PAGE;
+                                                                                    const pageSize = urlPageSizes[item.id] || DEFAULT_PAGE_SIZE;
+                                                                                    const currentPage = Math.min(urlPages[item.id] || 1, Math.max(1, Math.ceil(result.urls.length / pageSize)));
+                                                                                    const startIdx = (currentPage - 1) * pageSize;
+                                                                                    const endIdx = startIdx + pageSize;
                                                                                     const paginatedUrls = result.urls.slice(startIdx, endIdx);
 
                                                                                     return (
@@ -1593,33 +1577,18 @@ const ScreamingFrogAnalyzer = () => {
                                                                                                     );
                                                                                                 })}
                                                                                             </div>
-                                                                                            {totalPages > 1 && (
-                                                                                                <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-200">
-                                                                                                    <button
-                                                                                                        onClick={(e) => {
-                                                                                                            e.stopPropagation();
-                                                                                                            setUrlPages(prev => ({ ...prev, [item.id]: Math.max(1, currentPage - 1) }));
-                                                                                                        }}
-                                                                                                        disabled={currentPage === 1}
-                                                                                                        className="px-3 py-1.5 text-sm font-medium text-emerald-700 bg-emerald-100 rounded-lg hover:bg-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                                                                                    >
-                                                                                                        ← Previous
-                                                                                                    </button>
-                                                                                                    <span className="text-sm text-gray-500">
-                                                                                                        Page {currentPage} of {totalPages}
-                                                                                                    </span>
-                                                                                                    <button
-                                                                                                        onClick={(e) => {
-                                                                                                            e.stopPropagation();
-                                                                                                            setUrlPages(prev => ({ ...prev, [item.id]: Math.min(totalPages, currentPage + 1) }));
-                                                                                                        }}
-                                                                                                        disabled={currentPage >= totalPages}
-                                                                                                        className="px-3 py-1.5 text-sm font-medium text-emerald-700 bg-emerald-100 rounded-lg hover:bg-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                                                                                    >
-                                                                                                        Next →
-                                                                                                    </button>
-                                                                                                </div>
-                                                                                            )}
+                                                                                            <div className="mt-3 border-t border-gray-200 pt-3" onClick={(e) => e.stopPropagation()}>
+                                                                                                <Pager
+                                                                                                    page={currentPage}
+                                                                                                    pageSize={pageSize}
+                                                                                                    total={result.urls.length}
+                                                                                                    onPage={(page) => setUrlPages(prev => ({ ...prev, [item.id]: page }))}
+                                                                                                    onPageSize={(size) => {
+                                                                                                        setUrlPageSizes(prev => ({ ...prev, [item.id]: size }));
+                                                                                                        setUrlPages(prev => ({ ...prev, [item.id]: 1 }));
+                                                                                                    }}
+                                                                                                />
+                                                                                            </div>
                                                                                         </>
                                                                                     );
                                                                                 })()}

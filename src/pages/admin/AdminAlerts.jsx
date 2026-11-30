@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bell, RefreshCw, Send, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { clearSession, getSessionToken } from "../../lib/authSession.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 async function api(method, { query, body } = {}) {
   const url = new URL("/api/alerts", window.location.origin);
@@ -49,6 +51,7 @@ export default function AdminAlerts() {
   const [cfg, setCfg] = useState(null);
   const [filters, setFilters] = useState({ module: "", severity: "", status: "open", q: "", recurring: false });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [list, setList] = useState({ items: [], total: 0, pageSize: 25 });
   const [detail, setDetail] = useState(null);
   const [busy, setBusy] = useState("");
@@ -57,7 +60,7 @@ export default function AdminAlerts() {
 
   const loadOverview = useCallback(() => api("GET", { query: { view: "overview" } }).then(setOverview).catch(fail), []);
   const loadConfig = useCallback(() => api("GET", { query: { view: "config" } }).then(setCfg).catch(fail), []);
-  const loadList = useCallback(() => api("GET", { query: { view: "issues", ...filters, recurring: filters.recurring ? 1 : "", page } }).then(setList).catch(fail), [filters, page]);
+  const loadList = useCallback(() => api("GET", { query: { view: "issues", ...filters, recurring: filters.recurring ? 1 : "", page, pageSize } }).then(setList).catch(fail), [filters, page, pageSize]);
   const openIssue = useCallback((id) => api("GET", { query: { view: "issue", id } }).then(setDetail).catch(fail), []);
 
   useEffect(() => { loadOverview(); loadConfig(); }, [loadOverview, loadConfig]);
@@ -173,13 +176,14 @@ export default function AdminAlerts() {
               </tbody>
             </table>
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-white/40">
-            <span>{list.total} issue{list.total === 1 ? "" : "s"}</span>
-            <span className="flex gap-2">
-              <button className={btn} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-              <button className={btn} disabled={page * list.pageSize >= list.total} onClick={() => setPage(page + 1)}>Next</button>
-            </span>
-          </div>
+          <Pager
+            className="mt-3"
+            page={page}
+            pageSize={pageSize}
+            total={list.total}
+            onPage={setPage}
+            onPageSize={(size) => { setPageSize(size); setPage(1); }}
+          />
         </div>
       )}
 

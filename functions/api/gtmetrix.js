@@ -63,7 +63,7 @@ export async function handleGtmetrixRequest({ request, env }, deps = {}) {
           recFilters: { severity: q.get('severity') || undefined, category: q.get('category') || undefined, q: q.get('q') || undefined },
           waterfallOpts: exporting
             ? { pageSize: 200, page: Number(q.get('page')) || 1 }
-            : { type: q.get('type') || undefined, sort: q.get('sort') || 'seq', page: Number(q.get('page')) || 1, pageSize: 100 },
+            : { type: q.get('type') || undefined, sort: q.get('sort') || 'seq', page: Number(q.get('page')) || 1, pageSize: Number(q.get('pageSize')) || 100 },
         });
         return jsonResponse(detail, 200, headers);
       }

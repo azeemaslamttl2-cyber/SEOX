@@ -1,7 +1,7 @@
 // Pure view-model helpers for the Keyword Cannibalization page (no React, no fetch).
 
-export const TOP_LIMIT = 10;
-export const VIEW_ALL_PAGE_SIZE = 25;
+import { DEFAULT_PAGE_SIZE } from './pagination.js';
+
 export const MAX_QUERY_LENGTH = 80;
 export const MAX_OFFSET = 10000;
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -45,32 +45,16 @@ export const normalizeRelevance = (r, isAdmin) => (isAdmin && RELEVANCE_FILTER_O
 export const relevanceFilterOptions = (isAdmin) => (isAdmin ? RELEVANCE_FILTER_OPTIONS : []);
 export const clampQuery = (q) => String(q ?? '').trim().slice(0, MAX_QUERY_LENGTH);
 
-export const pageSizeFor = (viewAll) => (viewAll ? VIEW_ALL_PAGE_SIZE : TOP_LIMIT);
-export const canViewAll = (total) => Number(total) > TOP_LIMIT;
-
-// Top-10 mode is a single page; view-all pages by 25 using server offsets (the server rejects offsets above MAX_OFFSET).
-export function pageInfo({ total, page = 1, viewAll }) {
-  const size = pageSizeFor(viewAll);
-  const t = Math.max(0, Number(total) || 0);
-  const rawPages = Math.max(1, Math.ceil(t / size));
-  const maxPages = Math.floor(MAX_OFFSET / size);
-  const totalPages = viewAll ? Math.min(rawPages, maxPages) : 1;
-  const current = Math.min(Math.max(1, Math.floor(Number(page)) || 1), totalPages);
-  const offset = viewAll ? (current - 1) * size : 0;
-  return {
-    size, totalPages, page: current, offset,
-    first: t === 0 ? 0 : offset + 1,
-    last: viewAll ? Math.min(offset + size, t) : Math.min(size, t),
-    hasPrev: viewAll && current > 1,
-    hasNext: viewAll && current < totalPages,
-  };
-}
+// The server rejects offsets above MAX_OFFSET, so the pager never offers a page past it.
+export const pagerTotal = (total, pageSize = DEFAULT_PAGE_SIZE) =>
+  Math.min(Math.max(0, Number(total) || 0), (Math.floor(MAX_OFFSET / pageSize) + 1) * pageSize);
+export const clampPage = (page, total, pageSize = DEFAULT_PAGE_SIZE) =>
+  Math.min(Math.max(1, Math.floor(Number(page)) || 1), Math.max(1, Math.ceil(pagerTotal(total, pageSize) / pageSize)));
 
 // Builds the fetchCannibalization option bag. Defaults (status all, sort severity, default relevance) are omitted.
-export function buildCannibalizationParams({ projectId, range, from, to, q, status, sort, relevance, isAdmin = false, viewAll = false, page = 1 }) {
-  const size = pageSizeFor(viewAll);
-  const offset = viewAll ? (Math.max(1, Math.floor(Number(page)) || 1) - 1) * size : 0;
-  const params = { projectId, range, limit: size, offset };
+export function buildCannibalizationParams({ projectId, range, from, to, q, status, sort, relevance, isAdmin = false, page = 1, pageSize = DEFAULT_PAGE_SIZE }) {
+  const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * pageSize;
+  const params = { projectId, range, limit: pageSize, offset };
   if (range === 'custom') { params.from = from; params.to = to; }
   const query = clampQuery(q);
   if (query) params.q = query;
@@ -140,8 +124,6 @@ export function statusChips(counts) {
   return STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.value === 'all' ? 'All' : o.label, count: Number(c[o.value]) || 0 }));
 }
 
-// Page to show once data arrives: never past the last page.
-export const clampPage = (page, total, viewAll) => pageInfo({ total, page, viewAll }).page;
 
 export function csvRows(rows) {
   return [

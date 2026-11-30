@@ -713,14 +713,8 @@ function badFilter(message) {
   return error;
 }
 
-/**
- * Projects overview for one user. Filters are whitelisted (anything else
- * throws a 400-tagged error): status (last run status), automation (on|off),
- * mode (full|incremental), failed (last run failed/with errors or backing off).
- * Crawl stats for the page of projects come from ONE grouped query. Never
- * ORDER BY a JSON column.
- */
-export async function listOverview(userId, { limit = 50, offset = 0, status, automation, mode, failed } = {}, db = defaultDb) {
+/** WHERE clause shared by listOverview and countOverview. */
+function overviewFilter(userId, { status, automation, mode, failed } = {}) {
   const where = ['s.user_id = ?'];
   const params = [userId];
   if (status != null && status !== '') {
@@ -741,6 +735,18 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
   if (failed === true || failed === 1 || failed === '1' || failed === 'true') {
     where.push("(r.status IN ('failed', 'completed_with_errors') OR s.consecutive_failures > 0)");
   }
+  return { where, params };
+}
+
+/**
+ * Projects overview for one user. Filters are whitelisted (anything else
+ * throws a 400-tagged error): status (last run status), automation (on|off),
+ * mode (full|incremental), failed (last run failed/with errors or backing off).
+ * Crawl stats for the page of projects come from ONE grouped query. Never
+ * ORDER BY a JSON column.
+ */
+export async function listOverview(userId, { limit = 50, offset = 0, status, automation, mode, failed } = {}, db = defaultDb) {
+  const { where, params } = overviewFilter(userId, { status, automation, mode, failed });
   await ready(db);
   const rows = await db.query(
     `SELECT s.project_id, s.enabled, s.crawl_enabled, s.gsc_enabled, s.integrations_enabled, s.frequency,
@@ -814,6 +820,22 @@ export async function listOverview(userId, { limit = 50, offset = 0, status, aut
     integrations_enabled: parseJson(r.integrations_enabled, null),
     crawl_stats: stats.get(r.project_id) || { total: 0, byState: Object.fromEntries(CRAWL_STATES.map((k) => [k, 0])) }
   }));
+}
+
+/** Number of projects matching the same filters as listOverview (for the pager). */
+export async function countOverview(userId, filters = {}, db = defaultDb) {
+  const { where, params } = overviewFilter(userId, filters);
+  await ready(db);
+  const row = await db.queryOne(
+    `SELECT COUNT(*) AS n
+       FROM project_sync_settings s
+       LEFT JOIN project_sync_runs r ON r.id = (
+              SELECT MAX(r2.id) FROM project_sync_runs r2
+               WHERE r2.user_id = s.user_id AND r2.project_id = s.project_id)
+      WHERE ${where.join(' AND ')}`,
+    params
+  );
+  return Number(row?.n) || 0;
 }
 
 /**

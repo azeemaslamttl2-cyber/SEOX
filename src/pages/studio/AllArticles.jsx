@@ -4,17 +4,19 @@ import { ArrowDownAZ, ArrowUpAZ, Loader2, MoreHorizontal, RefreshCw } from "luci
 import { useProjectSelection } from "../../context/CrawlContext.jsx";
 import { fetchStudioArticles, fetchStudioTopicTree, fetchCmsConnection } from "../../lib/studioApi.js";
 import {
-  chipCounts, buildListQuery, paginationModel, listState, hasActiveFilters, statusChip, publishingChip, optimizationChip, scoreView, articleTypeLabel,
+  chipCounts, buildListQuery, listState, hasActiveFilters, statusChip, publishingChip, optimizationChip, scoreView, articleTypeLabel,
   mainTopicOptions, ARTICLE_TYPES, SORTS, SCORE_TOOLTIP, detailLink, isCurrentResponse, secondaryBadges, isWriting,
 } from "../../lib/studioArticlesModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 import ArticleActions, { ActionMessage, useArticleActions } from "../../components/studio/ArticleActions.jsx";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 const input = "rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white placeholder:text-white/30 focus:border-sky-400/50 focus:outline-none";
 const box = "rounded-2xl border border-white/10 bg-white/[0.02] p-8 text-center text-sm text-white/50";
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString() : "—");
-const INITIAL = { search: "", status: "all", mainTopicId: "all", type: "all", page: 1, sort: "updated", order: "desc" };
+const INITIAL = { search: "", status: "all", mainTopicId: "all", type: "all", page: 1, pageSize: DEFAULT_PAGE_SIZE, sort: "updated", order: "desc" };
 
 export default function AllArticles() {
   const { project } = useProjectSelection();
@@ -82,7 +84,6 @@ export default function AllArticles() {
   const filtered = hasActiveFilters(effective);
   const state = listState({ projectId, loading, error, data, filtered });
   const chips = chipCounts(data?.counts);
-  const pg = paginationModel(data || {});
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -126,7 +127,7 @@ export default function AllArticles() {
             <button type="button" className={btn} aria-label={filters.order === "asc" ? "Sorted ascending" : "Sorted descending"} title={filters.order === "asc" ? "Ascending" : "Descending"} onClick={() => setFilters((f) => ({ ...f, page: 1, order: f.order === "asc" ? "desc" : "asc" }))}>
               {filters.order === "asc" ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />}
             </button>
-            {filtered && <button type="button" className={btn} onClick={() => { setFilters(INITIAL); setDebounced(""); }}>Clear filters</button>}
+            {filtered && <button type="button" className={btn} onClick={() => { setFilters((f) => ({ ...INITIAL, pageSize: f.pageSize })); setDebounced(""); }}>Clear filters</button>}
             {loading && data && <Loader2 className="h-4 w-4 animate-spin text-white/40" aria-label="Loading" />}
           </div>
         </>
@@ -166,14 +167,14 @@ export default function AllArticles() {
               );
             })}
           </ul>
-          <div className="flex items-center justify-between text-xs text-white/50">
-            <span>Showing {pg.from}-{pg.to} of {data.total}</span>
-            <div className="flex items-center gap-2">
-              <button type="button" className={btn} disabled={!pg.hasPrev || loading} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}>Previous</button>
-              <span>Page {pg.page} of {pg.totalPages}</span>
-              <button type="button" className={btn} disabled={!pg.hasNext || loading} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}>Next</button>
-            </div>
-          </div>
+          <Pager
+            page={filters.page}
+            pageSize={filters.pageSize}
+            total={data.total}
+            onPage={(page) => { setOpenRow(null); setFilters((f) => ({ ...f, page })); }}
+            onPageSize={(pageSize) => setFilter({ pageSize })}
+            disabled={loading}
+          />
         </>
       )}
     </div>

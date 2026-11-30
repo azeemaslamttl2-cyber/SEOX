@@ -22,11 +22,13 @@ import {
   RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, formatMetric, readRangeFromSearch, safeHttpUrl, writeRangeToSearch,
 } from "../../lib/keywordIntelUi.js";
 import {
-  MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, SORT_OPTIONS, STATUS_OPTIONS, TOP_LIMIT, buildCannibalizationParams, canViewAll, clampQuery,
-  clampPage, csvRows, displayUrl, statusChips, formatPct, hasActiveFilters, pageInfo, previousSummary, relevanceFilterOptions, resolveRangeChange,
+  MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, SORT_OPTIONS, STATUS_OPTIONS, buildCannibalizationParams, clampQuery,
+  clampPage, csvRows, displayUrl, statusChips, formatPct, hasActiveFilters, pagerTotal, previousSummary, relevanceFilterOptions, resolveRangeChange,
   shareWidth, statusLabel, statusTone,
 } from "../../lib/keywordCannibalizationModel.js";
 import { downloadCsv } from "../../lib/keywordTools.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const TONE_STYLE = {
   error: "bg-red-500/10 text-red-300 border-red-500/20",
@@ -61,8 +63,8 @@ export default function KeywordCannibalization() {
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("severity");
   const [relevance, setRelevance] = useState("default");
-  const [viewAll, setViewAll] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [tick, setTick] = useState(0);
   const [expanded, setExpanded] = useState(() => new Set());
   const [showInfo, setShowInfo] = useState(true);
@@ -70,7 +72,7 @@ export default function KeywordCannibalization() {
 
   useEffect(() => {
     setQInput(""); setQ(""); setStatus("all"); setSort("severity"); setRelevance("default");
-    setViewAll(false); setPage(1); setExpanded(new Set()); setForbidden(false);
+    setPage(1); setExpanded(new Set()); setForbidden(false);
   }, [projectId]);
 
   useEffect(() => {
@@ -81,8 +83,8 @@ export default function KeywordCannibalization() {
   }, [qInput, q]);
 
   const params = useMemo(
-    () => buildCannibalizationParams({ projectId, range, from: urlFrom, to: urlTo, q, status, sort, relevance, isAdmin: admin, viewAll, page }),
-    [projectId, range, urlFrom, urlTo, q, status, sort, relevance, admin, viewAll, page],
+    () => buildCannibalizationParams({ projectId, range, from: urlFrom, to: urlTo, q, status, sort, relevance, isAdmin: admin, page, pageSize }),
+    [projectId, range, urlFrom, urlTo, q, status, sort, relevance, admin, page, pageSize],
   );
   const requestKey = `${JSON.stringify(params)}|${tick}`;
   const requestSeq = useRef(0);
@@ -115,15 +117,14 @@ export default function KeywordCannibalization() {
   const loading = state.status === "loading";
   const rows = data?.rows || [];
   const total = Number(data?.total) || 0;
-  const paging = pageInfo({ total, page, viewAll });
   const filtersActive = hasActiveFilters({ q, status, relevance, isAdmin: admin });
   // The list can shrink (new range/filter): never stay on a page past the last one.
   useEffect(() => {
-    if (data && viewAll) {
-      const next = clampPage(page, total, true);
+    if (data) {
+      const next = clampPage(page, total, pageSize);
       if (next !== page) setPage(next);
     }
-  }, [data, viewAll, page, total]);
+  }, [data, page, pageSize, total]);
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   const onRangeSelect = (selected) => {
@@ -264,21 +265,10 @@ export default function KeywordCannibalization() {
       ) : null}
 
       <div className="keyword-cannibalization-results kw-results" aria-busy={loading}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+        <div className="border-b border-white/[0.06] px-5 py-3">
           <h3 className="text-sm font-bold text-white/70">
-            {viewAll ? "Multi-URL queries" : `Top ${TOP_LIMIT} multi-URL queries`}{" "}
-            <span className="text-white/30">({data ? total : "..."})</span>
+            Multi-URL queries <span className="text-white/30">({data ? total.toLocaleString("en-US") : "..."})</span>
           </h3>
-          {data && (viewAll || canViewAll(total)) ? (
-            <button
-              type="button"
-              className={`ui-button ${viewAll ? "gke-secondary" : "ui-button-primary"}`}
-              onClick={() => { setViewAll((v) => !v); setPage(1); }}
-              aria-pressed={viewAll}
-            >
-              {viewAll ? `Show top ${TOP_LIMIT}` : `View all (${total.toLocaleString("en-US")})`}
-            </button>
-          ) : null}
         </div>
 
         {data ? (
@@ -346,18 +336,21 @@ export default function KeywordCannibalization() {
                 </Fragment>
               );
             })}
-            {viewAll ? (
-              <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3 text-xs text-white/45">
-                <span>{paging.first}-{paging.last} of {total.toLocaleString("en-US")}</span>
-                <nav className="flex items-center gap-2" aria-label="Pagination">
-                  <button className="ui-button gke-secondary" disabled={!paging.hasPrev || loading} onClick={() => setPage(paging.page - 1)}>Previous</button>
-                  <span>Page {paging.page} of {paging.totalPages}</span>
-                  <button className="ui-button gke-secondary" disabled={!paging.hasNext || loading} onClick={() => setPage(paging.page + 1)}>Next</button>
-                </nav>
-              </div>
-            ) : null}
           </div>
         )}
+
+        {data && customReady && state.status !== "error" ? (
+          <Pager
+            className="border-t border-white/[0.06] px-5 py-3"
+            page={page}
+            pageSize={pageSize}
+            total={pagerTotal(total, pageSize)}
+            onPage={setPage}
+            onPageSize={(size) => { setPageSize(size); setPage(1); }}
+            disabled={loading}
+            label="Cannibalization pagination"
+          />
+        ) : null}
       </div>
     </div>
   );

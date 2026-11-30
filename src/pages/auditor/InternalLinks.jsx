@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import { ArrowRight, Check, ChevronDown, Copy, Download, HelpCircle, Link2, Network, Plus, Search, Target, Zap } from "lucide-react";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 /* ─── Seed-based deterministic random ─── */
 function seededRng(seed) {
@@ -125,7 +127,6 @@ function generateSmartContext(sourceTopic, targetTopic, targetUrl, keyword, rele
   return { context: t.ctx, reason: t.why, anchor, patchHtml, relevance };
 }
 
-const PAGE_SIZE = 50;
 const MAX_TERMS_PER_PAGE = 80;
 const MAX_CANDIDATES_PER_SOURCE = 40;
 const MAX_OPPORTUNITIES_PER_SOURCE = 3;
@@ -626,7 +627,6 @@ export default function InternalLinks() {
 
   const [resultTab, setResultTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   // Filter rows by search query
   const filteredRows = useMemo(() => {
@@ -643,6 +643,7 @@ export default function InternalLinks() {
         r.targetTopic.toLowerCase().includes(q)
     );
   }, [rows, searchQuery]);
+  const { pageRows, pagerProps } = useClientPagination(filteredRows, searchQuery);
 
   return (
     <div className="space-y-4">
@@ -662,7 +663,7 @@ export default function InternalLinks() {
           <input
             placeholder="Word or phrase"
             value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setVisibleCount(PAGE_SIZE); }}
+            onChange={(e) => setSearchQuery(e.target.value)}
             className="w-44 bg-transparent placeholder:text-white/30 focus:outline-none"
           />
         </div>
@@ -750,7 +751,7 @@ export default function InternalLinks() {
                   </td>
                 </tr>
               ) : (
-                filteredRows.slice(0, visibleCount).map((r, i) => (
+                pageRows.map((r, i) => (
                   <tr key={i} className="border-b border-white/[0.04] hover:bg-white/[0.025] align-top">
                     <td className="px-3 py-3">
                       <span className="pr-badge is-mid">
@@ -789,30 +790,7 @@ export default function InternalLinks() {
           </table>
         </div>
 
-        {/* Show more footer */}
-        {filteredRows.length > 0 && (
-          <div className="flex flex-col items-center gap-2 border-t border-white/10 py-4">
-            {visibleCount < filteredRows.length && (
-              <button
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="text-sm font-semibold text-brand-300 hover:underline"
-              >
-                Show more
-              </button>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (Math.min(visibleCount, filteredRows.length) / filteredRows.length) * 100)}%` }}
-                />
-              </div>
-              <span className="text-xs text-white/40">
-                Showing {Math.min(visibleCount, filteredRows.length).toLocaleString()} of {filteredRows.length.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        )}
+        <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
       </div>
     </div>
   );

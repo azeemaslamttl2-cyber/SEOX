@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildCannibalizationParams, pageInfo, canViewAll, normalizeStatus, normalizeSort, normalizeRelevance, hasActiveFilters,
+  buildCannibalizationParams, pagerTotal, normalizeStatus, normalizeSort, normalizeRelevance, hasActiveFilters,
   statusLabel, statusTone, shareWidth, displayUrl, pctChange, formatPct, positionChangeInfo, previousSummary, csvRows,
   resolveRangeChange, validateCustomRange, customRangeDefaults, relevanceFilterOptions, clampQuery, STATUS_OPTIONS,
 } from './keywordCannibalizationModel.js';
 
-test('buildCannibalizationParams: defaults top 10, omits default filters', () => {
+test('buildCannibalizationParams: defaults to page 1 of 10, omits default filters', () => {
   assert.deepEqual(buildCannibalizationParams({ projectId: 'p1', range: '28d' }), { projectId: 'p1', range: '28d', limit: 10, offset: 0 });
 });
 
-test('buildCannibalizationParams: view all pages by 25, custom dates, filters', () => {
-  const p = buildCannibalizationParams({ projectId: 'p1', range: 'custom', from: '2026-10-01', to: '2026-10-10', q: '  shoes ', status: 'likely', sort: 'impressions', viewAll: true, page: 3 });
+test('buildCannibalizationParams: page and size become offset and limit, custom dates, filters', () => {
+  const p = buildCannibalizationParams({ projectId: 'p1', range: 'custom', from: '2026-10-01', to: '2026-10-10', q: '  shoes ', status: 'likely', sort: 'impressions', pageSize: 25, page: 3 });
   assert.deepEqual(p, { projectId: 'p1', range: 'custom', from: '2026-10-01', to: '2026-10-10', limit: 25, offset: 50, q: 'shoes', status: 'likely', sort: 'impressions' });
   const std = buildCannibalizationParams({ projectId: 'p1', range: '7d', from: '2026-10-01', to: '2026-10-10' });
   assert.ok(!('from' in std));
@@ -22,7 +22,7 @@ test('buildCannibalizationParams: junk values and non-admin relevance are droppe
   assert.deepEqual(p, { projectId: 'p', range: '28d', limit: 10, offset: 0 });
   assert.equal(buildCannibalizationParams({ projectId: 'p', range: '28d', relevance: 'all', isAdmin: true }).relevance, 'all');
   assert.equal(buildCannibalizationParams({ projectId: 'p', range: '28d', relevance: 'zzz', isAdmin: true }).relevance, undefined);
-  assert.equal(buildCannibalizationParams({ projectId: 'p', range: '28d', page: 5 }).offset, 0); // top-10 mode ignores page
+  assert.equal(buildCannibalizationParams({ projectId: 'p', range: '28d', page: 5 }).offset, 40);
 });
 
 test('normalizers and option lists', () => {
@@ -37,15 +37,11 @@ test('normalizers and option lists', () => {
   assert.equal(clampQuery('x'.repeat(200)).length, 80);
 });
 
-test('pageInfo: top mode is one page, view all pages by 25 and stops at the offset cap', () => {
-  assert.deepEqual(pageInfo({ total: 8, viewAll: false }), { size: 10, totalPages: 1, page: 1, offset: 0, first: 1, last: 8, hasPrev: false, hasNext: false });
-  const p = pageInfo({ total: 60, page: 2, viewAll: true });
-  assert.deepEqual([p.offset, p.first, p.last, p.totalPages, p.hasPrev, p.hasNext], [25, 26, 50, 3, true, true]);
-  assert.equal(pageInfo({ total: 60, page: 99, viewAll: true }).page, 3);
-  assert.equal(pageInfo({ total: 0, viewAll: true }).first, 0);
-  assert.equal(pageInfo({ total: 1e6, viewAll: true }).totalPages, 400);
-  assert.equal(canViewAll(10), false);
-  assert.equal(canViewAll(11), true);
+test('pagerTotal stops at the last page the server will serve', () => {
+  assert.equal(pagerTotal(60, 25), 60);
+  assert.equal(pagerTotal(1e6, 10), 10010);
+  assert.equal(pagerTotal(1e6, 100), 10100);
+  assert.equal(pagerTotal(undefined), 0);
 });
 
 test('hasActiveFilters', () => {
@@ -147,7 +143,7 @@ test('statusChips and clampPage', async () => {
   assert.deepEqual(statusChips({ all: 6, likely: 1, possible: 2, normal: 3 }).map((c) => [c.value, c.label, c.count]),
     [['all', 'All', 6], ['likely', 'Likely', 1], ['possible', 'Possible', 2], ['normal', 'Normal', 3]]);
   assert.equal(statusChips(undefined)[0].count, 0);
-  assert.equal(clampPage(9, 60, true), 3);
-  assert.equal(clampPage(2, 0, true), 1);
-  assert.equal(clampPage(5, 60, false), 1);
+  assert.equal(clampPage(9, 60, 25), 3);
+  assert.equal(clampPage(2, 0, 25), 1);
+  assert.equal(clampPage(5, 60, 10), 5);
 });

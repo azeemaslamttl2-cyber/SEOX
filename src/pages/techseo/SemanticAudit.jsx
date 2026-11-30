@@ -22,8 +22,6 @@ import {
   Type,
   Copy,
   FileDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { csvEscape } from "../../lib/contentTools.js";
 import { fetchServerEntities } from "../../lib/serverNlp.js";
@@ -35,6 +33,8 @@ import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import SemanticCompetitors from "../../components/techseo/SemanticCompetitors.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const EMPTY_SEMANTIC_RESULT = {
   url: "",
@@ -329,14 +329,12 @@ export default function SemanticAudit() {
   });
   const d = result;
   const [activeSection, setActiveSection] = useState("summary");
-  const [linkPage, setLinkPage] = useState(1);
+  const links = useClientPagination(d?.hyperlinks || [], projectUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const linksPerPage = 10;
 
   useEffect(() => {
-    setLinkPage(1);
     setActiveSection("summary");
     setError("");
     setNotice("");
@@ -361,7 +359,7 @@ export default function SemanticAudit() {
       const { result: next } = await auditPage(projectUrl);
 
       await saveResult(next);
-      setLinkPage(1);
+      links.setPage(1);
       setActiveSection("summary");
     } catch (err) {
       setError(err?.message || "Could not run the semantic audit.");
@@ -697,7 +695,7 @@ export default function SemanticAudit() {
                   </tr>
                 </thead>
                 <tbody>
-                  {d.hyperlinks.slice((linkPage - 1) * linksPerPage, linkPage * linksPerPage).map((link, i) => (
+                  {links.pageRows.map((link, i) => (
                     <tr key={i} className="border-b border-white/[0.03] transition hover:bg-white/[0.02]">
                       <td className="py-3 pr-3 text-[13px] font-medium text-amber-300/80">{link.link}</td>
                       <td className="py-3 pr-3 text-[13px] text-white/40">{link.httpCode}</td>
@@ -710,22 +708,7 @@ export default function SemanticAudit() {
                 </tbody>
               </table>
             </div>
-            {/* Pagination */}
-            {d.hyperlinks.length > linksPerPage && (
-              <div className="mt-4 flex items-center justify-center gap-2">
-                <button onClick={() => setLinkPage(Math.max(1, linkPage - 1))} disabled={linkPage === 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white/50 transition hover:bg-white/[0.05] disabled:opacity-30">
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                {Array.from({ length: Math.ceil(d.hyperlinks.length / linksPerPage) }, (_, i) => (
-                  <button key={i} onClick={() => setLinkPage(i + 1)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-[12px] font-bold transition ${linkPage === i + 1 ? "bg-blue-500/20 text-blue-300 ring-1 ring-blue-500/30" : "text-white/40 hover:bg-white/[0.05]"}`}>
-                    {i + 1}
-                  </button>
-                ))}
-                <button onClick={() => setLinkPage(Math.min(Math.ceil(d.hyperlinks.length / linksPerPage), linkPage + 1))} disabled={linkPage === Math.ceil(d.hyperlinks.length / linksPerPage)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white/50 transition hover:bg-white/[0.05] disabled:opacity-30">
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
+            <Pager {...links.pagerProps} className="mt-4" />
           </Section>
         </div>
 

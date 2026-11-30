@@ -19,8 +19,9 @@ import {
   downloadCsv,
   formatNumber,
 } from "../../lib/keywordTools.js";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
-const KEYWORD_PAGE_SIZE = 50;
 
 export default function KeywordResearch() {
   const [mode, setMode] = useState("seed");
@@ -30,7 +31,6 @@ export default function KeywordResearch() {
   // DataForSEO can return thousands of keywords and the table rendered every
   // one. Rows are revealed in pages of 50, the same incremental pattern
   // PageExplorer, LinkExplorer and InternalLinks already use.
-  const [visibleCount, setVisibleCount] = useState(KEYWORD_PAGE_SIZE);
   const [searched, setSearched] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -60,10 +60,8 @@ export default function KeywordResearch() {
   }, [results, sortDirection, sortField]);
 
   const gscMatches = useMemo(() => matchGscKeywords(results, gscRows), [results, gscRows]);
-  const visibleResults = useMemo(
-    () => sortedResults.slice(0, visibleCount),
-    [sortedResults, visibleCount]
-  );
+  // A new search, or a re-sort, produces a new list and starts again from the first page.
+  const { pageRows: visibleResults, pagerProps } = useClientPagination(sortedResults, sortedResults);
 
   // Opening the page, or switching project in the top bar, restores that
   // project's last saved search from the database (or clears the page).
@@ -97,11 +95,6 @@ export default function KeywordResearch() {
       cancelled = true;
     };
   }, [projectId]);
-
-  // A new search, or a re-sort, starts again from the first page.
-  useEffect(() => {
-    setVisibleCount(KEYWORD_PAGE_SIZE);
-  }, [results, sortDirection, sortField]);
 
   const maxVolume = Math.max(...results.map((item) => Number(item.search_volume || 0)), 0);
   const maxCpc = Math.max(...results.map((item) => Number(item.cpc || 0)), 0);
@@ -354,20 +347,7 @@ export default function KeywordResearch() {
               ) : (
                 <div className="py-16 text-center text-sm text-white/25">No keyword data returned for this search.</div>
               )}
-              {visibleResults.length < sortedResults.length ? (
-                <div className="flex items-center justify-center gap-3 border-t border-white/[0.03] py-4">
-                  <span className="text-xs text-white/40">
-                    Showing {visibleResults.length} of {sortedResults.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setVisibleCount((count) => count + KEYWORD_PAGE_SIZE)}
-                    className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:bg-white/[0.04]"
-                  >
-                    Show more
-                  </button>
-                </div>
-              ) : null}
+              {!isLoading && <Pager {...pagerProps} className="border-t border-white/[0.03] px-4 py-3" />}
             </div>
           </div>
         )}

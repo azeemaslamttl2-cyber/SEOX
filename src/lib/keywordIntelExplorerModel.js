@@ -1,7 +1,8 @@
 // Pure view-model helpers for the New / Low Hanging / Lost keyword pages (no React, no fetch).
 
-export const PAGE_SIZE_OPTIONS = Object.freeze([10, 25, 50, 100]);
-export const DEFAULT_PAGE_SIZE = 10;
+import { PAGE_SIZE_OPTIONS, DEFAULT_PAGE_SIZE } from './pagination.js';
+
+export { PAGE_SIZE_OPTIONS, DEFAULT_PAGE_SIZE };
 export const MAX_QUERY_LENGTH = 80;
 export const CUSTOM_LAG_DAYS = 3;
 export const CUSTOM_DEFAULT_SPAN_DAYS = 28;

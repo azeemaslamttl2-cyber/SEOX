@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  statusChip, publishingChip, optimizationChip, scoreView, buildListQuery, chipCounts, paginationModel, listState, hasActiveFilters,
+  statusChip, publishingChip, optimizationChip, scoreView, buildListQuery, chipCounts, listState, hasActiveFilters,
   articleActions, cmsReady, actionOutcome, publishOutcome, editorOutcome, shouldPoll, mainTopicOptions, promptLink, detailLink, STATUS_CHIPS,
 } from './studioArticlesModel.js';
 
@@ -37,12 +37,6 @@ test('chip counts and filters', () => {
   assert.equal(chips.find((c) => c.value === 'failed').count, 0);
   assert.equal(hasActiveFilters({ status: 'all' }), false);
   assert.equal(hasActiveFilters({ search: 'x' }), true);
-});
-
-test('pagination model', () => {
-  assert.deepEqual(paginationModel({ page: 2, totalPages: 3, total: 60, pageSize: 25 }), { page: 2, totalPages: 3, from: 26, to: 50, hasPrev: true, hasNext: true });
-  assert.equal(paginationModel({ total: 0 }).from, 0);
-  assert.equal(paginationModel({ page: 3, totalPages: 3, total: 60 }).to, 60);
 });
 
 test('list state', () => {

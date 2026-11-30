@@ -70,12 +70,6 @@ export function chipCounts(counts) {
   return STATUS_CHIPS.map(([value, label]) => ({ value, label, count: value === 'all' ? total : (Number(c[value]) || 0) }));
 }
 
-export function paginationModel({ page = 1, totalPages = 1, total = 0, pageSize = PAGE_SIZE } = {}) {
-  const p = Math.max(1, Number(page) || 1);
-  const tp = Math.max(1, Number(totalPages) || 1);
-  return { page: p, totalPages: tp, from: total ? (p - 1) * pageSize + 1 : 0, to: Math.min(total, p * pageSize), hasPrev: p > 1, hasNext: p < tp };
-}
-
 export function listState({ projectId, loading, error, data, filtered }) {
   if (!projectId) return 'no-project';
   if (loading && !data) return 'loading';

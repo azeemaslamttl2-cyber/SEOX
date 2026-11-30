@@ -54,6 +54,7 @@ function mk(over = {}) {
     claimProjectNow: async (u, p, t) => { calls.claim.push(t); return true; },
     listLatestSources: async (u, p) => [{ id: 9, run_id: 3, source: 'gsc', status: 'completed', started_at: '2026-03-04T05:06:07.000Z' }],
     listOverview: async (u, o) => { calls.overview = { u, o }; return u === 'A' ? [{ project_id: 'p1', user_id: 'A', crawl_stats: { total: 0, byState: {} } }] : []; },
+    countOverview: async (u, filters) => { calls.count = { u, filters }; return u === 'A' ? 73 : 0; },
     setPaused: async (u, p, paused, reason) => {
       calls.pause = { u, p, paused, reason };
       return u === 'A' && p === 'p1' ? { ok: true, settings: { enabled: !paused } } : { ok: false, errors: ['Project not found'] };
@@ -205,6 +206,8 @@ test('GET overview: scoped to caller, bounded paging, filters, user_id stripped'
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.projects[0].user_id, undefined);
+  assert.equal(body.total, 73);
+  assert.deepEqual(calls.count, { u: 'A', filters: { status: 'failed', automation: 'on', mode: 'full', failed: true } });
   assert.deepEqual(calls.overview, { u: 'A', o: { limit: 200, offset: 0, status: 'failed', automation: 'on', mode: 'full', failed: true } });
   const other = mk({ uid: 'B' });
   const b2 = await (await handleSyncRequest({ request: req('GET', null, '?view=overview'), env: {} }, other.deps)).json();

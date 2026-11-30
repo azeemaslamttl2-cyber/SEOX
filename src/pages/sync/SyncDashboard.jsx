@@ -3,16 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   RefreshCw,
   RefreshCcw,
 } from "lucide-react";
 import { fetchOverview } from "../../lib/syncApi.js";
 import { deriveRowState, describeModuleFrequencies, describeSourceCell, formatNextRun, isRowResumingNote, pollIntervalMs, statusInfo, DEFAULT_TIMEZONE } from "./syncStatus.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
-const PAGE_SIZE = 50;
 const REFRESH_MS = 15000;
 const RESUME_REFRESH_MS = 60000;
 
@@ -138,13 +137,14 @@ const num = (value) => (Number(value) || 0).toLocaleString();
 export default function SyncDashboard() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: "", automation: "", mode: "", failed: false });
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [total, setTotal] = useState(0);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -154,8 +154,8 @@ export default function SyncDashboard() {
       else setLoading(true);
       try {
         const payload = await fetchOverview({
-          limit: PAGE_SIZE + 1,
-          offset: page * PAGE_SIZE,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
           status: filters.status,
           automation: filters.automation,
           mode: filters.mode,
@@ -163,8 +163,8 @@ export default function SyncDashboard() {
         });
         if (id !== requestId.current) return;
         const list = Array.isArray(payload.projects) ? payload.projects : [];
-        setHasMore(list.length > PAGE_SIZE);
-        setRows(list.slice(0, PAGE_SIZE));
+        setRows(list);
+        setTotal(Number(payload.total ?? list.length) || 0);
         setError("");
         setHasLoaded(true);
       } catch (err) {
@@ -177,7 +177,7 @@ export default function SyncDashboard() {
         }
       }
     },
-    [filters, page]
+    [filters, page, pageSize]
   );
 
   useEffect(() => {
@@ -218,11 +218,10 @@ export default function SyncDashboard() {
   }, [refreshMs, load]);
 
   const setFilter = (key) => (event) => {
-    setPage(0);
+    setPage(1);
     setFilters((current) => ({ ...current, [key]: event.target.value }));
   };
   const filtered = Boolean(filters.status || filters.automation || filters.mode || filters.failed);
-  const canNext = hasMore;
 
   return (
     <section className="pb-10">
@@ -279,7 +278,7 @@ export default function SyncDashboard() {
             type="checkbox"
             checked={filters.failed}
             onChange={(event) => {
-              setPage(0);
+              setPage(1);
               setFilters((current) => ({ ...current, failed: event.target.checked }));
             }}
           />
@@ -397,31 +396,16 @@ export default function SyncDashboard() {
           </table>
         </div>
 
-        {hasLoaded && (rows.length > 0 || page > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3">
-            <span className="text-[11px] text-white/35">
-              Showing {page * PAGE_SIZE + (rows.length ? 1 : 0)}–{page * PAGE_SIZE + rows.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                disabled={page <= 0 || loading}
-                className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="text-[11px] text-white/45">Page {page + 1}</span>
-              <button
-                onClick={() => setPage((p) => p + 1)}
-                disabled={!canNext || loading}
-                className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                aria-label="Next page"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        {hasLoaded && (
+          <Pager
+            className="border-t border-white/[0.06] px-5 py-3"
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPage={setPage}
+            onPageSize={(size) => { setPageSize(size); setPage(1); }}
+            disabled={loading}
+          />
         )}
       </div>
     </section>

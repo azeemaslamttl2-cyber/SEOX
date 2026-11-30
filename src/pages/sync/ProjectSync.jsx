@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Loader2, Play, RefreshCw } from "lucide-react";
+import { AlertCircle, AlertTriangle, Loader2, Play, RefreshCw } from "lucide-react";
 import { fetchCrawlPages, fetchProjectSync, runProjectSync, saveProjectSync, setProjectPaused } from "../../lib/syncApi.js";
 import { DEFAULT_TIMEZONE, deriveRowState, describeModuleFrequencies, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, pickLatestSource, pollIntervalMs, statusInfo } from "./syncStatus.js";
 import SyncSettingsForm from "./SyncSettingsForm.jsx";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const POLL_MS = 5000;
 const STALE_POLL_MS = 30000;
 const RESUME_POLL_MS = 45000;
-const PAGES_SIZE = 25;
 const GSC_CONNECT_PATH = "/gsc";
 
 const TONE_CLASS = {
@@ -122,9 +123,9 @@ function Score({ value }) {
 
 function CrawlTab({ projectId, tz, stats: initialStats }) {
   const [state, setState] = useState("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [rows, setRows] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
   const [stats, setStats] = useState(initialStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -134,11 +135,10 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
     const id = ++reqId.current;
     setLoading(true);
     try {
-      const res = await fetchCrawlPages(projectId, { state, limit: PAGES_SIZE + 1, offset: page * PAGES_SIZE });
+      const res = await fetchCrawlPages(projectId, { state, limit: pageSize, offset: (page - 1) * pageSize });
       if (id !== reqId.current) return;
       const list = Array.isArray(res.pages) ? res.pages : [];
-      setHasMore(list.length > PAGES_SIZE);
-      setRows(list.slice(0, PAGES_SIZE));
+      setRows(list);
       if (res.stats) setStats(res.stats);
       setError("");
     } catch (err) {
@@ -146,7 +146,7 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
     } finally {
       if (id === reqId.current) setLoading(false);
     }
-  }, [projectId, state, page]);
+  }, [projectId, state, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -157,6 +157,7 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
 
   const byState = stats?.byState || {};
   const total = Number(stats?.total) || 0;
+  const filteredTotal = state ? Number(byState[state]) || 0 : total;
   return (
     <div className="space-y-4">
       <div className={`${panelClass} grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-8`}>
@@ -168,7 +169,7 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
         <select
           aria-label="Filter by state"
           value={state}
-          onChange={(e) => { setPage(0); setState(e.target.value); }}
+          onChange={(e) => { setPage(1); setState(e.target.value); }}
           className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-white/70 outline-none focus:border-brand-500/40"
         >
           {PAGE_STATES.map((s) => <option key={s} value={s}>{s ? `State: ${s}` : "All states"}</option>)}
@@ -183,7 +184,7 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
       {!error && loading && rows.length === 0 ? (
         <div className="py-10 text-center text-sm text-white/40"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading pages...</div>
       ) : !error && rows.length === 0 ? (
-        <Empty>{total === 0 ? "No pages crawled yet. Run a crawl to discover this site's URLs." : page > 0 ? "No more results." : "No pages in this state."}</Empty>
+        <Empty>{total === 0 ? "No pages crawled yet. Run a crawl to discover this site's URLs." : page > 1 ? "No more results." : "No pages in this state."}</Empty>
       ) : (
         !error && (
           <div aria-busy={loading} className="overflow-hidden rounded-2xl border border-white/10">
@@ -213,15 +214,18 @@ function CrawlTab({ projectId, tz, stats: initialStats }) {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-white/[0.06] px-5 py-3">
-              <span className="text-[11px] text-white/35">Page {page + 1}</span>
-              <div className="flex gap-2">
-                <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page <= 0 || loading} aria-label="Previous page" className="rounded-lg border border-white/10 p-1.5 text-white/50 hover:text-white disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
-                <button onClick={() => setPage((p) => p + 1)} disabled={!hasMore || loading} aria-label="Next page" className="rounded-lg border border-white/10 p-1.5 text-white/50 hover:text-white disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
-              </div>
-            </div>
           </div>
         )
+      )}
+      {!error && (
+        <Pager
+          page={page}
+          pageSize={pageSize}
+          total={filteredTotal}
+          onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(1); }}
+          disabled={loading}
+        />
       )}
     </div>
   );
