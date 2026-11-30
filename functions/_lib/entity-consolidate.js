@@ -37,7 +37,7 @@ function sentenceWith(text, name) {
   return sentence.length > 300 ? `${sentence.slice(0, 297)}…` : sentence;
 }
 
-export function consolidateEntities({ nlp, schemaNodes = [], text = '' }) {
+export function consolidateEntities({ nlp, schemaNodes = [], text = '', aiEntities = [] }) {
   const table = new Map();
   const add = (name, type, rank, { sources, mentions = 0, confidence = null }) => {
     const label = String(name || '').replace(/\s+/g, ' ').trim().replace(/^[.,;:!?"'()]+|[.,;:!?"'()]+$/g, '').slice(0, 200);
@@ -66,6 +66,8 @@ export function consolidateEntities({ nlp, schemaNodes = [], text = '' }) {
       confidence: typeof item.modelScore === 'number' ? item.modelScore : null,
     });
   }
+  // AI answers (competitor pages): better than a model's type guess, weaker than what the page declares.
+  for (const item of aiEntities) add(item.name, item.type, 2.5, { sources: ['AI'] });
   for (const { phrase, count } of nlp?.nounPhrases || []) {
     const words = String(phrase || '').toLowerCase().split(/\s+/).filter(Boolean);
     while (words.length && VAGUE.has(words[0])) words.shift();
@@ -75,7 +77,7 @@ export function consolidateEntities({ nlp, schemaNodes = [], text = '' }) {
     if (rule) add(clean, rule[0], 1, { sources: ['Rule'], mentions: Number(count) || 1 });
   }
 
-  const order = ['Page schema', 'BERT', 'spaCy', 'NLP', 'Rule'];
+  const order = ['Page schema', 'BERT', 'spaCy', 'NLP', 'AI', 'Rule'];
   return [...table.values()]
     .map(({ rank, ...entry }) => ({
       ...entry,

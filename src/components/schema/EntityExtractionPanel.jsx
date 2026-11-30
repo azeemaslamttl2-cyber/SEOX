@@ -16,6 +16,7 @@ const hostOf = (value) => {
 /** Shown under the URL box: progress, errors and the warning for a page that is not the selected website. */
 export function EntityExtractNotes({ entity }) {
   const host = hostOf(entity.current?.sourceUrl);
+  const ai = entity.current?.pageData?.ai;
   const foreign = host && entity.projectDomain && host !== entity.projectDomain && !host.endsWith(`.${entity.projectDomain}`);
   return (
     <div className="mt-3 space-y-2" aria-live="polite">
@@ -24,9 +25,20 @@ export function EntityExtractNotes({ entity }) {
         <p className="schema-hint flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Reading the page and finding entities. This can take up to a minute.</p>
       )}
       {entity.error && <div className="app-alert app-alert-error">{entity.error}</div>}
-      {foreign && (
+      {foreign && !entity.busy && (
+        <div className="schema-note" role="note">
+          <p className="text-sm">
+            <strong>Competitor page:</strong> these details are from {host}, not {entity.projectDomain}. Use them as research, and don’t publish their name, logo, author or social links as yours.
+          </p>
+          {ai?.status === "ok" && (
+            <p className="mt-1 text-sm">{ai.provider} was also asked and filled {ai.added} empty field{ai.added === 1 ? "" : "s"}. Only what is really on the page was accepted.</p>
+          )}
+          {!ai && <p className="mt-1 text-sm">Click Re-extract to ask your AI provider too.</p>}
+        </div>
+      )}
+      {!entity.busy && ai?.status === "error" && (
         <div className="app-alert app-alert-error" role="alert">
-          These details come from {host}, not your website ({entity.projectDomain}). Check the name, logo, author and social links before publishing them as yours.
+          AI API error: {ai.message} The details shown come from spaCy, NLTK and BERT only.
         </div>
       )}
     </div>

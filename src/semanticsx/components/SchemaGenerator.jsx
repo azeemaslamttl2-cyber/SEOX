@@ -1012,7 +1012,7 @@ Key points about Dubai's alcohol regulations:
                         </div>
                         <p className="schema-hint">
                             {schemaType === 'entity'
-                                ? 'The page is read on our server with spaCy, NLTK and BERT (no paid AI). Only details the page states are filled in.'
+                                ? 'The page is read on our server with spaCy, NLTK and BERT. For a competitor URL your enabled AI provider is asked too.'
                                 : 'AI will automatically extract relevant information from the URL and fill the form fields.'}
                         </p>
                     </div>

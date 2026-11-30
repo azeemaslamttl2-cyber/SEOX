@@ -108,7 +108,7 @@ test('the API needs a signed-in user and only touches their own website', async 
     store,
     requireUser: async (request) => (request.headers.get('x-user') ? { uid: request.headers.get('x-user'), admin: request.headers.get('x-user') === 'u1' && !deps.notAdmin } : null),
     assertProjectAccess: async (db, userId, projectId) => { if (userId !== 'u1' || projectId !== 'p1') throw Object.assign(new Error('Project not found.'), { status: 404 }); },
-    run: { fetchPage: page('First'), nlp },
+    run: { fetchPage: page('First'), nlp, projectDomain: async () => 'rival.test' },
   };
   const call = async (method, query, body, user = 'u1') => {
     const response = await onRequest({ env: {}, request: new Request(`http://x/api/schema/entity-extractions${query}`, { method, headers: user ? { 'x-user': user, 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }) }, deps);

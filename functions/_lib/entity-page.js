@@ -155,6 +155,16 @@ export function parseEntityPage(html, pageUrl) {
   const title = squash(document.querySelector('title')?.textContent, 500);
   const description = meta('description') || meta('og:description');
 
+  // every link and image on the page, header and footer included (logos and social links usually live there)
+  const pageLinks = [...new Map([...document.querySelectorAll('a[href]')].map((el) => {
+    const url = absolute(el.getAttribute('href'), base);
+    return [url, { url, label: squash(el.textContent || el.getAttribute('aria-label'), 80) }];
+  }).filter(([url]) => url)).values()].slice(0, 200);
+  const pageImages = [...new Map([...document.querySelectorAll('img')].map((el) => {
+    const src = absolute(el.getAttribute('data-src') || el.getAttribute('src'), base);
+    return [src, { src, alt: squash(el.getAttribute('alt'), 120) }];
+  }).filter(([src]) => src)).values()].slice(0, 80);
+
   // main content: the article/main element when there is one, without menus, headers, footers, forms and scripts
   const root = document.querySelector('main') || document.querySelector('article') || document.body;
   const content = root ? root.cloneNode(true) : document.createElement('div');
@@ -197,6 +207,8 @@ export function parseEntityPage(html, pageUrl) {
     headings,
     images,
     links,
+    pageLinks,
+    pageImages,
     text,
     jsonLd,
     schemaNodes: nodes,

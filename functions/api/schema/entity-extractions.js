@@ -14,6 +14,16 @@ import { entityExtractionStore } from '../../_lib/entity-extraction-store.js';
 import { present, runExtraction, saveFormEdits } from '../../_lib/entity-extraction.js';
 import { PAGE_SIZE_OPTIONS } from '../../../src/lib/pagination.js';
 
+// The website's domain, to tell a competitor page from the user's own.
+async function projectDomain(userId, projectId) {
+  try {
+    const row = await studioDb.queryOne('SELECT domain, full_url FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1', [userId, projectId]);
+    return row?.domain || row?.full_url || '';
+  } catch {
+    return ''; // unknown: the page is then not sent to the AI
+  }
+}
+
 export async function onRequest({ request, env }, deps = {}) {
   const headers = { ...corsHeaders('GET, POST, DELETE, OPTIONS'), 'Cache-Control': 'no-store' };
   if (request.method === 'OPTIONS') return emptyResponse(204, headers);
@@ -51,7 +61,7 @@ export async function onRequest({ request, env }, deps = {}) {
 
     if (body.action === 'extract') {
       const extraction = await runExtraction({
-        store, userId, projectId, deps: deps.run || {},
+        store, userId, projectId, user, env, deps: { projectDomain, ...deps.run },
         url: typeof body.url === 'string' ? body.url.slice(0, 2000) : '',
         text: typeof body.text === 'string' ? body.text.slice(0, 100_000) : '',
       });
