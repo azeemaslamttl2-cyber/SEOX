@@ -249,7 +249,7 @@ const navSections = [
   { id: "headings", label: "Page Map", icon: Heading },
   { id: "keywords", label: "Keywords", icon: Tags },
   { id: "entities", label: "Entities", icon: Brain },
-  { id: "links", label: "Site Links", icon: Link2 },
+  { id: "links", label: "Internal Links", icon: Link2 },
   { id: "images", label: "Images", icon: Image },
   { id: "language", label: "Language", icon: Languages },
   { id: "performance", label: "Performance", icon: Gauge },

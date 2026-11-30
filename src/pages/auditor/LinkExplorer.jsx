@@ -1,10 +1,12 @@
 import { useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronDown, Columns3, Download, HelpCircle, Link2, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Download, HelpCircle, Link2, Search } from "lucide-react";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 import { downloadTableCsv } from "../../lib/auditorExport.js";
+import { AdvancedFilterForm, AdvancedFilterToggle, ColumnsMenu, HiddenColumns, LostNotice, ResultTabs, useAdvancedFilter } from "../../components/auditor/TableControls.jsx";
+import { matchesRules } from "../../lib/auditorAdvancedFilter.js";
 
 const FILTER_TABS = [
   { id: "all", label: "All links", filter: "all" },
@@ -34,18 +36,7 @@ const ADVANCED_FIELDS = [
   { key: "nofollow", label: "Is nofollow" },
 ];
 
-const ADVANCED_OPERATORS = [
-  { key: "exists", label: "Exists", needsValue: false },
-  { key: "not-exists", label: "Does not exist", needsValue: false },
-  { key: "contains", label: "Contains", needsValue: true },
-  { key: "not-contains", label: "Does not contain", needsValue: true },
-  { key: "equals", label: "Equals", needsValue: true },
-  { key: "not-equals", label: "Does not equal", needsValue: true },
-  { key: "greater-than", label: "Greater than", needsValue: true },
-  { key: "less-than", label: "Less than", needsValue: true },
-];
 
-const DEFAULT_ADVANCED_RULE = { field: "source", operator: "exists", value: "" };
 
 function itemUrl(item) {
   return typeof item === "string" ? item : item?.url || "";
@@ -648,35 +639,11 @@ function advancedFieldValue(link, field) {
   }
 }
 
-function matchesAdvancedRule(link, rule) {
-  const value = advancedFieldValue(link, rule.field);
-  const raw = String(value ?? "");
-  const query = String(rule.value || "").trim();
-  const lowerRaw = raw.toLowerCase();
-  const lowerQuery = query.toLowerCase();
 
-  if (rule.operator === "exists") return raw.trim().length > 0;
-  if (rule.operator === "not-exists") return raw.trim().length === 0;
-  if (!query) return true;
-  if (rule.operator === "contains") return lowerRaw.includes(lowerQuery);
-  if (rule.operator === "not-contains") return !lowerRaw.includes(lowerQuery);
-  if (rule.operator === "equals") return lowerRaw === lowerQuery;
-  if (rule.operator === "not-equals") return lowerRaw !== lowerQuery;
-
-  const numericValue = Number(value);
-  const numericQuery = Number(query);
-  if (!Number.isFinite(numericValue) || !Number.isFinite(numericQuery)) return true;
-  if (rule.operator === "greater-than") return numericValue > numericQuery;
-  if (rule.operator === "less-than") return numericValue < numericQuery;
-  return true;
-}
-
-function filterLinks(links, activeFilter, searchQuery, searchScope, advancedOpen, advancedRule) {
+function filterLinks(links, activeFilter, searchQuery, searchScope, applied) {
   let filtered = links.filter((link) => matchesLinkFilter(link, activeFilter));
 
-  if (advancedOpen) {
-    filtered = filtered.filter((link) => matchesAdvancedRule(link, advancedRule));
-  }
+  filtered = filtered.filter((link) => matchesRules(link, applied.rules, applied.logic, advancedFieldValue));
 
   if (searchQuery.trim()) {
     const q = searchQuery.toLowerCase();
@@ -715,87 +682,8 @@ function FilterMenuDropdown({ items, activeFilter, onSelect }) {
   );
 }
 
-function AdvancedFilterPanel({ rule, setRule, resultCount, operator, onReset }) {
-  const needsValue = Boolean(operator?.needsValue);
-  return (
-    <div className="advf">
-      <div className="advf-body">
-        <div className="advf-row">
-          <span className="advf-label">Match</span>
-          <div className="ctool-seg advf-seg">
-            <button className="ui-button ctool-seg-btn active">AND</button>
-            <button className="ui-button ctool-seg-btn">OR</button>
-          </div>
-        </div>
-        <div className="advf-row advf-rule">
-          <div className="ctool-seg advf-seg">
-            <button className="ui-button ctool-seg-btn">Previous</button>
-            <button className="ui-button ctool-seg-btn active">Current</button>
-          </div>
-          <select
-            value={rule.field}
-            onChange={(event) => setRule((current) => ({ ...current, field: event.target.value }))}
-            className="schema-input advf-field advf-field-lg"
-          >
-            {ADVANCED_FIELDS.map((field) => (
-              <option key={field.key} value={field.key}>{field.label}</option>
-            ))}
-          </select>
-          <select
-            value={rule.operator}
-            onChange={(event) => {
-              const nextOperator = event.target.value;
-              const nextMeta = ADVANCED_OPERATORS.find((item) => item.key === nextOperator);
-              setRule((current) => ({
-                ...current,
-                operator: nextOperator,
-                value: nextMeta?.needsValue ? current.value : "",
-              }));
-            }}
-            className="schema-input advf-field"
-          >
-            {ADVANCED_OPERATORS.map((item) => (
-              <option key={item.key} value={item.key}>{item.label}</option>
-            ))}
-          </select>
-          {needsValue && (
-            <input
-              value={rule.value}
-              onChange={(event) => setRule((current) => ({ ...current, value: event.target.value }))}
-              placeholder="Value"
-              className="schema-input advf-field"
-            />
-          )}
-          <button
-            onClick={onReset}
-            className="ui-button schema-remove advf-remove"
-            aria-label="Reset advanced rule"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="advf-row advf-addrow">
-          <button className="ui-button ctool-tool-btn advf-add">
-            <Plus className="h-3.5 w-3.5" /> Rule
-          </button>
-          <button className="ui-button ctool-tool-btn advf-add">
-            <Plus className="h-3.5 w-3.5" /> Group
-          </button>
-        </div>
-      </div>
-      <div className="advf-foot">
-        <button
-          disabled={needsValue && !String(rule.value || "").trim()}
-          className="ui-button ui-button-primary advf-apply"
-        >
-          Apply
-        </button>
-        <span className="advf-count">{Number(resultCount || 0).toLocaleString()} results matching</span>
-        <button onClick={onReset} className="schema-addlink">Reset</button>
-      </div>
-    </div>
-  );
-}
+
+const NO_RULES = { rules: [], logic: "and" };
 
 const LINK_COLUMNS = [
   ["Link type", (l) => l.type],
@@ -823,8 +711,8 @@ export default function LinkExplorer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState("source");
   const [openMenu, setOpenMenu] = useState(null);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [advancedRule, setAdvancedRule] = useState(DEFAULT_ADVANCED_RULE);
+  const advanced = useAdvancedFilter(ADVANCED_FIELDS[0].key);
+  const [hiddenColumns, setHiddenColumns] = useState([]);
   const [chartVisible, setChartVisible] = useState(true);
   const [resultTab, setResultTab] = useState("all");
 
@@ -834,20 +722,25 @@ export default function LinkExplorer() {
 
   // Build all links/resources from real crawl data
   const allLinks = useMemo(() => buildLinks(latestUrls), [latestUrls]);
-  const lostLinksCount = 0;
   const filterMenus = useMemo(() => buildFilterMenus(allLinks), [allLinks]);
   const currentSearchScope = SEARCH_SCOPES.find((scope) => scope.key === searchScope) || SEARCH_SCOPES[0];
-  const activeAdvancedOperator = ADVANCED_OPERATORS.find((operator) => operator.key === advancedRule.operator) || ADVANCED_OPERATORS[0];
 
   // Apply filters
   const filteredLinks = useMemo(
-    () => filterLinks(allLinks, activeFilter, searchQuery, searchScope, advancedOpen, advancedRule),
-    [allLinks, activeFilter, searchQuery, searchScope, advancedOpen, advancedRule]
+    () => filterLinks(allLinks, activeFilter, searchQuery, searchScope, advanced.applied),
+    [allLinks, activeFilter, searchQuery, searchScope, advanced.applied]
+  );
+  const previewCount = useMemo(
+    () => (advanced.open
+      ? filterLinks(allLinks, activeFilter, searchQuery, searchScope, NO_RULES)
+          .filter((link) => matchesRules(link, advanced.rules, advanced.logic, advancedFieldValue)).length
+      : 0),
+    [advanced.open, advanced.rules, advanced.logic, allLinks, activeFilter, searchQuery, searchScope]
   );
 
   const { pageRows, pagerProps } = useClientPagination(
     filteredLinks,
-    JSON.stringify([activeFilter, searchQuery, searchScope, advancedOpen, advancedRule])
+    JSON.stringify([activeFilter, searchQuery, searchScope, advanced.applied])
   );
 
   const applyFilter = (item) => {
@@ -943,28 +836,12 @@ export default function LinkExplorer() {
               </div>
             )}
           </div>
-          <button
-            onClick={() => {
-              setAdvancedOpen((current) => !current);
-              setOpenMenu(null);
-            }}
-            className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition ${
-              advancedOpen ? "border-brand-500/40 bg-brand-500/20 text-brand-100" : "border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/[0.08]"
-            }`}
-          >
-            Advanced filter <ChevronDown className={`h-3 w-3 transition ${advancedOpen ? "rotate-180" : ""}`} />
-          </button>
+          <AdvancedFilterToggle filter={advanced} />
         </div>
       </div>
 
-      {advancedOpen && (
-        <AdvancedFilterPanel
-          rule={advancedRule}
-          setRule={setAdvancedRule}
-          resultCount={filteredLinks.length}
-          operator={activeAdvancedOperator}
-          onReset={() => setAdvancedRule(DEFAULT_ADVANCED_RULE)}
-        />
+      {advanced.open && (
+        <AdvancedFilterForm filter={advanced} fields={ADVANCED_FIELDS} resultCount={previewCount} onApply={() => setResultTab("all")} />
       )}
 
       {/* Crawl history chart */}
@@ -980,68 +857,26 @@ export default function LinkExplorer() {
         {chartVisible && (
           <>
             <CrawlHistoryBars data={crawlData} />
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/55">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="accent-brand-500" /> Highlight new
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="accent-brand-500" /> Show lost
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" defaultChecked className="accent-brand-500" /> All filter results
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="accent-brand-500" /> Incomplete crawl
-              </label>
-              <button className="ui-button ctool-tool-btn ml-auto">
-                All {crawlData.length} crawls <ChevronDown className="ml-1 inline h-3 w-3" />
-              </button>
-            </div>
           </>
         )}
       </div>
 
       {/* Results table */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
+      <div className="rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setResultTab("all")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "all" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              All filter results <span className="ml-1 rounded bg-brand-500/30 px-1.5 py-0.5 text-[10px] text-brand-100">{filteredLinks.length.toLocaleString()}</span>
-            </button>
-            <button
-              onClick={() => setResultTab("lostFilter")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "lostFilter" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              Lost from filter results 0
-            </button>
-            <button
-              onClick={() => setResultTab("lost")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "lost" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              Lost {lostLinksCount}
-            </button>
-          </div>
+          <ResultTabs view={resultTab} onView={setResultTab} count={filteredLinks.length} />
           <div className="flex items-center gap-2 text-xs">
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              <Plus className="h-3.5 w-3.5" /> Patches: Show all <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              Changes: Don&apos;t show <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              <Columns3 className="h-3.5 w-3.5" /> Columns
-            </button>
-            <button type="button" onClick={() => downloadTableCsv("link-explorer", LINK_COLUMNS, filteredLinks)} disabled={!filteredLinks.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <ColumnsMenu columns={LINK_COLUMNS.map(([label]) => label)} keep={2} hidden={hiddenColumns} onChange={setHiddenColumns} />
+            <button type="button" onClick={() => downloadTableCsv("link-explorer", LINK_COLUMNS, filteredLinks)} disabled={resultTab !== "all" || !filteredLinks.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-sm">
+        <HiddenColumns table="le-results" hidden={hiddenColumns} />
+        {resultTab !== "all" && <LostNotice />}
+        <div className="overflow-x-auto" hidden={resultTab !== "all"}>
+          <table className="le-results w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wider text-white/40">
                 <th className="px-3 py-3 font-medium">Link type</th>
@@ -1059,7 +894,7 @@ export default function LinkExplorer() {
               {filteredLinks.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="px-3 py-12 text-center text-sm text-white/40">
-                    {searchQuery ? "No links match your search." : "No links found. Run a crawl to discover links."}
+                    {advanced.applied.rules.length ? "No links match your filter." : searchQuery ? "No links match your search." : "No links found. Run a crawl to discover links."}
                   </td>
                 </tr>
               ) : (
@@ -1087,7 +922,7 @@ export default function LinkExplorer() {
           </table>
         </div>
 
-        <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
+        {resultTab === "all" && <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />}
       </div>
     </div>
   );
