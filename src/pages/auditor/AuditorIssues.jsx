@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, ChevronDown, Code2, Download, Filter, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronDown, Download, Filter, Loader2, RefreshCw } from "lucide-react";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { downloadAllIssues, issueExportRows } from "../../lib/auditorExport.js";
 import { useAuditData } from "../../hooks/useAuditData.js";
@@ -136,9 +136,6 @@ export default function AuditorIssues() {
           >
             {isCrawling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {isCrawling ? "Crawling…" : "Resync"}
-          </button>
-          <button className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/[0.08]">
-            <Code2 className="h-3.5 w-3.5" /> AI · API
           </button>
           <button
             type="button"

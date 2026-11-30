@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Code2, Download, Gauge, HelpCircle, Sparkles, Eye, BarChart3, Play, Loader2, Plus, AlertCircle, Square } from "lucide-react";
+import { Download, Gauge, HelpCircle, Sparkles, Eye, BarChart3, Play, Loader2, Plus, AlertCircle, Square } from "lucide-react";
 import Card from "../../components/auditor/Card.jsx";
 import DonutChart from "../../components/auditor/DonutChart.jsx";
 import HealthGauge from "../../components/auditor/HealthGauge.jsx";
@@ -267,9 +267,6 @@ export default function AuditorOverview() {
             </TabButton>
           </div>
           <div className="flex items-center gap-2">
-            <button className="ui-button auditor-toolbar-button">
-              <Code2 className="h-3.5 w-3.5" /> AI · API
-            </button>
             <button
               type="button"
               className="ui-button auditor-toolbar-button"

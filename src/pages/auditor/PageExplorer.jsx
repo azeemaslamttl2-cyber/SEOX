@@ -1302,9 +1302,6 @@ export default function PageExplorer() {
               <Columns3 className="h-3.5 w-3.5" /> Columns
             </button>
             <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              <Code2 className="h-3.5 w-3.5" /> AI · API
-            </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
