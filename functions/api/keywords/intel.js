@@ -1,5 +1,6 @@
 // GET /api/keywords/intel?view=dashboard|new|low-hanging|lost|all|counts|detail|settings&projectId=
 //     &range=7d|28d|3m|6m|12m|custom | from=&to=&limit&offset&sort&dir&relevance&brand&q&keywordId
+//     view=all also takes scope=gsc|gsc-relevant (every Search Console keyword seen in the range)
 //     view=cannibalization also takes status=all|likely|possible|normal&minImpressions (sort: severity|impressions|clicks|pages|keyword)
 // PUT /api/keywords/intel { projectId, keywordId, state: 'relevant'|'irrelevant'|null }  (admin) override
 // PUT /api/keywords/intel { projectId, settings: {...} }                                  (admin) settings
@@ -52,7 +53,8 @@ export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
         ...range,
         limit: q.get('limit') ?? undefined, offset: q.get('offset') ?? undefined,
         sort: q.get('sort') ?? undefined, dir: q.get('dir') ?? undefined,
-        relevance: q.get('relevance') ?? undefined, brand: q.get('brand') ?? undefined, q: q.get('q') ?? undefined
+        relevance: q.get('relevance') ?? undefined, brand: q.get('brand') ?? undefined, q: q.get('q') ?? undefined,
+        scope: q.get('scope') ?? undefined
       };
       if (view === 'counts') return jsonResponse(await svc.keywordCounts(userId, projectId, opts, role), 200, headers);
       return jsonResponse(await svc.listKeywords(userId, projectId, view, opts, role), 200, headers);

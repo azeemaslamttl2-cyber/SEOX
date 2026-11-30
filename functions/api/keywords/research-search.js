@@ -1,12 +1,13 @@
 import { configureMysqlConnection } from "../../_lib/mysql.js";
 import { requireAuthenticatedUser } from "../../_lib/request-auth.js";
-import { parseResearchInput, runKeywordResearch } from "../../_lib/keyword-research-service.js";
-import { loadLatestKeywordSearch } from "../../_lib/keyword-research-store.js";
+import { parseResearchInput } from "../../_lib/keyword-research-service.js";
+import { latestQueriesByMode, loadLatestKeywordSearch, saveKeywordSearch } from "../../_lib/keyword-research-store.js";
+import { runGscKeywordSearch } from "../../_lib/gsc-keyword-search.js";
+import { DATAFORSEO_LOCATIONS } from "../../../src/lib/keywordTools.js";
 
-// Session-authenticated (Bearer) entry point for the /keywords/research page.
-// Same pipeline as /api/keywords/research; the response keeps the shape the
-// page already reads from /api/proxy (success, action, results, cost, total_count)
-// plus source, estimated, search_id and saved.
+// Session-authenticated (Bearer) entry point for the /keywords/research page. Results come from the selected
+// website's Search Console data (gsc-keyword-search.js). Each successful search is remembered in the existing
+// history table; the figures themselves are read live from Google, so they are never stale copies.
 
 function json(payload, status = 200) {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
@@ -23,25 +24,24 @@ export async function onRequest({ request, env }) {
     return json({ success: false, error: caught?.message || "Unauthorized" }, caught?.status || 401);
   }
 
-  // GET: the user's last saved search, so the page can restore it on load.
+  // GET: what the user last searched for this project, so the page can restore it.
   if (request.method === "GET") {
     try {
       configureMysqlConnection(env);
-      const projectId = new URL(request.url).searchParams.get("project_id") || "";
-      const latest = await loadLatestKeywordSearch(user.uid, projectId.trim());
+      const projectId = (new URL(request.url).searchParams.get("project_id") || "").trim();
+      const latest = await loadLatestKeywordSearch(user.uid, projectId);
       if (!latest) return json({ success: true, found: false });
-      return json({
-        success: true,
-        found: true,
-        ...latest.search,
-        search_id: latest.search.id,
-        action: latest.search.mode === "domain" ? "keywords_for_site" : "keyword_suggestions",
-        results: latest.results,
-        total_count: latest.results.length,
-        saved: true,
-      });
+      const { search } = latest;
+      const restored = { success: true, found: true, ...search, search_id: search.id, last_queries: await latestQueriesByMode(user.uid, projectId), results: [] };
+      // Older AI-estimated searches stay in the database; only their form values are restored.
+      const location = DATAFORSEO_LOCATIONS.find((item) => item.code === search.location_code);
+      if (search.source !== "gsc" || !location) return json(restored);
+      const outcome = await runGscKeywordSearch({ userId: user.uid, projectId, mode: search.mode, query: search.query, location, env });
+      if (!outcome.ok) return json({ ...restored, gsc_error: outcome.error, code: outcome.code });
+      return json({ ...restored, ...outcome.body, searched: true });
     } catch (caught) {
-      return json({ success: false, error: caught?.message || "Could not load saved keywords." }, caught?.status || 500);
+      console.error("[keyword-research] restore failed:", caught?.message || caught);
+      return json({ success: false, error: "Could not load your last search." }, caught?.status || 500);
     }
   }
 
@@ -51,10 +51,22 @@ export async function onRequest({ request, env }) {
     if (input.error) return json({ success: false, error: input.error }, input.status);
 
     configureMysqlConnection(env);
-    const outcome = await runKeywordResearch({ ...input, userId: user.uid, env });
+    const outcome = await runGscKeywordSearch({ ...input, userId: user.uid, env });
     if (!outcome.ok) return json({ success: false, error: outcome.error, code: outcome.code }, outcome.status);
-    return json(outcome.body);
+
+    let saved = false;
+    try {
+      await saveKeywordSearch({
+        userId: user.uid, projectId: input.projectId, mode: input.mode, query: input.query,
+        locationCode: input.location.code, languageCode: input.language, source: "gsc", estimated: false, cost: 0, results: [],
+      });
+      saved = true;
+    } catch (error) {
+      console.error("[keyword-research] could not save the search:", error?.message || error);
+    }
+    return json({ ...outcome.body, saved });
   } catch (caught) {
-    return json({ success: false, error: caught?.message || "Keyword research failed." }, caught?.status || 500);
+    console.error("[keyword-research] search failed:", caught?.message || caught);
+    return json({ success: false, error: "Keyword search failed. Please try again." }, caught?.status || 500);
   }
 }

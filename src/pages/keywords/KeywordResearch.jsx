@@ -1,65 +1,72 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   BarChart3,
   Copy,
-  DollarSign,
   Download,
+  Eye,
   Globe,
   Loader2,
+  MousePointerClick,
   Search,
-  TrendingUp,
+  X,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import AiKeywordInsights from "../../components/keywords/AiKeywordInsights.jsx";
-import GscKeywordsPanel, { InGscBadge } from "../../components/keywords/GscKeywordsPanel.jsx";
-import { matchGscKeywords, normalizeKeyword } from "../../lib/gscKeywordMatch.js";
+import GscKeywordsPanel from "../../components/keywords/GscKeywordsPanel.jsx";
 import {
   DATAFORSEO_LOCATIONS,
   downloadCsv,
   formatNumber,
 } from "../../lib/keywordTools.js";
+import { formatMetric } from "../../lib/keywordIntelUi.js";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { DEFAULT_COUNTRY_CODE, pickCountry, readCountryChoice, writeCountryChoice } from "../../lib/keywordResearchPrefs.js";
 
+
+const MATCH_LABELS = { exact: "Exact", phrase: "Contains phrase", "all-words": "All words", partial: "Most words" };
+const NO_PROPERTY_CODES = ["GSC_NOT_CONNECTED", "GSC_SITE_NOT_FOUND", "GSC_REAUTH"];
+const GRID = "grid grid-cols-[2fr_0.9fr_0.7fr_0.9fr_0.7fr_0.8fr] gap-3";
 
 export default function KeywordResearch() {
   const [mode, setMode] = useState("seed");
-  const [query, setQuery] = useState("");
-  const [countryCode, setCountryCode] = useState("2840");
+  // Seed keyword and domain keep their own text, so switching modes never mixes them up.
+  const [queries, setQueries] = useState({ seed: "", domain: "" });
+  const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [results, setResults] = useState([]);
-  // DataForSEO can return thousands of keywords and the table rendered every
-  // one. Rows are revealed in pages of 50, the same incremental pattern
-  // PageExplorer, LinkExplorer and InternalLinks already use.
   const [searched, setSearched] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [sortField, setSortField] = useState("search_volume");
+  const [error, setError] = useState({ message: "", code: "" });
+  const [sortField, setSortField] = useState("match"); // the server's order: best match, then impressions
   const [sortDirection, setSortDirection] = useState("desc");
   const [copied, setCopied] = useState(false);
-  const [apiCost, setApiCost] = useState(0);
-  const [estimated, setEstimated] = useState(false);
-  const [gscRows, setGscRows] = useState([]);
+  const [meta, setMeta] = useState(null); // { window, country, truncated } of the shown results
   const searchStartedRef = useRef(false);
   const projectIdRef = useRef("");
   const { project } = useSelectedProjectDomain();
   const projectId = String(project?.id || project?.project_id || "");
   projectIdRef.current = projectId;
+  const query = queries[mode];
+  const setQuery = (value) => setQueries((prev) => ({ ...prev, [mode]: value }));
+  const chooseCountry = (code) => {
+    setCountryCode(code);
+    writeCountryChoice(projectId, code);
+  };
 
   const location =
     DATAFORSEO_LOCATIONS.find((item) => String(item.code) === countryCode) ||
     DATAFORSEO_LOCATIONS[0];
   const sortedResults = useMemo(() => {
+    if (sortField === "match") return results;
     const direction = sortDirection === "asc" ? 1 : -1;
     return [...results].sort((a, b) => {
-      if (sortField === "keyword") {
-        return String(a.keyword || "").localeCompare(String(b.keyword || "")) * direction;
-      }
+      if (sortField === "keyword") return String(a.keyword).localeCompare(String(b.keyword)) * direction;
       return (Number(a[sortField] || 0) - Number(b[sortField] || 0)) * direction;
     });
   }, [results, sortDirection, sortField]);
 
-  const gscMatches = useMemo(() => matchGscKeywords(results, gscRows), [results, gscRows]);
   // A new search, or a re-sort, produces a new list and starts again from the first page.
   const { pageRows: visibleResults, pagerProps } = useClientPagination(sortedResults, sortedResults);
 
@@ -69,11 +76,12 @@ export default function KeywordResearch() {
     let cancelled = false;
     searchStartedRef.current = false;
     setResults([]);
-    setQuery("");
-    setApiCost(0);
-    setEstimated(false);
+    setMode("seed");
+    setQueries({ seed: "", domain: "" });
+    setCountryCode(pickCountry({ choice: readCountryChoice(projectId) }));
+    setMeta(null);
     setSearched(false);
-    setError("");
+    setError({ message: "", code: "" });
     setIsLoading(false);
     (async () => {
       try {
@@ -81,12 +89,17 @@ export default function KeywordResearch() {
         const data = await response.json().catch(() => ({}));
         if (cancelled || searchStartedRef.current || !response.ok || !data.found) return;
         setMode(data.mode === "domain" ? "domain" : "seed");
-        setQuery(data.query || "");
-        setCountryCode(String(data.location_code));
-        setResults(data.results || []);
-        setApiCost(Number(data.cost || 0));
-        setEstimated(Boolean(data.estimated));
-        setSearched(true);
+        // The last search of each mode comes back; anything typed meanwhile is kept.
+        const last = data.last_queries || { [data.mode === "domain" ? "domain" : "seed"]: data.query };
+        setQueries((prev) => ({ seed: prev.seed || last.seed || "", domain: prev.domain || last.domain || "" }));
+        setCountryCode(pickCountry({ choice: readCountryChoice(projectId), saved: data.location_code }));
+        if (data.gsc_error) {
+          setError({ message: data.gsc_error, code: data.code || "" });
+        } else if (data.searched) {
+          setResults(data.results || []);
+          setMeta({ window: data.window, country: data.country, truncated: data.truncated });
+          setSearched(true);
+        }
       } catch {
         // No saved search to restore; the page simply starts empty.
       }
@@ -96,8 +109,8 @@ export default function KeywordResearch() {
     };
   }, [projectId]);
 
-  const maxVolume = Math.max(...results.map((item) => Number(item.search_volume || 0)), 0);
-  const maxCpc = Math.max(...results.map((item) => Number(item.cpc || 0)), 0);
+  const totalClicks = results.reduce((sum, item) => sum + item.clicks, 0);
+  const totalImpressions = results.reduce((sum, item) => sum + item.impressions, 0);
 
   async function handleSearch() {
     const term = query.trim();
@@ -106,14 +119,13 @@ export default function KeywordResearch() {
     const searchProjectId = projectId;
     searchStartedRef.current = true;
     setIsLoading(true);
-    setError("");
+    setError({ message: "", code: "" });
     setSearched(true);
     setResults([]);
-    setEstimated(false);
+    setMeta(null);
 
     try {
-      // Generates keywords with DeepSeek, saves the result to the database, and
-      // returns the saved rows.
+      // Reads this website's own Search Console data. No AI provider is involved.
       const response = await fetch("/api/keywords/research-search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,16 +141,17 @@ export default function KeywordResearch() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || data.error) {
-        throw new Error(data.message || data.status_message || data.error || "Keyword research failed");
+        throw Object.assign(new Error(data.error || "Keyword search failed. Please try again."), { code: data.code });
       }
 
       // The project was switched while this search ran; it is saved under its own project.
       if (projectIdRef.current !== searchProjectId) return;
       setResults(data.results || []);
-      setApiCost(Number(data.cost || 0));
-      setEstimated(Boolean(data.estimated));
+      setMeta({ window: data.window, country: data.country, truncated: data.truncated });
     } catch (err) {
-      if (projectIdRef.current === searchProjectId) setError(err?.message || "Keyword research failed");
+      if (projectIdRef.current !== searchProjectId) return;
+      setSearched(false);
+      setError({ message: err?.message || "Keyword search failed. Please try again.", code: err?.code || "" });
     } finally {
       if (projectIdRef.current === searchProjectId) setIsLoading(false);
     }
@@ -161,16 +174,18 @@ export default function KeywordResearch() {
 
   function exportCsv() {
     if (!sortedResults.length) return;
-    downloadCsv(`${query.trim().replace(/\s+/g, "-") || "keywords"}-research.csv`, [
-      ["Keyword", "Volume", "CPC", "Competition", "Competition Index", "Low Bid", "High Bid"],
+    downloadCsv(`${query.trim().replace(/[^a-z0-9]+/gi, "-") || "keywords"}-search-console.csv`, [
+      ["Keyword", "Match", "Clicks", "Impressions", "CTR %", "Avg position", "Country", "From", "To"],
       ...sortedResults.map((item) => [
         item.keyword,
-        item.search_volume || 0,
-        item.cpc || 0,
-        item.competition || "",
-        item.competition_index || "",
-        item.low_top_of_page_bid || "",
-        item.high_top_of_page_bid || "",
+        MATCH_LABELS[item.match] || "",
+        item.clicks,
+        item.impressions,
+        item.ctr,
+        item.position,
+        meta?.country || "",
+        meta?.window?.startDate || "",
+        meta?.window?.endDate || "",
       ]),
     ]);
   }
@@ -184,24 +199,21 @@ export default function KeywordResearch() {
           </span>
           <div>
             <h1 className="kw-title font-display">Keyword Research Tool</h1>
-            <p className="kw-description">Discover high-value keyword ideas with AI-estimated volume, CPC and competition.</p>
+            <p className="kw-description">Find the Google searches your website already appears for, with real Search Console figures.</p>
           </div>
         </div>
         {results.length > 0 && (
           <div className="kw-stats">
-            <Stat icon={Search} label="Keywords Found" value={results.length} />
-            <Stat icon={TrendingUp} label="Highest Volume" value={formatNumber(maxVolume)} />
-            <Stat icon={DollarSign} label="Max CPC" value={`$${maxCpc.toFixed(2)}`} />
-            <Stat icon={BarChart3} label="API Cost" value={`$${apiCost.toFixed(4)}`} />
+            <Stat icon={Search} label="Keywords Found" value={results.length.toLocaleString("en-US")} />
+            <Stat icon={MousePointerClick} label="Total Clicks" value={formatNumber(totalClicks)} />
+            <Stat icon={Eye} label="Total Impressions" value={formatNumber(totalImpressions)} />
           </div>
         )}
       </div>
 
       <GscKeywordsPanel
         projectId={projectId}
-        title="Your Search Console keywords"
-        onRowsLoaded={setGscRows}
-        onUseKeyword={(keyword) => { setMode("seed"); setQuery(keyword); }}
+        onUseKeyword={(keyword) => { setMode("seed"); setQueries((prev) => ({ ...prev, seed: keyword })); }}
       />
 
       <div className="kw-panel">
@@ -225,7 +237,7 @@ export default function KeywordResearch() {
             <label className="kw-label">Country</label>
             <select
               value={countryCode}
-              onChange={(e) => setCountryCode(e.target.value)}
+              onChange={(e) => chooseCountry(e.target.value)}
               className="kw-input mt-1.5"
             >
               {DATAFORSEO_LOCATIONS.map((item) => (
@@ -246,13 +258,26 @@ export default function KeywordResearch() {
               {mode === "seed" ? "Seed Keyword" : "Domain"}
             </label>
             <div className="mt-1.5 flex items-center gap-2">
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !isLoading && handleSearch()}
-                className="kw-input flex-1"
-                placeholder={mode === "seed" ? "e.g. SEO tools" : "e.g. competitor.com"}
-              />
+              <div className="relative flex-1">
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !isLoading && handleSearch()}
+                  className="kw-input w-full pr-9"
+                  placeholder={mode === "seed" ? "e.g. solar panels" : project?.domain || "your website or one of its pages"}
+                  aria-label={mode === "seed" ? "Seed keyword" : "Domain"}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-white/40 hover:text-white/70"
+                    aria-label={mode === "seed" ? "Clear seed keyword" : "Clear domain"}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               <button
                 onClick={handleSearch}
                 disabled={isLoading || !query.trim()}
@@ -265,16 +290,18 @@ export default function KeywordResearch() {
           </div>
         </div>
 
-        {error && (
-          <div className="app-alert app-alert-error mt-4">
+        <p className="mt-3 text-[11px] text-white/40">
+          Results are your website's own Search Console queries from people in the selected country, over the last 90 days.
+          Search Console has no search volume, CPC or competition figures, and no language filter.
+        </p>
+
+        {error.message && (
+          <div className="app-alert app-alert-error mt-4" role="alert">
             <AlertCircle className="h-4 w-4" />
-            {error}
-          </div>
-        )}
-        {estimated && !error && (
-          <div className="app-alert mt-4">
-            <AlertCircle className="h-4 w-4" />
-            Keywords and their volume, CPC and competition figures are AI estimates from DeepSeek, not measured search data.
+            <span>
+              {error.message}{" "}
+              {NO_PROPERTY_CODES.includes(error.code) && <Link to="/gsc" className="font-semibold underline">Open Search Console</Link>}
+            </span>
           </div>
         )}
       </div>
@@ -287,16 +314,28 @@ export default function KeywordResearch() {
             </span>
             <h3 className="kw-empty-title">Start Your Keyword Research</h3>
             <p className="kw-empty-body">
-              Enter a seed keyword or domain to fetch keyword data, CPC, competition, and search volume.
+              Enter a seed keyword to find matching searches in your Search Console data, or switch to Domain to list them all.
             </p>
           </div>
         ) : (
           <div className="p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-bold text-white/80">
-                Keywords <span className="text-white/30">({sortedResults.length})</span>
-                <span className="ml-2 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">Estimated (AI) — not from Search Console</span>
-              </h3>
+              <div>
+                <h3 className="text-sm font-bold text-white/80">
+                  Keywords <span className="text-white/30">({sortedResults.length.toLocaleString("en-US")})</span>
+                  {meta && (
+                    <span className="ml-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                      Google Search Console — Actual Data
+                    </span>
+                  )}
+                </h3>
+                {meta?.window && (
+                  <p className="mt-1 text-[11px] text-white/40">
+                    {meta.country} · {meta.window.startDate} to {meta.window.endDate}
+                    {meta.truncated ? " · only the first 100,000 rows from Google are included" : ""}
+                  </p>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={copyKeywords}
@@ -315,37 +354,42 @@ export default function KeywordResearch() {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-white/[0.06]">
-              <div className="grid grid-cols-[2fr_0.8fr_0.8fr_0.9fr_0.7fr] gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
+            <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+              <div className={`${GRID} min-w-[720px] border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5`}>
                 <TH label="Keyword" onClick={() => handleSort("keyword")} />
-                <TH label="Volume" onClick={() => handleSort("search_volume")} />
-                <TH label="CPC" onClick={() => handleSort("cpc")} />
-                <TH label="Competition" onClick={() => handleSort("competition_index")} />
-                <TH label="Trend" />
+                <TH label="Match" onClick={() => setSortField("match")} />
+                <TH label="Clicks" onClick={() => handleSort("clicks")} />
+                <TH label="Impressions" onClick={() => handleSort("impressions")} />
+                <TH label="CTR" onClick={() => handleSort("ctr")} />
+                <TH label="Avg position" onClick={() => handleSort("position")} />
               </div>
               {isLoading ? (
-                <div className="flex items-center justify-center py-16">
+                <div className="flex items-center justify-center py-16" role="status" aria-label="Searching Search Console">
                   <Loader2 className="kw-spinner h-6 w-6 animate-spin" />
                 </div>
               ) : sortedResults.length ? (
                 visibleResults.map((item, index) => (
                   <div
-                    key={`${item.keyword}-${index}`}
-                    className={`grid grid-cols-[2fr_0.8fr_0.8fr_0.9fr_0.7fr] gap-3 px-4 py-3 transition hover:bg-white/[0.02] ${
+                    key={item.keyword}
+                    className={`${GRID} min-w-[720px] px-4 py-3 transition hover:bg-white/[0.02] ${
                       index < visibleResults.length - 1 ? "border-b border-white/[0.03]" : ""
                     }`}
                   >
-                    <div className="flex min-w-0 items-center"><span className="kw-keyword">{item.keyword}</span><InGscBadge row={gscMatches.get(normalizeKeyword(item.keyword))} /></div>
-                    <span className="font-mono text-sm text-white/60">{formatNumber(item.search_volume || 0)}</span>
-                    <span className="font-mono text-sm text-emerald-400">${Number(item.cpc || 0).toFixed(2)}</span>
-                    <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-bold ${competitionClass(item.competition)}`}>
-                      {item.competition || "N/A"}
-                    </span>
-                    <MiniSparkline data={item.monthly_searches} />
+                    <div className="flex min-w-0 items-center"><span className="kw-keyword">{item.keyword}</span></div>
+                    <span className="text-xs text-white/50">{MATCH_LABELS[item.match] || "—"}</span>
+                    <span className="font-mono text-sm text-white/60">{formatMetric("clicks", item.clicks)}</span>
+                    <span className="font-mono text-sm text-white/60">{formatMetric("impressions", item.impressions)}</span>
+                    <span className="font-mono text-sm text-white/60">{formatMetric("ctr", item.ctr)}</span>
+                    <span className="font-mono text-sm text-white/60">{formatMetric("position", item.position)}</span>
                   </div>
                 ))
               ) : (
-                <div className="py-16 text-center text-sm text-white/25">No keyword data returned for this search.</div>
+                <div className="px-4 py-16 text-center">
+                  <p className="text-sm font-semibold text-white/60">No matching Search Console data was found</p>
+                  <p className="mt-1 text-xs text-white/40">
+                    Your website had no impressions for a matching search in {meta?.country || "this country"} during this period. Try a shorter keyword or another country.
+                  </p>
+                </div>
               )}
               {!isLoading && <Pager {...pagerProps} className="border-t border-white/[0.03] px-4 py-3" />}
             </div>
@@ -385,33 +429,5 @@ function TH({ label, onClick }) {
     >
       {label}
     </button>
-  );
-}
-
-function competitionClass(value) {
-  const competition = String(value || "").toLowerCase();
-  if (competition === "high") return "bg-rose-500/15 text-rose-300";
-  if (competition === "medium") return "bg-amber-500/15 text-amber-300";
-  if (competition === "low") return "bg-emerald-500/15 text-emerald-300";
-  return "bg-white/[0.05] text-white/35";
-}
-
-function MiniSparkline({ data }) {
-  if (!Array.isArray(data) || data.length === 0) {
-    return <span className="text-sm text-white/20">-</span>;
-  }
-
-  const values = data.slice(-12).map((item) => Number(item.search_volume || 0));
-  const max = Math.max(...values, 1);
-  return (
-    <div className="flex h-5 w-16 items-end gap-0.5">
-      {values.map((value, index) => (
-        <span
-          key={index}
-          className="kw-bar flex-1 rounded-sm"
-          style={{ height: `${Math.max(10, (value / max) * 100)}%` }}
-        />
-      ))}
-    </div>
   );
 }

@@ -51,10 +51,10 @@ export function fetchDashboard(projectId, { range, from, to, signal } = {}) {
   return intelApi('GET', { query: { view: 'dashboard', projectId, ...rangeQuery({ range, from, to }) }, signal });
 }
 
-export function fetchKeywords(kind, { projectId, range, from, to, limit, offset, sort, dir, relevance, brand, q, signal } = {}) {
+export function fetchKeywords(kind, { projectId, range, from, to, limit, offset, sort, dir, relevance, brand, q, scope, signal } = {}) {
   if (!LIST_KINDS.includes(kind)) throw new Error(`kind must be one of: ${LIST_KINDS.join(', ')}`);
   return intelApi('GET', {
-    query: { view: kind, projectId, ...rangeQuery({ range, from, to }), limit, offset, sort, dir, relevance, brand, q },
+    query: { view: kind, projectId, ...rangeQuery({ range, from, to }), limit, offset, sort, dir, relevance, brand, q, scope },
     signal
   });
 }

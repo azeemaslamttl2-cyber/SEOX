@@ -24,7 +24,7 @@ const cap = (list, n) => (Array.isArray(list) ? list.slice(0, n) : []);
 // ---------------------------------------------------------------- saved-search tools
 
 async function keywordResearch({ userId, projectId, deps }) {
-  const latest = await (deps.loadLatestKeywordSearch || loadLatestKeywordSearch)(userId, projectId);
+  const latest = await (deps.loadLatestKeywordSearch || loadLatestKeywordSearch)(userId, projectId, { withResults: true });
   if (!latest || !latest.results?.length) return null;
   const rows = [...latest.results].sort((a, b) => num(b.search_volume) - num(a.search_volume));
   const s = latest.search;

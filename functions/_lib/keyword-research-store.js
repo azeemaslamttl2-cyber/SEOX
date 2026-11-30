@@ -98,11 +98,11 @@ export async function saveKeywordSearch({ userId, projectId = "", mode, query: t
 }
 
 /** The user's most recent saved search for a project (header + rows), or null. */
-export async function loadLatestKeywordSearch(userId, projectId = "") {
+export async function loadLatestKeywordSearch(userId, projectId = "", { withResults = false } = {}) {
   await ensureKeywordResearchTables();
   const rows = await query(
     `SELECT id, mode, query, location_code, language_code, source, estimated, cost, result_count, created_at
-       FROM keyword_research_searches WHERE user_id = ? AND project_id = ? ORDER BY id DESC LIMIT 1`,
+       FROM keyword_research_searches WHERE user_id = ? AND project_id = ?${withResults ? " AND result_count > 0" : ""} ORDER BY id DESC LIMIT 1`,
     [String(userId), String(projectId || "").slice(0, 255)]
   );
   const search = rows[0];
@@ -122,6 +122,20 @@ export async function loadLatestKeywordSearch(userId, projectId = "") {
     },
     results: await loadKeywordSearch(search.id),
   };
+}
+
+/** The last query the user searched in each mode for a project: { seed, domain } ('' when never). */
+export async function latestQueriesByMode(userId, projectId = "", run = null) {
+  if (!run) await ensureKeywordResearchTables();
+  const owner = [String(userId), String(projectId || "").slice(0, 255)];
+  const rows = await (run || query)(
+    `SELECT mode, query FROM keyword_research_searches
+      WHERE user_id = ? AND project_id = ? AND id IN (
+        SELECT MAX(id) FROM keyword_research_searches WHERE user_id = ? AND project_id = ? GROUP BY mode)`,
+    [...owner, ...owner]
+  );
+  const latest = (mode) => (rows || []).find((row) => row.mode === mode)?.query || "";
+  return { seed: latest("seed"), domain: latest("domain") };
 }
 
 /** Read a saved search back in the shape the research API has always returned. */

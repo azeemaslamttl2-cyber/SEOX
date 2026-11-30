@@ -31,6 +31,9 @@ export const MAX_OFFSET = 10000;
 export const MAX_Q = 80;
 export const KINDS = Object.freeze(['new', 'low-hanging', 'lost', 'all']);
 export const BRANDS = Object.freeze(['all', 'branded', 'non-branded']);
+// view=all only. 'gsc': every Search Console keyword with impressions in the range, whatever its relevance
+// (the owner's own GSC data, open to non-admins); 'gsc-relevant': the same, visible keywords only.
+export const SCOPES = Object.freeze(['gsc', 'gsc-relevant']);
 export const HIDDEN_RELEVANCE = Object.freeze(['all', 'highly_relevant', 'relevant', 'partially_relevant', 'irrelevant', 'needs_review', 'overridden']);
 const STALE_RUN_MINUTES = 30;
 const NEW_PROJECT_SYNC_GRACE_MINUTES = 30;
@@ -130,7 +133,7 @@ export function escapeLike(s) {
  * normalizeOptions, never here. Returns { where, params, matches(item) } - `where` covers scope, window,
  * stale-row exclusion, kind, visibility, brand and q, so list and count use the identical text.
  */
-export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'all', q = '', windowDays, userId, projectId } = {}) {
+export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'all', q = '', scope = null, windowDays, userId, projectId } = {}) {
   if (!(kind in KIND_SQL)) throw bad(`kind must be one of: ${KINDS.join(', ')}`);
   if (relevance !== 'default' && !RELEVANCE_FILTERS[relevance]) throw bad(`relevance must be default or one of: ${HIDDEN_RELEVANCE.join(', ')}`);
   if (!BRANDS.includes(brand)) throw bad(`brand must be one of: ${BRANDS.join(', ')}`);
@@ -141,7 +144,9 @@ export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'a
   ];
   const params = [uid(userId), projectId, windowDays, uid(userId), projectId];
   if (KIND_SQL[kind]) clauses.push(KIND_SQL[kind]);
-  if (relevance === 'default') clauses.push(VISIBLE_SQL);
+  if (scope) clauses.push('r.impressions > 0');
+  if (scope === 'gsc') { /* no relevance restriction */ }
+  else if (relevance === 'default') clauses.push(VISIBLE_SQL);
   else if (RELEVANCE_FILTERS[relevance].sql) {
     clauses.push(RELEVANCE_FILTERS[relevance].sql);
     if (RELEVANCE_FILTERS[relevance].arg) params.push(RELEVANCE_FILTERS[relevance].arg);
@@ -156,7 +161,8 @@ export function buildPredicate({ kind = 'all', relevance = 'default', brand = 'a
   const matches = (item) => {
     if (!(item.impressions > 0 || item.prevImpressions > 0)) return false;
     if (!KIND_JS[kind](item)) return false;
-    if (relevance === 'default' ? !item.visible : !RELEVANCE_FILTERS[relevance].js(item)) return false;
+    if (scope && !(item.impressions > 0)) return false;
+    if (scope !== 'gsc' && (relevance === 'default' ? !item.visible : !RELEVANCE_FILTERS[relevance].js(item))) return false;
     if (brand === 'branded' && !item.isBranded) return false;
     if (brand === 'non-branded' && item.isBranded) return false;
     if (needle && !String(item.keyword).toLowerCase().includes(needle)) return false;
@@ -213,7 +219,9 @@ export function normalizeOptions(kind, opts = {}, { isAdmin = false, defaultLimi
   const limit = intParam(opts.limit, 'limit', 1, MAX_LIMIT, true) ?? Math.min(MAX_LIMIT, Math.max(1, defaultLimit));
   // No result cap on lists: every page up to the last row must be reachable (MAX_OFFSET is the cannibalization view's).
   const offset = intParam(opts.offset, 'offset', 0, Number.MAX_SAFE_INTEGER, false) ?? 0;
-  return { relevance, brand, q, sort, dir: dirRaw, limit, offset };
+  const scope = opts.scope == null || opts.scope === '' ? null : String(opts.scope);
+  if (scope && (kind !== 'all' || !SCOPES.includes(scope))) throw bad(`scope must be one of: ${SCOPES.join(', ')} (view=all only)`);
+  return { relevance, brand, q, sort, dir: dirRaw, limit, offset, scope };
 }
 
 // ---------- context (ownership + settings + window) ----------
@@ -286,10 +294,13 @@ function toItem(row) {
   return item;
 }
 
-export function publicRow(item, isAdmin) {
+export function publicRow(item, isAdmin, everyRating = false) {
   const { flags, visible, overrideState, _reason, rankScore, kinds, ...rest } = item;
   const out = { ...rest, kinds };
-  if (!isAdmin) {
+  if (!isAdmin && everyRating) {
+    // The Search Console list includes every keyword, so it states each real rating instead of blanking it.
+    out.relevanceCategory = overrideState || rest.relevanceCategory;
+  } else if (!isAdmin) {
     // Effective relevance only: never expose hidden/partial/needs_review values to non-admins.
     out.relevanceCategory = overrideState === 'relevant' ? 'relevant'
       : (rest.relevanceCategory === 'highly_relevant' || rest.relevanceCategory === 'relevant' || rest.relevanceCategory === 'needs_review') ? rest.relevanceCategory : null;
@@ -584,7 +595,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
   const isAdmin = isAdminRole(role);
   const { settings, window, now } = await loadContext(userId, projectId, opts, db);
   const o = normalizeOptions(kind, opts, { isAdmin, defaultLimit: settings.defaultLimit });
-  const pred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays, userId, projectId });
+  const pred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, scope: o.scope, windowDays: window.windowDays, userId, projectId });
   let rows; let total; let stats;
 
   if (window.kind === 'standard') {
@@ -610,7 +621,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
     stats = await rollupStats(db, userId, projectId, window.windowDays);
   } else {
     const loaded = await loadCustomItems(db, userId, projectId, window, settings);
-    const customPred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: 0, userId, projectId });
+    const customPred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, scope: o.scope, windowDays: 0, userId, projectId });
     const matched = sortItems(loaded.items.filter(customPred.matches), o.sort, o.dir);
     total = matched.length;
     rows = matched.slice(o.offset, o.offset + o.limit);
@@ -620,7 +631,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
   const meta = await deriveSyncState(db, userId, projectId, stats, now);
   const lastSyncedAt = await readLastSynced(db, userId, projectId);
   return {
-    rows: rows.map((r) => publicRow(r, isAdmin)),
+    rows: rows.map((r) => publicRow(r, isAdmin, o.scope === 'gsc')),
     total, limit: o.limit, offset: o.offset,
     window,
     defaultLimit: settings.defaultLimit,
