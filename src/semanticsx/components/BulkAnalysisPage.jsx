@@ -47,6 +47,7 @@ import {
 } from '../lib/gscSession';
 import { getGscAuthUrl } from '../../lib/googleOAuthConfig.js';
 import { periodTotals } from '../../lib/gscTotals.js';
+import './bulkAnalysisDetail.css';
 
 // The Google OAuth client id lives in admin_settings and is applied by the
 // server when it builds the authorisation URL (see getGscAuthUrl), so no client
@@ -802,7 +803,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack, dateRange, setDateR
     const deviceColors = { MOBILE: '#6366f1', DESKTOP: '#10b981', TABLET: '#f59e0b' };
 
     return (
-        <div className="space-y-6">
+        <div className="bulk-detail space-y-6">
             {/* Header */}
             <div className="flex items-center gap-4">
                 <button onClick={onBack} className="ui-button ctool-tool-btn bulk-icon-btn">
