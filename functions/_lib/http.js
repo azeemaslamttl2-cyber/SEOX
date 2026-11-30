@@ -29,7 +29,11 @@ export async function readJson(request) {
 }
 
 export function errorResponse(error, headers = {}) {
-  if ((error?.status || 500) >= 500) console.error(error);
+  if ((error?.status || 500) >= 500) {
+    console.error(error);
+    // Central alert hook: fire-and-forget, never throws, no-op while alerts are disabled.
+    import("./alerts-core.js").then((m) => m.reportServerError(error)).catch(() => {});
+  }
   return jsonResponse(
     { error: error?.message || "Internal server error" },
     error?.status || 500,

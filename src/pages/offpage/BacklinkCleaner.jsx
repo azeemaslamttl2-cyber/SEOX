@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   RefreshCw,
   Download,
@@ -14,6 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { classifyIssues, computeStats, normalizeRows } from "../../lib/backlinkCleaner.js";
+import { buildBacklinkCleanerSnapshot } from "../../lib/offPageSnapshots.js";
+import { saveProjectData } from "../../lib/projectsApi.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 
 function downloadRows(filename, rows) {
   const escape = (value) => {
@@ -40,6 +44,19 @@ export default function BacklinkCleaner() {
   const [rows, setRows] = useState([]);
   const [fileId, setFileId] = useState("No backlink file loaded");
   const stats = computeStats(rows);
+  const { user } = useAuth();
+  const { project } = useSelectedProjectDomain();
+
+  // Save a compact summary of the loaded backlinks per project so AI Suggestions can analyse it. Debounced; a failed
+  // save never affects the tool. The summary is never restored into the table (it only holds a sample of rows).
+  useEffect(() => {
+    if (!user?.uid || !project?.id || !rows.length) return undefined;
+    const timer = setTimeout(() => {
+      const snapshot = buildBacklinkCleanerSnapshot(rows, fileId);
+      if (snapshot) saveProjectData(user.uid, { projectId: project.id, key: "backlinkCleanerAnalysis", value: snapshot })?.catch?.(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [rows, fileId, user?.uid, project?.id]);
 
   const filtered = rows.filter(
     (row) =>

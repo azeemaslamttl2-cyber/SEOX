@@ -6,6 +6,15 @@ import {
 } from "lucide-react";
 import { entitiesExtractorData } from "../../data/contentData.js";
 import { extractContentEntities } from "../../lib/entitiesExtractorService.js";
+import { fetchServerNlp } from "../../lib/serverNlp.js";
+
+// Prefer the server engine (spaCy + BERT named-entity recognition); if it is unavailable for any reason the
+// page extracts in the browser exactly as it always has, so this can never make the tool fail.
+async function extractEntities({ mode, content, urls }) {
+  const data = await fetchServerNlp("/api/nlp/entities", { mode, content, urls });
+  if (Array.isArray(data?.entities) && data.entities.length) return data;
+  return extractContentEntities({ mode, content, urls });
+}
 
 export default function EntitiesExtractor() {
   const [mode, setMode] = useState("url");
@@ -20,7 +29,7 @@ export default function EntitiesExtractor() {
   async function handleExtract() {
     setLoading(true);
     try {
-      const result = await extractContentEntities({ mode, content: text, urls });
+      const result = await extractEntities({ mode, content: text, urls });
       setResults(result.entities);
     } catch {
       setResults([]);

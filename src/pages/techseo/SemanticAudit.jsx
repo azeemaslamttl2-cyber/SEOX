@@ -3,7 +3,6 @@ import {
   Search,
   Globe,
   Download,
-  RefreshCw,
   Clock,
   CheckCircle2,
   XCircle,
@@ -23,13 +22,19 @@ import {
   Type,
   Copy,
   FileDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
-import { csvEscape, extractEntitiesFromText, extractNgramsFromText } from "../../lib/contentTools.js";
+import { csvEscape } from "../../lib/contentTools.js";
+import { fetchServerEntities } from "../../lib/serverNlp.js";
+import { exportSemanticPdf } from "../../lib/semanticExport.js";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
+import { auditPage as runPageAudit } from "../../lib/semanticAudit.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
+import SemanticCompetitors from "../../components/techseo/SemanticCompetitors.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const EMPTY_SEMANTIC_RESULT = {
   url: "",
@@ -49,12 +54,6 @@ const EMPTY_SEMANTIC_RESULT = {
   imageAlts: [],
   languageEncoding: [],
   performance: [],
-  competitorAnalysis: {
-    keyword: "",
-    yourPage: { totalWords: 0, relevantWords: 0, seoScore: 0, semanticScore: 0 },
-    competition: { totalWords: 0, relevantWords: 0, seoScore: 0, semanticScore: 0 },
-    chartData: [],
-  },
   plainText: "",
 };
 
@@ -143,27 +142,50 @@ function Section({ id, icon: Icon, title, description, children, defaultOpen = t
   );
 }
 
-/* ── Keyword Cloud ── */
-function KeywordCloud({ keywords = [] }) {
-  const colors = ["text-cyan-300", "text-blue-300", "text-violet-300", "text-emerald-300", "text-amber-300", "text-pink-300", "text-sky-300", "text-indigo-300", "text-teal-300", "text-orange-300"];
-  if (!keywords.length) {
+/* ── Top Keywords (ranked list) ── */
+const CORE_TAGS = [["inTitle", "Title"], ["inMeta", "Meta"], ["inH1", "H1"]];
+
+function TopKeywords({ keywords = [] }) {
+  const rows = keywords.slice(0, 10);
+  if (!rows.length) {
     return (
       <div className="app-empty-state">
-        <p>No keyword cloud data for this page yet.</p>
+        <p>No keyword data for this page yet.</p>
       </div>
     );
   }
+  const max = Math.max(1, ...rows.map((kw) => kw.count));
+  const columns = "grid grid-cols-[1.5rem_minmax(0,1fr)_3rem_3.5rem] items-center gap-3 px-3";
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3 py-4">
-      {keywords.map((kw, i) => (
-        <span
-          key={i}
-          className={`font-bold transition hover:opacity-80 cursor-default ${colors[i % colors.length]}`}
-          style={{ fontSize: `${kw.size * 0.4 + 0.6}rem` }}
-        >
-          {kw.word}
-        </span>
-      ))}
+    <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+      <div className={`${columns} border-b border-white/[0.08] py-2 text-[10px] font-bold uppercase tracking-wider text-white/40`}>
+        <span>#</span>
+        <span>Keyword</span>
+        <span className="text-right">Count</span>
+        <span className="text-right">Density</span>
+      </div>
+      <ol>
+        {rows.map((kw, i) => (
+          <li key={kw.keyword} className={`${columns} border-b border-white/[0.04] py-2 transition last:border-b-0 hover:bg-white/[0.03]`}>
+            <span className="text-[11px] font-semibold tabular-nums text-white/35">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[13px] font-semibold text-white/85" title={kw.keyword}>{kw.keyword}</span>
+                {CORE_TAGS.filter(([key]) => kw[key]).map(([key, label]) => (
+                  <span key={key} className="shrink-0 rounded border border-white/10 px-1.5 text-[9px] font-semibold uppercase text-white/45" title={`Used in the ${label} tag`}>
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-full rounded-full" style={{ width: `${(kw.count / max) * 100}%`, backgroundColor: "#2a78d6" }} />
+              </div>
+            </div>
+            <span className="text-right text-[12px] font-semibold tabular-nums text-white/80">{kw.count}</span>
+            <span className="text-right text-[12px] tabular-nums text-white/50">{kw.density}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -227,7 +249,7 @@ const navSections = [
   { id: "headings", label: "Page Map", icon: Heading },
   { id: "keywords", label: "Keywords", icon: Tags },
   { id: "entities", label: "Entities", icon: Brain },
-  { id: "links", label: "Outbound Links", icon: Link2 },
+  { id: "links", label: "Internal Links", icon: Link2 },
   { id: "images", label: "Images", icon: Image },
   { id: "language", label: "Language", icon: Languages },
   { id: "performance", label: "Performance", icon: Gauge },
@@ -236,16 +258,6 @@ const navSections = [
 ];
 
 const FETCH_META_PATH = "/api/fetch-url-meta";
-const PIE_COLORS = ["#06b6d4", "#8b5cf6", "#f59e0b", "#10b981", "#ef4444", "#3b82f6", "#6b7280"];
-
-function normalizeAuditUrl(input) {
-  const raw = String(input || "").trim();
-  if (!raw) throw new Error("Enter a page URL or domain to analyze.");
-  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  const parsed = new URL(withProtocol);
-  parsed.hash = "";
-  return parsed.toString();
-}
 
 function getApiUrls(path) {
   if (
@@ -279,360 +291,13 @@ async function fetchPageHtml(url) {
   return "";
 }
 
-function parseDocument(html) {
-  if (!html || typeof DOMParser === "undefined") return null;
-  return new DOMParser().parseFromString(html, "text/html");
-}
+const auditPage = (url) => runPageAudit(url, { fetchCrawlTarget, fetchPageHtml, fetchEntities: fetchServerEntities });
 
-function cleanText(value) {
-  return String(value || "").replace(/\s+/g, " ").trim();
-}
-
-function stripTags(value) {
-  return cleanText(String(value || "").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " "));
-}
-
-function extractVisibleText(doc, html) {
-  if (!doc?.body) return stripTags(html);
-  const clone = doc.body.cloneNode(true);
-  clone
-    .querySelectorAll("script,style,noscript,iframe,svg,canvas")
-    .forEach((node) => node.remove());
-  return cleanText(clone.textContent || "");
-}
-
-function getMetaContent(doc, matchNames) {
-  if (!doc) return "";
-  const names = Array.isArray(matchNames) ? matchNames : [matchNames];
-  const lowered = names.map((name) => String(name).toLowerCase());
-  const tag = Array.from(doc.querySelectorAll("meta")).find((meta) => {
-    const key = String(meta.getAttribute("name") || meta.getAttribute("property") || meta.getAttribute("http-equiv") || "").toLowerCase();
-    return lowered.includes(key);
-  });
-  return cleanText(tag?.getAttribute("content") || "");
-}
-
-function getCanonical(doc, baseUrl) {
-  const href = doc?.querySelector('link[rel~="canonical"]')?.getAttribute("href") || "";
-  return resolveUrl(href, baseUrl);
-}
-
-function resolveUrl(value, baseUrl) {
-  if (!value) return "";
-  try {
-    return new URL(value, baseUrl).toString();
-  } catch {
-    return value;
-  }
-}
-
-function wordsFromText(text) {
-  return String(text || "").toLowerCase().match(/\b[a-z][a-z0-9-]{2,}\b/g) || [];
-}
-
-function includesTerm(value, term) {
-  return String(value || "").toLowerCase().includes(String(term || "").toLowerCase());
-}
-
-function countOccurrences(text, phrase) {
-  const words = String(phrase || "").toLowerCase().match(/\b[a-z][a-z0-9-]{2,}\b/g) || [];
-  if (!words.length) return 0;
-  const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-  return (String(text || "").toLowerCase().match(new RegExp(`\\b${escaped}\\b`, "g")) || []).length;
-}
-
-function statusFor(done, warning = false) {
-  if (done) return "pass";
-  return warning ? "warning" : "fail";
-}
-
-function weightedScore(rows) {
-  if (!rows.length) return 0;
-  const total = rows.reduce((sum, row) => sum + (row.status === "pass" ? 1 : row.status === "warning" ? 0.5 : 0), 0);
-  return Math.round((total / rows.length) * 100);
-}
-
-function scoreStatus(value, passAt, warnAt) {
-  if (value >= passAt) return "pass";
-  if (value >= warnAt) return "warning";
-  return "fail";
-}
-
-function pageHost(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "";
-  }
-}
-
-function getHeadingText(headings, tag) {
-  return headings.filter((item) => item.tag === tag).map((item) => item.text).join(" ");
-}
-
-function buildKeywordRows({ plainText, title, metaDescription, headings, finalUrl, imageAlts }) {
-  const ngrams = extractNgramsFromText(plainText);
-  const wordTotal = Math.max(1, wordsFromText(plainText).length);
-  const candidates = [
-    ...ngrams.bigrams.slice(0, 8),
-    ...ngrams.unigrams.slice(0, 12),
-    ...ngrams.trigrams.slice(0, 5),
-  ];
-  const seen = new Set();
-  const h1 = getHeadingText(headings, "h1");
-  const h2 = getHeadingText(headings, "h2");
-  const h3 = getHeadingText(headings, "h3");
-  const altText = imageAlts.join(" ");
-
-  return candidates
-    .map((item) => ({
-      keyword: item.ngram,
-      count: item.count || countOccurrences(plainText, item.ngram),
-    }))
-    .filter((item) => {
-      const key = item.keyword.toLowerCase();
-      if (seen.has(key) || item.keyword.length < 3) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => b.count - a.count || a.keyword.localeCompare(b.keyword))
-    .slice(0, 12)
-    .map((item) => ({
-      keyword: item.keyword,
-      count: item.count,
-      inTitle: includesTerm(title, item.keyword),
-      inMeta: includesTerm(metaDescription, item.keyword),
-      inH1: includesTerm(h1, item.keyword),
-      inH2: includesTerm(h2, item.keyword),
-      inH3: includesTerm(h3, item.keyword),
-      inUrl: includesTerm(finalUrl, item.keyword.replace(/\s+/g, "-")) || includesTerm(finalUrl, item.keyword),
-      inAlt: includesTerm(altText, item.keyword),
-      density: `${((item.count / wordTotal) * 100).toFixed(1)}%`,
-    }));
-}
-
-function buildKeywordCloud(relevantKeywords) {
-  const max = Math.max(1, ...relevantKeywords.map((item) => item.count));
-  return relevantKeywords.slice(0, 10).map((item) => ({
-    word: item.keyword,
-    size: Math.max(1.2, Math.round((1 + (item.count / max) * 4) * 10) / 10),
-  }));
-}
-
-function buildKeywordOccurrences(relevantKeywords) {
-  const top = relevantKeywords.slice(0, 6);
-  const topTotal = top.reduce((sum, item) => sum + item.count, 0);
-  const allTotal = Math.max(topTotal, relevantKeywords.reduce((sum, item) => sum + item.count, 0));
-  const rows = top.map((item, index) => ({
-    term: item.keyword,
-    percent: Number(((item.count / Math.max(1, allTotal)) * 100).toFixed(1)),
-    color: PIE_COLORS[index % PIE_COLORS.length],
-  }));
-  const used = rows.reduce((sum, item) => sum + item.percent, 0);
-  if (used < 100) rows.push({ term: "other", percent: Number((100 - used).toFixed(1)), color: PIE_COLORS[6] });
-  return rows.length ? rows : [{ term: "content", percent: 100, color: PIE_COLORS[0] }];
-}
-
-function parseLinks(doc, crawlData, finalUrl) {
-  if (doc) {
-    return Array.from(doc.querySelectorAll("a[href]")).slice(0, 100).map((anchor) => {
-      const rawHref = anchor.getAttribute("href") || "";
-      const link = resolveUrl(rawHref, finalUrl);
-      const linkHost = pageHost(link);
-      const currentHost = pageHost(finalUrl);
-      let category = "Internal";
-      if (/^mailto:/i.test(rawHref)) category = "Email";
-      else if (/^tel:/i.test(rawHref)) category = "Phone";
-      else if (linkHost && currentHost && linkHost !== currentHost) category = "External";
-      else if (rawHref.startsWith("#")) category = "Anchor";
-
-      return {
-        link,
-        httpCode: "Not tested",
-        category,
-        anchor: cleanText(anchor.textContent) || anchor.getAttribute("aria-label") || anchor.getAttribute("title") || rawHref,
-        titleAttr: anchor.getAttribute("title") || "",
-        relAttr: anchor.getAttribute("rel") || "follow",
-      };
-    });
-  }
-
-  return (crawlData.links || []).slice(0, 100).map((item) => ({
-    link: typeof item === "string" ? item : item.url || "",
-    httpCode: "Crawled",
-    category: "Discovered",
-    anchor: typeof item === "string" ? item : item.anchor || item.url || "",
-    titleAttr: "",
-    relAttr: typeof item === "object" && item.nofollow ? "nofollow" : "follow",
-  }));
-}
-
-function parseImages(doc, finalUrl) {
-  if (!doc) return [];
-  return Array.from(doc.querySelectorAll("img")).slice(0, 80).map((image) => {
-    const width = image.getAttribute("width") || image.naturalWidth || "";
-    const height = image.getAttribute("height") || image.naturalHeight || "";
-    return {
-      source: resolveUrl(image.getAttribute("src") || image.getAttribute("data-src") || "", finalUrl),
-      alt: cleanText(image.getAttribute("alt") || ""),
-      titleAttr: cleanText(image.getAttribute("title") || ""),
-      dimensions: width && height ? `${width}x${height}` : "unknown",
-    };
-  });
-}
-
-function buildPerformanceRows(crawlData, html, plainText, imageAlts) {
-  const loadMs = Math.max(0, Number(crawlData.loadTime || 0));
-  const sizeKb = Math.max(0, Number(crawlData.sizeKb || 0));
-  const resources = Array.isArray(crawlData.resources) ? crawlData.resources.length : 0;
-  const textRatio = html ? (plainText.length / Math.max(1, html.length)) * 100 : 0;
-  const missingAlt = imageAlts.filter((item) => !item.alt).length;
-  const mixedContent = crawlData.audit?.mixedContentCount || 0;
-
-  return [
-    { metric: "Fetch Time", explanation: "Time for PGC to fetch the HTML document.", value: `${(loadMs / 1000).toFixed(2)} seconds`, status: loadMs <= 1500 ? "pass" : loadMs <= 3500 ? "warning" : "fail" },
-    { metric: "HTML Size", explanation: "Raw downloaded HTML size. Very heavy HTML can slow rendering and crawling.", value: `${sizeKb.toFixed(1)} KB`, status: sizeKb <= 250 ? "pass" : sizeKb <= 750 ? "warning" : "fail" },
-    { metric: "Resource Count", explanation: "Scripts, styles, images, and linked resources discovered in the HTML.", value: `${resources} resources`, status: resources <= 60 ? "pass" : resources <= 140 ? "warning" : "fail" },
-    { metric: "Text to Code Ratio", explanation: "Visible text compared with total HTML size.", value: `${textRatio.toFixed(2)}%`, status: textRatio >= 10 ? "pass" : textRatio >= 3 ? "warning" : "fail" },
-    { metric: "Image Alt Coverage", explanation: "Images with missing alt text reduce accessibility and image SEO clarity.", value: `${missingAlt} missing`, status: missingAlt === 0 ? "pass" : missingAlt <= 3 ? "warning" : "fail" },
-    { metric: "Mixed Content", explanation: "HTTP resources on HTTPS pages can hurt security and browser trust.", value: `${mixedContent} resources`, status: mixedContent === 0 ? "pass" : "fail" },
-  ];
-}
-
-function buildCompetitorBenchmark(keyword, wordCount, relevantCount, seoScore, semanticScore) {
-  const benchmarkWords = Math.max(900, Math.round(wordCount * 1.15));
-  const benchmarkRelevant = Math.max(400, Math.round(benchmarkWords * 0.65));
-  const ratios = [1.2, 1.05, 0.92, 0.78, 0.68, 0.88, 0.55, 0.72, 1.1, 0.62];
-  return {
-    keyword,
-    yourPage: {
-      totalWords: wordCount,
-      relevantWords: relevantCount,
-      seoScore,
-      semanticScore,
-    },
-    competition: {
-      totalWords: benchmarkWords,
-      relevantWords: benchmarkRelevant,
-      seoScore: Math.min(95, Math.max(70, seoScore + 12)),
-      semanticScore: Math.min(95, Math.max(72, semanticScore + 10)),
-    },
-    chartData: ratios.map((ratio, index) => {
-      const totalWords = Math.round(benchmarkWords * ratio);
-      return {
-        pos: (index + 1) * 5,
-        totalWords,
-        relevantWords: Math.round(totalWords * (0.5 + (index % 4) * 0.07)),
-        semanticScore: Math.max(35, Math.min(92, Math.round(semanticScore + 22 - index * 3 + (index % 2) * 5))),
-        seoScore: Math.max(42, Math.min(94, Math.round(seoScore + 18 - index * 2))),
-      };
-    }),
-  };
-}
-
-function buildSemanticResult(targetUrl, crawlData, html) {
-  const doc = parseDocument(html);
-  const finalUrl = crawlData.finalUrl || crawlData.url || targetUrl;
-  const audit = crawlData.audit || {};
-  const title = cleanText(doc?.querySelector("title")?.textContent || audit.titleText || "");
-  const metaDescription = getMetaContent(doc, "description") || audit.metaDescriptionText || "";
-  const robots = getMetaContent(doc, "robots") || audit.robotsMeta || "";
-  const canonical = getCanonical(doc, finalUrl) || audit.canonicalUrl || "";
-  const headings = doc
-    ? Array.from(doc.querySelectorAll("h1,h2,h3,h4,h5,h6")).slice(0, 80).map((heading) => ({
-        tag: heading.tagName.toLowerCase(),
-        text: cleanText(heading.textContent),
-      })).filter((item) => item.text)
-    : audit.h1Text ? [{ tag: "h1", text: audit.h1Text }] : [];
-  const plainText = extractVisibleText(doc, html);
-  const wordCount = wordsFromText(plainText).length;
-  const imageAlts = parseImages(doc, finalUrl);
-  const relevantKeywords = buildKeywordRows({
-    plainText,
-    title,
-    metaDescription,
-    headings,
-    finalUrl,
-    imageAlts: imageAlts.map((item) => item.alt),
-  });
-  const targetKeyword = relevantKeywords[0]?.keyword || pageHost(finalUrl) || "page topic";
-  const entities = extractEntitiesFromText(plainText, 12).map((item) => ({
-    entity: item.entity,
-    correspondingTerm: item.entity.toLowerCase(),
-    englishLogin: item.type,
-    confidence: Math.max(5, Math.round(item.salience * 10000) / 100),
-    wikidataId: item.type,
-    wikiUrl: `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(item.entity)}`,
-  }));
-  const hyperlinks = parseLinks(doc, crawlData, finalUrl);
-  const performance = buildPerformanceRows(crawlData, html, plainText, imageAlts);
-  const semanticHtmlTags = doc ? ["header", "nav", "main", "article", "section", "aside", "footer"].filter((tag) => doc.querySelector(tag)) : [];
-  const textRatio = html ? (plainText.length / Math.max(1, html.length)) * 100 : 0;
-  const hasTargetInCoreTags =
-    relevantKeywords[0]?.inTitle || relevantKeywords[0]?.inMeta || relevantKeywords[0]?.inH1;
-
-  const seoAnalysis = [
-    { criterion: "Language code chosen", value: doc?.documentElement?.getAttribute("lang") || "not filled in", status: statusFor(Boolean(doc?.documentElement?.getAttribute("lang")), true), note: "" },
-    { criterion: "Keyword targeting", value: targetKeyword, status: statusFor(Boolean(hasTargetInCoreTags), true), note: hasTargetInCoreTags ? "" : "Primary term was found in body copy but not in title, meta description, or H1." },
-    { criterion: "Crawl status", value: `HTTP ${crawlData.status || 0}`, status: statusFor(crawlData.status >= 200 && crawlData.status < 300), note: "" },
-    { criterion: "Content of the robots tag", value: robots || "indexable by default", status: statusFor(!/\bnoindex\b/i.test(robots || crawlData.xRobotsTag || "")), note: robots ? "" : "No robots meta tag found; pages are indexable by default unless blocked elsewhere." },
-    { criterion: "Words in the URL", value: new URL(finalUrl).pathname.replace(/[/-]+/g, " ").trim() || pageHost(finalUrl), status: "pass", note: "" },
-    { criterion: "Meta title tag", value: title, status: title.length >= 20 && title.length <= 65 ? "pass" : title ? "warning" : "fail", note: title ? `${title.length} characters` : "The title tag is missing." },
-    { criterion: "Meta description tag", value: metaDescription, status: metaDescription.length >= 70 && metaDescription.length <= 170 ? "pass" : metaDescription ? "warning" : "fail", note: metaDescription ? `${metaDescription.length} characters` : "The meta description tag is missing." },
-    { criterion: "Canonical tag", value: canonical || "not filled in", status: statusFor(Boolean(canonical), true), note: "" },
-    { criterion: "Main title (H1 tag)", value: getHeadingText(headings, "h1"), status: statusFor(headings.some((item) => item.tag === "h1")), note: headings.some((item) => item.tag === "h1") ? "" : "The H1 tag of the page is missing." },
-    { criterion: "Ratio text / code", value: `${textRatio.toFixed(2)}%`, status: scoreStatus(textRatio, 10, 3), note: textRatio < 3 ? "The ratio of text to code on the page is low." : "" },
-    { criterion: "Semantic HTML tags", value: semanticHtmlTags.length ? semanticHtmlTags.join(", ") : "not found", status: statusFor(semanticHtmlTags.length >= 3, true), note: "" },
-    { criterion: "Open Graph tags", value: Object.keys(audit.ogTags || {}).length ? `${Object.keys(audit.ogTags || {}).length} tags present` : "not found", status: statusFor(!audit.ogMissingAll, true), note: "" },
-    { criterion: "Twitter Card tags", value: Object.keys(audit.twitterTags || {}).length ? `${Object.keys(audit.twitterTags || {}).length} tags present` : "not found", status: statusFor(!audit.twitterMissingAll, true), note: "" },
-  ];
-  const seoScore = weightedScore(seoAnalysis);
-  const semanticChecks = [
-    wordCount >= 300,
-    relevantKeywords.length >= 8,
-    entities.length >= 6,
-    headings.some((item) => item.tag === "h1"),
-    headings.some((item) => item.tag === "h2" || item.tag === "h3"),
-    Boolean(hasTargetInCoreTags),
-    hyperlinks.length >= 3,
-    imageAlts.length === 0 || imageAlts.some((item) => item.alt),
-    textRatio >= 3,
-    semanticHtmlTags.length >= 2,
-  ];
-  const semanticScore = Math.round((semanticChecks.filter(Boolean).length / semanticChecks.length) * 100);
-  const performanceScore = weightedScore(performance);
-  const relevantWordCount = relevantKeywords.reduce((sum, item) => sum + item.count, 0);
-
-  return {
-    url: finalUrl,
-    targetKeyword,
-    targetKeywordInCoreTags: Boolean(hasTargetInCoreTags),
-    summaryAlert: hasTargetInCoreTags
-      ? `The primary term "${targetKeyword}" is represented in core SEO tags. Keep expanding related entities to improve topical depth.`
-      : `The primary term "${targetKeyword}" is not prominent in the title, meta description, or H1. Consider tightening the page focus.`,
-    seoScore,
-    semanticScore,
-    performanceScore,
-    cachedAgo: "Just now",
-    keywordCloud: buildKeywordCloud(relevantKeywords),
-    keywordOccurrences: buildKeywordOccurrences(relevantKeywords),
-    seoAnalysis,
-    headingHierarchy: headings,
-    relevantKeywords,
-    entities,
-    hyperlinks,
-    imageAlts,
-    languageEncoding: [
-      { criterion: "lang attribute on the html tag", value: doc?.documentElement?.getAttribute("lang") || "not filled in" },
-      { criterion: 'meta charset / Content-Type', value: doc?.querySelector("meta[charset]")?.getAttribute("charset") || getMetaContent(doc, "content-type") || "not filled in" },
-      { criterion: 'meta http-equiv="Content-Language"', value: getMetaContent(doc, "content-language") || "not filled in" },
-      { criterion: 'meta name="language"', value: getMetaContent(doc, "language") || "not filled in" },
-      { criterion: "Target country detected", value: pageHost(finalUrl).split(".").pop()?.toUpperCase() || "not detected" },
-    ],
-    performance,
-    competitorAnalysis: buildCompetitorBenchmark(targetKeyword, wordCount, relevantWordCount, seoScore, semanticScore),
-    plainText: plainText ? plainText.slice(0, 12000) : "No visible text could be extracted from this page.",
-  };
+async function measureCompetitorPage(url) {
+  const page = await auditPage(url);
+  if (page.status >= 400) throw new Error(`The page returned HTTP ${page.status}`);
+  if (!page.html) throw new Error("The site did not return the page content");
+  return { seoScore: page.result.seoScore, semanticScore: page.result.semanticScore, text: page.text };
 }
 
 function downloadTextFile(filename, text, type = "text/plain;charset=utf-8") {
@@ -656,7 +321,7 @@ function rowsToCsv(headers, rows) {
 
 export default function SemanticAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result, saveResult, reload, persistenceError, isPending, savedStatus } = useTechSeoToolResult({
     toolKey: "semantic",
     project,
     projectUrl,
@@ -664,18 +329,25 @@ export default function SemanticAudit() {
   });
   const d = result;
   const [activeSection, setActiveSection] = useState("summary");
-  const [linkPage, setLinkPage] = useState(1);
+  const links = useClientPagination(d?.hyperlinks || [], projectUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const linksPerPage = 10;
 
   useEffect(() => {
-    setLinkPage(1);
     setActiveSection("summary");
     setError("");
     setNotice("");
   }, [projectUrl]);
+
+  async function exportPdf() {
+    setError("");
+    try {
+      await exportSemanticPdf(d);
+    } catch (err) {
+      setError(err?.message || "Could not export the PDF.");
+    }
+  }
 
   async function analyze() {
     setLoading(true);
@@ -684,20 +356,10 @@ export default function SemanticAudit() {
 
     try {
       if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
-      let target = normalizeAuditUrl(projectUrl);
-      let crawlData = await fetchCrawlTarget(target);
-
-      if (crawlData.redirectedTo && crawlData.status >= 300 && crawlData.status < 400) {
-        target = crawlData.redirectedTo;
-        crawlData = await fetchCrawlTarget(target);
-      }
-
-      const finalUrl = crawlData.finalUrl || crawlData.url || target;
-      const html = await fetchPageHtml(finalUrl);
-      const next = buildSemanticResult(finalUrl, crawlData, html);
+      const { result: next } = await auditPage(projectUrl);
 
       await saveResult(next);
-      setLinkPage(1);
+      links.setPage(1);
       setActiveSection("summary");
     } catch (err) {
       setError(err?.message || "Could not run the semantic audit.");
@@ -726,6 +388,7 @@ export default function SemanticAudit() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
 
       {/* ─────────── HERO ─────────── */}
       <div className="semantic-hero relative overflow-hidden rounded-3xl border border-brand-600 bg-brand-500">
@@ -780,18 +443,11 @@ export default function SemanticAudit() {
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={exportPdf}
+                disabled={!d.url || loading || isPending}
                 className="ui-button semantic-secondary-button"
               >
                 <Download className="h-3 w-3" /> Export PDF
-              </button>
-              <button
-                type="button"
-                onClick={analyze}
-                disabled={loading || !hasProject}
-                className="ui-button semantic-secondary-button"
-              >
-                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Re-scan
               </button>
               <span className="ml-1 text-[11px] text-white"><Clock className="mr-0.5 inline h-3 w-3" /> {d.cachedAgo}</span>
             </div>
@@ -804,6 +460,8 @@ export default function SemanticAudit() {
           </div>
         </div>
       </div>
+
+      <ModuleRunSchedule projectId={project?.id} module="semantic" label="Semantic Audit" result={result} hasRun={savedStatus === "saved"} onNewer={reload} />
 
       {/* ─────────── Section Navigation (horizontal tabs) ─────────── */}
       <div className="mt-4">
@@ -835,11 +493,11 @@ export default function SemanticAudit() {
 
         {/* ── SUMMARY ── */}
         <div id="semantic-summary" className={activeSection === "summary" ? "" : "hidden"}>
-          <Section id="summary" icon={BarChart3} title="Summary Overview" description="Keyword cloud and occurrence distribution" defaultOpen={true}>
+          <Section id="summary" icon={BarChart3} title="Summary Overview" description="Top keywords and occurrence distribution" defaultOpen={true}>
             <div className="grid gap-6 lg:grid-cols-2">
               <div>
                 <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">Page Optimized For</h4>
-                <KeywordCloud keywords={d.keywordCloud} />
+                <TopKeywords keywords={d.relevantKeywords} />
               </div>
               <div>
                 <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-white/40">Keyword Occurrences</h4>
@@ -1037,7 +695,7 @@ export default function SemanticAudit() {
                   </tr>
                 </thead>
                 <tbody>
-                  {d.hyperlinks.slice((linkPage - 1) * linksPerPage, linkPage * linksPerPage).map((link, i) => (
+                  {links.pageRows.map((link, i) => (
                     <tr key={i} className="border-b border-white/[0.03] transition hover:bg-white/[0.02]">
                       <td className="py-3 pr-3 text-[13px] font-medium text-amber-300/80">{link.link}</td>
                       <td className="py-3 pr-3 text-[13px] text-white/40">{link.httpCode}</td>
@@ -1050,22 +708,7 @@ export default function SemanticAudit() {
                 </tbody>
               </table>
             </div>
-            {/* Pagination */}
-            {d.hyperlinks.length > linksPerPage && (
-              <div className="mt-4 flex items-center justify-center gap-2">
-                <button onClick={() => setLinkPage(Math.max(1, linkPage - 1))} disabled={linkPage === 1} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white/50 transition hover:bg-white/[0.05] disabled:opacity-30">
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                {Array.from({ length: Math.ceil(d.hyperlinks.length / linksPerPage) }, (_, i) => (
-                  <button key={i} onClick={() => setLinkPage(i + 1)} className={`flex h-8 w-8 items-center justify-center rounded-lg text-[12px] font-bold transition ${linkPage === i + 1 ? "bg-blue-500/20 text-blue-300 ring-1 ring-blue-500/30" : "text-white/40 hover:bg-white/[0.05]"}`}>
-                    {i + 1}
-                  </button>
-                ))}
-                <button onClick={() => setLinkPage(Math.min(Math.ceil(d.hyperlinks.length / linksPerPage), linkPage + 1))} disabled={linkPage === Math.ceil(d.hyperlinks.length / linksPerPage)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white/50 transition hover:bg-white/[0.05] disabled:opacity-30">
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
+            <Pager {...links.pagerProps} className="mt-4" />
           </Section>
         </div>
 
@@ -1195,38 +838,8 @@ export default function SemanticAudit() {
 
         {/* ── COMPETITOR ANALYSIS ── */}
         <div id="semantic-competitors" className={activeSection === "competitors" ? "" : "hidden"}>
-          <Section id="competitors" icon={BarChart3} title={`Content Benchmark: "${d.competitorAnalysis.keyword}"`} description="Automated benchmark from page size, topical coverage, and semantic signals">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <CompetitorStat label="Total Words" yours={`${d.competitorAnalysis.yourPage.totalWords} words`} competition={`${d.competitorAnalysis.competition.totalWords} words`} />
-              <CompetitorStat label="Relevant Words" yours={`${d.competitorAnalysis.yourPage.relevantWords} words`} competition={`${d.competitorAnalysis.competition.relevantWords} words`} />
-              <CompetitorStat label="SEO Score" yours={`${d.competitorAnalysis.yourPage.seoScore} / 100`} competition={`${d.competitorAnalysis.competition.seoScore} / 100`} />
-              <CompetitorStat label="Semantic Score" yours={`${d.competitorAnalysis.yourPage.semanticScore} / 100`} competition={`${d.competitorAnalysis.competition.semanticScore} / 100`} />
-            </div>
-            {/* Simple bar chart visualization */}
-            <div className="mt-6">
-              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-white/40">Relevant Words & Score per Position in Google</h4>
-              <div className="flex items-end gap-1 h-40 rounded-xl border border-white/[0.06] bg-white/[0.01] p-4">
-                {d.competitorAnalysis.chartData.map((point, i) => (
-                  <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                    <div className="w-full flex flex-col items-center gap-0.5">
-                      <div className="w-full rounded-t bg-gradient-to-t from-blue-500/60 to-cyan-400/40" style={{ height: `${(point.totalWords / 2000) * 100}%`, minHeight: "4px" }} />
-                    </div>
-                    <span className="text-[8px] text-white/25">{point.pos}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 flex items-center justify-center gap-4">
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-blue-400" /> Total words
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-cyan-400" /> Relevant words
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-white/40">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" /> Semantic score
-                </div>
-              </div>
-            </div>
+          <Section id="competitors" icon={BarChart3} title="Competitor Comparison" description="Real pages measured against yours, with their source">
+            <SemanticCompetitors key={projectUrl} active={activeSection === "competitors"} project={project} projectUrl={projectUrl} audit={d} measurePage={measureCompetitorPage} />
           </Section>
         </div>
 
@@ -1253,17 +866,4 @@ function TagDot({ color }) {
 }
 function TagDotEmpty() {
   return <span className="inline-block h-3 w-3 rounded-full border border-white/10 bg-transparent" />;
-}
-
-/* ── Helper: Competitor stat card ── */
-function CompetitorStat({ label, yours, competition }) {
-  return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-center">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-white/35">{label}</div>
-      <div className="mt-1.5 text-[13px] font-bold text-white/80">
-        <span className="text-blue-300">{yours}</span>
-      </div>
-      <div className="mt-0.5 text-[11px] text-white/35">vs {competition}</div>
-    </div>
-  );
 }

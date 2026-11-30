@@ -111,7 +111,7 @@ export default function OutlineCreator() {
       } else if (!result.ai.applied) {
         setError(
           result.ai.reason ||
-            "DeepSeek could not improve the outline. Showing extracted headings."
+            "AI could not improve the outline. Showing extracted headings."
         );
       }
     } catch (err) {

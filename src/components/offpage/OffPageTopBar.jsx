@@ -7,6 +7,7 @@ const titles = {
   "/off-page/expired-domains": "Expired Domain Finder",
   "/off-page/backlink-cleaner": "Backlink Cleaner",
   "/off-page/backlink-indexer": "Backlink Indexer",
+  "/off-page/ai-suggestions": "AI Suggestions",
   "/off-page/backlink-directory": "Backlink Directory",
 };
 

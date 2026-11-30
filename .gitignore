@@ -44,3 +44,7 @@ vite.config.js.timestamp-*.mjs
 
 # Google service-account key files downloaded from Cloud Console
 project-*-*.json
+
+# Python bytecode
+__pycache__/
+*.pyc

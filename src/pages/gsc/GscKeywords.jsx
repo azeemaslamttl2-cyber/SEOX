@@ -4,8 +4,6 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Download,
   ExternalLink,
@@ -15,6 +13,8 @@ import {
   siteUrlFromId,
   useGscInsights,
 } from "../../context/GscInsightsContext.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 function formatNum(n) {
   const value = Number(n) || 0;
@@ -23,7 +23,6 @@ function formatNum(n) {
   return Math.round(value).toLocaleString();
 }
 
-const PAGE_SIZE_OPTIONS = [25, 50, 100, 250];
 
 export default function GscKeywords() {
   const { siteId } = useParams();
@@ -48,8 +47,6 @@ export default function GscKeywords() {
   const [sortCol, setSortCol] = useState("clicks");
   const [sortDir, setSortDir] = useState("desc");
   const [query, setQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
 
   useEffect(() => {
     const decodedSite = siteUrlFromId(siteId);
@@ -78,21 +75,10 @@ export default function GscKeywords() {
     });
   }, [query, selectedData.keywords, sortCol, sortDir]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginatedRows = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [currentPage, filtered, pageSize]);
-  const pageStart = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const pageEnd = Math.min(currentPage * pageSize, filtered.length);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [datePreset, device, query, searchType, selectedSite, sortCol, sortDir]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [currentPage, totalPages]);
+  const { pageRows: paginatedRows, pagerProps } = useClientPagination(
+    filtered,
+    [datePreset, device, query, searchType, selectedSite, sortCol, sortDir].join("|")
+  );
 
   function handleSort(col) {
     if (sortCol === col) setSortDir((current) => (current === "desc" ? "asc" : "desc"));
@@ -261,18 +247,7 @@ export default function GscKeywords() {
             {isLoadingSelected ? "Loading keyword rows..." : "No keyword rows for this period."}
           </div>
         )}
-        {filtered.length > 0 && (
-          <PaginationControls
-            currentPage={currentPage}
-            pageEnd={pageEnd}
-            pageSize={pageSize}
-            pageStart={pageStart}
-            setCurrentPage={setCurrentPage}
-            setPageSize={setPageSize}
-            totalPages={totalPages}
-            totalRows={filtered.length}
-          />
-        )}
+        <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
       </div>
     </div>
   );
@@ -375,108 +350,6 @@ function FilterPill({
       )}
     </div>
   );
-}
-
-function PaginationControls({
-  currentPage,
-  pageEnd,
-  pageSize,
-  pageStart,
-  setCurrentPage,
-  setPageSize,
-  totalPages,
-  totalRows,
-}) {
-  const pages = getVisiblePages(currentPage, totalPages);
-
-  return (
-    <div className="flex flex-col gap-3 border-t border-white/10 px-3 py-3 text-xs text-white/50 lg:flex-row lg:items-center lg:justify-between">
-      <div>
-        Showing{" "}
-        <span className="font-semibold text-white">
-          {pageStart.toLocaleString()}-{pageEnd.toLocaleString()}
-        </span>{" "}
-        of <span className="font-semibold text-white">{totalRows.toLocaleString()}</span> keywords
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-white/45">
-          Rows
-          <select
-            value={pageSize}
-            onChange={(event) => {
-              setPageSize(Number(event.target.value));
-              setCurrentPage(1);
-            }}
-            className="rounded-lg border border-white/10 bg-ink-800 px-2 py-1 text-xs font-semibold text-white focus:outline-none"
-          >
-            {PAGE_SIZE_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-            disabled={currentPage === 1}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-35"
-            aria-label="Previous page"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-
-          {pages.map((page, index) =>
-            page === "ellipsis" ? (
-              <span key={`ellipsis-${index}`} className="px-1 text-white/35">
-                ...
-              </span>
-            ) : (
-              <button
-                key={page}
-                onClick={() => setCurrentPage(page)}
-                className={`h-8 min-w-[2rem] rounded-lg border px-2 text-xs font-semibold transition ${
-                  page === currentPage
-                    ? "border-brand-400/40 bg-brand-500/20 text-brand-100"
-                    : "border-white/10 bg-white/[0.04] text-white/65 hover:bg-white/[0.08] hover:text-white"
-                }`}
-              >
-                {page}
-              </button>
-            )
-          )}
-
-          <button
-            onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-            disabled={currentPage === totalPages}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-35"
-            aria-label="Next page"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function getVisiblePages(currentPage, totalPages) {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const pages = [1];
-  const start = Math.max(2, currentPage - 1);
-  const end = Math.min(totalPages - 1, currentPage + 1);
-
-  if (start > 2) pages.push("ellipsis");
-  for (let page = start; page <= end; page += 1) pages.push(page);
-  if (end < totalPages - 1) pages.push("ellipsis");
-  pages.push(totalPages);
-
-  return pages;
 }
 
 function StatePanel({ title, body, actionLabel, onAction, error }) {

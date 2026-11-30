@@ -6,6 +6,7 @@ import { parseGscOAuthState, resolveGoogleRedirectUri } from "../../lib/googleOA
 import { writeStoredGscSession } from "../../lib/gscSession.js";
 import { getSessionToken } from "../../lib/authSession.js";
 import { fetchProjectGscPerformance } from "../../lib/gscPerformance.js";
+import { clearGscDashboardCache, writeGscDashboardCache } from "../../lib/gscDashboardCache.js";
 import { saveToolResult } from "../../lib/projectsApi.js";
 
 function getUserId(user) {
@@ -84,11 +85,14 @@ export default function GscOAuthCallback() {
           expiresAt: data.expiresAt,
           googleEmail: data.googleEmail,
         });
+        // A new connection can change "No matching property" for any project.
+        clearGscDashboardCache(userId);
         if (state.projectId) {
           const result = await fetchProjectGscPerformance(
             { id: state.projectId, domain: state.projectDomain, fullUrl: state.projectUrl },
             { userId, accessToken: data.accessToken }
           );
+          writeGscDashboardCache(userId, state.projectId, result);
           if (result.status === "complete") {
             await saveToolResult(userId, {
               projectId: state.projectId,

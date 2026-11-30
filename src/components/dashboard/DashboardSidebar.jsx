@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { filterNav, filterItems } from "../../lib/filterNav.js";
 import {
   LayoutDashboard,
   ShieldCheck,
@@ -6,6 +8,7 @@ import {
   Bot,
   Zap,
   Gauge,
+  Activity,
   BarChart3,
   Link2,
   Copy,
@@ -13,9 +16,7 @@ import {
   Search,
   PenTool,
   Lightbulb,
-  Globe2,
   Wrench,
-  Boxes,
   Sparkles,
   TrendingUp,
   BookOpen,
@@ -34,6 +35,8 @@ import {
   FolderKanban,
   SquareKanban,
   Ticket,
+  RefreshCcw,
+  CalendarDays,
 } from "lucide-react";
 
 const nav = [
@@ -42,6 +45,7 @@ const nav = [
     items: [
       { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
       { label: "Projects", to: "/projects", icon: FolderKanban },
+      { label: "Auto Sync", to: "/sync", icon: RefreshCcw },
     ],
   },
   {
@@ -50,11 +54,12 @@ const nav = [
       { label: "E-E-A-T Audit", to: "/tech-seo/eeat", icon: ShieldCheck },
       { label: "Semantic Audit", to: "/tech-seo/semantic", icon: Brain },
       { label: "Speed Optimization", to: "/tech-seo/speed", icon: Gauge },
+      { label: "GTmetrix", to: "/tech-seo/gtmetrix", icon: Activity },
       { label: "Robots.txt Analyzer", to: "/tech-seo/robots", icon: Bot },
       { label: "Crawl Optimization", to: "/tech-seo/crawl", icon: Zap },
       { label: "Backlinks Audit", to: "/tech-seo/backlinks", icon: Link2 },
       { label: "Duplicate Checker", to: "/tech-seo/duplicate", icon: Copy },
-      { label: "Plagiarism Checker", to: "/tech-seo/plagiarism", icon: FileSearch },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },
   {
@@ -62,22 +67,24 @@ const nav = [
     items: [
       { label: "GSC Insights", to: "/gsc", icon: BarChart3 },
       { label: "GSC Audit", to: "/tech-seo/gsc-audit", icon: BarChart3 },
-      { label: "Bing Webmaster", to: "/tech-seo/bing", icon: Globe2 },
+      { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/search-console", icon: Sparkles },
     ],
   },
   {
     section: "On-Page SEO",
     items: [
       { label: "On-Page Analyzer", to: "/on-page/analyzer", icon: FileSearch },
+      { label: "AI Suggestions", to: "/on-page/ai-suggestions", icon: Sparkles },
     ],
   },
   {
     section: "Off-Page SEO",
+    hidden: true, // hidden from the menu on request; remove to show it again
     items: [
       { label: "Expired Domains", to: "/off-page/expired-domains", icon: ExternalLink },
       { label: "Backlink Cleaner", to: "/off-page/backlink-cleaner", icon: Eraser },
       { label: "Backlink Indexer", to: "/off-page/backlink-indexer", icon: FolderSearch },
-      { label: "Backlink Directory", to: "/off-page/backlink-directory", icon: Boxes },
+      { label: "AI Suggestions", to: "/off-page/ai-suggestions", icon: Sparkles },
     ],
   },
   {
@@ -89,6 +96,7 @@ const nav = [
       { label: "Low Hanging", to: "/keywords/low-hanging", icon: TrendingUp },
       { label: "Lost Keywords", to: "/keywords/lost", icon: Search },
       { label: "Cannibalization", to: "/keywords/cannibalization", icon: Diff },
+      { label: "AI Suggestions", to: "/keywords/ai-suggestions", icon: Sparkles },
     ],
   },
   {
@@ -98,6 +106,18 @@ const nav = [
       { label: "Content Optimization", to: "/content/optimization", icon: PenTool },
       { label: "Entities Extractor", to: "/content/entities-extractor", icon: Hash },
       { label: "NLP Extractor", to: "/content/nlp", icon: Wand2 },
+    ],
+  },
+  {
+    section: "AI Content Studio",
+    items: [
+      { label: "Studio Overview", to: "/studio/overview", icon: Sparkles },
+      { label: "Topic Strategy", to: "/studio/topics", icon: Compass },
+      { label: "All Articles", to: "/studio/articles", icon: FileSearch },
+      { label: "Article Prompts", to: "/studio/prompts", icon: MessageSquare },
+      { label: "Content Calendar", to: "/studio/calendar", icon: CalendarDays },
+      { label: "Published Articles", to: "/studio/published", icon: ListChecks },
+      { label: "Studio Settings", to: "/studio/settings", icon: SlidersHorizontal },
     ],
   },
   {
@@ -145,11 +165,12 @@ const nav = [
 ];
 
 export default function DashboardSidebar() {
+  const { canRoute } = useAuth();
   return (
     <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block no-scrollbar">
       <nav className="space-y-5">
-        {nav.map((section) => (
-          <div key={section.section}>
+        {filterNav(nav, canRoute).map((section) => (
+          <div key={section.section} style={section.hidden ? { display: "none" } : undefined}>
             <h4 className="flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">
               {section.section}
             </h4>

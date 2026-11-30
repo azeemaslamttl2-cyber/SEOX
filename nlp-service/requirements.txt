@@ -1,0 +1,5 @@
+# Python NLP service (nlp-service/server.py). Python 3.10+ (64-bit: spaCy/torch have no wheels for 32-bit).
+spacy>=3.7,<4          # then: python -m spacy download en_core_web_sm
+nltk>=3.8              # n-grams, skip-grams, FreqDist, stemming (no corpus downloads required)
+transformers>=4.40     # token classification (dslim/bert-base-NER); service runs without it (spaCy only)
+torch>=2.2             # CPU build is enough: pip install torch --index-url https://download.pytorch.org/whl/cpu

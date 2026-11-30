@@ -139,7 +139,7 @@ export function summarizeW3CResponse(payload = {}) {
   };
 }
 
-async function validateWithW3C(url) {
+export async function validateWithW3C(url) {
   const requestUrl = new URL(W3C_VALIDATOR_URL);
   requestUrl.searchParams.set("out", "json");
   requestUrl.searchParams.set("doc", url.toString());
@@ -162,6 +162,8 @@ async function validateWithW3C(url) {
       const detail = payload?.message || payload?.error || `W3C validator returned HTTP ${response.status}`;
       const error = new Error(detail);
       error.status = response.status;
+      const retryAfter = Number(response.headers?.get?.("retry-after"));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfterMs = Math.round(retryAfter * 1000);
       throw error;
     }
 

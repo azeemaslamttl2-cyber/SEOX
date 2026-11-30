@@ -14,6 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 
 const PROXY_PATH = "/api/proxy";
@@ -190,7 +191,7 @@ function buildRobotsResult(input, crawlResult, isWooCommerce) {
 
 export default function RobotsAnalyzer() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: d, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "robots",
     project,
     projectUrl,
@@ -277,6 +278,7 @@ export default function RobotsAnalyzer() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="robots-hero rounded-2xl border border-brand-600 bg-brand-500 p-6">
         <div className="flex items-center gap-3">

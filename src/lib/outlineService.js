@@ -80,14 +80,14 @@ export async function generateContentOutline({ urls, apiKey, fetchHtml } = {}) {
     if (normalizedImproved.length) {
       outline = normalizedImproved;
     } else {
-      ai = { applied: false, reason: "DeepSeek returned no usable outline." };
+      ai = { applied: false, reason: "The AI returned no usable outline." };
     }
   } catch (error) {
     ai = {
       applied: false,
       reason: safeAiReason(
         error,
-        "DeepSeek could not improve the outline. Showing extracted headings."
+        "AI could not improve the outline. Showing extracted headings."
       ),
     };
   }

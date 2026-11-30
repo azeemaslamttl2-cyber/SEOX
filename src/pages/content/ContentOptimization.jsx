@@ -66,7 +66,7 @@ export default function ContentOptimization() {
       setAiAdvice(advice);
       setActivePanel("advice");
     } catch (err) {
-      setAiError(err.message || "DeepSeek could not review this content.");
+      setAiError(err.message || "AI could not review this content.");
     } finally {
       setAiLoading(false);
     }
@@ -135,7 +135,7 @@ export default function ContentOptimization() {
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>Ask DeepSeek AI</span>
+                    <span>Ask AI</span>
                   </>
                 )}
               </button>
@@ -345,7 +345,7 @@ export default function ContentOptimization() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-brand-500" />
-                    <h4 className="text-xs font-bold text-slate-900">DeepSeek AI Recommendations</h4>
+                    <h4 className="text-xs font-bold text-slate-900">AI Recommendations</h4>
                   </div>
                   {aiAdvice && (
                     <button
@@ -361,7 +361,7 @@ export default function ContentOptimization() {
                 {aiLoading && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500 animate-pulse flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin text-brand-500" />
-                    <span>DeepSeek AI is reviewing your content structure...</span>
+                    <span>AI is reviewing your content structure...</span>
                   </div>
                 )}
 
@@ -375,7 +375,7 @@ export default function ContentOptimization() {
                 {!aiAdvice && !aiLoading && !aiError && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 text-center space-y-2">
                     <p className="text-xs text-slate-500">
-                      Click the "Ask DeepSeek AI" button above to get bespoke recommendations on improving depth, clarity, and keyword density.
+                      Click the "Ask AI" button above to get bespoke recommendations on improving depth, clarity, and keyword density.
                     </p>
                     <button
                       onClick={handleAskAi}

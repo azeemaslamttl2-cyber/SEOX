@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { HelpCircle, MoreVertical } from "lucide-react";
 import SeverityIcon from "./SeverityIcon.jsx";
 import Sparkline from "./Sparkline.jsx";
 
@@ -42,8 +41,6 @@ export default function IssueTable({ rows, sparkColor }) {
             <th className="px-3 py-3 text-right font-medium">Removed</th>
             <th className="px-3 py-3 text-right font-medium">Missing</th>
             <th className="px-3 py-3 text-right font-medium">Trend</th>
-            <th className="w-8 py-3" />
-            <th className="w-8 py-3" />
           </tr>
         </thead>
         <tbody>
@@ -108,14 +105,6 @@ export default function IssueTable({ rows, sparkColor }) {
                   <div className="flex justify-end">
                     <Sparkline values={r.spark} color={sparkColor || "#df3c27"} />
                   </div>
-                </td>
-                <td className="py-2.5 text-right">
-                  <HelpCircle className="h-4 w-4 text-white/25 transition-colors hover:text-white/60" />
-                </td>
-                <td className="py-2.5 text-right">
-                  <button className="rounded p-1 text-white/40 transition-colors hover:bg-white/5 hover:text-white">
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
                 </td>
               </tr>
             );

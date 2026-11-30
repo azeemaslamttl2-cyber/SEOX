@@ -18,6 +18,7 @@ import {
   formatNumber,
   normalizeToolUrl,
 } from "../../lib/techSeoTools.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 
 const EMPTY_DUPLICATE_SUMMARY = {
@@ -93,7 +94,7 @@ function comparisonFromSummary(summary) {
 
 export default function DuplicateChecker() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: savedResult, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedResult, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "duplicate",
     project,
     projectUrl,
@@ -208,6 +209,7 @@ export default function DuplicateChecker() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="duplicate-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   Search,
   Download,
-  RefreshCw,
   Clock,
   CheckCircle2,
   XCircle,
@@ -23,11 +22,17 @@ import {
   UserCircle,
   Home,
   Settings2,
+  Loader2,
+  Info,
 } from "lucide-react";
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { normalizeEeatResult, EMPTY_EEAT_RESULT } from "../../lib/eeatAuditUtils.js";
+import { exportEeatPdf } from "../../lib/eeatExport.js";
+import { runEeatAudit } from "../../lib/eeatAudit.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const EEAT_DETAIL_LIBRARY = {
   "SSL Certificate (HTTPS)": {
@@ -252,10 +257,10 @@ function getEeatDetail(checkItem) {
 }
 
 /* ── Large hero score gauge (brand-orange theme) ── */
-function HeroGauge({ score, size = 140 }) {
+function HeroGauge({ score, size = 140, loading = false, empty = false }) {
   const r = (size - 12) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ - (score / 100) * circ;
+  const offset = circ - ((loading || empty ? 0 : score) / 100) * circ;
   return (
     <div className="relative" style={{ width: size, height: size }}>
       {/* Glow */}
@@ -282,8 +287,16 @@ function HeroGauge({ score, size = 140 }) {
         </defs>
       </svg>
       <div className="absolute inset-0 z-20 flex flex-col items-center justify-center">
-        <span className="font-display text-4xl font-black text-white">{score}</span>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-brand-300">/ 100</span>
+        {loading ? (
+          <Loader2 className="h-10 w-10 animate-spin text-white" aria-label="Loading" />
+        ) : empty ? (
+          <span className="font-display text-4xl font-black text-white/70" aria-label="No score yet">&mdash;</span>
+        ) : (
+          <>
+            <span className="font-display text-4xl font-black text-white">{score}</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-300">/ 100</span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -322,15 +335,6 @@ function MiniArc({ percent, size = 36 }) {
 
 const FETCH_META_PATH = "/api/fetch-url-meta";
 
-function normalizeAuditUrl(input) {
-  const raw = String(input || "").trim();
-  if (!raw) throw new Error("Enter a domain or URL to analyze.");
-  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  const parsed = new URL(withProtocol);
-  parsed.hash = "";
-  return parsed.toString();
-}
-
 function getApiUrls(path) {
   if (
     import.meta.env?.DEV &&
@@ -364,327 +368,37 @@ async function fetchPageHtml(url) {
   return "";
 }
 
-function stripTags(value) {
-  return String(value || "")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function parseAttributes(value = "") {
-  const attrs = {};
-  const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
-  for (const match of value.matchAll(attrRe)) {
-    attrs[match[1].toLowerCase()] = match[2] || match[3] || match[4] || "";
-  }
-  return attrs;
-}
-
-function parseAnchors(html, baseUrl) {
-  const anchors = [];
-  const re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
-
-  for (const match of String(html || "").matchAll(re)) {
-    const attrs = parseAttributes(match[1] || "");
-    const rawHref = attrs.href || "";
-    let href = rawHref;
-    try {
-      href = href ? new URL(href, baseUrl).toString() : "";
-    } catch {
-      href = rawHref;
-    }
-    anchors.push({
-      href,
-      rawHref,
-      rel: String(attrs.rel || "").toLowerCase(),
-      target: String(attrs.target || "").toLowerCase(),
-      text: stripTags(match[2] || ""),
-    });
-  }
-
-  return anchors;
-}
-
-function collectCrawlLinks(crawlData) {
-  return Array.isArray(crawlData?.links)
-    ? crawlData.links.map((item) =>
-      typeof item === "string"
-        ? { href: item, rawHref: item, text: item, rel: "", target: "" }
-        : {
-          href: item.url || "",
-          rawHref: item.href || item.url || "",
-          text: item.anchor || item.url || "",
-          rel: item.rel || "",
-          target: item.target || "",
-        }
-    )
-    : [];
-}
-
-function collectResources(crawlData) {
-  return Array.isArray(crawlData?.resources)
-    ? crawlData.resources.map((item) => (typeof item === "string" ? { url: item } : item))
-    : [];
-}
-
-function textIncludesAny(value, terms) {
-  const haystack = String(value || "").toLowerCase();
-  return terms.some((term) => haystack.includes(term));
-}
-
-function findLink(links, terms) {
-  return links.find((link) => textIncludesAny(`${link.href} ${link.text}`, terms));
-}
-
-function countLinks(links, terms) {
-  return links.filter((link) => textIncludesAny(`${link.href} ${link.text}`, terms)).length;
-}
-
-function collectSchemaTypes(value, output = new Set()) {
-  if (!value) return output;
-  if (Array.isArray(value)) {
-    value.forEach((item) => collectSchemaTypes(item, output));
-    return output;
-  }
-  if (typeof value !== "object") return output;
-
-  const type = value["@type"];
-  if (Array.isArray(type)) type.forEach((item) => output.add(String(item).toLowerCase()));
-  else if (type) output.add(String(type).toLowerCase());
-
-  Object.values(value).forEach((item) => collectSchemaTypes(item, output));
-  return output;
-}
-
-function getSchemaTypes(html) {
-  const types = new Set();
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
-
-  for (const match of String(html || "").matchAll(re)) {
-    const attrs = parseAttributes(match[1] || "");
-    if (!String(attrs.type || "").toLowerCase().includes("ld+json")) continue;
-    try {
-      collectSchemaTypes(JSON.parse((match[2] || "").trim()), types);
-    } catch {
-      // Keep the JSON-LD presence signal even if one block is malformed.
-    }
-  }
-
-  return Array.from(types);
-}
-
-function check(name, desc, passed, passBadge, failBadge = "Not found") {
-  return {
-    name,
-    desc,
-    status: passed ? "pass" : "fail",
-    badge: passed ? passBadge : failBadge,
-  };
-}
-
-function section(id, title, checks) {
-  const passed = checks.filter((item) => item.status === "pass").length;
-  const total = checks.length;
-  return {
-    id,
-    title,
-    passed,
-    total,
-    percent: total ? Math.round((passed / total) * 100) : 0,
-    checks,
-  };
-}
-
-function ratingFromScore(score) {
-  if (score >= 90) return "Excellent";
-  if (score >= 75) return "Good";
-  if (score >= 55) return "Needs Work";
-  return "Poor";
-}
-
-function sameHostname(left, right) {
-  try {
-    return (
-      new URL(left).hostname.replace(/^www\./, "") ===
-      new URL(right).hostname.replace(/^www\./, "")
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isPlaceholderHref(link) {
-  const rawHref = String(link.rawHref ?? link.href ?? "").trim().toLowerCase();
-  return (
-    !rawHref ||
-    rawHref === "#" ||
-    rawHref === "/#" ||
-    rawHref.startsWith("javascript:void(0") ||
-    rawHref === "javascript:;"
-  );
-}
-
-function buildEeatResult(targetUrl, crawlData, robotsData, html) {
-  const audit = crawlData.audit || {};
-  const finalUrl = crawlData.finalUrl || crawlData.url || targetUrl;
-  const parsedUrl = new URL(finalUrl);
-  const crawlLinks = collectCrawlLinks(crawlData);
-  const htmlLinks = parseAnchors(html, finalUrl);
-  const links = htmlLinks.length ? htmlLinks : crawlLinks;
-  const resources = collectResources(crawlData);
-  const bodyText = stripTags(html);
-  const bodyLower = bodyText.toLowerCase();
-  const htmlLower = String(html || "").toLowerCase();
-  const schemaTypes = getSchemaTypes(html);
-  const schemaSet = new Set(schemaTypes);
-  const year = new Date().getFullYear();
-  const previousYear = year - 1;
-  const externalLinks = links.filter((link) => {
-    try {
-      const linkUrl = new URL(link.href);
-      return linkUrl.hostname.replace(/^www\./, "") !== parsedUrl.hostname.replace(/^www\./, "");
-    } catch {
-      return false;
-    }
-  });
-  const targetBlankLinks = externalLinks.filter((link) => link.target === "_blank");
-  const nofollowExternalLinks = externalLinks.filter((link) => /\bnofollow\b/.test(link.rel));
-  const emptyLinks = links.filter(isPlaceholderHref);
-  const socialPlatforms = ["twitter", "x.com", "facebook", "linkedin", "youtube", "instagram", "pinterest", "tiktok"];
-  const socialCount = countLinks(links, socialPlatforms);
-  const hasHtml = Boolean(html);
-
-  const sections = [
-    section("authority", "Authority & Technical", [
-      check("SSL Certificate (HTTPS)", "Website uses a secure HTTPS connection", parsedUrl.protocol === "https:", "HTTPS enabled", "Not using HTTPS"),
-      check("HTTP Status OK", "Homepage returns a crawlable 2xx status", crawlData.status >= 200 && crawlData.status < 300, `HTTP ${crawlData.status}`, `HTTP ${crawlData.status || 0}`),
-      check("Canonical Tag Set", "Canonical URL is defined for the page", Boolean(audit.canonicalUrl), "Canonical URL set"),
-      check("Descriptive Title", "Title tag is present and more useful than just Home", audit.titleLength >= 10 && !/^home$/i.test(audit.titleText || ""), `${audit.titleLength || 0} characters`, audit.titleText ? "Title is too short/generic" : "Title missing"),
-      check("H1 Present", "Homepage has a clear H1 heading", audit.h1Count >= 1, `${audit.h1Count} H1 tag(s)`, "No H1 found"),
-      check("Meta Description", "Meta description is present", audit.metaDescriptionCount > 0, `${audit.metaDescriptionLength || 0} characters`),
-      check("Sitemap Discoverable", "XML sitemap is linked or declared in robots.txt", (robotsData?.sitemaps?.length || 0) > 0 || Boolean(findLink(links, ["sitemap"])), `${robotsData?.sitemaps?.length || countLinks(links, ["sitemap"])} sitemap signal(s)`),
-      check("Robots Indexable", "Homepage is not blocked by robots meta or X-Robots-Tag", !audit.noindex && !/noindex/i.test(crawlData.xRobotsTag || ""), "Indexable", audit.robotsMeta || crawlData.xRobotsTag || "Noindex detected"),
-      check("Open Graph Tags", "Social sharing metadata is present", !audit.ogMissingAll, `${Object.keys(audit.ogTags || {}).length} OG tag(s)`),
-      check("Substantial Visible Content", "Homepage has enough visible text to demonstrate context", (audit.wordCount || bodyText.split(/\s+/).filter(Boolean).length) >= 250, `${audit.wordCount || bodyText.split(/\s+/).filter(Boolean).length} words`, "Thin homepage content"),
-    ]),
-    section("schema", "Schema Markup", [
-      check("JSON-LD Present", "Structured data is included with JSON-LD", schemaTypes.length > 0 || /application\/ld\+json/i.test(html), `${Math.max(schemaTypes.length, 1)} JSON-LD signal(s)`),
-      check("Organization Schema", "Organization or WebSite schema exists", schemaSet.has("organization") || schemaSet.has("website") || htmlLower.includes("schema.org/organization"), "Organization/WebSite schema found"),
-      check("BreadcrumbList Schema", "Breadcrumb structured data exists", schemaSet.has("breadcrumblist") || htmlLower.includes("breadcrumblist"), "Breadcrumb schema found"),
-      check("LocalBusiness Schema", "Local business structured data exists where relevant", schemaSet.has("localbusiness") || htmlLower.includes("localbusiness"), "LocalBusiness schema found"),
-    ]),
-    section("eeat-pages", "EEAT Pages", [
-      check("Privacy Policy Page", "Link to a privacy policy is visible", Boolean(findLink(links, ["privacy"])), "Privacy link found"),
-      check("Terms of Service Page", "Link to terms or conditions is visible", Boolean(findLink(links, ["terms", "conditions"])), "Terms link found"),
-      check("About Us Page", "Link to an about page is visible", Boolean(findLink(links, ["about"])), "About link found"),
-      check("Contact Us Page", "Link to a contact page is visible", Boolean(findLink(links, ["contact"])), "Contact link found"),
-      check("Authors/Team Page", "Author, team, staff, or expert pages are visible", Boolean(findLink(links, ["author", "team", "staff", "expert"])), "Author/team signal found"),
-      check("Editorial Guidelines", "Editorial policy or review process is linked", Boolean(findLink(links, ["editorial", "review policy", "fact-check", "fact check"])), "Editorial signal found"),
-      check("HTML Sitemap", "Human-readable sitemap is linked", Boolean(findLink(links, ["sitemap"])), "Sitemap link found"),
-    ]),
-    section("footer", "Footer EEAT", [
-      check("Copyright Notice", "Copyright or legal ownership is visible", /copyright|©|&copy;/i.test(html), "Copyright notice found"),
-      check("Copyright Current Year", "Copyright year is current or recent", new RegExp(`(${year}|${previousYear})`).test(html), "Current/recent year found"),
-      check("Physical Address", "Address or location information is visible", textIncludesAny(bodyLower, ["address", "street", "suite", "floor", "city", "location"]), "Address/location signal found"),
-      check("Contact Email", "Email address is visible", /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(html), "Email found"),
-      check("Phone Number", "Phone number is visible", /(?:\+?\d[\d\s().-]{7,}\d)/.test(bodyText), "Phone number found"),
-      check("Social Links", "Social media profiles are linked", socialCount > 0, `${socialCount} social link(s)`),
-      check("Footer Menu Links", "Footer includes trust or utility links", countLinks(links, ["about", "contact", "privacy", "terms", "sitemap", "support"]) >= 2, `${countLinks(links, ["about", "contact", "privacy", "terms", "sitemap", "support"])} essential link(s)`),
-      check("Short Website Description", "Homepage has enough descriptive copy", (audit.metaDescriptionLength || 0) >= 50 || (audit.wordCount || 0) >= 250, "Description/content found"),
-      check("Parent Company Listed", "Company or brand entity is mentioned", textIncludesAny(bodyLower, ["company", "llc", "ltd", "inc", "agency", "group", "studio"]), "Company/entity signal found"),
-      check("DMCA or Legal Signal", "DMCA, legal, or policy signal is visible", textIncludesAny(bodyLower, ["dmca", "legal", "policy"]), "Legal/policy signal found"),
-    ]),
-    section("social", "Social Presence", [
-      check("Twitter/X Link", "Twitter/X profile is linked", Boolean(findLink(links, ["twitter", "x.com"])), "Twitter/X link found"),
-      check("Facebook Link", "Facebook page is linked", Boolean(findLink(links, ["facebook"])), "Facebook link found"),
-      check("LinkedIn Link", "LinkedIn profile is linked", Boolean(findLink(links, ["linkedin"])), "LinkedIn link found"),
-      check("YouTube Link", "YouTube channel is linked", Boolean(findLink(links, ["youtube", "youtu.be"])), "YouTube link found"),
-      check("Instagram Link", "Instagram profile is linked", Boolean(findLink(links, ["instagram"])), "Instagram link found"),
-      check("Pinterest Link", "Pinterest profile is linked", Boolean(findLink(links, ["pinterest"])), "Pinterest link found"),
-      check("TikTok Link", "TikTok profile is linked", Boolean(findLink(links, ["tiktok"])), "TikTok link found"),
-      check("RSS Feed", "RSS or Atom feed is available", resources.some((item) => /rss|atom|feed/i.test(`${item.url} ${item.type || ""}`)) || Boolean(findLink(links, ["rss", "feed"])), "RSS/feed signal found"),
-    ]),
-    section("ux", "UX Elements", [
-      check("Search Functionality", "Search form or search link is present", /type=["']search["']|role=["']search["']|\/search|\?s=/.test(htmlLower), "Search signal found"),
-      check("Back to Top Button", "Back-to-top or top anchor exists", /back-to-top|scroll-top|href=["']#top["']|id=["']top["']/.test(htmlLower), "Back-to-top signal found"),
-      check("External Links New Tab", "External links open in a new tab where appropriate", externalLinks.length === 0 || targetBlankLinks.length / externalLinks.length >= 0.5, `${targetBlankLinks.length}/${externalLinks.length} external links use _blank`),
-      check("Images Have Alt Text", "Images include alt attributes", (audit.missingImageAltCount || 0) === 0, `${audit.imageCount || 0}/${audit.imageCount || 0} have alt text`, `${audit.missingImageAltCount || 0} missing alt`),
-      check("No Mixed Content", "HTTPS pages do not load HTTP resources", (audit.mixedContentCount || 0) === 0, "No mixed content", `${audit.mixedContentCount || 0} mixed resources`),
-    ]),
-    section("about", "About Us Signals", [
-      check("About Page Linked", "About page is visible from homepage", Boolean(findLink(links, ["about"])), "About link found"),
-      check("Who We Are Signal", "Page copy explains who the business is", textIncludesAny(bodyLower, ["who we are", "about us", "our story"]), "Identity/story signal found"),
-      check("What We Do Signal", "Page copy explains services or expertise", textIncludesAny(bodyLower, ["what we do", "services", "solutions", "expertise"]), "Services/expertise signal found"),
-      check("Trust Statement", "Trust, quality, or credibility language is visible", textIncludesAny(bodyLower, ["trusted", "certified", "award", "experience", "expert", "verified"]), "Trust language found"),
-      check("Team or Author Signal", "Team, author, expert, or staff signal is visible", textIncludesAny(bodyLower, ["team", "author", "expert", "staff", "founder"]), "Team/author signal found"),
-      check("Testimonials or Reviews", "Social proof is visible", textIncludesAny(bodyLower, ["testimonial", "review", "case study", "client", "rating"]), "Social proof found"),
-      check("Contact Path", "Users can find a contact path", Boolean(findLink(links, ["contact", "support", "help"])), "Contact/support link found"),
-      check("Partner or Featured Signal", "Partners, clients, or featured mentions are visible", textIncludesAny(bodyLower, ["partner", "featured", "as seen", "clients"]), "Partner/featured signal found"),
-      check("Substantial Copy", "Page has enough visible text for trust evaluation", (audit.wordCount || 0) >= 250, `${audit.wordCount || 0} words`, "Thin page content"),
-    ]),
-    section("homepage", "Homepage Checks", [
-      check("Homepage Loads", "Homepage can be crawled", crawlData.status >= 200 && crawlData.status < 300, `HTTP ${crawlData.status}`, `HTTP ${crawlData.status || 0}`),
-      check("Homepage Not Noindexed", "Homepage is indexable", !audit.noindex, "Homepage is indexable", audit.robotsMeta || "Noindex detected"),
-      check('Homepage Title Not "Home"', "Title tag is descriptive", audit.titleText && !/^home$/i.test(audit.titleText), `Title: ${audit.titleText || ""}`.slice(0, 80), "Title is missing/generic"),
-      check("Homepage Content Visible", "Homepage has visible copy", (audit.wordCount || 0) >= 150, `${audit.wordCount || 0} words`, "Low visible word count"),
-      check("No Homepage Meta Refresh", "Homepage does not use meta refresh redirects", !audit.metaRefreshRedirect, "No meta refresh", "Meta refresh found"),
-    ]),
-    section("onsite", "EEAT On Site Check", [
-      check("No Empty # Links", 'No placeholder href="#" links are present', emptyLinks.length === 0, "No empty links", `${emptyLinks.length} empty link(s)`),
-      check("No Staging URLs", "Navigation does not point to staging/dev URLs", !textIncludesAny(htmlLower, ["staging.", "dev.", "localhost", "127.0.0.1"]), "No staging URLs found"),
-      check("Links Look Like Links", "Homepage contains meaningful crawlable links", links.length >= 3, `${links.length} link(s)`),
-      check("No Content as Background Images", "Images are available as crawlable image resources", (audit.imageCount || 0) > 0 || !/background-image/.test(htmlLower), `${audit.imageCount || 0} image tag(s)`),
-      check("External Links Not All Nofollow", "Not every external link is nofollow", externalLinks.length === 0 || nofollowExternalLinks.length < externalLinks.length, `${nofollowExternalLinks.length}/${externalLinks.length} external nofollow`),
-      check("Menu/Footer Links Not Nofollow", "Internal navigation links are not all nofollow", links.filter((link) => /\bnofollow\b/.test(link.rel)).length < Math.max(links.length, 1), "Navigation followable"),
-      check("Robots Sitemap Not Broken", "Robots sitemap URL is discoverable", (robotsData?.sitemaps?.length || 0) > 0, `${robotsData?.sitemaps?.length || 0} sitemap(s)`),
-      check("No Meta Refresh Redirect", "Avoid meta refresh redirects", !audit.metaRefreshRedirect, "No meta refresh"),
-      check("Canonical Matches Site", "Canonical points to this domain", !audit.canonicalUrl || sameHostname(audit.canonicalUrl, finalUrl), "Canonical host matches"),
-      check("Open Graph URL Set", "OG URL is present", Boolean(audit.ogTags?.["og:url"]), "OG URL found"),
-      check("Twitter Card Set", "Twitter card metadata is present", Boolean(audit.twitterTags?.["twitter:card"]), "Twitter card found"),
-      check("No HTTP Images on HTTPS", "Images do not downgrade to HTTP", (audit.httpImageCount || 0) === 0, "No HTTP images", `${audit.httpImageCount || 0} HTTP image(s)`),
-      check("Crawlable Internal Links", "Homepage exposes internal links for discovery", links.some((link) => {
-        try {
-          return new URL(link.href).hostname.replace(/^www\./, "") === parsedUrl.hostname.replace(/^www\./, "");
-        } catch {
-          return false;
-        }
-      }), "Internal links found"),
-      check("HTML Was Parsed", "Analyzer could inspect the homepage HTML", hasHtml, "HTML parsed", "HTML unavailable"),
-    ]),
-  ];
-
-  const allChecks = sections.flatMap((item) => item.checks);
-  const passedChecks = allChecks.filter((item) => item.status === "pass").length;
-  const totalAutomated = allChecks.length;
-  const score = totalAutomated ? Math.round((passedChecks / totalAutomated) * 100) : 0;
-
-  return {
-    url: finalUrl,
-    score,
-    rating: ratingFromScore(score),
-    passedChecks,
-    failedChecks: totalAutomated - passedChecks,
-    totalAutomated,
-    manualCompleted: 0,
-    manualTotal: 47,
-    cachedAgo: "Just now",
-    sections,
-  };
-}
-
 export default function EeatAudit() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result, saveResult, reload, persistenceError, isLoadingSaved, savedStatus } = useTechSeoToolResult({
     toolKey: "eeat",
     project,
     projectUrl,
     emptyResult: EMPTY_EEAT_RESULT,
   });
-  const d = normalizeEeatResult(result, projectUrl);
-  const [tab, setTab] = useState("automated");
+  const normalized = normalizeEeatResult(result, projectUrl);
+  const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(false);
+  // No audit on screen yet. A stored object without any checks (older releases
+  // wrote partial results) counts as "no data" rather than a real score.
+  const hasData = normalized.sections.length > 0;
+  // Something is on its way: the signed-in user is still resolving, the saved
+  // copy is being read from the database, or an audit is running from scratch.
+  // Never claim "Not run" or show a score while any of those is true.
+  const lookupPending =
+    isLoadingSaved ||
+    savedStatus === "loading" ||
+    (savedStatus === "idle" && (authLoading || Boolean(hasProject && user?.uid)));
+  const showLoading = !hasData && (lookupPending || loading);
+  const showEmpty = !hasData && !showLoading;
+  const d = showLoading
+    ? { ...normalized, score: 0, rating: "Loading", cachedAgo: loading ? "Running audit…" : "Loading saved result…" }
+    : showEmpty
+    ? { ...normalized, score: 0, rating: "Not run", cachedAgo: "Not run" }
+    : normalized;
+  const activeProjectUrlRef = useRef(projectUrl);
+  activeProjectUrlRef.current = projectUrl;
+  const [tab, setTab] = useState("automated");
   const [error, setError] = useState("");
   const [openSections, setOpenSections] = useState({});
   const [openCheckDetails, setOpenCheckDetails] = useState({});
@@ -704,34 +418,38 @@ export default function EeatAudit() {
     setOpenCheckDetails((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
+  async function exportPdf() {
+    setError("");
+    try {
+      await exportEeatPdf(normalized);
+    } catch (err) {
+      setError(err?.message || "Could not export the PDF.");
+    }
+  }
+
   async function analyze() {
+    const startedFor = projectUrl;
     setLoading(true);
     setError("");
 
     try {
       if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
-      let target = normalizeAuditUrl(projectUrl);
-      let crawlData = await fetchCrawlTarget(target);
+      const { result: next } = await runEeatAudit(projectUrl, { fetchCrawlTarget, fetchPageHtml });
 
-      if (crawlData.redirectedTo && crawlData.status >= 300 && crawlData.status < 400) {
-        target = crawlData.redirectedTo;
-        crawlData = await fetchCrawlTarget(target);
-      }
-
-      const finalUrl = crawlData.finalUrl || crawlData.url || target;
-      const robotsUrl = new URL("/robots.txt", new URL(finalUrl).origin).toString();
-      const [robotsData, html] = await Promise.all([
-        fetchCrawlTarget(robotsUrl).catch(() => null),
-        fetchPageHtml(finalUrl),
-      ]);
-      const next = buildEeatResult(finalUrl, crawlData, robotsData, html);
-
+      // The previous result stays on screen until this point: it is only
+      // replaced once the new audit has fully completed.
       await saveResult(next);
-      setOpenSections(Object.fromEntries(next.sections.map((sectionItem) => [sectionItem.id, true])));
-      setOpenCheckDetails({});
-      setTab("automated");
+      // Skip UI updates if the user switched projects while this ran; the
+      // result was still saved for the project that started it.
+      if (activeProjectUrlRef.current === startedFor) {
+        setOpenSections(Object.fromEntries(next.sections.map((sectionItem) => [sectionItem.id, true])));
+        setOpenCheckDetails({});
+        setTab("automated");
+      }
     } catch (err) {
-      setError(err?.message || "Could not run the EEAT audit.");
+      if (activeProjectUrlRef.current === startedFor) {
+        setError(err?.message || "Could not run the EEAT audit.");
+      }
     } finally {
       setLoading(false);
     }
@@ -803,15 +521,13 @@ export default function EeatAudit() {
 
             {/* Actions */}
             <div className="mt-3 flex items-center gap-2">
-              <button className="ui-button eeat-secondary-button">
-                <Download className="h-3 w-3" /> Export PDF
-              </button>
               <button
-                onClick={analyze}
-                disabled={loading || !hasProject}
+                type="button"
+                onClick={exportPdf}
+                disabled={!hasData || loading}
                 className="ui-button eeat-secondary-button"
               >
-                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Re-scan
+                <Download className="h-3 w-3" /> Export PDF
               </button>
               <span className="ml-1 text-[11px] text-white">
                 <Clock className="mr-0.5 inline h-3 w-3" /> {d.cachedAgo}
@@ -821,7 +537,7 @@ export default function EeatAudit() {
 
           {/* Right column — Score gauge */}
           <div className="flex flex-col items-center gap-2 lg:pr-4">
-            <HeroGauge score={d.score} />
+            <HeroGauge score={d.score} loading={showLoading} empty={showEmpty} />
             <span className="eeat-rating rounded-full bg-brand-500/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-brand-300">
               {d.rating}
             </span>
@@ -829,24 +545,61 @@ export default function EeatAudit() {
         </div>
       </div>
 
+      {showLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 flex items-center gap-3 rounded-2xl border border-brand-500/40 bg-brand-500/10 px-5 py-4"
+        >
+          <Loader2 className="h-6 w-6 flex-shrink-0 animate-spin text-brand-500" />
+          <div>
+            <div className="text-sm font-bold text-brand-600">
+              {loading ? "Running EEAT audit…" : "Loading saved EEAT audit…"}
+            </div>
+            <div className="text-xs text-brand-600/70">
+              {loading
+                ? "Crawling the site and evaluating every check. This can take a little while."
+                : "Fetching the latest saved results for this website from the database. Please wait."}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEmpty && !error && (
+        <div
+          role="status"
+          className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4"
+        >
+          <Info className="h-5 w-5 flex-shrink-0 text-brand-500" />
+          <div>
+            <div className="text-sm font-bold">No EEAT audit has been run for this website yet</div>
+            <div className="text-xs opacity-70">
+              Nothing is saved for {projectUrl ? projectUrl.replace(/^https?:\/\//, "") : "this project"}. Click Analyze to run the first audit.
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ModuleRunSchedule projectId={project?.id} module="eeat" label="EEAT Audit" result={result} hasRun={savedStatus === "saved"} onNewer={reload} />
+
       {/* ─────────── Metric Strip ─────────── */}
-      <div className="mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+      <div className={`mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] transition-opacity ${showLoading ? "animate-pulse opacity-40" : ""}`}>
         <MetricTile
-          value={d.passedChecks}
+          value={hasData ? d.passedChecks : "—"}
           label="Passed"
-          sub={`of ${d.totalAutomated}`}
+          sub={hasData ? `of ${d.totalAutomated}` : "no data yet"}
           accent="text-emerald-400"
           dotColor="bg-emerald-400"
         />
         <MetricTile
-          value={d.failedChecks}
+          value={hasData ? d.failedChecks : "—"}
           label="Failed"
           sub="need attention"
           accent="text-rose-400"
           dotColor="bg-rose-400"
         />
         <MetricTile
-          value={d.totalAutomated}
+          value={hasData ? d.totalAutomated : "—"}
           label="Automated"
           sub="total checks"
           accent="text-brand-300"
@@ -884,7 +637,15 @@ export default function EeatAudit() {
       </div>
 
       {/* ─────────── Sections ─────────── */}
-      {tab === "automated" && (
+      {showLoading && (
+        <div className="mt-4 space-y-3" aria-hidden="true">
+          {[0, 1, 2, 3].map((n) => (
+            <div key={n} className="h-16 animate-pulse rounded-2xl border border-white/[0.05] bg-white/[0.04]" />
+          ))}
+        </div>
+      )}
+
+      {tab === "automated" && !showLoading && (
         <div className="mt-4 space-y-3">
           {d.sections.map((section) => (
             <div
@@ -983,7 +744,7 @@ export default function EeatAudit() {
         </div>
       )}
 
-      {tab === "manual" && (
+      {tab === "manual" && !showLoading && (
         <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-white/[0.05] bg-white/[0.01] py-20 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-500/10">
             <ClipboardCheck className="h-8 w-8 text-brand-400/40" />

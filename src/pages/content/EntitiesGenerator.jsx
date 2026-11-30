@@ -20,7 +20,7 @@ export default function EntitiesGenerator() {
       if (!result.ai.applied) setError(result.ai.reason);
     } catch (err) {
       setResults([]);
-      setError(err.message || "DeepSeek could not generate entities. Showing local fallback results.");
+      setError(err.message || "AI could not generate entities. Showing local fallback results.");
     } finally {
       setLoading(false);
     }

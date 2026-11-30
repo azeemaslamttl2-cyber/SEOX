@@ -1,5 +1,7 @@
 import { restoreGscSession } from "./gscSession.js";
 import { normalizeToolUrl } from "./techSeoTools.js";
+import { ensureProjectDataKey, isKeyOmitted } from "./projectDataKeys.js";
+import { loadProjectDataKey } from "./projectsApi.js";
 
 export const EMPTY_GSC_PERFORMANCE_METRICS = {
   clicks: 0,
@@ -126,7 +128,9 @@ function deltas(current, previous) {
   };
 }
 
-export async function fetchProjectGscPerformance(project, { userId, accessToken, days = 28 } = {}) {
+// `skipSaved` bypasses the saved copy on the project so a background refresh
+// really asks Google instead of handing the same snapshot back.
+export async function fetchProjectGscPerformance(project, { userId, accessToken, days = 28, skipSaved = false } = {}) {
   const projectUrl = normalizeProjectUrl(project);
   if (!projectUrl) {
     return {
@@ -137,7 +141,14 @@ export async function fetchProjectGscPerformance(project, { userId, accessToken,
     };
   }
 
-  const cached = project?.project_data?.gsc || project?.projectData?.gsc;
+  let cached = skipSaved ? null : project?.project_data?.gsc || project?.projectData?.gsc;
+  // The project list omits large keys; fetch the saved result on its own so the
+  // cached-result path keeps working for big GSC payloads.
+  if (!skipSaved && !cached && !accessToken && userId && typeof project === "object" && isKeyOmitted(project, "gsc")) {
+    cached = await ensureProjectDataKey(project, "gsc", (projectId, key) =>
+      loadProjectDataKey(userId, { projectId, key })
+    ).catch(() => null);
+  }
   if (!accessToken && cached?.status === "complete" && cached.metrics && cached.fetchedAt) {
     return { ...cached, status: "complete", cached: true };
   }

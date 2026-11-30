@@ -4,7 +4,6 @@ import {
   Zap,
   ShieldCheck,
   FileSearch,
-  Link2,
   Bot,
   Activity,
   TrendingUp,
@@ -12,9 +11,6 @@ import {
   MousePointerClick,
   BarChart3,
   ArrowRight,
-  Hash,
-  FolderOpen,
-  Plus,
   RefreshCw,
   Target,
   Globe,
@@ -26,10 +22,11 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useCrawl } from "../context/CrawlContext.jsx";
 import { useDashboardGscMetrics } from "../hooks/useDashboardGscMetrics.js";
 import { useProjectToolChecks } from "../hooks/useProjectToolChecks.js";
-import { averageCompletedScore } from "../lib/projectToolChecks.js";
+import { overallDashboardScore } from "../lib/projectToolChecks.js";
 import { formatNumber } from "../lib/techSeoTools.js";
 import SecurityCard from "../components/dashboard/SecurityCard.jsx";
 import GbpCard from "../components/dashboard/GbpCard.jsx";
+import KeywordBucket from "../components/dashboard/KeywordBucket.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  SVG circular progress ring                                        */
@@ -160,13 +157,18 @@ function metricFooter(gscMetrics, key) {
 
 function ScoreCard({ icon: Icon, label, subtitle, score = null, status = "queued", summary = "", color, iconBg, to }) {
   const hasScore = Number.isFinite(score);
+  // A card without a destination (Overall) is a plain, non-clickable summary: no link, no arrow, no hover lift.
+  const Wrapper = to ? Link : "div";
+  const wrapperProps = to ? { to } : {};
   return (
-    <Link
-      to={to}
-      className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5 transition-all duration-300 hover:border-brand-500/30 hover:-translate-y-1 hover:shadow-[0_16px_48px_-12px_rgba(249,115,22,0.2)]"
+    <Wrapper
+      {...wrapperProps}
+      className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5 ${
+        to ? "transition-all duration-300 hover:border-brand-500/30 hover:-translate-y-1 hover:shadow-[0_16px_48px_-12px_rgba(249,115,22,0.2)]" : ""
+      }`}
     >
       {/* Top-right arrow */}
-      <ArrowRight className="absolute right-4 top-4 h-4 w-4 text-white/15 transition-all group-hover:text-brand-400 group-hover:translate-x-0.5" />
+      {to && <ArrowRight className="absolute right-4 top-4 h-4 w-4 text-white/15 transition-all group-hover:text-brand-400 group-hover:translate-x-0.5" />}
 
       <div className="flex items-start gap-4">
         <span
@@ -192,7 +194,7 @@ function ScoreCard({ icon: Icon, label, subtitle, score = null, status = "queued
           </div>
         </div>
       </div>
-    </Link>
+    </Wrapper>
   );
 }
 
@@ -222,7 +224,6 @@ export default function Dashboard() {
     gscMetrics.status === "complete"
       ? gscMetrics.metrics
       : checks?.metrics || { clicks: 0, impressions: 0, ctr: 0, position: 0 };
-  const overallScore = averageCompletedScore(tools);
   const [autoRunStarted, setAutoRunStarted] = useState(false);
 
   useEffect(() => {
@@ -249,6 +250,8 @@ export default function Dashboard() {
           summary: `${formatNumber(gscMetrics.metrics.clicks)} clicks from GSC`,
         }
       : tool("gsc");
+  // Average exactly what the cards show, including the live GSC card.
+  const overallScore = overallDashboardScore({ ...tools, gsc: gscTool });
 
   return (
     <section className="pb-16">
@@ -376,10 +379,9 @@ export default function Dashboard() {
           subtitle="Average of completed checks"
           score={overallScore}
           status={checks?.status === "complete" ? "complete" : checks?.status || "queued"}
-          summary="Available tool checks only"
+          summary="Average of the checks shown here"
           color="#df3c27"
           iconBg="rgba(249,115,22,0.15)"
-          to="/dashboard"
         />
       </div>
 
@@ -407,17 +409,6 @@ export default function Dashboard() {
           to="/tech-seo/robots"
         />
         <ScoreCard
-          icon={FileSearch}
-          label="Duplicate"
-          subtitle="Repeated content"
-          score={tool("duplicate").score}
-          status={tool("duplicate").status}
-          summary={tool("duplicate").summary}
-          color="#22c55e"
-          iconBg="rgba(34,197,94,0.15)"
-          to="/tech-seo/duplicate"
-        />
-        <ScoreCard
           icon={BarChart3}
           label="GSC Audit"
           subtitle="Search Console"
@@ -428,41 +419,16 @@ export default function Dashboard() {
           iconBg="rgba(20,184,166,0.15)"
           to="/tech-seo/gsc-audit"
         />
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ScoreCard
-          icon={BarChart3}
-          label="Bing Webmaster"
-          subtitle="Bing search data"
-          score={tool("bing").score}
-          status={tool("bing").status}
-          summary={tool("bing").summary}
-          color="#38bdf8"
-          iconBg="rgba(56,189,248,0.15)"
-          to="/tech-seo/bing"
-        />
-        <ScoreCard
-          icon={Link2}
-          label="Backlinks"
-          subtitle="Needs backlink export"
-          score={tool("backlinks").score}
-          status={tool("backlinks").status}
-          summary={tool("backlinks").summary}
-          color="#60a5fa"
-          iconBg="rgba(96,165,250,0.15)"
-          to="/tech-seo/backlinks"
-        />
-        <ScoreCard
-          icon={FileSearch}
-          label="Plagiarism"
-          subtitle="Needs DataForSEO"
-          score={tool("plagiarism").score}
-          status={tool("plagiarism").status}
-          summary={tool("plagiarism").summary}
-          color="#a78bfa"
-          iconBg="rgba(167,139,250,0.15)"
-          to="/tech-seo/plagiarism"
+          icon={Globe}
+          label="W3C Validation"
+          subtitle="HTML validity"
+          score={tool("w3c").score}
+          status={tool("w3c").status}
+          summary={tool("w3c").summary}
+          color="#10b981"
+          iconBg="rgba(16,185,129,0.15)"
+          to="/tech-seo/w3c"
         />
       </div>
 
@@ -623,31 +589,7 @@ export default function Dashboard() {
       )}
 
       {/* Keyword Bucket */}
-      <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
-        <div className="flex items-center gap-3 border-b border-white/10 px-6 py-4">
-          <Hash className="h-5 w-5 text-brand-400" />
-          <h3 className="font-display text-sm font-bold">Keyword Bucket</h3>
-          <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">
-            0
-          </span>
-        </div>
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
-            <FolderOpen className="h-7 w-7 text-white/20" />
-          </div>
-          <p className="mt-4 text-sm font-medium text-white/50">No keywords saved yet</p>
-          <p className="mt-1 max-w-xs text-xs text-white/35">
-            Use the <Plus className="inline h-3 w-3 text-white/40" /> icon in Suggest Keywords or Ubersuggest to add keywords
-          </p>
-          <Link
-            to="/keywords/suggest"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 hover:scale-[1.02]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Keywords
-          </Link>
-        </div>
-      </div>
+      <KeywordBucket project={project} />
     </section>
   );
 }

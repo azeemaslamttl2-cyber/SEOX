@@ -11,21 +11,22 @@ import {
 } from "./techSeoTools.js";
 import { fetchCrawlTarget } from "./siteCrawler.js";
 import { fetchProjectGscPerformance } from "./gscPerformance.js";
+import { loadToolResult, loadToolResults } from "./projectsApi.js";
+import { getSessionToken } from "./authSession.js";
 
 const STORAGE_PREFIX = "seox.projectToolChecks.";
-const BING_KEY_STORAGE = "bing_webmaster_api_key";
-const CHECK_VERSION = 1;
+const CHECK_VERSION = 2; // 2: W3C validation added to the automatic checks
 const CHECK_TTL_MS = 1000 * 60 * 60 * 12;
 
 export const PROJECT_TOOL_DEFS = [
   { key: "speed", label: "Speed Optimization", href: "/tech-seo/speed", group: "Technical SEO" },
   { key: "eeat", label: "E-E-A-T Audit", href: "/tech-seo/eeat", group: "Technical SEO" },
   { key: "semantic", label: "Semantic Audit", href: "/tech-seo/semantic", group: "Technical SEO" },
+  { key: "w3c", label: "W3C Validation", href: "/tech-seo/w3c", group: "Technical SEO" },
   { key: "crawlOptimization", label: "Crawl Optimization", href: "/tech-seo/crawl", group: "Technical SEO" },
   { key: "robots", label: "Robots.txt Analyzer", href: "/tech-seo/robots", group: "Technical SEO" },
   { key: "duplicate", label: "Duplicate Checker", href: "/tech-seo/duplicate", group: "Content & Links" },
   { key: "gsc", label: "GSC Audit", href: "/tech-seo/gsc-audit", group: "Search Console" },
-  { key: "bing", label: "Bing Webmaster", href: "/tech-seo/bing", group: "Search Console" },
   { key: "backlinks", label: "Backlinks Audit", href: "/tech-seo/backlinks", group: "Content & Links" },
   { key: "plagiarism", label: "Plagiarism Checker", href: "/tech-seo/plagiarism", group: "Content & Links" },
 ];
@@ -281,7 +282,33 @@ function runCrawlOptimization(snapshot) {
   return toolResult(score, `${checks.length - found.length}/${checks.length} crawl checks clean`, found.length ? `Found: ${found.slice(0, 4).map((item) => item.label).join(", ")}` : "No obvious crawl bloat detected.");
 }
 
-async function runSpeed(projectUrl, snapshot) {
+// The Speed Optimization page saves its result per project (tool key "speed"). The dashboard card
+// shows that same result so the two never disagree; only when nothing is saved does it try a live
+// PageSpeed call. It never invents a score from crawler timing: without real data it is "skipped".
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const loadSavedSpeed = (project, userId) => loadToolResult(userId, { projectId: projectId(project), toolKey: "speed" }).catch(() => null);
+const hasSavedSpeed = (saved) => Number.isFinite(saved?.mobile?.score) && !saved?.error;
+
+async function runSpeed(project, projectUrl, userId, { wait = sleep } = {}) {
+  let saved = await loadSavedSpeed(project, userId);
+  if (!hasSavedSpeed(saved)) {
+    // The server runs the real PageSpeed test right after the project is added; give it a moment before testing live.
+    for (let i = 0; i < 3 && !hasSavedSpeed(saved); i += 1) {
+      await wait(8000);
+      saved = await loadSavedSpeed(project, userId);
+    }
+  }
+  const savedMobile = saved?.mobile?.score;
+  if (hasSavedSpeed(saved)) {
+    const savedDesktop = saved?.desktop?.score;
+    const lcp = saved?.metrics?.find?.((item) => item?.metric === "LCP")?.value;
+    return toolResult(
+      savedMobile,
+      Number.isFinite(savedDesktop) ? `Mobile ${savedMobile} · Desktop ${savedDesktop}` : `Mobile ${savedMobile}`,
+      lcp ? `LCP ${lcp}. From the latest Speed Optimization test.` : "From the latest Speed Optimization test."
+    );
+  }
+
   let lighthouse = null;
   try {
     const response = await fetch(`/api/pagespeed?url=${encodeURIComponent(projectUrl)}&strategy=mobile&category=performance,best-practices`);
@@ -290,12 +317,40 @@ async function runSpeed(projectUrl, snapshot) {
     lighthouse = null;
   }
   const lighthouseScore = lighthouse?.lighthouseResult?.categories?.performance?.score;
-  const loadTime = snapshot.crawlData?.loadTime || 0;
-  const resources = Array.isArray(snapshot.crawlData?.resources) ? snapshot.crawlData.resources.length : 0;
-  const fallbackScore = Math.max(20, 100 - Math.round(loadTime / 80) - Math.max(0, resources - 80));
-  const score = Number.isFinite(lighthouseScore) ? lighthouseScore * 100 : fallbackScore;
+  if (!Number.isFinite(lighthouseScore)) {
+    return skippedTool("speed", "Speed test pending", "The PageSpeed test has not produced a result yet (it is retried automatically). You can also open Speed Optimization and run it now.");
+  }
   const lcp = lighthouse?.lighthouseResult?.audits?.["largest-contentful-paint"]?.displayValue;
-  return toolResult(score, lcp ? `LCP ${lcp}` : `${loadTime || "Unknown"} ms crawler response`, resources ? `${resources} resources discovered.` : "PageSpeed API unavailable; score uses live crawler timing.");
+  return toolResult(lighthouseScore * 100, lcp ? `LCP ${lcp}` : "PageSpeed mobile score", "Live PageSpeed result (mobile).");
+}
+
+/** 100 for a clean page; each error costs 3 points (max 60), each warning 1 point (max 20). */
+export function w3cScore(errors, warnings) {
+  return Math.max(10, Math.round(100 - Math.min(60, (Number(errors) || 0) * 3) - Math.min(20, Number(warnings) || 0)));
+}
+
+function w3cTool(report) {
+  const errors = Number(report?.totalErrors ?? report?.errors ?? 0) || 0;
+  const warnings = Number(report?.totalWarnings ?? report?.warnings ?? 0) || 0;
+  return toolResult(
+    w3cScore(errors, warnings),
+    errors || warnings ? `${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}` : "No HTML validation issues",
+    "W3C Nu Html Checker result for the homepage."
+  );
+}
+
+async function runW3c(project, projectUrl, userId) {
+  const saved = await loadToolResult(userId, { projectId: projectId(project), toolKey: "w3c-validation" }).catch(() => null);
+  if (saved?.status) return w3cTool(saved);
+  const url = new URL("/api/tech-seo/w3c/validate", window.location.origin);
+  url.searchParams.set("url", projectUrl);
+  if (project?.id) url.searchParams.set("projectId", project.id);
+  const response = await fetch(url.toString(), { headers: { Accept: "application/json", Authorization: `Bearer ${getSessionToken()}` } });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload?.success === false || !payload?.data?.status) {
+    return skippedTool("w3c", "W3C validation pending", payload?.error || payload?.message || "The W3C validator did not respond; it is retried automatically.");
+  }
+  return w3cTool(payload.data);
 }
 
 async function runDuplicate(projectUrl) {
@@ -310,17 +365,6 @@ async function runDuplicate(projectUrl) {
   });
 }
 
-function findMatchingSite(entries, projectUrl) {
-  const host = hostFromUrl(projectUrl);
-  const origin = new URL(projectUrl).origin.replace(/\/$/, "").toLowerCase();
-  const match = entries.find((entry) => {
-    const siteUrl = entry?.siteUrl || entry?.url || entry;
-    if (String(siteUrl).startsWith("sc-domain:")) return hostFromUrl(siteUrl) === host;
-    return hostFromUrl(siteUrl) === host || String(siteUrl || "").replace(/\/$/, "").toLowerCase() === origin;
-  });
-  return match?.siteUrl || match?.url || match || "";
-}
-
 async function runGsc(projectUrl, userId) {
   const result = await fetchProjectGscPerformance(projectUrl, { userId });
   if (result.status !== "complete") {
@@ -331,37 +375,6 @@ async function runGsc(projectUrl, userId) {
     metrics: result.metrics,
     previousMetrics: result.previousMetrics,
     deltas: result.deltas,
-  });
-}
-
-async function bingApi(action, apiKey, params = {}) {
-  const url = new URL("/api/webmaster-api", window.location.origin);
-  url.searchParams.set("service", "bing");
-  url.searchParams.set("action", action);
-  url.searchParams.set("apikey", apiKey);
-  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-  const response = await fetch(url.toString());
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(payload?.error || `Bing API returned HTTP ${response.status}`);
-  return payload;
-}
-
-async function runBing(projectUrl) {
-  const apiKey = sessionStorage.getItem(BING_KEY_STORAGE);
-  if (!apiKey) return skippedTool("bing", "Add Bing API key", "Bing Webmaster requires an API key.");
-  const sitesPayload = await bingApi("getSites", apiKey);
-  const siteUrl = findMatchingSite(sitesPayload.d || sitesPayload.sites || [], projectUrl);
-  if (!siteUrl) return skippedTool("bing", "No matching Bing site", `Verify ${hostFromUrl(projectUrl)} in Bing Webmaster.`);
-  const statsPayload = await bingApi("getStats", apiKey, { siteUrl });
-  const rows = statsPayload.d || statsPayload.queries || [];
-  const totals = rows.reduce((acc, row) => {
-    acc.clicks += row.Clicks || row.clicks || 0;
-    acc.impressions += row.Impressions || row.impressions || 0;
-    return acc;
-  }, { clicks: 0, impressions: 0 });
-  return toolResult(100, `${formatNumber(totals.clicks)} Bing clicks`, `${formatNumber(totals.impressions)} impressions from Bing Webmaster.`, {
-    siteUrl,
-    metrics: totals,
   });
 }
 
@@ -385,7 +398,20 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     publish();
   };
 
+  // The module pages (E-E-A-T, Semantic, Robots, Crawl, Duplicate, ...) save their own full result per project. When one
+  // exists, the dashboard shows exactly that result instead of a second, lighter estimate, so both always agree.
+  let moduleCards = {};
+  try {
+    moduleCards = await loadModuleCards(userId, project);
+  } catch {
+    moduleCards = {};
+  }
+
   const runTool = async (key, runner) => {
+    if (moduleCards[key]) {
+      setTool(key, moduleCards[key]);
+      return;
+    }
     setTool(key, { status: "running", summary: "Running check", detail: "", updatedAt: nowIso() });
     try {
       const result = await runner();
@@ -419,7 +445,6 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     await runTool("eeat", async () => runEeat(await getSnapshot()));
     await runTool("semantic", async () => runSemantic(await getSnapshot()));
     await runTool("crawlOptimization", async () => runCrawlOptimization(await getSnapshot()));
-    await runTool("speed", async () => runSpeed(projectUrl, await getSnapshot()));
   })();
 
   await Promise.allSettled([
@@ -427,7 +452,8 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
     runTool("robots", () => runRobots(projectUrl)),
     runTool("duplicate", () => runDuplicate(projectUrl)),
     runTool("gsc", () => runGsc(projectUrl, userId)),
-    runTool("bing", () => runBing(projectUrl)),
+    runTool("speed", () => runSpeed(project, projectUrl, userId)),
+    runTool("w3c", () => runW3c(project, projectUrl, userId)),
   ]);
 
   setTool("backlinks", skippedTool("backlinks", "Upload backlink export", "Backlinks Audit needs an Ahrefs, Semrush, CSV, or TSV export."));
@@ -440,9 +466,133 @@ export async function runProjectToolChecks(project, { userId, onUpdate } = {}) {
   return state;
 }
 
-export function averageCompletedScore(tools = {}) {
-  const scores = Object.values(tools)
-    .map((tool) => (tool?.status === "complete" && Number.isFinite(tool.score) ? tool.score : null))
+/** The score cards the dashboard shows. Overall is their average, so a tool without a card can never move it. */
+export const DASHBOARD_CARD_KEYS = ["speed", "eeat", "semantic", "crawlOptimization", "robots", "gsc", "w3c"];
+
+export function overallDashboardScore(tools = {}) {
+  const scores = DASHBOARD_CARD_KEYS
+    .map((key) => (tools[key]?.status === "complete" && Number.isFinite(tools[key].score) ? tools[key].score : null))
     .filter((score) => score !== null);
   return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Module result -> dashboard card synchronisation.
+//
+// Every audit module saves its own result to the database (tool_results). The dashboard card for that audit is derived
+// from that same stored result, so the two places can never disagree. Only fields the module really produced are used.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Dashboard tool key -> the tool key its module page saves under. */
+export const MODULE_KEY_FOR_CARD = {
+  speed: "speed",
+  eeat: "eeat",
+  semantic: "semantic",
+  w3c: "w3c-validation",
+  crawlOptimization: "crawlOptimization",
+  robots: "robots",
+  duplicate: "duplicate",
+  plagiarism: "plagiarism",
+};
+const CARD_KEY_FOR_MODULE = Object.fromEntries(Object.entries(MODULE_KEY_FOR_CARD).map(([card, mod]) => [mod, card]));
+export const cardKeyForModule = (moduleKey) => CARD_KEY_FOR_MODULE[moduleKey] || null;
+
+const finite = Number.isFinite;
+
+/** A card from a stored module result, or null when the result is empty, failed, or lacks the fields the card needs. */
+export function cardFromModuleResult(cardKey, result, updatedAt) {
+  if (!result || typeof result !== "object") return null;
+  if (result.status === "failed" || result.status === "error") return null;
+  const stamp = (card) => ({ ...card, updatedAt: updatedAt ? new Date(updatedAt).toISOString() : card.updatedAt, source: "module" });
+
+  switch (cardKey) {
+    case "speed": {
+      const mobile = result.mobile?.score;
+      const desktop = result.desktop?.score;
+      if (!(finite(mobile) && mobile > 0) || result.error) return null;
+      const lcp = result.metrics?.find?.((item) => item?.metric === "LCP")?.value;
+      return stamp(toolResult(mobile, finite(desktop) && desktop > 0 ? `Mobile ${mobile} · Desktop ${desktop}` : `Mobile ${mobile}`, lcp ? `LCP ${lcp}. From the latest Speed Optimization test.` : "From the latest Speed Optimization test."));
+    }
+    case "eeat": {
+      if (!finite(result.score) || !finite(result.totalAutomated) || !result.totalAutomated) return null;
+      const failed = (result.sections || []).flatMap((s) => s?.checks || []).filter((c) => c?.status === "fail").map((c) => c.name).filter(Boolean);
+      return stamp(toolResult(result.score, `${result.passedChecks}/${result.totalAutomated} trust signals passed`, failed.length ? `Needs: ${failed.slice(0, 4).join(", ")}` : "Core E-E-A-T signals were found."));
+    }
+    case "semantic": {
+      const score = finite(result.semanticScore) ? result.semanticScore : result.seoScore;
+      if (!finite(score)) return null;
+      const parts = [finite(result.semanticScore) ? `Semantic ${result.semanticScore}` : "", finite(result.seoScore) ? `SEO ${result.seoScore}` : "", finite(result.performanceScore) ? `Performance ${result.performanceScore}` : ""].filter(Boolean);
+      return stamp(toolResult(score, parts.join(" · "), result.summaryAlert || "From the latest Semantic Audit."));
+    }
+    case "robots": {
+      if (!finite(result.totalChecks) || !result.totalChecks) return null;
+      const missing = (result.checks || []).filter((c) => c?.status && c.status !== "pass").map((c) => c.name || c.title || c.label).filter(Boolean);
+      return stamp(toolResult(pct(result.passed, result.totalChecks), `${result.passed}/${result.totalChecks} robots.txt checks passed`, missing.length ? `Needs: ${missing.slice(0, 4).join(", ")}` : "robots.txt looks healthy."));
+    }
+    case "crawlOptimization": {
+      if (!finite(result.totalChecks) || !result.totalChecks) return null;
+      const issues = (result.highPriority || 0) + (result.medium || 0) + (result.low || 0);
+      return stamp(toolResult(pct(result.clean, result.totalChecks), `${result.clean}/${result.totalChecks} crawl checks clean`, issues ? `${result.highPriority || 0} high, ${result.medium || 0} medium, ${result.low || 0} low priority items.` : "No obvious crawl bloat detected."));
+    }
+    case "w3c": {
+      if (!result.status || result.status === "idle") return null;
+      return stamp(w3cTool(result));
+    }
+    case "duplicate": {
+      if (result.status !== "completed" || !finite(result.summary?.uniquePercent)) return null;
+      const sum = result.summary;
+      return stamp(toolResult(sum.uniquePercent, `${sum.uniquePercent}% unique content`, `${sum.pagesScanned} pages scanned, ${sum.pagesWithDups} with repeated text.`, { summaryData: sum }));
+    }
+    case "plagiarism": {
+      if (!String(result.status || "").startsWith("completed") || !finite(result.uniqueScore)) return null;
+      return stamp(toolResult(result.uniqueScore, `${result.uniqueScore}% unique on the web`, `${result.phrasesWithMatches || 0} of ${result.totalPhrases || 0} checked phrases matched other sites.`));
+    }
+    default:
+      return null;
+  }
+}
+
+/** All dashboard cards that can be built from the project's saved module results, in one request. */
+export async function loadModuleCards(userId, project) {
+  const id = projectId(project);
+  if (!userId || !id || !project?.id) return {};
+  const stored = await loadToolResults(userId, { projectId: project.id, keys: Object.values(MODULE_KEY_FOR_CARD) });
+  const cards = {};
+  for (const [cardKey, moduleKey] of Object.entries(MODULE_KEY_FOR_CARD)) {
+    const entry = stored[moduleKey];
+    const card = entry ? cardFromModuleResult(cardKey, entry.result, entry.updatedAt) : null;
+    if (card) cards[cardKey] = card;
+  }
+  return cards;
+}
+
+/** Puts module-derived cards over a checks record. Returns the same object when nothing changed. */
+export function applyModuleCards(checks, cards) {
+  if (!checks || !cards) return checks;
+  let changed = false;
+  const tools = { ...checks.tools };
+  for (const [key, card] of Object.entries(cards)) {
+    const current = tools[key];
+    if (current && current.source === "module" && current.updatedAt === card.updatedAt && current.score === card.score && current.summary === card.summary) continue;
+    tools[key] = card;
+    changed = true;
+  }
+  if (!changed) return checks;
+  return { ...checks, tools, updatedAt: nowIso() };
+}
+
+/** Right after a module saved its result: refresh that one card in this tab's dashboard cache. */
+export function syncModuleResultToDashboardCache(project, moduleKey, result, savedAtIso) {
+  const cardKey = cardKeyForModule(moduleKey);
+  if (!cardKey || !project) return null;
+  const card = cardFromModuleResult(cardKey, result, savedAtIso);
+  if (!card) return null;
+  const cached = loadProjectToolChecks(project);
+  if (cached) saveProjectToolChecks(project, { ...cached, tools: { ...cached.tools, [cardKey]: card }, updatedAt: nowIso() });
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("seox:audit-synced", { detail: { projectId: projectId(project), cardKey } }));
+  } catch {
+    // an event is only a nudge for a mounted dashboard
+  }
+  return card;
 }

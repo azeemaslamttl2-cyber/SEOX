@@ -1,0 +1,58 @@
+{
+ "analyzedAt": "2026-11-18T08:05:00.000Z",
+ "urlsSubmitted": 24,
+ "invalidUrlCount": 2,
+ "urlSample": [
+  "https://blog0.example.com/guest-post-0",
+  "https://blog1.example.com/guest-post-1",
+  "https://blog2.example.com/guest-post-2",
+  "https://blog3.example.com/guest-post-3",
+  "https://blog4.example.com/guest-post-4",
+  "https://blog5.example.com/guest-post-5",
+  "https://blog6.example.com/guest-post-6",
+  "https://blog7.example.com/guest-post-7",
+  "https://blog8.example.com/guest-post-8",
+  "https://blog9.example.com/guest-post-9",
+  "https://blog10.example.com/guest-post-10",
+  "https://blog11.example.com/guest-post-11",
+  "https://blog12.example.com/guest-post-12",
+  "https://blog13.example.com/guest-post-13",
+  "https://blog14.example.com/guest-post-14",
+  "https://blog15.example.com/guest-post-15",
+  "https://blog16.example.com/guest-post-16",
+  "https://blog17.example.com/guest-post-17",
+  "https://blog18.example.com/guest-post-18",
+  "https://blog19.example.com/guest-post-19",
+  "https://blog20.example.com/guest-post-20",
+  "https://blog21.example.com/guest-post-21",
+  "https://blog22.example.com/guest-post-22",
+  "https://blog23.example.com/guest-post-23"
+ ],
+ "distinctDomains": 24,
+ "servicesAvailable": [
+  "Google Ping",
+  "Bing Ping",
+  "IndexNow",
+  "Pingomatic",
+  "Twingly"
+ ],
+ "servicesEnabled": [
+  "Google Ping",
+  "Bing Ping",
+  "Pingomatic"
+ ],
+ "servicesDisabled": [
+  "IndexNow",
+  "Twingly"
+ ],
+ "indexNowKeyProvided": false,
+ "pingLinksGenerated": 72,
+ "pingLinksPerService": {
+  "Google Ping": 24,
+  "Bing Ping": 24,
+  "Pingomatic": 24
+ },
+ "pingLinksOpened": 31,
+ "googleApiSubmissions": 0,
+ "note": "Ping and bookmark links are opened manually in new tabs; this tool cannot confirm that any URL was actually indexed."
+}

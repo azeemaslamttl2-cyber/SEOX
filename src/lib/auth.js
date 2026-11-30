@@ -1,5 +1,15 @@
-import { registerUser as registerMysqlUser, signIn as signInMysqlUser, logout as logoutMysqlUser, resetPassword as resetMysqlPassword } from "./mysqlAuth.js";
-import { clearSession } from "./authSession.js";
+import { startAuthentication as browserStartAuthentication, startRegistration as browserStartRegistration } from "@simplewebauthn/browser";
+import {
+  registerUser as registerMysqlUser,
+  signIn as signInMysqlUser,
+  logout as logoutMysqlUser,
+  resetPassword as resetMysqlPassword,
+  passkeyLoginOptions,
+  passkeyLoginVerify,
+  passkeyRegisterOptions,
+  passkeyRegisterVerify,
+} from "./mysqlAuth.js";
+import { clearSession, getSessionToken } from "./authSession.js";
 
 export async function signUp({ email, password, displayName }) {
   const payload = await registerMysqlUser({ email, password, displayName });
@@ -29,4 +39,28 @@ export async function logout() {
 
 export async function resetPassword(email) {
   await resetMysqlPassword(email);
+}
+
+export async function signInWithPasskey({ startAuthentication = browserStartAuthentication } = {}) {
+  const { options, challengeToken } = await passkeyLoginOptions();
+  const response = await startAuthentication({ optionsJSON: options });
+  const payload = await passkeyLoginVerify({ response, challengeToken });
+  return payload.user;
+}
+
+export async function registerPasskey({ startRegistration = browserStartRegistration } = {}) {
+  const token = getSessionToken();
+  const { options, challengeToken } = await passkeyRegisterOptions(token);
+  const response = await startRegistration({ optionsJSON: options });
+  await passkeyRegisterVerify({ response, challengeToken }, token);
+}
+
+export function passkeyErrorMessage(error) {
+  if (error?.name === "NotAllowedError") return "Passkey sign-in was cancelled.";
+  if (error?.name === "InvalidStateError") return "This device already has a passkey for your account.";
+  const message = error?.message || "Passkey sign-in failed.";
+  if (error?.status === 401 && message.startsWith("No passkey found")) {
+    return `${message} Sign in with email, then add one in Settings.`;
+  }
+  return message;
 }

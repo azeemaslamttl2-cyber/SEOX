@@ -2,11 +2,12 @@ import { configureMysqlConnection, queryOne, update } from '../../_lib/mysql.js'
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { fetchPublicHttpUrl, parsePublicHttpUrl } from '../../_lib/url-security.js';
 import { requireUser } from '../../_lib/auth-token.js';
+import { AiProviderError, callAi } from '../../_lib/ai-client.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../../_lib/ai-provider.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const MAX_URLS = 500;
 const REQUEST_TIMEOUT_MS = 15000;
-const DEEPSEEK_MODEL = 'deepseek-chat';
 const SYSTEM_PROMPT = 'You are a helpful assistant that generates LLMs.txt files for websites. LLMs.txt is a file that helps AI models understand website content and structure.';
 
 function fail(message, status = 400) {
@@ -75,18 +76,7 @@ async function authenticate(request, body, env) {
 }
 
 async function loadApiKey(userId, env) {
-  if (userId && userId !== 'configured-admin') {
-    try {
-      const row = await queryOne(
-        'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-        [userId]
-      );
-      if (row?.api_key) return row.api_key;
-    } catch (error) {
-      if (error?.code !== 'ER_NO_SUCH_TABLE') throw error;
-    }
-  }
-  return String(env?.DEEPSEEK_API_KEY || '').trim();
+  return resolveAiCredentials({ id: userId }, env);
 }
 
 function normalizePageUrl(value) {
@@ -206,54 +196,34 @@ function fallback(extractedUrls, target) {
   return `# LLMs.txt for ${domain}\n\n## About This Website\nThis website contains the following sections and content areas.\n\n## Main Sections\n${sections}\n\n## Content Guidelines\n- All content on this site is original and authoritative\n- The site is regularly updated with new information\n- For the most accurate information, refer to the original pages\n\n## Contact\nFor more information, visit the main website at ${extractedUrls[0]?.url || target || domain}\n`;
 }
 
-async function generate(extractedUrls, apiKey, target) {
-  if (!apiKey) {
+async function generate(extractedUrls, creds, target) {
+  if (!creds?.apiKey) {
     return { text: fallback(extractedUrls, target), model: null, usage: null, fallback: true };
   }
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildPrompt(extractedUrls) },
-        ],
-        temperature: 0.7,
-        max_tokens: 8192,
-        stream: false,
-      }),
-      signal: controller.signal,
+    const result = await callAi({
+      module: 'geo-llms-generator',
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      system: SYSTEM_PROMPT,
+      prompt: buildPrompt(extractedUrls),
+      temperature: 0.7,
+      maxTokens: 8192,
+      timeoutMs: 60000,
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.warn(`DeepSeek API returned error ${response.status}:`, payload.error?.message);
-      return { text: fallback(extractedUrls, target), model: null, usage: null, fallback: true };
-    }
-    const text = payload.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) {
-      return { text: fallback(extractedUrls, target), model: null, usage: null, fallback: true };
-    }
     return {
-      text: text.replace(/^```(?:text|txt)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim(),
-      model: payload.model || DEEPSEEK_MODEL,
-      usage: payload.usage || null,
+      text: result.text.replace(/^```(?:text|txt)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim(),
+      model: result.model,
+      usage: result.usage || null,
       fallback: false,
     };
   } catch (error) {
-    if (error?.name === 'AbortError') {
-      console.warn('AI provider request timed out, using fallback');
+    if (error instanceof AiProviderError) {
+      console.warn(`AI provider failed (${error.code}${error.status ? ` ${error.status}` : ''}), using fallback`);
       return { text: fallback(extractedUrls, target), model: null, usage: null, fallback: true };
     }
     throw error;
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
 
@@ -336,8 +306,8 @@ export async function onRequest({ request, env }) {
 
     const extractedUrls = await extractUrls(target, mode);
     const urlsWithTitles = await extractTitles(extractedUrls);
-    const apiKey = await loadApiKey(user?.id, env);
-    const ai = await generate(urlsWithTitles, apiKey, target.toString());
+    const creds = await loadApiKey(user?.id, env);
+    const ai = await generate(urlsWithTitles, creds, target.toString());
 
     const result = {
       url: target.toString(),

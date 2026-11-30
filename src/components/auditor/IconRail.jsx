@@ -17,22 +17,26 @@ import {
   MapPin,
   Settings,
   Shield,
+  UserCog,
   Sparkles,
 } from "lucide-react";
 import Logo from "../Logo.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { isRailActive } from "../../lib/contentCreationNav.js";
 
 const tools = [
   { Icon: LayoutDashboard, label: "Dashboard", to: "/dashboard" },
-  { Icon: Shield, label: "Admin Panel", to: "/admin" },
+  { Icon: Shield, label: "Admin Panel", to: "/admin", exclude: ["/admin/access"] },
   { Icon: Radar, label: "Brand Radar", to: "/brand-radar" },
   { Icon: ShieldCheck, label: "Site Audit", to: "/auditor", active: true },
   { Icon: Lightbulb, label: "GSC Insights", to: "/gsc" },
   { Icon: Wrench, label: "Technical SEO", to: "/tech-seo" },
   { Icon: FileSearch, label: "On-Page SEO", to: "/on-page" },
-  { Icon: Link2, label: "Off-Page SEO", to: "/off-page" },
+  // Hidden from the menu on request; the pages and routes still exist. Remove `hidden` to show it again.
+  { Icon: Link2, label: "Off-Page SEO", to: "/off-page", hidden: true },
   { Icon: Search, label: "Keyword Research", to: "/keywords" },
-  { Icon: PenTool, label: "Content Creation", to: "/content" },
+  // AI Content Studio lives inside the Content Creation menu; this icon stays active on its /studio pages.
+  { Icon: PenTool, label: "Content Creation", to: "/content", also: ["/studio"] },
   { Icon: Sparkles, label: "Semantic SEO", to: "/semantic-seo" },
   { Icon: Code, label: "Schema SEO", to: "/schema-seo" },
   { Icon: MapPin, label: "Local SEO", to: "/local-seo" },
@@ -42,8 +46,14 @@ const tools = [
 
 export default function IconRail() {
   const { pathname } = useLocation();
-  const { isAdmin } = useAuth();
-  const visibleTools = tools.filter((tool) => tool.to !== "/admin" || isAdmin);
+  const { isAdmin, canRoute, can } = useAuth();
+  // User Management (roles, permissions, users) sits in the pinned footer, directly above Settings.
+  const showUserManagement = isAdmin || can("admin.users", "view");
+  const userMgmtActive = pathname.startsWith("/admin/access");
+  const visibleTools = tools.filter((tool) => {
+    if (tool.to === "/admin") return isAdmin && canRoute(tool.to);
+    return canRoute(tool.to);
+  });
 
   // The rail scrolls, and a scroll container clips anything positioned
   // outside it — so the label is rendered into document.body and placed
@@ -71,11 +81,12 @@ export default function IconRail() {
 
       <nav onScroll={hideTip} className="app-rail-nav flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto no-scrollbar">
         {visibleTools.map((t) => {
-          const active = pathname.startsWith(t.to) && (t.to === "/dashboard" || t.to === "/admin" || t.to === "/brand-radar" || t.to === "/auditor" || t.to === "/gsc" || t.to === "/tech-seo" || t.to === "/on-page" || t.to === "/off-page" || t.to === "/keywords" || t.to === "/content" || t.to === "/semantic-seo" || t.to === "/schema-seo" || t.to === "/local-seo" || t.to === "/seo-tools" || t.to === "/geo");
+          const active = isRailActive(pathname, t) && !(t.exclude || []).some((p) => pathname.startsWith(p));
           return (
             <Link
               key={t.label}
               to={t.to}
+              style={t.hidden ? { display: "none" } : undefined}
               aria-label={t.label + (t.soon ? " (coming soon)" : "")}
               onMouseEnter={(event) => showTip(event, t.label, t.soon)}
               onMouseLeave={hideTip}
@@ -96,7 +107,27 @@ export default function IconRail() {
         })}
       </nav>
 
-      <div className="app-rail-footer mt-auto">
+      <div className="app-rail-footer mt-auto flex-col items-center gap-1.5">
+        {showUserManagement && (
+          <Link
+            to="/admin/access"
+            aria-label="User Management"
+            onMouseEnter={(event) => showTip(event, "User Management")}
+            onMouseLeave={hideTip}
+            onFocus={(event) => showTip(event, "User Management")}
+            onBlur={hideTip}
+            className={`group relative flex h-12 w-12 items-center justify-center rounded-xl transition ${
+              userMgmtActive
+                ? "bg-brand-500/15 text-brand-300 shadow-[inset_0_0_0_1px_rgba(249,115,22,0.3)]"
+                : "text-white/50 hover:bg-white/[0.04] hover:text-white"
+            }`}
+          >
+            {userMgmtActive && (
+              <span className="absolute left-0 top-1/2 h-6 w-1 -translate-x-3 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-brand-400 to-brand-600 shadow-brand-glow" />
+            )}
+            <UserCog className="h-5 w-5" />
+          </Link>
+        )}
         <Link
           to="/settings/general"
           aria-label="Settings"

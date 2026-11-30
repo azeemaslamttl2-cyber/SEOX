@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,8 +8,12 @@ import {
   Info,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
 import { getSessionToken } from "../../lib/authSession.js";
+import Pager from "../../components/Pager.jsx";
+import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
 const EMPTY_W3C_RESULT = {
   status: "idle",
@@ -37,7 +41,7 @@ function formatTimestamp(value) {
 
 export default function W3CValidator() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: savedResult, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedResult, saveResult, reload, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "w3c-validation",
     project,
     projectUrl,
@@ -46,6 +50,8 @@ export default function W3CValidator() {
   const [isValidating, setIsValidating] = useState(false);
   const [localError, setLocalError] = useState("");
   const [localResult, setLocalResult] = useState(null);
+  // A result from the previous project must never be shown for the newly selected one.
+  useEffect(() => { setLocalResult(null); setLocalError(""); }, [projectUrl]);
 
   const hasSavedResult = Boolean(
     savedResult && typeof savedResult === "object" && (savedResult.status !== "idle" || Array.isArray(savedResult.messages) || Number(savedResult.totalErrors || 0) || Number(savedResult.totalWarnings || 0))
@@ -54,6 +60,21 @@ export default function W3CValidator() {
   const totalInfoMessages = Array.isArray(result.messages)
     ? result.messages.filter((item) => String(item?.type || "").toLowerCase() === "info").length
     : 0;
+
+  // All messages arrive with the saved report, so paging is done here: no request per page.
+  const messages = Array.isArray(result.messages) ? result.messages : [];
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const listRef = useRef(null);
+  useEffect(() => { setPage(1); }, [projectUrl, result.generatedAt]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(messages.length / pageSize)));
+  const firstIndex = (currentPage - 1) * pageSize;
+
+  // The pager is below the list: bring the top of the new page into view.
+  function goToPage(next) {
+    setPage(next);
+    listRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
 
   const statusMeta = useMemo(() => {
     if (result.status === "valid") {
@@ -78,25 +99,20 @@ export default function W3CValidator() {
     setIsValidating(true);
 
     try {
-      const url = new URL("/api/tech-seo/w3c-validation", window.location.origin);
-      const adminToken = getSessionToken();
+      const url = new URL("/api/tech-seo/w3c/validate", window.location.origin);
+      url.searchParams.set("url", projectUrl);
+      if (project?.id) url.searchParams.set("projectId", project.id);
       const response = await fetch(url.toString(), {
-        method: "POST",
+        method: "GET",
         headers: {
           Accept: "application/json",
-          "Content-Type": "application/json",
+          Authorization: `Bearer ${getSessionToken()}`,
         },
-        body: JSON.stringify({
-          url: projectUrl,
-          project_id: project?.id || "",
-          projectId: project?.id || "",
-          admin_token: adminToken,
-        }),
       });
       const payload = await response.json().catch(() => ({}));
 
       if (!response.ok || payload?.success === false) {
-        const backendMessage = payload?.message || payload?.error || `W3C validation failed with HTTP ${response.status}`;
+        const backendMessage = payload?.error || payload?.message || `W3C validation failed with HTTP ${response.status}`;
         if (payload?.database?.updated === false && payload?.message) {
           throw new Error("Validation completed, but the result could not be saved.");
         }
@@ -118,6 +134,9 @@ export default function W3CValidator() {
 
       setLocalResult(normalized);
       setLocalError("");
+      // Save through the shared tool-result path (tool_results table + this tab's cache), exactly like the other
+      // Technical SEO tools. Without this, an older stored copy kept being loaded on other PCs / later visits.
+      await saveResult(normalized);
       if (payload?.database?.updated === false) {
         setLocalError("Validation completed, but the result could not be saved.");
       }
@@ -129,10 +148,11 @@ export default function W3CValidator() {
     }
   }
 
-  const statusIcon = statusMeta.Icon;
+  const StatusIcon = statusMeta.Icon;
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="w3c-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -165,7 +185,7 @@ export default function W3CValidator() {
             <span className="w3c-meta-value truncate">{displayUrl}</span>
           </div>
           <div className={`w3c-status ${statusMeta.className}`}>
-            <statusIcon className="h-3.5 w-3.5" />
+            <StatusIcon className="h-3.5 w-3.5" />
             {statusMeta.label}
           </div>
         </div>
@@ -190,7 +210,7 @@ export default function W3CValidator() {
           </div>
         )}
 
-        {hasProject && projectUrl && !hasSavedResult && !isValidating && !localResult && (
+        {hasProject && projectUrl && !hasSavedResult && !isValidating && !localResult && !isPending && (
           <div className="app-empty-state mt-4">
             <Info className="h-6 w-6" />
             <p>No W3C validation results are available for this project.</p>
@@ -205,6 +225,8 @@ export default function W3CValidator() {
           </div>
         )}
       </div>
+
+      <ModuleRunSchedule projectId={project?.id} module="w3c" label="W3C Validation" result={result} hasRun={result.status !== "idle"} onNewer={() => { setLocalResult(null); reload(); }} />
 
       {/* ─── Summary metrics ─── */}
       <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -235,21 +257,21 @@ export default function W3CValidator() {
         </aside>
 
         {/* ─── Issues ─── */}
-        <div className="w3c-card">
+        <div className="w3c-card min-w-0" ref={listRef}>
           <div className="app-section-header">
             <div className="admin-section-title">
               <AlertTriangle className="h-4 w-4" />
               Issue Details
             </div>
             <span className="w3c-card-label">
-              {Array.isArray(result.messages) ? result.messages.length : 0} total
+              {messages.length} total
             </span>
           </div>
 
           <div className="space-y-3">
-            {Array.isArray(result.messages) && result.messages.length > 0 ? (
-              result.messages.map((item, index) => (
-                <div key={`${item.type}-${index}`} className="w3c-issue">
+            {messages.length > 0 ? (
+              messages.slice(firstIndex, firstIndex + pageSize).map((item, index) => (
+                <div key={`${item.type}-${firstIndex + index}`} className="w3c-issue">
                   <div className="flex items-center justify-between gap-3">
                     <span className={`admin-badge ${item.type === "error" ? "badge-error" : item.type === "warning" ? "badge-warning" : "badge-info"}`}>
                       {item.type}
@@ -268,6 +290,18 @@ export default function W3CValidator() {
               </div>
             )}
           </div>
+
+          {messages.length > 0 && (
+            <div className="mt-4">
+              <Pager
+                page={currentPage}
+                pageSize={pageSize}
+                total={messages.length}
+                onPage={goToPage}
+                onPageSize={(size) => { setPageSize(size); setPage(1); }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

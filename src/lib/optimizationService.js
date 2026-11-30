@@ -48,9 +48,9 @@ export async function analyzeContentForOptimization(options = {}) {
       apiKey: options.apiKey,
     });
     result.advice.applied = Boolean(result.advice.text);
-    if (!result.advice.applied) result.advice.reason = "DeepSeek returned no advice.";
+    if (!result.advice.applied) result.advice.reason = "The AI returned no advice.";
   } catch (error) {
-    result.advice.reason = safeAiReason(error, "DeepSeek could not review this content.");
+    result.advice.reason = safeAiReason(error, "AI could not review this content.");
   }
 
   return result;

@@ -61,10 +61,7 @@ export default function CrawlLog() {
           </h1>
           {status === "crawling" && (
             <span className="flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-300">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inset-0 animate-ping rounded-full bg-brand-400" />
-                <span className="relative h-2 w-2 rounded-full bg-brand-400" />
-              </span>
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-brand-400" aria-hidden="true" />
               Crawling
             </span>
           )}

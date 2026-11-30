@@ -43,7 +43,7 @@ export async function generateGrammarRelationships({ topic, apiKey } = {}) {
     run: () => generateGrammarRelationsDeepSeek(normalizedTopic, { apiKey }),
     fallback: () => generateGrammarRelations(normalizedTopic),
     isUsable: (value) => Object.values(normalizeRelations(value)).some((list) => list.length > 0),
-    emptyReason: "DeepSeek returned no usable grammar relationships.",
+    emptyReason: "The AI returned no usable grammar relationships.",
   });
 
   const relations = normalizeRelations(result);

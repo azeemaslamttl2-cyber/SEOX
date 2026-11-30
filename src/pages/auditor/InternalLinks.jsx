@@ -1,6 +1,11 @@
 import { useState, useMemo } from "react";
-import { ArrowRight, Check, ChevronDown, Copy, Download, HelpCircle, Link2, Network, Plus, Search, Target, Zap } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, HelpCircle, Link2, Network, Search, Target, Zap } from "lucide-react";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
+import { AdvancedFilterForm, AdvancedFilterToggle, ColumnsMenu, HiddenColumns, LostNotice, ResultTabs, useAdvancedFilter } from "../../components/auditor/TableControls.jsx";
+import { matchesRules } from "../../lib/auditorAdvancedFilter.js";
 
 /* ─── Seed-based deterministic random ─── */
 function seededRng(seed) {
@@ -125,7 +130,6 @@ function generateSmartContext(sourceTopic, targetTopic, targetUrl, keyword, rele
   return { context: t.ctx, reason: t.why, anchor, patchHtml, relevance };
 }
 
-const PAGE_SIZE = 50;
 const MAX_TERMS_PER_PAGE = 80;
 const MAX_CANDIDATES_PER_SOURCE = 40;
 const MAX_OPPORTUNITIES_PER_SOURCE = 3;
@@ -610,6 +614,39 @@ function buildOpportunities(pages) {
   }
 }
 
+// The score columns on screen are formula estimates, not measurements, so the file holds only crawl findings.
+const OPPORTUNITY_COLUMNS = [
+  ["Source page", (r) => r.source],
+  ["Target page", (r) => r.target],
+  ["Keyword", (r) => r.keyword],
+  ["Anchor", (r) => r.anchor],
+  ["Context", (r) => r.context],
+  ["Reason", (r) => r.reason],
+];
+
+// Filtering uses the crawl findings only, not the formula-made score columns.
+const FIELDS = [
+  { key: "source", label: "Source page" },
+  { key: "target", label: "Target page" },
+  { key: "keyword", label: "Keyword" },
+  { key: "anchor", label: "Anchor" },
+  { key: "context", label: "Context" },
+  { key: "reason", label: "Reason" },
+];
+const SEARCH_IN = [
+  { key: "all", label: "All fields", fields: ["keyword", "source", "target", "context", "reason", "sourceTopic", "targetTopic"] },
+  { key: "source", label: "Source page", fields: ["source"] },
+  { key: "target", label: "Target page", fields: ["target"] },
+  { key: "keyword", label: "Keyword", fields: ["keyword"] },
+  { key: "context", label: "Context", fields: ["context"] },
+];
+const TABLE_HEADERS = [
+  "PR", "Source page", "Source URL Rating", "Source total traffic", "Keyword", "Keyword context / Patch it",
+  "Keyword search volume", "Keyword difficulty", "Target page", "Target position", "Target traffic", "Source can patch",
+];
+const COLUMN_WIDTHS = [56, 300, 100, 115, 150, 380, 130, 88, 310, 92, 88, 104];
+const fieldValue = (row, field) => row[field];
+
 export default function InternalLinks() {
   const { stats } = useCrawlProgress();
 
@@ -622,27 +659,26 @@ export default function InternalLinks() {
   const rows = useMemo(() => buildOpportunities(pages), [pages]);
 
   const opportunityCount = rows.length;
-  const lostCount = 0;
 
   const [resultTab, setResultTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [searchIn, setSearchIn] = useState("all");
+  const advanced = useAdvancedFilter(FIELDS[0].key);
+  const [hiddenColumns, setHiddenColumns] = useState([]);
 
-  // Filter rows by search query
-  const filteredRows = useMemo(() => {
+  // The search box, then the advanced rules on top.
+  const searched = useMemo(() => {
     if (!searchQuery.trim()) return rows;
     const q = searchQuery.toLowerCase();
-    return rows.filter(
-      (r) =>
-        r.keyword.toLowerCase().includes(q) ||
-        r.source.toLowerCase().includes(q) ||
-        r.target.toLowerCase().includes(q) ||
-        r.context.toLowerCase().includes(q) ||
-        r.reason.toLowerCase().includes(q) ||
-        r.sourceTopic.toLowerCase().includes(q) ||
-        r.targetTopic.toLowerCase().includes(q)
-    );
-  }, [rows, searchQuery]);
+    const { fields } = SEARCH_IN.find((item) => item.key === searchIn) || SEARCH_IN[0];
+    return rows.filter((r) => fields.some((field) => String(r[field] || "").toLowerCase().includes(q)));
+  }, [rows, searchQuery, searchIn]);
+  const filteredRows = useMemo(
+    () => searched.filter((r) => matchesRules(r, advanced.applied.rules, advanced.applied.logic, fieldValue)),
+    [searched, advanced.applied]
+  );
+  const previewCount = advanced.open ? searched.filter((r) => matchesRules(r, advanced.rules, advanced.logic, fieldValue)).length : 0;
+  const { pageRows, pagerProps } = useClientPagination(filteredRows, JSON.stringify([searchQuery, searchIn, advanced.applied]));
 
   return (
     <div className="space-y-4">
@@ -662,69 +698,38 @@ export default function InternalLinks() {
           <input
             placeholder="Word or phrase"
             value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setVisibleCount(PAGE_SIZE); }}
+            onChange={(e) => setSearchQuery(e.target.value)}
             className="w-44 bg-transparent placeholder:text-white/30 focus:outline-none"
           />
         </div>
-        <button className="flex h-9 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-3 text-xs text-white/80 hover:bg-white/[0.08]">
-          Source page <ChevronDown className="h-3 w-3" />
-        </button>
-        <button className="flex h-9 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-3 text-xs text-white/80 hover:bg-white/[0.08]">
-          Advanced filter <ChevronDown className="h-3 w-3" />
-        </button>
+        <select value={searchIn} onChange={(e) => setSearchIn(e.target.value)} aria-label="Search in" className="h-9 rounded-md border border-white/10 bg-white/[0.04] px-3 text-xs text-white/80">
+          {SEARCH_IN.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>
+        <AdvancedFilterToggle filter={advanced} />
       </div>
 
+      {advanced.open && (
+        <AdvancedFilterForm filter={advanced} fields={FIELDS} resultCount={previewCount} onApply={() => setResultTab("all")} />
+      )}
+
       {/* Results table */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
+      <div className="rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5">
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setResultTab("all")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "all" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              All filter results <span className="ml-1 rounded bg-brand-500/30 px-1.5 py-0.5 text-[10px] text-brand-100">{opportunityCount.toLocaleString()}</span>
-            </button>
-            <button
-              onClick={() => setResultTab("lostFilter")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "lostFilter" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              Lost from filter results 0
-            </button>
-            <button
-              onClick={() => setResultTab("lost")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${resultTab === "lost" ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "text-white/55 hover:bg-white/[0.04]"}`}
-            >
-              Lost {lostCount}
-            </button>
-          </div>
+          <ResultTabs view={resultTab} onView={setResultTab} count={filteredRows.length} />
           <div className="flex items-center gap-2 text-xs">
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              <Plus className="h-3.5 w-3.5" /> Patches: Show all <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              <span className="h-3.5 w-3.5 text-center">≡</span> Columns
-            </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            <ColumnsMenu columns={TABLE_HEADERS} keep={1} hidden={hiddenColumns} onChange={setHiddenColumns} />
+            <button type="button" onClick={() => downloadTableCsv("internal-link-opportunities", OPPORTUNITY_COLUMNS, filteredRows)} disabled={resultTab !== "all" || !filteredRows.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1760px] table-fixed text-sm">
+        <HiddenColumns table="il-results" hidden={hiddenColumns} />
+        {resultTab !== "all" && <LostNotice />}
+        <div className="overflow-x-auto" hidden={resultTab !== "all"}>
+          <table className="il-results w-full table-fixed text-sm" style={{ minWidth: COLUMN_WIDTHS.reduce((sum, width, i) => sum + (hiddenColumns.includes(i) ? 0 : width), 0) }}>
             <colgroup>
-              <col style={{ width: 56 }} />
-              <col style={{ width: 300 }} />
-              <col style={{ width: 100 }} />
-              <col style={{ width: 115 }} />
-              <col style={{ width: 150 }} />
-              <col style={{ width: 380 }} />
-              <col style={{ width: 130 }} />
-              <col style={{ width: 88 }} />
-              <col style={{ width: 310 }} />
-              <col style={{ width: 92 }} />
-              <col style={{ width: 88 }} />
-              <col style={{ width: 104 }} />
+              {COLUMN_WIDTHS.map((width, i) => (hiddenColumns.includes(i) ? null : <col key={i} style={{ width }} />))}
             </colgroup>
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wider text-white/40">
@@ -746,11 +751,11 @@ export default function InternalLinks() {
               {filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="px-3 py-12 text-center text-sm text-white/40">
-                    {searchQuery ? "No opportunities match your search." : "No contextual internal link opportunities match the captured page content yet."}
+                    {advanced.applied.rules.length ? "No opportunities match your filter." : searchQuery ? "No opportunities match your search." : "No contextual internal link opportunities match the captured page content yet."}
                   </td>
                 </tr>
               ) : (
-                filteredRows.slice(0, visibleCount).map((r, i) => (
+                pageRows.map((r, i) => (
                   <tr key={i} className="border-b border-white/[0.04] hover:bg-white/[0.025] align-top">
                     <td className="px-3 py-3">
                       <span className="pr-badge is-mid">
@@ -789,30 +794,7 @@ export default function InternalLinks() {
           </table>
         </div>
 
-        {/* Show more footer */}
-        {filteredRows.length > 0 && (
-          <div className="flex flex-col items-center gap-2 border-t border-white/10 py-4">
-            {visibleCount < filteredRows.length && (
-              <button
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="text-sm font-semibold text-brand-300 hover:underline"
-              >
-                Show more
-              </button>
-            )}
-            <div className="flex items-center gap-3">
-              <div className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (Math.min(visibleCount, filteredRows.length) / filteredRows.length) * 100)}%` }}
-                />
-              </div>
-              <span className="text-xs text-white/40">
-                Showing {Math.min(visibleCount, filteredRows.length).toLocaleString()} of {filteredRows.length.toLocaleString()}
-              </span>
-            </div>
-          </div>
-        )}
+        {resultTab === "all" && <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />}
       </div>
     </div>
   );

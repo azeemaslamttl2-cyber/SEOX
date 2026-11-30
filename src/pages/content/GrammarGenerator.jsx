@@ -37,7 +37,7 @@ export default function GrammarGenerator() {
       if (!result.ai.applied) setError(result.ai.reason);
     } catch (err) {
       setResults(null);
-      setError(err.message || "DeepSeek could not generate relationships. Showing local fallback results.");
+      setError(err.message || "AI could not generate relationships. Showing local fallback results.");
     } finally {
       setLoading(false);
     }

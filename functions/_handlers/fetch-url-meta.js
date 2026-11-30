@@ -15,7 +15,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    await requireAuthenticatedUser(req);
+    // `req.env` is supplied by the Vite dev/preview middleware, where the server's
+    // .env values are not in process.env; without it the JWT secret is missing and
+    // every request fails with 401 "AUTH_JWT_SECRET must be at least 32 characters".
+    await requireAuthenticatedUser(req, req.env || process.env);
   } catch (error) {
     return res.status(error?.status || 401).json({ error: error?.message || "Unauthorized" });
   }
@@ -30,9 +33,11 @@ export default async function handler(req, res) {
     return res.status(error?.status || 400).json({ error: error?.message || "Invalid URL format" });
   }
 
+  // The timer must cover the body read too, otherwise a server that sends headers
+  // and then stalls would hold this request open indefinitely.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), returnHtml ? 15000 : 10000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), returnHtml ? 15000 : 10000);
     const response = await fetchPublicHttpUrl(url, {
       signal: controller.signal,
       headers: {
@@ -41,7 +46,7 @@ export default async function handler(req, res) {
         Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.8",
       },
-    }).finally(() => clearTimeout(timeout));
+    });
 
     const statusCode = response.status;
     const contentLength = Number(response.headers.get("content-length") || 0);
@@ -88,5 +93,7 @@ export default async function handler(req, res) {
       error: error?.name === "AbortError" ? "Timeout" : error?.message,
       success: false,
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }

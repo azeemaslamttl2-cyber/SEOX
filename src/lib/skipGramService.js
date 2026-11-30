@@ -24,7 +24,7 @@ export async function generateSkipGramDominantWords({ word, apiKey } = {}) {
     run: () => generateSkipGramWordsDeepSeek(normalizedWord, { apiKey }),
     fallback: () => generateSkipGramWords(normalizedWord),
     isUsable: (value) => normalizeList(value).length > 0,
-    emptyReason: "DeepSeek returned no usable skip-gram words.",
+    emptyReason: "The AI returned no usable skip-gram words.",
   });
 
   const words = normalizeList(result);

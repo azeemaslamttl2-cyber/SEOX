@@ -5,6 +5,7 @@ import UserMenu from "../UserMenu.jsx";
 
 const titles = {
   "/on-page/analyzer": "On-Page SEO Analyzer",
+  "/on-page/ai-suggestions": "AI Suggestions",
 };
 
 export default function OnPageTopBar() {

@@ -1,0 +1,526 @@
+{
+ "url": "https://example.com/",
+ "score": 74,
+ "rating": "Needs Work",
+ "sections": [
+  {
+   "id": "authority",
+   "title": "Authority & Technical",
+   "total": 10,
+   "checks": [
+    {
+     "desc": "Website uses a secure HTTPS connection",
+     "name": "SSL Certificate (HTTPS)",
+     "badge": "HTTPS enabled",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage returns a crawlable 2xx status",
+     "name": "HTTP Status OK",
+     "badge": "HTTP 200",
+     "status": "pass"
+    },
+    {
+     "desc": "Canonical URL is defined for the page",
+     "name": "Canonical Tag Set",
+     "badge": "Canonical URL set",
+     "status": "pass"
+    },
+    {
+     "desc": "Title tag is present and more useful than just Home",
+     "name": "Descriptive Title",
+     "badge": "34 characters",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage has a clear H1 heading",
+     "name": "H1 Present",
+     "badge": "2 H1 tag(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Meta description is present",
+     "name": "Meta Description",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "XML sitemap is linked or declared in robots.txt",
+     "name": "Sitemap Discoverable",
+     "badge": "10 sitemap signal(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage is not blocked by robots meta or X-Robots-Tag",
+     "name": "Robots Indexable",
+     "badge": "Indexable",
+     "status": "pass"
+    },
+    {
+     "desc": "Social sharing metadata is present",
+     "name": "Open Graph Tags",
+     "badge": "6 OG tag(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage has enough visible text to demonstrate context",
+     "name": "Substantial Visible Content",
+     "badge": "801 words",
+     "status": "pass"
+    }
+   ],
+   "passed": 9,
+   "percent": 90
+  },
+  {
+   "id": "schema",
+   "title": "Schema Markup",
+   "total": 4,
+   "checks": [
+    {
+     "desc": "Structured data is included with JSON-LD",
+     "name": "JSON-LD Present",
+     "badge": "2 JSON-LD signal(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Organization or WebSite schema exists",
+     "name": "Organization Schema",
+     "badge": "Organization/WebSite schema found",
+     "status": "pass"
+    },
+    {
+     "desc": "Breadcrumb structured data exists",
+     "name": "BreadcrumbList Schema",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Local business structured data exists where relevant",
+     "name": "LocalBusiness Schema",
+     "badge": "Not found",
+     "status": "fail"
+    }
+   ],
+   "passed": 2,
+   "percent": 50
+  },
+  {
+   "id": "eeat-pages",
+   "title": "EEAT Pages",
+   "total": 7,
+   "checks": [
+    {
+     "desc": "Link to a privacy policy is visible",
+     "name": "Privacy Policy Page",
+     "badge": "Privacy link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Link to terms or conditions is visible",
+     "name": "Terms of Service Page",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Link to an about page is visible",
+     "name": "About Us Page",
+     "badge": "About link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Link to a contact page is visible",
+     "name": "Contact Us Page",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Author, team, staff, or expert pages are visible",
+     "name": "Authors/Team Page",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Editorial policy or review process is linked",
+     "name": "Editorial Guidelines",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Human-readable sitemap is linked",
+     "name": "HTML Sitemap",
+     "badge": "Not found",
+     "status": "fail"
+    }
+   ],
+   "passed": 2,
+   "percent": 29
+  },
+  {
+   "id": "footer",
+   "title": "Footer EEAT",
+   "total": 10,
+   "checks": [
+    {
+     "desc": "Copyright or legal ownership is visible",
+     "name": "Copyright Notice",
+     "badge": "Copyright notice found",
+     "status": "pass"
+    },
+    {
+     "desc": "Copyright year is current or recent",
+     "name": "Copyright Current Year",
+     "badge": "Current/recent year found",
+     "status": "pass"
+    },
+    {
+     "desc": "Address or location information is visible",
+     "name": "Physical Address",
+     "badge": "Address/location signal found",
+     "status": "pass"
+    },
+    {
+     "desc": "Email address is visible",
+     "name": "Contact Email",
+     "badge": "Email found",
+     "status": "pass"
+    },
+    {
+     "desc": "Phone number is visible",
+     "name": "Phone Number",
+     "badge": "Phone number found",
+     "status": "pass"
+    },
+    {
+     "desc": "Social media profiles are linked",
+     "name": "Social Links",
+     "badge": "10 social link(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Footer includes trust or utility links",
+     "name": "Footer Menu Links",
+     "badge": "3 essential link(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage has enough descriptive copy",
+     "name": "Short Website Description",
+     "badge": "Description/content found",
+     "status": "pass"
+    },
+    {
+     "desc": "Company or brand entity is mentioned",
+     "name": "Parent Company Listed",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "DMCA, legal, or policy signal is visible",
+     "name": "DMCA or Legal Signal",
+     "badge": "Legal/policy signal found",
+     "status": "pass"
+    }
+   ],
+   "passed": 9,
+   "percent": 90
+  },
+  {
+   "id": "social",
+   "title": "Social Presence",
+   "total": 8,
+   "checks": [
+    {
+     "desc": "Twitter/X profile is linked",
+     "name": "Twitter/X Link",
+     "badge": "Twitter/X link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Facebook page is linked",
+     "name": "Facebook Link",
+     "badge": "Facebook link found",
+     "status": "pass"
+    },
+    {
+     "desc": "LinkedIn profile is linked",
+     "name": "LinkedIn Link",
+     "badge": "LinkedIn link found",
+     "status": "pass"
+    },
+    {
+     "desc": "YouTube channel is linked",
+     "name": "YouTube Link",
+     "badge": "YouTube link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Instagram profile is linked",
+     "name": "Instagram Link",
+     "badge": "Instagram link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Pinterest profile is linked",
+     "name": "Pinterest Link",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "TikTok profile is linked",
+     "name": "TikTok Link",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "RSS or Atom feed is available",
+     "name": "RSS Feed",
+     "badge": "RSS/feed signal found",
+     "status": "pass"
+    }
+   ],
+   "passed": 6,
+   "percent": 75
+  },
+  {
+   "id": "ux",
+   "title": "UX Elements",
+   "total": 5,
+   "checks": [
+    {
+     "desc": "Search form or search link is present",
+     "name": "Search Functionality",
+     "badge": "Search signal found",
+     "status": "pass"
+    },
+    {
+     "desc": "Back-to-top or top anchor exists",
+     "name": "Back to Top Button",
+     "badge": "Back-to-top signal found",
+     "status": "pass"
+    },
+    {
+     "desc": "External links open in a new tab where appropriate",
+     "name": "External Links New Tab",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Images include alt attributes",
+     "name": "Images Have Alt Text",
+     "badge": "26 missing alt",
+     "status": "fail"
+    },
+    {
+     "desc": "HTTPS pages do not load HTTP resources",
+     "name": "No Mixed Content",
+     "badge": "3 mixed resources",
+     "status": "fail"
+    }
+   ],
+   "passed": 2,
+   "percent": 40
+  },
+  {
+   "id": "about",
+   "title": "About Us Signals",
+   "total": 9,
+   "checks": [
+    {
+     "desc": "About page is visible from homepage",
+     "name": "About Page Linked",
+     "badge": "About link found",
+     "status": "pass"
+    },
+    {
+     "desc": "Page copy explains who the business is",
+     "name": "Who We Are Signal",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Page copy explains services or expertise",
+     "name": "What We Do Signal",
+     "badge": "Services/expertise signal found",
+     "status": "pass"
+    },
+    {
+     "desc": "Trust, quality, or credibility language is visible",
+     "name": "Trust Statement",
+     "badge": "Trust language found",
+     "status": "pass"
+    },
+    {
+     "desc": "Team, author, expert, or staff signal is visible",
+     "name": "Team or Author Signal",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Social proof is visible",
+     "name": "Testimonials or Reviews",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Users can find a contact path",
+     "name": "Contact Path",
+     "badge": "Not found",
+     "status": "fail"
+    },
+    {
+     "desc": "Partners, clients, or featured mentions are visible",
+     "name": "Partner or Featured Signal",
+     "badge": "Partner/featured signal found",
+     "status": "pass"
+    },
+    {
+     "desc": "Page has enough visible text for trust evaluation",
+     "name": "Substantial Copy",
+     "badge": "801 words",
+     "status": "pass"
+    }
+   ],
+   "passed": 5,
+   "percent": 56
+  },
+  {
+   "id": "homepage",
+   "title": "Homepage Checks",
+   "total": 5,
+   "checks": [
+    {
+     "desc": "Homepage can be crawled",
+     "name": "Homepage Loads",
+     "badge": "HTTP 200",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage is indexable",
+     "name": "Homepage Not Noindexed",
+     "badge": "Homepage is indexable",
+     "status": "pass"
+    },
+    {
+     "desc": "Title tag is descriptive",
+     "name": "Homepage Title Not \"Home\"",
+     "badge": "Title: Example - Example University",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage has visible copy",
+     "name": "Homepage Content Visible",
+     "badge": "801 words",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage does not use meta refresh redirects",
+     "name": "No Homepage Meta Refresh",
+     "badge": "No meta refresh",
+     "status": "pass"
+    }
+   ],
+   "passed": 5,
+   "percent": 100
+  },
+  {
+   "id": "onsite",
+   "title": "EEAT On Site Check",
+   "total": 14,
+   "checks": [
+    {
+     "desc": "No placeholder href=\"#\" links are present",
+     "name": "No Empty # Links",
+     "badge": "9 empty link(s)",
+     "status": "fail"
+    },
+    {
+     "desc": "Navigation does not point to staging/dev URLs",
+     "name": "No Staging URLs",
+     "badge": "No staging URLs found",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage contains meaningful crawlable links",
+     "name": "Links Look Like Links",
+     "badge": "238 link(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Images are available as crawlable image resources",
+     "name": "No Content as Background Images",
+     "badge": "93 image tag(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Not every external link is nofollow",
+     "name": "External Links Not All Nofollow",
+     "badge": "0/35 external nofollow",
+     "status": "pass"
+    },
+    {
+     "desc": "Internal navigation links are not all nofollow",
+     "name": "Menu/Footer Links Not Nofollow",
+     "badge": "Navigation followable",
+     "status": "pass"
+    },
+    {
+     "desc": "Robots sitemap URL is discoverable",
+     "name": "Robots Sitemap Not Broken",
+     "badge": "10 sitemap(s)",
+     "status": "pass"
+    },
+    {
+     "desc": "Avoid meta refresh redirects",
+     "name": "No Meta Refresh Redirect",
+     "badge": "No meta refresh",
+     "status": "pass"
+    },
+    {
+     "desc": "Canonical points to this domain",
+     "name": "Canonical Matches Site",
+     "badge": "Canonical host matches",
+     "status": "pass"
+    },
+    {
+     "desc": "OG URL is present",
+     "name": "Open Graph URL Set",
+     "badge": "OG URL found",
+     "status": "pass"
+    },
+    {
+     "desc": "Twitter card metadata is present",
+     "name": "Twitter Card Set",
+     "badge": "Twitter card found",
+     "status": "pass"
+    },
+    {
+     "desc": "Images do not downgrade to HTTP",
+     "name": "No HTTP Images on HTTPS",
+     "badge": "No HTTP images",
+     "status": "pass"
+    },
+    {
+     "desc": "Homepage exposes internal links for discovery",
+     "name": "Crawlable Internal Links",
+     "badge": "Internal links found",
+     "status": "pass"
+    },
+    {
+     "desc": "Analyzer could inspect the homepage HTML",
+     "name": "HTML Was Parsed",
+     "badge": "HTML parsed",
+     "status": "pass"
+    }
+   ],
+   "passed": 13,
+   "percent": 93
+  }
+ ],
+ "cachedAgo": "Just now",
+ "manualTotal": 47,
+ "failedChecks": 19,
+ "passedChecks": 53,
+ "totalAutomated": 72,
+ "manualCompleted": 0
+}

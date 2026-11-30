@@ -1,6 +1,9 @@
 import { requireAuthenticatedUser } from "../_lib/request-auth.js";
 import { getAdminSetting } from "../_lib/app-settings.js";
 import { parsePublicHttpUrl } from "../_lib/url-security.js";
+import { googleFetch } from "../_lib/google-fetch.js";
+
+const isTimeout = (error) => error?.name === "AbortError" || error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError";
 
 // Shared Node-style handler used by the Cloudflare Pages Function wrapper.
 export default async function handler(req, res) {
@@ -48,12 +51,13 @@ export default async function handler(req, res) {
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 55000);
-    const response = await fetch(apiUrl, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    }).finally(() => clearTimeout(timeout));
+    // googleFetch fixes this host's connect-timeout/IPv6 issues. A PageSpeed run
+    // is slow, so allow up to 55s and do not retry a timed-out analysis.
+    const response = await googleFetch(
+      apiUrl,
+      { headers: { Accept: "application/json" } },
+      { timeoutMs: 55000, retries: 0, label: "PageSpeed API" }
+    );
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -68,9 +72,9 @@ export default async function handler(req, res) {
     }
     return res.status(200).json(data);
   } catch (error) {
-    return res.status(error?.name === "AbortError" ? 504 : 500).json({
+    return res.status(isTimeout(error) ? 504 : 500).json({
       error:
-        error?.name === "AbortError"
+        isTimeout(error)
           ? "PageSpeed analysis timed out"
           : error?.message || "Failed to analyze page",
     });

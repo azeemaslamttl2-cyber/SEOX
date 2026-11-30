@@ -31,19 +31,8 @@ function normalizeToken(value) {
 }
 
 async function authenticate(request, body, env) {
-  const authorization = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  const token = authorization || normalizeToken(body?.admin_token || body?.adminToken);
+  const token = normalizeToken(body?.admin_token || body?.adminToken);
 
-  if (authorization) {
-    try {
-      return await requireUser(request, env);
-    } catch (sessionError) {
-      if (sessionError?.status === 503) throw sessionError;
-    }
-  }
-
-  if (!token) fail('admin_token is required.', 400);
-  if (token.length > MAX_TOKEN_LENGTH) fail('Invalid admin token.', 401);
   const configured = String(env?.ADMIN_TOKEN || '').trim();
   if (configured && token === configured) return { id: 'configured-admin', uid: 'configured-admin' };
 
@@ -54,7 +43,7 @@ async function authenticate(request, body, env) {
   try {
     configureMysqlConnection(env);
     const tokenUser = await queryOne(
-      'SELECT id, email, uid FROM users WHERE admin_token = ? AND is_active = 1 AND deleted_at IS NULL LIMIT 1',
+      'SELECT id, email FROM users WHERE admin_token = ? AND is_active = 1 AND deleted_at IS NULL LIMIT 1',
       [token]
     );
     if (tokenUser) return tokenUser;

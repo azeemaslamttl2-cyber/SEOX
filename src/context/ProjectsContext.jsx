@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteProject as deleteProjectApi, loadProjects, saveProjectMeta, saveProjectWithMeta } from '../lib/projectsApi.js';
+import { deleteProject as deleteProjectApi, loadProjectDataKey, loadProjects, saveProjectMeta, saveProjectWithMeta } from '../lib/projectsApi.js';
+import { ensureProjectDataKey, invalidateOmittedKeys } from '../lib/projectDataKeys.js';
 import {
   clearProjectsCache,
   fetchProjectsCached,
@@ -101,6 +102,8 @@ export function ProjectsProvider({ children }) {
       try {
         const data = await fetchProjectsCached(currentUid, loadProjects, { force });
         if (uidRef.current !== currentUid) return data;
+        // A forced re-read may carry newer large keys; drop lazily loaded copies.
+        if (force) invalidateOmittedKeys(data?.projects);
         adoptPayload(data);
         setError(null);
         return data;
@@ -300,6 +303,18 @@ export function ProjectsProvider({ children }) {
     [applyProjectRemoval]
   );
 
+  /**
+   * Complete value of one project_data key. The list omits large keys (named in
+   * `project_data_omitted`) and lightens crawl keys; this fetches the full value
+   * once and caches it in memory (projectDataStore), never on the project.
+   */
+  const ensureProjectKey = useCallback((projectId, key) => {
+    const currentUid = uidRef.current;
+    const project = payloadRef.current.projects.find((item) => projectIdOf(item) === String(projectId || ''));
+    if (!currentUid || !project) return Promise.resolve(project?.project_data?.[key] ?? null);
+    return ensureProjectDataKey(project, key, (id, name) => loadProjectDataKey(currentUid, { projectId: id, key: name }));
+  }, []);
+
   const value = useMemo(
     () => ({
       projects: payload.projects,
@@ -316,6 +331,7 @@ export function ProjectsProvider({ children }) {
       applyProjectRemoval,
       applySelectedProjectId,
       setProjectsPayload,
+      ensureProjectKey,
       clearCache: () => clearProjectsCache(uidRef.current),
     }),
     [
@@ -323,6 +339,7 @@ export function ProjectsProvider({ children }) {
       applyProjectRemoval,
       applySelectedProjectId,
       applyProjectUpsert,
+      ensureProjectKey,
       error,
       loading,
       payload,

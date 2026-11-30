@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import RunSchedule from "../../components/techseo/RunSchedule.jsx";
 import {
   Gauge,
   Search,
   Download,
   RefreshCw,
-  Clock,
   Globe,
   CheckCircle2,
   XCircle,
@@ -18,8 +18,14 @@ import {
 import { fetchCrawlTarget } from "../../lib/siteCrawler.js";
 import { csvEscape, downloadTextFile } from "../../lib/techSeoTools.js";
 import { buildSpeedResult, normalizeSpeedUrl } from "../../lib/speedTestResult.js";
+import { STATUS_META, UNMEASURED, scoreBand, speedMetricDisplay, speedMetricStatus } from "../../lib/speedMetrics.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
-import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
+import { projectIdFor, useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { useSpeedWatch } from "../../hooks/useSpeedWatch.js";
+import { speedRunState, startSpeedRun, subscribeSpeedRuns } from "../../lib/speedRun.js";
+import { describeSpeedSchedule, formatReportTime, isNewerStamp } from "../../lib/speedSchedule.js";
+import { isFailedToolResult } from "../../lib/toolResultGuards.js";
 
 const EMPTY_SPEED_RESULT = {
   url: "",
@@ -43,14 +49,14 @@ const EMPTY_SPEED_RESULT = {
   },
 };
 
+const measured = (data) => Number.isFinite(data?.lighthouseResult?.categories?.performance?.score);
+
 /* ── Score Ring Component ── */
 function SpeedRing({ score, size = 120 }) {
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (score / 100) * circ;
-  let color = "#10b981";
-  if (score < 50) color = "#f43f5e";
-  else if (score < 90) color = "#f59e0b";
+  const { color } = STATUS_META[scoreBand(score)];
   return (
     <div className="relative flex flex-col items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -96,17 +102,30 @@ function SectionProgressBar({ passed, total }) {
 
 export default function SpeedOptimization() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result: d, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: d, saveResult, reload, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "speed",
     project,
     projectUrl,
     emptyResult: EMPTY_SPEED_RESULT,
   });
   const [pagePath, setPagePath] = useState("");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [openSections, setOpenSections] = useState({});
   const [openAffected, setOpenAffected] = useState({});
+  const runKey = projectIdFor(project, projectUrl);
+  const run = useSyncExternalStore(subscribeSpeedRuns, () => speedRunState(runKey));
+  const isAnalyzing = run.running;
+  const watch = useSpeedWatch(project?.id, undefined, run.finished);
+  // A test started before this page was (re)opened saves outside it: read its result once it ends.
+  const startedHereRef = useRef("");
+  useEffect(() => {
+    if (run.finished && startedHereRef.current !== runKey) reload();
+  }, [run.finished, runKey, reload]);
+  // An automatic test saved a newer report (or failed): show it without a manual refresh.
+  useEffect(() => {
+    if (watch && !isPending && !isAnalyzing && isNewerStamp(watch.stamp, d)) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watch, isPending]);
 
   useEffect(() => {
     setPagePath("");
@@ -120,6 +139,7 @@ export default function SpeedOptimization() {
 
   function resourcesForCheck(sectionId, checkName) {
     const typeMap = {
+      "Images Have Alt Text": "missing_alt_text",
       "Remove Unused CSS": "unused_css",
       "Remove Unused JavaScript": "unused_javascript",
       "Avoid Render Blocking": "render_blocking_resource",
@@ -144,11 +164,14 @@ export default function SpeedOptimization() {
     setOpenAffected((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  async function analyzeSpeed() {
-    setIsAnalyzing(true);
+  function analyzeSpeed() {
     setError("");
-    try {
-      if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
+    if (!hasProject) {
+      setError("Select a website in the nav before running this audit.");
+      return;
+    }
+    startedHereRef.current = runKey;
+    startSpeedRun(runKey, async () => {
       const target = normalizeSpeedUrl(projectUrl, pagePath);
       const [crawlData, mobileRes, desktopRes] = await Promise.all([
         fetchCrawlTarget(target),
@@ -167,29 +190,27 @@ export default function SpeedOptimization() {
 
       const mobileData = await parseJsonResponse(mobileRes);
       const desktopData = await parseJsonResponse(desktopRes);
-      const pageSpeedError =
-        mobileRes && !mobileRes.ok && mobileData?.error
-          ? mobileData.error
-          : desktopRes && !desktopRes.ok && desktopData?.error
-          ? desktopData.error
-          : null;
+      const complete = measured(mobileData) && measured(desktopData);
+      const reason = mobileData?.error?.message || mobileData?.error || desktopData?.error?.message || desktopData?.error ||
+        "PageSpeed returned no scores. Check the PageSpeed API key in Settings > General.";
+
+      // Never replace a real report with estimates: keep it and note the failed attempt.
+      if (!complete && d.analyzedAt && !d.estimated && !isFailedToolResult("speed", d)) {
+        await saveResult({ status: "failed", error: String(reason) });
+        throw new Error(`Speed test failed: ${reason} The last successful report is still shown.`);
+      }
 
       const next = buildSpeedResult(target, mobileData, desktopData, crawlData);
-      await saveResult(next);
+      await saveResult(complete ? next : { ...next, estimated: true });
       setOpenSections(Object.fromEntries(next.sections.map((s) => [s.id, true])));
-      if (!mobileData || !desktopData) {
-        setError(pageSpeedError || "Live crawl completed. PageSpeed metrics need the PageSpeed API key to be configured in Settings > General.");
-      }
-    } catch (err) {
-      setError(err?.message || "Could not test this URL");
-    } finally {
-      setIsAnalyzing(false);
-    }
+      if (!complete) throw new Error(`Live crawl completed, but PageSpeed scores are missing: ${reason}`);
+    });
   }
 
   function exportReport() {
     const rows = [
       ["URL", d.url],
+      ["Report generated", formatReportTime(d.analyzedAt) || "Not tested"],
       ["Mobile score", d.mobile.score],
       ["Desktop score", d.desktop.score],
       ["Total resources", d.resourceSummary?.totalResources ?? "Unknown"],
@@ -215,6 +236,12 @@ export default function SpeedOptimization() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending && !isAnalyzing} />
+      <ToolLoadingBanner
+        active={isAnalyzing}
+        title="Page Speed Test in Progress..."
+        detail="Testing mobile and desktop with Google PageSpeed Insights. This can take about a minute; the previous report stays visible until it finishes."
+      />
       {/* ─── Hero Header ─── */}
         <div className="speed-hero rounded-3xl border border-brand-600 bg-brand-500 p-6 sm:p-8">
         <div className="speed-title-row flex items-center justify-start">
@@ -246,19 +273,16 @@ export default function SpeedOptimization() {
           </div>
           <button
             onClick={analyzeSpeed}
-            disabled={isAnalyzing || !hasProject}
+            disabled={isAnalyzing || isPending || !hasProject}
             className="ui-button speed-test-button rounded-xl"
           >
             <Zap className={`h-4 w-4 ${isAnalyzing ? "animate-pulse" : ""}`} /> {isAnalyzing ? "Testing..." : "Test Speed"}
           </button>
-          <button onClick={analyzeSpeed} disabled={isAnalyzing || !hasProject} className="ui-button speed-retest-button rounded-xl">
+          <button onClick={analyzeSpeed} disabled={isAnalyzing || isPending || !hasProject} className="ui-button speed-retest-button rounded-xl">
             <RefreshCw className="h-4 w-4" /> Re-test
           </button>
         </div>
-        {(error || persistenceError) && <p className="mt-3 text-center text-xs font-semibold text-amber-300">{error || persistenceError}</p>}
-        <div className="speed-cache mt-2 text-center text-xs text-white/35">
-          <Clock className="mr-1 inline h-3 w-3" /> Cached 0h ago
-        </div>
+        {(error || run.error || persistenceError) && <p role="alert" className="mt-3 text-center text-xs font-semibold text-amber-600">{error || run.error || persistenceError}</p>}
         <div className="mt-2 flex justify-end">
           <button onClick={exportReport} className="ui-button speed-export-button">
             <Download className="h-3.5 w-3.5" /> Export Report
@@ -266,6 +290,15 @@ export default function SpeedOptimization() {
         </div>
       </div>
       </div>
+
+      <RunSchedule
+        lastRunAt={d.estimated ? "" : d.analyzedAt}
+        hasRun={Boolean(d.analyzedAt) && !d.estimated}
+        lastRunDetail={d.estimated ? "Live crawl only, no PageSpeed scores" : d.analyzedAt ? `${d.source === "scheduled" ? "automatic · " : ""}${d.url.replace(/^https?:\/\//, "")}` : ""}
+        schedule={watch ? describeSpeedSchedule(watch.settings) : project?.id ? null : "none"}
+        changeTo={watch && project?.id ? `/sync/${encodeURIComponent(project.id)}` : ""}
+        failure={d.lastFailure}
+      />
 
       {/* ─── Score Cards ─── */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -295,16 +328,25 @@ export default function SpeedOptimization() {
         <div className="flex items-center gap-2 mb-4">
           <Activity className="h-5 w-5 text-emerald-400" />
           <span className="font-display text-base font-bold">Core Web Vitals</span>
+          <span className="text-[11px] text-white/40">Measured on mobile</span>
+          <span className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-white/50">
+            {Object.values(STATUS_META).map((item) => (
+              <span key={item.label} className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                {item.label}
+              </span>
+            ))}
+          </span>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {d.cwv.slice(0, 4).map((v) => (
-            <CwvCard key={v.metric} {...v} />
+            <CwvCard key={v.metric} entry={v} estimated={d.estimated} />
           ))}
         </div>
         {d.cwv.length > 4 && (
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {d.cwv.slice(4).map((v) => (
-              <CwvCard key={v.metric} {...v} />
+              <CwvCard key={v.metric} entry={v} estimated={d.estimated} />
             ))}
           </div>
         )}
@@ -442,15 +484,16 @@ export default function SpeedOptimization() {
   );
 }
 
-function CwvCard({ metric, value, full, good }) {
+function CwvCard({ entry, estimated }) {
+  const status = STATUS_META[speedMetricStatus(entry, { estimated })] || UNMEASURED;
   return (
     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-white/50">{metric}</span>
-        <span className={`h-2.5 w-2.5 rounded-full ${good ? "bg-emerald-400" : "bg-amber-400"}`} />
+        <span className="text-xs font-bold text-white/50">{entry.metric}</span>
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: status.color }} role="img" aria-label={status.label} title={status.label} />
       </div>
-      <div className="mt-1 font-display text-xl font-bold">{value}</div>
-      <div className="text-[10px] text-white/30">{full}</div>
+      <div className="mt-1 font-display text-xl font-bold">{speedMetricDisplay(entry)}</div>
+      <div className="text-[10px] text-white/30">{entry.full}</div>
     </div>
   );
 }

@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
+import KeywordBucketGscView, { KeywordModuleLinks } from "./KeywordBucketGscView.jsx";
+import useKeywordBucketGsc from "../../hooks/useKeywordBucketGsc.js";
+import { isGscTab, tabCountText } from "../../lib/keywordBucketModel.js";
+
+const ENDPOINT = "/api/keywords/bucket";
+const TABS = [
+  { id: "ai", label: "AI Keywords" },
+  { id: "new", label: "New Keywords" },
+  { id: "low-hanging", label: "Low Hanging" },
+  { id: "lost", label: "Lost" },
+];
+
+const formatVolume = (value) => (Number(value) > 0 ? Number(value).toLocaleString() : "--");
+const formatCpc = (value) => (Number(value) > 0 ? `$${Number(value).toFixed(2)}` : "--");
+
+const COMPETITION_STYLE = {
+  LOW: "bg-emerald-500/10 text-emerald-300",
+  MEDIUM: "bg-amber-500/10 text-amber-300",
+  HIGH: "bg-red-500/10 text-red-300",
+};
+
+async function readJson(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.success === false) throw new Error(data.error || data.message || "Keyword bucket request failed.");
+  return data;
+}
+
+/**
+ * Dashboard Keyword Bucket: keywords generated with DeepSeek for the selected project's website,
+ * saved in MySQL per project. Loads the saved set on open, generates once automatically when the
+ * project has none, and can be regenerated manually.
+ */
+export default function KeywordBucket({ project }) {
+  const projectId = String(project?.id || project?.project_id || "");
+  const domain = String(project?.domain || project?.url || "");
+  const [bucket, setBucket] = useState(null);
+  const [status, setStatus] = useState("loading"); // loading | generating | ready | empty | error
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState("new"); // GSC keywords first: they need no AI credit
+  const currentProject = useRef("");
+  const bucketRef = useRef(null); // a failed regenerate keeps the previous list
+  currentProject.current = projectId;
+  bucketRef.current = bucket;
+
+  const generate = useCallback(async () => {
+    const forProject = projectId;
+    setStatus("generating");
+    setError("");
+    try {
+      const data = await readJson(
+        await fetch(ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: forProject, domain }),
+        })
+      );
+      if (currentProject.current !== forProject) return;
+      setBucket(data);
+      setStatus("ready");
+    } catch (err) {
+      if (currentProject.current !== forProject) return;
+      const message = err?.message || "Could not generate keywords.";
+      setError(
+        /insufficient balance|payment required/i.test(message)
+          ? "The AI provider account has no credit left, so AI keyword estimates can't be generated. Top up the provider balance and press Regenerate. GSC keywords also wait on DeepSeek to be judged relevant, so they stay hidden until it has credit."
+          : message
+      );
+      setStatus(bucketRef.current ? "ready" : "error");
+    }
+  }, [projectId, domain]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setBucket(null);
+      setStatus("empty");
+      return undefined;
+    }
+    let cancelled = false;
+    setBucket(null);
+    setError("");
+    setStatus("loading");
+    (async () => {
+      try {
+        const data = await readJson(await fetch(`${ENDPOINT}?project_id=${encodeURIComponent(projectId)}`));
+        if (cancelled) return;
+        if (data.found) {
+          setBucket(data);
+          setStatus("ready");
+        } else if (domain) {
+          generate(); // nothing saved for this project yet: fill it automatically, once (tab shows a spinner meanwhile)
+        } else {
+          setStatus("empty");
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setError(err?.message || "Could not load saved keywords.");
+        setStatus("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // generate is intentionally excluded: it changes with domain, and a domain edit must not re-trigger loading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+
+  const keywords = bucket?.keywords || [];
+  const busy = status === "loading" || status === "generating";
+
+  // New / Low Hanging / Lost come from the server-side keyword intelligence dataset (one dashboard request per project + range).
+  const gsc = useKeywordBucketGsc(projectId, tab);
+  const isAi = tab === "ai";
+  const isGsc = isGscTab(tab);
+  const gscData = gsc.dashboard.status === "ready" ? gsc.dashboard.data : null;
+  const countFor = (id) => (id === "ai" ? (busy && keywords.length === 0 ? "" : keywords.length) : tabCountText(gscData, id));
+  const aiLoading = busy && keywords.length === 0;
+  // GSC tabs: a spinner (not "--") while the dashboard request or the first sync is still running.
+  const gscLoading = gsc.dashboard.status === "loading" || gscData?.syncState === "syncing";
+
+  return (
+    <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-6 py-4">
+        <Hash className="h-5 w-5 text-brand-400" />
+        <h3 className="font-display text-sm font-bold">Keyword Bucket</h3>
+        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-white/50">{isAi && aiLoading ? <Loader2 className="inline h-3 w-3 animate-spin" aria-label="Loading" /> : countFor(tab)}</span>
+        {isAi && bucket?.generated_at && (
+          <span className="text-[11px] text-white/35">
+            Generated {new Date(bucket.generated_at).toLocaleString()}
+            {bucket.saved === false ? " · not saved" : ""} · AI estimates
+          </span>
+        )}
+        {isGsc && <span className="text-[11px] text-white/35">Search Console</span>}
+        {isAi && (
+          <button
+            type="button"
+            onClick={generate}
+            disabled={busy || !domain}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3.5 py-1.5 text-xs font-semibold text-brand-300 transition-all hover:bg-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {status === "generating" ? "Generating..." : keywords.length ? "Regenerate" : "Generate"}
+          </button>
+        )}
+      </div>
+
+      <KeywordModuleLinks gsc={gsc} tab={tab} hasProject={Boolean(projectId)} />
+
+      <div role="tablist" aria-label="Keyword bucket" className="kb-tabs">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className="kb-btn-tab"
+          >
+            {item.label}{" "}
+            <span className="kb-tab-count">
+              {(item.id === "ai" ? aiLoading : isGscTab(item.id) && gscLoading && countFor(item.id) === "--") ? <Loader2 className="inline h-3 w-3 animate-spin" aria-label="Loading AI keywords" /> : countFor(item.id)}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {isAi && error && (
+        <div className="border-b border-white/10 bg-red-500/[0.06] px-6 py-2.5 text-xs text-red-300">
+          {error}{" "}
+          {/not configured/i.test(error) && (
+            <Link to="/settings" className="font-semibold underline">
+              Open Settings
+            </Link>
+          )}
+        </div>
+      )}
+
+      {isAi && keywords.length > 0 && (
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
+              <tr>
+                <th className="px-6 py-2 font-semibold">Keyword</th>
+                <th className="px-3 py-2 text-right font-semibold">Est. volume</th>
+                <th className="px-3 py-2 text-right font-semibold">Est. CPC</th>
+                <th className="px-6 py-2 text-right font-semibold">Competition</th>
+              </tr>
+            </thead>
+            <tbody>
+              {keywords.map((item) => (
+                <tr key={item.keyword} className="border-t border-white/5">
+                  <td className="px-6 py-2 text-white/80">{item.keyword}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatVolume(item.search_volume)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatCpc(item.cpc)}</td>
+                  <td className="px-6 py-2 text-right">
+                    {item.competition ? (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${COMPETITION_STYLE[item.competition] || "bg-white/5 text-white/50"}`}>
+                        {item.competition}
+                      </span>
+                    ) : (
+                      <span className="text-white/30">--</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {isAi && keywords.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
+            {busy ? <Loader2 className="h-7 w-7 animate-spin text-white/30" /> : <FolderOpen className="h-7 w-7 text-white/20" />}
+          </div>
+          <p className="mt-4 text-sm font-medium text-white/50">
+            {status === "loading"
+              ? "Loading keywords..."
+              : status === "generating"
+                ? "Generating keywords for this project with AI..."
+                : domain
+                  ? "No AI keywords yet. Press Generate to create AI estimates."
+                  : "Select a project with a website to generate keywords"}
+          </p>
+        </div>
+      )}
+
+      {isGsc && <KeywordBucketGscView gsc={gsc} tab={tab} />}
+    </div>
+  );
+}

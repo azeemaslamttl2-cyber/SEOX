@@ -1,20 +1,24 @@
 import { NavLink } from "react-router-dom";
-import { Search, FileSearch, Wrench } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { filterNav, filterItems } from "../../lib/filterNav.js";
+import { Search, Sparkles, Wrench } from "lucide-react";
 
 const nav = [
   {
     section: "On-Page SEO",
     items: [
       { label: "On-Page Analyzer", to: "/on-page/analyzer", icon: Search },
+      { label: "AI Suggestions", to: "/on-page/ai-suggestions", icon: Sparkles },
     ],
   },
 ];
 
 export default function OnPageSecondaryNav() {
+  const { canRoute } = useAuth();
   return (
     <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block">
       <nav className="space-y-5">
-        {nav.map((section) => (
+        {filterNav(nav, canRoute).map((section) => (
           <div key={section.section}>
             <h4 className="flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">
               <Wrench className="h-3.5 w-3.5" />

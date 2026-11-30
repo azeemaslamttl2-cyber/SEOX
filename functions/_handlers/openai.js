@@ -1,8 +1,13 @@
 import { requireAuthenticatedUser } from "../_lib/request-auth.js";
+import { AiProviderError, callAi } from "../_lib/ai-client.js";
+import { aiNotConfiguredMessage, resolveAiCredentials } from "../_lib/ai-provider.js";
 
-// Unified AI API endpoint for Content Writer - supports OpenAI, OpenRouter, Claude, DeepSeek, and Gemini.
+// Unified AI API endpoint for Content Writer. Whatever `provider` / `apiKey` / `model` a browser sends, the request is
+// served by the single provider that is active in admin Settings > AI Integrations, using the server-side credentials:
+// there is no per-feature provider choice and no browser-supplied key. (The field names are kept so older clients that
+// still send them keep working; they are simply ignored.)
 
-export default async function handler(req, res) {
+export default async function handler(req, res, deps = {}) {
     // Set CORS headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -17,277 +22,56 @@ export default async function handler(req, res) {
     }
 
     try {
+        let authUser;
         try {
-            await requireAuthenticatedUser(req);
+            authUser = await (deps.requireAuthenticatedUser || requireAuthenticatedUser)(req);
         } catch (error) {
             return res.status(error?.status || 401).json({ error: error?.message || 'Unauthorized' });
         }
 
         const {
             prompt,
-            apiKey,
             model,
             systemPrompt,
             temperature = 0.7,
-            maxTokens = 4000,
-            provider = 'openai' // 'openai' | 'openrouter' | 'claude' | 'deepseek' | 'gemini'
+            maxTokens = 4000
         } = req.body;
 
         if (!prompt) {
             return res.status(400).json({ error: 'Prompt is required' });
         }
 
-        // Gemini and DeepSeek can use server-side keys, others require user-provided keys
-        if (provider !== 'gemini' && provider !== 'deepseek' && !apiKey) {
-            const providerLabel = provider === 'claude'
-                ? 'Claude'
-                : provider === 'openrouter'
-                    ? 'OpenRouter'
-                    : provider === 'deepseek'
-                        ? 'DeepSeek'
-                        : 'OpenAI';
-            return res.status(400).json({ error: `${providerLabel} API key is required. Please add it in Settings.` });
+        const creds = await (deps.resolveAiCredentials || resolveAiCredentials)({ id: authUser?.uid }, process.env);
+        if (!creds.apiKey) {
+            return res.status(500).json({ error: aiNotConfiguredMessage(creds.provider) });
         }
 
-        // Route to appropriate provider
-        if (provider === 'deepseek') {
-            const deepSeekKey = apiKey || process.env.DEEPSEEK_API_KEY;
-            if (!deepSeekKey) {
-                return res.status(500).json({ error: 'DeepSeek API key not configured on server' });
-            }
-
-            const messages = [];
-
-            if (systemPrompt) {
-                messages.push({ role: 'system', content: systemPrompt });
-            }
-
-            messages.push({ role: 'user', content: prompt });
-
-            const response = await fetch('https://api.deepseek.com/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${deepSeekKey}`
-                },
-                body: JSON.stringify({
-                    model: model || 'deepseek-chat',
-                    messages: messages,
-                    temperature: temperature,
-                    max_tokens: maxTokens
-                })
+        try {
+            const result = await callAi({
+                module: 'content-writer',
+                provider: creds.provider,
+                apiKey: creds.apiKey,
+                model: model || creds.model,
+                configuredModel: creds.model,
+                system: systemPrompt,
+                prompt,
+                temperature,
+                maxTokens,
+                timeoutMs: 120000,
+                fetchImpl: deps.fetchImpl || fetch,
             });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `DeepSeek API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-            const text = data.choices?.[0]?.message?.content || '';
-
             return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'deepseek'
+                text: result.text,
+                usage: result.usage,
+                model: result.model,
+                provider: result.provider,
+                stopReason: result.finishReason,
             });
-
-        } else if (provider === 'gemini') {
-            // Gemini API (Google) - uses server-side API key
-            const GEMINI_KEY = process.env.GEMINI_API_KEY;
-            if (!GEMINI_KEY) {
-                return res.status(500).json({ error: 'Gemini API key not configured on server' });
+        } catch (error) {
+            if (error instanceof AiProviderError) {
+                return res.status(error.status || (error.code === 'timeout' ? 504 : 502)).json({ error: error.message });
             }
-
-            const geminiModel = model || 'gemini-3-flash-preview';
-
-            const requestBody = {
-                contents: [
-                    {
-                        parts: [{ text: prompt }]
-                    }
-                ],
-                generationConfig: {
-                    temperature: temperature ?? 0.7,
-                    maxOutputTokens: maxTokens || 8192,
-                }
-            };
-
-            if (systemPrompt) {
-                requestBody.systemInstruction = { parts: [{ text: systemPrompt }] };
-            }
-
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 60000);
-
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${GEMINI_KEY}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(requestBody),
-                    signal: controller.signal
-                }
-            );
-            clearTimeout(timeoutId);
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `Gemini API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-            return res.status(200).json({
-                text,
-                usage: data.usageMetadata,
-                model: geminiModel,
-                provider: 'gemini'
-            });
-
-        } else if (provider === 'claude') {
-            // Claude (Anthropic) API
-            const messages = [{ role: 'user', content: prompt }];
-
-            const requestBody = {
-                model: model || 'claude-sonnet-4-20250514',
-                max_tokens: maxTokens || 8000,
-                messages: messages
-            };
-
-            if (systemPrompt) {
-                requestBody.system = systemPrompt;
-            }
-
-            if (temperature !== undefined) {
-                requestBody.temperature = temperature;
-            }
-
-            const response = await fetch('https://api.anthropic.com/v1/messages', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01'
-                },
-                body: JSON.stringify(requestBody)
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `Claude API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-
-            // Extract text from Claude's response format
-            let text = '';
-            if (data.content && Array.isArray(data.content)) {
-                text = data.content
-                    .filter(block => block.type === 'text')
-                    .map(block => block.text)
-                    .join('');
-            }
-
-            return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'claude',
-                stopReason: data.stop_reason
-            });
-
-        } else if (provider === 'openrouter') {
-            // OpenRouter API
-            const messages = [];
-
-            if (systemPrompt) {
-                messages.push({ role: 'system', content: systemPrompt });
-            }
-
-            messages.push({ role: 'user', content: prompt });
-
-            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${apiKey}`,
-                    'HTTP-Referer': req.headers.origin || 'https://www.seox.com',
-                    'X-Title': 'SEOX Content Writer'
-                },
-                body: JSON.stringify({
-                    model: model || 'openai/gpt-4o-mini',
-                    messages: messages,
-                    temperature: temperature,
-                    max_tokens: maxTokens
-                })
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || errorData.message || `OpenRouter API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-            const text = data.choices?.[0]?.message?.content || '';
-
-            return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'openrouter'
-            });
-
-        } else {
-            // OpenAI API (default)
-            const messages = [];
-
-            if (systemPrompt) {
-                messages.push({ role: 'system', content: systemPrompt });
-            }
-
-            messages.push({ role: 'user', content: prompt });
-
-            const response = await fetch('https://api.openai.com/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${apiKey}`
-                },
-                body: JSON.stringify({
-                    model: model || 'gpt-4o',
-                    messages: messages,
-                    temperature: temperature,
-                    max_completion_tokens: maxTokens
-                })
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                return res.status(response.status).json({
-                    error: errorData.error?.message || `OpenAI API error: ${response.status}`
-                });
-            }
-
-            const data = await response.json();
-            const text = data.choices?.[0]?.message?.content || '';
-
-            return res.status(200).json({
-                text,
-                usage: data.usage,
-                model: data.model,
-                provider: 'openai'
-            });
+            throw error;
         }
 
     } catch (error) {

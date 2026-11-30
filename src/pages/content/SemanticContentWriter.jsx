@@ -1,8 +1,20 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
+import { useActiveAi } from '../../lib/useActiveAi.js';
+import { readAiError } from '../../lib/aiRequest.js';
+import { articlePlainText, canFinishArticle, deriveTitleFromContent, titleForFinish } from '../../lib/articleTitle.js';
+import { localKeywordScore } from '../../lib/articleScore.js';
+import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
+import {
+    applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
+} from '../../lib/writerNlp.js';
+import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
+import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
+import { competitorBenchmarks, gaugeValue, resolveStudioLink } from '../../lib/studioScoreExplain.js';
+import StudioPublishPanel from '../../components/studio/StudioPublishPanel.jsx';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, X, Trash2, ExternalLink, List, Target, Hash, Brain, Type, Zap, Star, SkipForward,
@@ -107,9 +119,27 @@ const ContentWriter = () => {
     const DATABASE_SAVE_DELAY = 3000;
 
     const { user } = useAuth();
+    // The one AI provider chosen in Settings > AI Integrations; this screen only names it and never selects one.
+    const activeAi = useActiveAi();
+    // The last AI request that the provider refused (no credit, bad key, rate limit...). Shown as an alert instead of
+    // leaving the button looking dead; cleared by the next AI request that succeeds.
+    const [aiError, setAiError] = useState(null);
+    // What really happened to the last save of this article (idle | saving | saved | error). The footer used to claim
+    // "Auto-saved" unconditionally, which hid a failed save.
+    const [saveStatus, setSaveStatus] = useState({ state: 'idle' });
+    const aiFetch = async (url, init) => {
+        const response = await fetch(url, init);
+        const message = await readAiError(response);
+        setAiError(message ? { message } : null);
+        return response;
+    };
     const userId = user?.uid || user?.id;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
+    // Captured on first render: loadArticle() later rewrites the URL without these params.
+    const studioLinkRef = useRef({ articleId: searchParams.get('studioArticle'), projectId: searchParams.get('project') });
+    // ?review=1 (Studio "Review & Post"): walk through the pre-filled steps from step 1 instead of opening on the last one.
+    const reviewStartRef = useRef(searchParams.get('review') === '1');
     const databaseSaveTimerRef = useRef(null);
     const articleStateSaveTimerRef = useRef(null);
     const articlesLoadedRef = useRef(false);
@@ -232,9 +262,42 @@ const ContentWriter = () => {
     const [grammarResults, setGrammarResults] = useState(() => loadFromStorage('grammarResults', null));
 
     // Global Selected Project URL & DeepSeek Competitor Discovery
-    const { projectUrl, projectDomain } = useSelectedProjectDomain();
+    const { projectUrl, projectDomain, project: selectedProject } = useSelectedProjectDomain();
     const [isDiscoveringCompetitors, setIsDiscoveringCompetitors] = useState(false);
     const [competitorDiscoveryStatus, setCompetitorDiscoveryStatus] = useState(null);
+
+    // Studio score explainer: only for articles that came from the AI Content Studio (editor id "studio_<articleId>").
+    const { articleId: studioArticleId, projectId: studioProjectId } = resolveStudioLink({
+        ref: studioLinkRef.current,
+        currentArticleId,
+        paramArticle: searchParams.get('article'),
+        selectedProjectId: selectedProject?.id || selectedProject?.project_id || null,
+    });
+    const [studioDetail, setStudioDetail] = useState(null);
+    const [studioDetailError, setStudioDetailError] = useState('');
+    const [studioDetailLoading, setStudioDetailLoading] = useState(false);
+    const [scoreDrawerOpen, setScoreDrawerOpen] = useState(false);
+    const loadStudioDetail = useCallback(async (signal) => {
+        if (!studioArticleId || !studioProjectId) return null;
+        setStudioDetailLoading(true);
+        try {
+            const detail = await fetchStudioArticle(studioProjectId, studioArticleId, { signal });
+            setStudioDetail(detail);
+            setStudioDetailError('');
+            return detail;
+        } catch (e) {
+            if (e?.name !== 'AbortError') setStudioDetailError(e?.message || 'Could not load the stored score.');
+            return null;
+        } finally {
+            setStudioDetailLoading(false);
+        }
+    }, [studioArticleId, studioProjectId]);
+    useEffect(() => {
+        if (!studioArticleId || !studioProjectId) return undefined;
+        const ctrl = new AbortController();
+        loadStudioDetail(ctrl.signal);
+        return () => ctrl.abort();
+    }, [studioArticleId, studioProjectId, loadStudioDetail]);
     const lastDiscoveredUrlRef = useRef(null);
 
     // Fetch competitors from DeepSeek based on primary project URL
@@ -277,7 +340,7 @@ Return ONLY a valid JSON object with this exact structure:
 Do not return explanations, descriptions, social media profiles, directories, or search engines.
 Return a clean structured JSON list of competitor URLs starting with https://.`;
 
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -412,9 +475,17 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (!userId || !articleId) return;
         if (articleStateSaveTimerRef.current) clearTimeout(articleStateSaveTimerRef.current);
         articleStateSaveTimerRef.current = setTimeout(async () => {
+            setSaveStatus({ state: 'saving' });
             try {
                 await updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: stateData });
-            } catch (e) { console.error('Error saving article state to local database:', e); }
+                setSaveStatus({ state: 'saved', at: new Date() });
+                // Opened from AI Content Studio: hand the saved edit back (fire-and-forget, errors swallowed).
+                const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
+                if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
+            } catch (e) {
+                console.error('Error saving article state to local database:', e);
+                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
+            }
         }, DATABASE_SAVE_DELAY);
     }, [userId]);
 
@@ -505,7 +576,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
 
             if (state) {
-                setCurrentStep(state.currentStep || 1);
+                setCurrentStep(reviewStartRef.current ? 1 : (state.currentStep || 1));
                 setMainKeyword(state.mainKeyword || '');
                 setCompetitors(state.competitors || ['']);
                 setExtractedOutlines(state.extractedOutlines || {});
@@ -534,16 +605,27 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     };
 
     // Save per-article state (called on article switch or periodically)
+    const collectArticleState = (overrides = {}) => ({
+        currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
+        competitorContent, keywordData,
+        excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
+        selectedRules, aiInstructions, articleTitle, content, contentScore,
+        autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
+        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts,
+        ...overrides
+    });
+
+    // Saves the editor text to the server right now (instead of after the 3s debounce) so a score recalculation
+    // scores exactly what is on screen.
+    const flushStudioEditorSave = async () => {
+        if (!currentArticleId) return;
+        if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
+        await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: collectArticleState() });
+    };
+
     const saveArticleState = (articleId) => {
         if (!articleId) return;
-        const stateToSave = {
-            currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
-            competitorContent, keywordData,
-            excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
-            selectedRules, aiInstructions, articleTitle, content, contentScore,
-            autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
-            grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts
-        };
+        const stateToSave = collectArticleState();
         try { sessionStorage.setItem(`contentWriter_${articleId}`, JSON.stringify(stateToSave)); } catch (e) { }
         saveArticleStateToDatabase(articleId, stateToSave);
     };
@@ -552,6 +634,22 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     useEffect(() => {
         if (currentArticleId) saveArticleState(currentArticleId);
     }, [currentStep, mainKeyword, competitors, combinedOutline, competitorContent, content, articleTitle, headingWordCounts, masterPrompt]);
+
+    // Prefill sensible per-heading word targets when the Word Count step opens with none set
+    // (H1 = 0/skipped, H2 = 300, deeper = 200). Existing user values are never overwritten.
+    useEffect(() => {
+        if (!showWordCount || !Array.isArray(combinedOutline) || combinedOutline.length === 0) return;
+        setHeadingWordCounts((prev) => {
+            const hasAny = Object.values(prev || {}).some((v) => Number.parseInt(v, 10) > 0);
+            if (hasAny) return prev;
+            const next = {};
+            combinedOutline.forEach((h, idx) => {
+                if (h.level <= 1) return;
+                next[idx] = h.level === 2 ? 300 : 200;
+            });
+            return next;
+        });
+    }, [showWordCount, combinedOutline]);
 
     useEffect(() => {
         setManualCompetitorContent('');
@@ -593,6 +691,31 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Go back to articles dashboard
     const goToLanding = () => {
         if (currentArticleId) saveArticleState(currentArticleId);
+        navigate('/content/semantic-writer');
+    };
+
+    // Finish Article. Works for a generated article AND one written outside the app and pasted in (for example from the
+    // Mega Prompt while the AI provider is unavailable): the title falls back to the article's own first heading.
+    // The article is saved immediately and we only leave the page once that succeeded, so a failed save never loses text.
+    const finishArticle = async () => {
+        const title = titleForFinish({ articleTitle, content, mainKeyword });
+        if (!title) return;
+        if (!articleTitle.trim()) setArticleTitle(title);
+        if (currentArticleId) {
+            if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
+            const finalState = collectArticleState({ articleTitle: title });
+            setSaveStatus({ state: 'saving' });
+            try {
+                await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: finalState });
+                setSaveStatus({ state: 'saved', at: new Date() });
+            } catch (e) {
+                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
+                return; // stay here: the article is still on screen and nothing has been lost
+            }
+            try { sessionStorage.setItem(`contentWriter_${currentArticleId}`, JSON.stringify(finalState)); } catch (e) { /* storage unavailable */ }
+            const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
+            if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
+        }
         navigate('/content/semantic-writer');
     };
 
@@ -1824,7 +1947,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 return `--- Source ${i + 1}: ${o.url} ---\n${headingsList}`;
             }).join('\n\n');
 
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2220,10 +2343,14 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 body: JSON.stringify({ url: targetUrl, returnHtml: true })
             });
 
-            if (!response.ok) throw new Error('Failed to fetch URL');
+            if (!response.ok) throw new Error(`Server returned HTTP ${response.status}`);
 
             const data = await response.json();
             const html = data.html || '';
+            if (!html.trim()) {
+                // The API answers 200 with success:false when the site itself could not be read.
+                throw new Error(data.error ? `The site could not be read (${data.error})` : 'The site returned no content');
+            }
 
             // Parse HTML and extract article content
             const parser = new DOMParser();
@@ -2327,7 +2454,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
         } catch (e) {
             console.error('Content extraction error:', e);
-            alert('Failed to extract content from URL. Please try pasting the content manually.');
+            alert(`Failed to extract content from URL${e?.message ? ` (${e.message})` : ''}. Please try pasting the content manually.`);
         }
 
         setIsExtractingContent(false);
@@ -2549,47 +2676,110 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Step 4: Keyword Research - Full Implementation
     const [isLoadingKeywords, setIsLoadingKeywords] = useState({});
 
-    // Extract entities from competitor content (improved prompt)
+    // ───────────────────────────── Real NLP research (spaCy + NLTK + Hugging Face) ─────────────────────────────
+    // One server-side extraction over the competitor pages fills Entities, N-Grams, NLP Keywords, Skip-Grams and the
+    // auto-suggest candidates together. Results are stored per article and flow through the same lists, exclusions and
+    // Mega Prompt as before. The AI provider is not involved in extraction; it only writes the article.
+    const nlpProjectId = selectedProject?.id || selectedProject?.project_id || null;
+    const nlpSources = useMemo(
+        () => splitCompetitorSources({ competitorContent, manualCompetitorContent, outlines: extractedOutlines }),
+        [competitorContent, manualCompetitorContent, extractedOutlines]
+    );
+    const nlpCurrentFingerprint = useMemo(() => nlpFingerprint(mainKeyword, nlpSources), [mainKeyword, nlpSources]);
+    const [nlp, setNlp] = useState({ status: 'idle', results: null, progress: null, error: null, version: null, completedAt: null, fingerprint: null });
+    const [aiFallback, setAiFallback] = useState({});
+    const nlpRunRef = useRef(null);
+    const nlpStale = ['completed', 'partial'].includes(nlp.status) && Boolean(nlp.fingerprint) && nlp.fingerprint !== nlpCurrentFingerprint;
+
+    const applyNlpState = (state, fp) => setNlp({
+        status: state.status, results: state.results || null, progress: state.progress || null, error: state.error || null,
+        version: state.version || null, completedAt: state.completedAt || null, fingerprint: fp,
+    });
+    const fingerprintKey = (articleId) => `nlpFingerprint:${articleId}`;
+
+    // Reopening an article shows its last stored extraction (and resumes one that was still running).
+    useEffect(() => {
+        if (!nlpProjectId || !currentArticleId) return undefined;
+        let cancelled = false;
+        (async () => {
+            try {
+                let state = await fetchNlpResults({ projectId: nlpProjectId, articleId: currentArticleId });
+                if (cancelled || state.status === 'not_started') return;
+                let fp = null;
+                try { fp = localStorage.getItem(fingerprintKey(currentArticleId)); } catch { /* storage unavailable */ }
+                applyNlpState(state, fp);
+                if (state.status === 'processing') {
+                    state = await waitForNlp({ projectId: nlpProjectId, articleId: currentArticleId, onUpdate: (s) => !cancelled && applyNlpState(s, fp) });
+                    if (!cancelled) applyNlpState(state, fp);
+                }
+            } catch { /* no stored extraction yet, or offline: the step simply shows "Not started" */ }
+        })();
+        return () => { cancelled = true; };
+    }, [nlpProjectId, currentArticleId]);
+
+    const runNlp = (force = false) => {
+        if (nlpRunRef.current) return nlpRunRef.current;
+        const run = (async () => {
+            const keyword = (mainKeyword || '').trim();
+            const fail = (message) => { setNlp((p) => ({ ...p, status: 'failed', error: message })); return null; };
+            if (!nlpProjectId) return fail('Select a project first: the NLP research is stored per project.');
+            if (!keyword) return fail('Enter the main keyword first.');
+            if (!nlpSources.length) return fail('There is no competitor content to analyse yet. Extract or paste competitor content first.');
+            const articleId = currentArticleId || `article_${Date.now()}`;
+            if (!currentArticleId) setCurrentArticleId(articleId);
+            const fp = nlpFingerprint(keyword, nlpSources);
+            try {
+                setNlp((p) => ({ ...p, status: 'processing', error: null, progress: { done: 0, total: nlpSources.length } }));
+                await startNlpExtraction({ projectId: nlpProjectId, articleId, keyword, sources: nlpSources, force });
+                try { localStorage.setItem(fingerprintKey(articleId), fp); } catch { /* storage unavailable */ }
+                const final = await waitForNlp({ projectId: nlpProjectId, articleId, onUpdate: (s) => setNlp((p) => ({ ...p, status: s.status, progress: s.progress || p.progress })) });
+                applyNlpState(final, fp);
+                if (final.results) {
+                    const lists = keywordDataFromResults(final.results);
+                    setKeywordData((prev) => ({ ...prev, ...lists }));
+                    setAiFallback({});
+                }
+                return final.results || null;
+            } catch (error) {
+                return fail(error?.message || 'The NLP analysis failed.');
+            }
+        })();
+        nlpRunRef.current = run;
+        run.finally(() => { nlpRunRef.current = null; });
+        return run;
+    };
+
+    const nlpBlockedReason = !nlpProjectId ? 'Select a project first.' : !mainKeyword?.trim() ? 'Enter the main keyword first.'
+        : !nlpSources.length ? 'Extract or paste competitor content first (Competitor Content step).' : null;
+
+    const renderNlpPanel = (kind) => (
+        <NlpResearchPanel
+            kind={kind}
+            nlp={{ ...nlp, stale: nlpStale }}
+            canRun={!nlpBlockedReason}
+            blockedReason={nlpBlockedReason}
+            onRun={runNlp}
+            isExcluded={(category, item) => excludedItems[category]?.has(item)}
+            onToggleExclude={toggleExclusion}
+            checked={checkedKeywords}
+            onToggleChecked={(kw) => toggleKeywordCheck(kw)}
+            onBulk={(panelKind, items, on) => {
+                if (panelKind === 'suggestions') {
+                    setCheckedKeywords((prev) => applyBulk(prev, items, on, 'select'));
+                    return;
+                }
+                const category = { entities: 'competitorEntities', ngrams: 'competitorNgrams', keywords: 'nlpKeywords', skipGrams: 'skipGrams' }[panelKind];
+                if (category) setExcludedItems((prev) => ({ ...prev, [category]: applyBulk(prev[category], items, on, 'exclude') }));
+            }}
+            notice={aiFallback[kind] && !nlp.results ? 'These were generated by AI from the topic alone, because there was no competitor content to analyse. They are not NLP-extracted. Add competitor content and run the NLP analysis for real extraction.' : null}
+        />
+    );
+
+    // Extract entities from competitor content: spaCy NER + Hugging Face token classification (server-side NLP).
     const fetchCompetitorEntities = async () => {
-        if (!competitorContent && Object.keys(extractedOutlines).length === 0) return;
+        if (!nlpSources.length) return;
         setIsLoadingKeywords(prev => ({ ...prev, entities: true }));
-        try {
-            // Use actual competitor content if available, fallback to outlines
-            const textToAnalyze = competitorContent ||
-                Object.values(extractedOutlines).map(o => o.headings.map(h => h.text).join(' ')).join(' ');
-
-            const response = await fetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `You are an expert NLP entity extractor. Extract ALL named entities from the following content. Be comprehensive and thorough.
-
-Categories to extract:
-- People (names, titles, experts)
-- Organizations (companies, brands, institutions)
-- Places (locations, countries, cities)
-- Products (tools, software, items)
-- Concepts (technical terms, methodologies, theories)
-- Events (conferences, releases, milestones)
-
-Content to analyze:
-"""
-${textToAnalyze.slice(0, 8000)}
-"""
-
-Return JSON: {"entities": ["entity1", "entity2", ...]}
-Extract at least 30-50 entities if the content supports it.`,
-                    responseMimeType: 'application/json'
-                })
-            });
-            const data = await response.json();
-            const parsed = JSON.parse(data.text);
-            // Deduplicate entities case-insensitively
-            const uniqueEntities = [...new Map(
-                (parsed.entities || []).map(e => [e.toLowerCase().trim(), e])
-            ).values()];
-            setKeywordData(prev => ({ ...prev, competitorEntities: uniqueEntities }));
-        } catch (e) { console.error(e); }
+        await runNlp(false);
         setIsLoadingKeywords(prev => ({ ...prev, entities: false }));
     };
 
@@ -2598,7 +2788,7 @@ Extract at least 30-50 entities if the content supports it.`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiEntities: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2623,38 +2813,11 @@ Return JSON: {"entities": ["entity1", "entity2", ...]}`,
         setIsLoadingKeywords(prev => ({ ...prev, aiEntities: false }));
     };
 
-    // Extract N-Grams from competitor content (3-4 word phrases)
+    // Extract n-grams from the competitor content with NLTK (server-side NLP): real counts and page coverage.
     const fetchCompetitorNgrams = async () => {
-        if (!competitorContent && Object.keys(extractedOutlines).length === 0) return;
+        if (!nlpSources.length) return;
         setIsLoadingKeywords(prev => ({ ...prev, competitorNgrams: true }));
-        try {
-            const textToAnalyze = competitorContent ||
-                Object.values(extractedOutlines).map(o => o.headings.map(h => h.text).join(' ')).join(' ');
-
-            const response = await fetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `Extract meaningful 3-4 word phrases (n-grams) from the following content. These should be actual phrases used in the content, not generated.
-
-Content:
-"""
-${textToAnalyze.slice(0, 8000)}
-"""
-
-Extract 30-50 meaningful phrases that:
-- Are 3-4 words long
-- Represent key concepts or ideas
-- Would be useful for SEO optimization
-
-Return JSON: {"ngrams": ["phrase 1", "phrase 2", ...]}`,
-                    responseMimeType: 'application/json'
-                })
-            });
-            const data = await response.json();
-            const parsed = JSON.parse(data.text);
-            setKeywordData(prev => ({ ...prev, competitorNgrams: parsed.ngrams || [] }));
-        } catch (e) { console.error(e); }
+        await runNlp(false);
         setIsLoadingKeywords(prev => ({ ...prev, competitorNgrams: false }));
     };
 
@@ -2663,7 +2826,7 @@ Return JSON: {"ngrams": ["phrase 1", "phrase 2", ...]}`,
         if (keywordData.competitorNgrams.length === 0) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiPickedNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2694,7 +2857,7 @@ Return JSON: {"picked": ["phrase 1", "phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, aiGeneratedNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2722,7 +2885,7 @@ Return JSON: {"ngrams": ["phrase 1", "phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, uniqueNgrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2755,7 +2918,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, ngrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2771,11 +2934,12 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
     };
 
 
-    const fetchNLPKeywords = async () => {
+    // Used only when there is no competitor text at all (labelled in the step as AI-generated, not NLP-extracted).
+    const fetchNLPKeywordsAi = async () => {
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2790,11 +2954,12 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: false }));
     };
 
-    const fetchSkipGrams = async () => {
+    // Used only when there is no competitor text at all (labelled in the step as AI-generated, not NLP-extracted).
+    const fetchSkipGramsAi = async () => {
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, skipGrams: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2816,11 +2981,35 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsLoadingKeywords(prev => ({ ...prev, skipGrams: false }));
     };
 
+    // NLP keywords: spaCy noun phrases + lemmas with POS, ranked by competitor coverage (server-side NLP).
+    const fetchNLPKeywords = async () => {
+        if (!mainKeyword) return;
+        if (!nlpSources.length) {
+            setAiFallback((prev) => ({ ...prev, keywords: true }));
+            return fetchNLPKeywordsAi();
+        }
+        setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: true }));
+        await runNlp(false);
+        setIsLoadingKeywords(prev => ({ ...prev, nlpKeywords: false }));
+    };
+
+    // Skip-grams: NLTK skip-gram counts over the competitor pages (server-side NLP).
+    const fetchSkipGrams = async () => {
+        if (!mainKeyword) return;
+        if (!nlpSources.length) {
+            setAiFallback((prev) => ({ ...prev, skipGrams: true }));
+            return fetchSkipGramsAi();
+        }
+        setIsLoadingKeywords(prev => ({ ...prev, skipGrams: true }));
+        await runNlp(false);
+        setIsLoadingKeywords(prev => ({ ...prev, skipGrams: false }));
+    };
+
     const fetchGrammarElements = async () => {
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, grammar: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2839,7 +3028,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         if (!mainKeyword) return;
         setIsLoadingKeywords(prev => ({ ...prev, autoSuggest: true }));
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2902,6 +3091,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         Generate AI Entities
                     </button>
                 </div>
+
+                {renderNlpPanel('entities')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click an entity to exclude it from the mega prompt
@@ -3037,6 +3228,8 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         Unique N-Grams
                     </button>
                 </div>
+
+                {renderNlpPanel('ngrams')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click an n-gram to exclude it from the mega prompt
@@ -3208,8 +3401,10 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     className="w-full py-4 bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.nlpKeywords ? <Loader2 className="w-5 h-5 animate-spin" /> : <Brain className="w-5 h-5" />}
-                    Generate NLP Keywords
+                    Extract NLP Keywords (spaCy + NLTK)
                 </button>
+
+                {renderNlpPanel('keywords')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click a keyword to exclude it • <Check className="w-3 h-3 text-emerald-600" /> All included by default
@@ -3271,8 +3466,10 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     className="w-full py-4 bg-gradient-to-r from-rose-600 to-amber-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.skipGrams ? <Loader2 className="w-5 h-5 animate-spin" /> : <Type className="w-5 h-5" />}
-                    Generate Skip-Gram Words
+                    Extract Skip-Gram Words (NLTK)
                 </button>
+
+                {renderNlpPanel('skipGrams')}
 
                 <p className="text-xs text-white/50 flex items-center gap-1">
                     <X className="w-3 h-3" /> Click a word pair to exclude it • <Check className="w-3 h-3 text-rose-600" /> All included by default
@@ -3368,15 +3565,39 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setAutoSuggestProgress(100);
     };
 
+    // Auto-run the A-Z suggestions the first time the Auto-Suggest step opens for a keyword
+    // (once per keyword; the button still regenerates on demand).
+    const autoSuggestAutoRunRef = useRef('');
+    useEffect(() => {
+        const kw = (mainKeyword || '').trim();
+        if (currentStep !== 8 || showWordCount || !kw || isAutoSuggestLoading) return;
+        if (Object.keys(autoSuggestKeywords || {}).length > 0) { autoSuggestAutoRunRef.current = kw; return; }
+        if (autoSuggestAutoRunRef.current === kw) return;
+        autoSuggestAutoRunRef.current = kw;
+        generateAutoSuggestKeywords();
+    }, [currentStep, showWordCount, mainKeyword, autoSuggestKeywords, isAutoSuggestLoading]);
+
     // Get all keywords as flat list
     const allAutoSuggestKeywords = Object.values(autoSuggestKeywords).flat().filter((kw, i, arr) => arr.indexOf(kw) === i).sort();
+
+    // Generation is what normally sets the score, so an article written outside the app and pasted in would stay at 0.
+    // Score it once, the same way generation does, as soon as it has enough text. Articles that already have a score (and
+    // Studio articles, which keep the Studio engine's own score) are left alone.
+    useEffect(() => {
+        if (studioArticleId || contentScore > 0) return undefined;
+        const timer = setTimeout(() => {
+            const score = localKeywordScore(articlePlainText(content), allAutoSuggestKeywords);
+            if (score > 0) setContentScore(score);
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [content, contentScore, studioArticleId]);
 
     // AI Pick relevant keywords
     const pickAIKeywords = async () => {
         if (allAutoSuggestKeywords.length === 0) return;
         setIsAutoSuggestLoading(true);
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -3490,7 +3711,34 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             </div>
                         </div>
                     )}
+
+                    {/* Bulk selection for every keyword in the list above (the AI and the Mega Prompt use the selected ones) */}
+                    {allAutoSuggestKeywords.length > 0 && (
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-gray-100 pt-4">
+                            <button
+                                type="button"
+                                onClick={() => setCheckedKeywords(new Set(allAutoSuggestKeywords))}
+                                disabled={checkedKeywords.size >= allAutoSuggestKeywords.length && allAutoSuggestKeywords.every((kw) => checkedKeywords.has(kw))}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <Check className="h-3.5 w-3.5" />
+                                Select all {allAutoSuggestKeywords.length} keywords
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setCheckedKeywords(new Set())}
+                                disabled={checkedKeywords.size === 0}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                                Clear selection
+                            </button>
+                        </div>
+                    )}
                 </div>
+
+                {/* Suggestions derived from the competitor content by NLP (live Google suggestions are merged in by the server) */}
+                {renderNlpPanel('suggestions')}
 
                 {/* AI Features Section */}
                 {allAutoSuggestKeywords.length > 0 && (
@@ -3724,7 +3972,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsGrammarLoading(true);
         setGrammarResults(null);
         try {
-            const response = await fetch('/api/connect-deepseek', {
+            const response = await aiFetch('/api/connect-deepseek', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -4753,75 +5001,19 @@ BEGIN WRITING THE ARTICLE NOW:`;
             const prompt = masterPrompt || buildMegaPrompt();
             setMegaPrompt(prompt); // Store for reference
 
-            // Try OpenAI first, then OpenRouter, then Claude, then fallback to DeepSeek Chat.
-            const openaiKey = '';
-            const openrouterKey = '';
-            const claudeKey = '';
+            // One request: the server answers it with the AI provider that is active in Settings > AI Integrations.
             let generatedText = '';
-
-            if (openaiKey) {
-                // Priority 1: OpenAI
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: openaiKey,
-                        model: 'gpt-4o',
-                        temperature: 0.7,
-                        maxTokens: 8000
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else if (openrouterKey) {
-                // Priority 2: OpenRouter
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: openrouterKey,
-                        model: 'openai/gpt-4o-mini',
-                        temperature: 0.7,
-                        maxTokens: 8000,
-                        provider: 'openrouter'
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else if (claudeKey) {
-                // Priority 3: Claude (Anthropic) - uses unified /api/openai endpoint
-                const response = await fetch('/api/openai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        apiKey: claudeKey,
-                        model: 'claude-sonnet-4-20250514',
-                        temperature: 0.7,
-                        maxTokens: 8000,
-                        provider: 'claude'
-                    })
-                });
-                const data = await response.json();
-                if (data.error) throw new Error(data.error);
-                generatedText = data.text || '';
-            } else {
-                // Priority 4: DeepSeek Chat (server-based fallback)
-                const response = await fetch('/api/connect-deepseek', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: prompt,
-                        temperature: 0.7
-                    })
-                });
-                const data = await response.json();
-                generatedText = data.text || '';
-            }
+            const response = await aiFetch('/api/connect-deepseek', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    temperature: 0.7
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || data.error) throw new Error(data.error || `AI request failed (${response.status})`);
+            generatedText = data.text || '';
 
             // Convert markdown to HTML and set content
             const htmlContent = markdownToHtml(generatedText);
@@ -4836,7 +5028,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             const keywordUsage = allAutoSuggestKeywords.slice(0, 20).filter(kw =>
                 contentLower.includes(kw.toLowerCase())
             ).length;
-            setContentScore(Math.min(95, 60 + (keywordUsage * 2)));
+            if (!studioArticleId) setContentScore(Math.min(95, 60 + (keywordUsage * 2))); // Studio articles keep the Studio engine score
 
         } catch (e) {
             console.error(e);
@@ -4897,10 +5089,27 @@ BEGIN WRITING THE ARTICLE NOW:`;
         const setTermFilter = setStep12TermFilter;
 
         // Calculate content metrics
-        const wordCount = content.split(/\s+/).filter(w => w).length;
-        const headingCount = (content.match(/^#{1, 6}\s/gm) || []).length;
-        const paragraphCount = content.split(/\n\n+/).filter(p => p.trim()).length;
-        const imageCount = (content.match(/!\[.*?\]\(.*?\)/g) || []).length;
+        // Content is HTML from the editor; fall back to Markdown rules for plain-markdown content.
+        const { wordCount, headingCount, paragraphCount, imageCount } = (() => {
+            const raw = content || '';
+            if (/<\/?[a-z][\s\S]*?>/i.test(raw) && typeof document !== 'undefined') {
+                const doc = document.createElement('div');
+                // Pad block boundaries with a space so textContent doesn't glue words across </p><p>, </li><li>, </td><td>.
+                doc.innerHTML = raw.replace(/<\/?(p|h[1-6]|li|ul|ol|div|br|table|thead|tbody|tr|td|th|blockquote)\b[^>]*>/gi, ' $& ');
+                return {
+                    wordCount: countWords(doc.textContent || ''),
+                    headingCount: doc.querySelectorAll('h1,h2,h3,h4,h5,h6').length,
+                    paragraphCount: Array.from(doc.querySelectorAll('p')).filter(p => (p.textContent || '').trim()).length,
+                    imageCount: doc.querySelectorAll('img').length,
+                };
+            }
+            return {
+                wordCount: countWords(raw),
+                headingCount: (raw.match(/^#{1,6}\s/gm) || []).length,
+                paragraphCount: raw.split(/\n\n+/).filter(p => p.trim() && !/^#{1,6}\s/.test(p.trim())).length,
+                imageCount: (raw.match(/!\[.*?\]\(.*?\)/g) || []).length,
+            };
+        })();
 
         // Calculate keyword usage in content
         const getKeywordUsage = (keyword) => {
@@ -5097,8 +5306,11 @@ BEGIN WRITING THE ARTICLE NOW:`;
         };
 
         // Calculate score color
-        const scoreColor = contentScore >= 80 ? '#22c55e' : contentScore >= 60 ? '#f59e0b' : '#ef4444';
-        const scoreProgress = (contentScore / 100) * 283; // Circumference of circle
+        // Studio articles show the stored Studio score ("—" until one exists); other sessions keep the local score.
+        const gaugeScore = gaugeValue({ isStudio: !!studioArticleId, stored: studioDetail?.quality?.score, local: contentScore });
+        const gaugeNumber = gaugeScore ?? 0;
+        const scoreColor = gaugeScore == null ? '#64748b' : gaugeNumber >= 80 ? '#22c55e' : gaugeNumber >= 60 ? '#f59e0b' : '#ef4444';
+        const scoreProgress = (gaugeNumber / 100) * 283; // Circumference of circle
 
         return (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -5275,7 +5487,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                         {/* Feedback banner */}
                         <div className="flex items-center gap-2 px-4 py-2.5 bg-brand-500/10 text-brand-300 text-xs border-b border-brand-500/20">
                             <AlertCircle className="w-4 h-4 text-brand-400 flex-shrink-0" />
-                            <span>AI will generate SEO-optimized content using all your collected data. Click "View Prompt" to see what's being sent.</span>
+                            <span>AI will generate SEO-optimized content using all your collected data. Click "View Prompt" to see what's being sent. If AI is unavailable, copy that prompt, write the article anywhere and paste it below: it saves automatically and you can still Finish Article.</span>
                         </div>
 
                         {/* Article Title */}
@@ -5284,7 +5496,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 type="text"
                                 value={articleTitle}
                                 onChange={(e) => setArticleTitle(e.target.value)}
-                                placeholder="Article Title..."
+                                placeholder="Article Title... (taken from your first heading if left empty)"
                                 className="scw-title-input"
                             />
                         </div>
@@ -5298,7 +5510,14 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 isUserInputRef.current = true;
                                 setContent(e.currentTarget.innerHTML);
                             }}
-                            onBlur={saveSelection}
+                            onBlur={(e) => {
+                                saveSelection(e);
+                                // A pasted article has no AI-set title: take it from the article's own first heading (text is not changed).
+                                if (!articleTitle.trim()) {
+                                    const derived = deriveTitleFromContent(content);
+                                    if (derived) setArticleTitle(derived);
+                                }
+                            }}
                             onSelect={saveSelection}
                             onMouseUp={saveSelection}
                             onKeyUp={saveSelection}
@@ -5312,7 +5531,28 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                 <span className="scw-dot" />
                                 Connected • Editing Mode
                             </div>
-                            <span className="scw-foot-note">Auto-saved to local database</span>
+                            <span className="scw-foot-note" role="status">
+                                {saveStatus.state === 'saving' && 'Saving...'}
+                                {saveStatus.state === 'saved' && `Saved at ${saveStatus.at.toLocaleTimeString()}`}
+                                {saveStatus.state === 'idle' && 'Saves automatically as you edit'}
+                                {saveStatus.state === 'error' && (
+                                    <>
+                                        <span className="text-red-600 font-semibold">Not saved: {saveStatus.message}</span>{' '}
+                                        <button
+                                            type="button"
+                                            className="underline font-semibold"
+                                            onClick={() => {
+                                                setSaveStatus({ state: 'saving' });
+                                                flushStudioEditorSave()
+                                                    .then(() => setSaveStatus({ state: 'saved', at: new Date() }))
+                                                    .catch((err) => setSaveStatus({ state: 'error', message: err?.message || 'Could not reach the server.' }));
+                                            }}
+                                        >
+                                            Retry
+                                        </button>
+                                    </>
+                                )}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -5341,7 +5581,10 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                         <p className="stool-label mb-3 flex items-center justify-center gap-1">
                                             Content Score <AlertCircle className="w-3.5 h-3.5 text-brand-400" />
                                         </p>
-                                        <div className="relative w-32 h-32 mx-auto">
+                                        <div
+                                            className={`relative w-32 h-32 mx-auto ${studioArticleId ? 'cursor-pointer rounded-full transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400' : ''}`}
+                                            {...(studioArticleId ? { role: 'button', tabIndex: 0, title: 'Why this score?', 'aria-label': 'Explain this content score', onClick: () => setScoreDrawerOpen(true), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setScoreDrawerOpen(true); } } } : {})}
+                                        >
                                             <svg className="w-32 h-32 transform -rotate-90">
                                                 <circle cx="64" cy="64" r="45" stroke="#334155" strokeWidth="10" fill="none" />
                                                 <circle
@@ -5356,14 +5599,35 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                                 />
                                             </svg>
                                             <div className="absolute inset-0 flex items-center justify-center">
-                                                <span className="scw-score">{contentScore}</span>
+                                                <span className="scw-score">{gaugeScore ?? '—'}</span>
                                                 <span className="scw-score-max">/100</span>
                                             </div>
                                         </div>
                                         <div className="flex justify-center gap-4 mt-3 ctool-help-text">
-                                            <span>Avg ↓ 70</span>
-                                            <span>Top ↗ 79</span>
+                                            {(() => {
+                                                const bench = studioArticleId && studioDetail ? competitorBenchmarks(studioDetail) : null;
+                                                return bench?.available
+                                                    ? (<><span>Competitor avg {bench.avgWords.toLocaleString()} words</span><span>{bench.competitorsAnalyzed} analysed</span></>)
+                                                    : <span>Competitor avg / top score: unavailable</span>;
+                                            })()}
                                         </div>
+                                        {studioArticleId && (
+                                            <button type="button" onClick={() => setScoreDrawerOpen(true)} className="mt-2 text-xs font-semibold text-brand-300 underline underline-offset-2 hover:text-brand-200">Why this score?</button>
+                                        )}
+                                        {studioArticleId && (
+                                            <ContentScoreDrawer
+                                                open={scoreDrawerOpen}
+                                                onClose={() => setScoreDrawerOpen(false)}
+                                                detail={studioDetail}
+                                                loading={studioDetailLoading}
+                                                error={studioDetailError}
+                                                projectId={studioProjectId}
+                                                articleId={studioArticleId}
+                                                editorHtml={content}
+                                                onDetail={setStudioDetail}
+                                                onBeforePull={flushStudioEditorSave}
+                                            />
+                                        )}
                                     </div>
 
                                     {/* Content Structure */}
@@ -5374,22 +5638,22 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                         <div className="grid grid-cols-4 gap-2 text-center">
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-emerald-400">{wordCount.toLocaleString()}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">WORDS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-amber-400">{headingCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">HEADINGS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-emerald-400">{paragraphCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">PARAGRAPHS</div>
                                             </div>
                                             <div className="scw-stat">
                                                 <div className="text-base font-black text-brand-400">{imageCount}</div>
-                                                <div className="scw-stat-label">Target</div>
+                                                <div className="scw-stat-label">Current</div>
                                                 <div className="scw-stat-sub">IMAGES</div>
                                             </div>
                                         </div>
@@ -5625,6 +5889,16 @@ BEGIN WRITING THE ARTICLE NOW:`;
                 </button>
             </div>
 
+            {studioLinkRef.current.articleId && (
+                <RouterLink
+                    to={`/studio/articles/${encodeURIComponent(studioLinkRef.current.articleId)}`}
+                    className="inline-flex items-center gap-2 text-xs font-bold px-1"
+                >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back to AI Content Studio
+                </RouterLink>
+            )}
+
             {/* Header - Hidden on Step 13 (Content Editor) */}
             {currentStep !== 13 && (
                 <div className="writer-hero relative overflow-hidden rounded-3xl p-6 shadow-xl">
@@ -5675,61 +5949,46 @@ BEGIN WRITING THE ARTICLE NOW:`;
                 </div>
             )}
 
-            {/* API Status Banner */}
-            {currentStep !== 13 && !showWordCount && (() => {
-                const openaiKey = '';
-                const openrouterKey = '';
-                const claudeKey = '';
-                const hasOpenAI = !!openaiKey;
-                const hasOpenRouter = !!openrouterKey;
-                const hasClaude = !!claudeKey;
+            {/* API Status Banner: names the AI provider chosen once in global settings (no per-article choice) */}
+            {currentStep !== 13 && !showWordCount && (
+                activeAi.configured ? (
+                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
+                        <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                        <div className="flex-1">
+                            <p className="text-sm font-bold text-emerald-800">
+                                Using {activeAi.label}{activeAi.model ? ` (${activeAi.model})` : ''} for content generation
+                            </p>
+                            <p className="text-xs text-emerald-700 font-medium">Chosen once for the whole application in Settings &gt; AI Integrations.</p>
+                        </div>
+                        <a href="/settings/general?tab=ai-provider" className="text-xs font-bold text-emerald-700 hover:underline">AI settings</a>
+                    </div>
+                ) : (
+                    <div className="api-status-amber p-4 rounded-2xl flex items-center justify-between gap-4 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+                            <div>
+                                <p className="status-title text-sm font-bold">{activeAi.label} is not configured</p>
+                                <p className="status-desc text-xs font-medium">Add its API key in Settings &gt; AI Integrations, or activate another provider.</p>
+                            </div>
+                        </div>
+                        <a href="/settings/general?tab=ai-provider" className="text-xs font-bold hover:underline">AI settings</a>
+                    </div>
+                )
+            )}
 
-                if (hasOpenAI) {
-                    return (
-                        <div className="p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-emerald-800">Using OpenAI (ChatGPT) for content generation</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-emerald-700 hover:underline">Settings</a>
-                        </div>
-                    );
-                } else if (hasOpenRouter) {
-                    return (
-                        <div className="p-4 bg-blue-500/10 border border-blue-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <Sparkles className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-blue-800">Using OpenRouter for content generation</p>
-                                <p className="text-xs text-blue-700 font-medium">Add OpenAI key for ChatGPT priority</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-blue-700 hover:underline">Settings</a>
-                        </div>
-                    );
-                } else if (hasClaude) {
-                    return (
-                        <div className="p-4 bg-brand-500/10 border border-brand-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
-                            <Sparkles className="w-5 h-5 text-brand-600 flex-shrink-0" />
-                            <div className="flex-1">
-                                <p className="text-sm font-bold text-brand-800">Using Claude (Anthropic) for content generation</p>
-                                <p className="text-xs text-brand-700 font-medium">Add OpenAI or OpenRouter key for higher priority</p>
-                            </div>
-                            <a href="/settings" className="text-xs font-bold text-brand-700 hover:underline">Settings</a>
-                        </div>
-                    );
-                } else {
-                    return (
-                        <div className="api-status-amber p-4 rounded-2xl flex items-center justify-between gap-4 shadow-sm">
-                            <div className="flex items-center gap-3">
-                                <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
-                                <div>
-                                    <p className="status-title text-sm font-bold">Using DeepSeek Chat</p>
-                                    <p className="status-desc text-xs font-medium">DeepSeek API is configured server-side and ready for AI generation.</p>
-                                </div>
-                            </div>
-                        </div>
-                    );
-                }
-            })()}
+            {/* A refused AI request: the real reason, not a silently dead button */}
+            {aiError && (
+                <div role="alert" className="p-4 bg-red-500/10 border border-red-500/25 rounded-2xl flex items-start gap-3 shadow-sm">
+                    <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-red-800">The AI request to {activeAi.label} failed</p>
+                        <p className="text-xs text-red-700 font-medium break-words">{aiError.message}</p>
+                        <p className="text-xs text-red-700/80 mt-1">Nothing was changed. Check the provider's account or API key, or activate another provider in Settings &gt; AI Integrations.</p>
+                    </div>
+                    <a href="/settings/general?tab=ai-provider" className="text-xs font-bold text-red-700 hover:underline whitespace-nowrap">AI settings</a>
+                    <button type="button" onClick={() => setAiError(null)} className="text-xs font-semibold text-red-700 hover:underline">Dismiss</button>
+                </div>
+            )}
 
             {/* Step Progress Bar matching EeatAudit tab buttons */}
             {(currentStep === 13 ? showProcessOnStep12 : showProcess) && (
@@ -5789,72 +6048,47 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             </button>
                         </div>
                     ) : (
-                        /* Express Mode: Two rows */
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-1.5 overflow-x-auto w-full no-scrollbar py-0.5">
-                                {STEPS.slice(0, 7).map((step, index) => (
-                                    <React.Fragment key={step.id}>
-                                        <button
-                                            onClick={() => goToStep(step.id)}
-                                            disabled={step.id > 1 && !isStepComplete(step.id - 1)}
-                                            className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${currentStep === step.id && !showWordCount
-                                                ? 'step-tab-active'
-                                                : skippedSteps.includes(step.id)
-                                                    ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
-                                                    : currentStep > step.id || (step.id === 2 && showWordCount)
-                                                        ? 'step-tab-complete'
-                                                        : 'step-tab-inactive'
-                                                } ${step.id > 1 && !isStepComplete(step.id - 1) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                        >
-                                            <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                                            <span className="inline">{step.name}</span>
-                                        </button>
-                                        {step.id === 2 && (
-                                            <>
-                                                <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                                <button
-                                                    onClick={() => { if (isStepComplete(2)) { setCurrentStep(2); setShowWordCount(true); } }}
-                                                    disabled={!isStepComplete(2)}
-                                                    className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${showWordCount
-                                                        ? 'step-tab-active'
-                                                        : (currentStep > 2 ? 'step-tab-complete' : 'step-tab-inactive')
-                                                        } ${!isStepComplete(2) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                                >
-                                                    <Gauge className="w-3.5 h-3.5 flex-shrink-0" />
-                                                    <span className="inline">Word Count</span>
-                                                </button>
-                                            </>
-                                        )}
-                                        {index < 6 && (
-                                            <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                        )}
-                                    </React.Fragment>
-                                ))}
-                            </div>
-                            <div className="flex items-center justify-between gap-1.5 overflow-x-auto w-full no-scrollbar py-0.5">
-                                {STEPS.slice(7).map((step, index) => (
-                                    <React.Fragment key={step.id}>
-                                        <button
-                                            onClick={() => goToStep(step.id)}
-                                            disabled={step.id > 1 && !isStepComplete(step.id - 1)}
-                                            className={`flex-1 min-w-fit flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs transition whitespace-nowrap ${currentStep === step.id && !showWordCount
-                                                ? 'step-tab-active'
-                                                : skippedSteps.includes(step.id)
-                                                    ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
-                                                    : currentStep > step.id
-                                                        ? 'step-tab-complete'
-                                                        : 'step-tab-inactive'
-                                                } ${step.id > 1 && !isStepComplete(step.id - 1) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                                        >
-                                            <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                                            <span className="inline">{step.name}</span>
-                                        </button>
-                                        {index < STEPS.slice(7).length - 1 && (
-                                            <ChevronRight className="w-3 h-3 text-content-muted flex-shrink-0" />
-                                        )}
-                                    </React.Fragment>
-                                ))}
-                            </div>
+                        /* Express Mode: responsive grid, equal-width tabs, labels wrap instead of clipping */
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-2">
+                            {STEPS.flatMap((step) => {
+                                const locked = step.id > 1 && !isStepComplete(step.id - 1);
+                                const tabBase = 'flex items-center justify-center gap-2 min-w-0 min-h-[2.75rem] px-3 py-2 rounded-xl text-xs leading-tight text-center transition';
+                                const stepBtn = (
+                                    <button
+                                        key={step.id}
+                                        title={step.description || step.name}
+                                        onClick={() => goToStep(step.id)}
+                                        disabled={locked}
+                                        className={`${tabBase} ${currentStep === step.id && !showWordCount
+                                            ? 'step-tab-active'
+                                            : skippedSteps.includes(step.id)
+                                                ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
+                                                : currentStep > step.id || (step.id === 2 && showWordCount)
+                                                    ? 'step-tab-complete'
+                                                    : 'step-tab-inactive'
+                                            } ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                    >
+                                        <step.icon className="w-3.5 h-3.5 flex-shrink-0" />
+                                        <span className="break-words">{step.name}</span>
+                                    </button>
+                                );
+                                if (step.id !== 2) return [stepBtn];
+                                return [stepBtn, (
+                                    <button
+                                        key="word-count"
+                                        title="Word count targets"
+                                        onClick={() => { if (isStepComplete(2)) { setCurrentStep(2); setShowWordCount(true); } }}
+                                        disabled={!isStepComplete(2)}
+                                        className={`${tabBase} ${showWordCount
+                                            ? 'step-tab-active'
+                                            : (currentStep > 2 ? 'step-tab-complete' : 'step-tab-inactive')
+                                            } ${!isStepComplete(2) ? 'opacity-40 cursor-not-allowed' : ''}`}
+                                    >
+                                        <Gauge className="w-3.5 h-3.5 flex-shrink-0" />
+                                        <span className="break-words">Word Count</span>
+                                    </button>
+                                )];
+                            })}
                         </div>
                     )}
                 </div>
@@ -5864,6 +6098,10 @@ BEGIN WRITING THE ARTICLE NOW:`;
             <div>
                 {showWordCount ? renderWordCountStep() : renderStepContent()}
             </div>
+
+            {currentStep === 13 && !showWordCount && studioLinkRef.current.articleId && studioLinkRef.current.projectId && (
+                <StudioPublishPanel projectId={studioLinkRef.current.projectId} articleId={studioLinkRef.current.articleId} />
+            )}
 
             {/* Navigation Footer */}
             <div className="scw-navigation">
@@ -5886,8 +6124,8 @@ BEGIN WRITING THE ARTICLE NOW:`;
                     </button>
                 )}
                 <button
-                    onClick={currentStep === 13 && !showWordCount ? goToLanding : nextStep}
-                    disabled={(currentStep === 13 && !showWordCount && !articleTitle.trim()) || (!showWordCount && currentStep !== 13 && !isStepComplete(currentStep))}
+                    onClick={currentStep === 13 && !showWordCount ? finishArticle : nextStep}
+                    disabled={(currentStep === 13 && !showWordCount && !canFinishArticle({ articleTitle, content, mainKeyword })) || (!showWordCount && currentStep !== 13 && !isStepComplete(currentStep))}
                     className="ui-button ui-button-primary scw-nav-btn"
                 >
                     {currentStep === 13 && !showWordCount ? 'Finish Article' : showWordCount && writerMode === 'quick' ? 'Start Writing' : 'Next Step'}

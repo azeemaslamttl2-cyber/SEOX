@@ -39,7 +39,7 @@ export default function NGramsExtractor() {
       setUniqueResults(await generateUniqueNgramsDeepSeek(seed));
     } catch (err) {
       setUniqueResults(generateUniqueNgrams(seed));
-      setUniqueError(err.message || "DeepSeek could not generate unique n-grams. Showing local fallback results.");
+      setUniqueError(err.message || "AI could not generate unique n-grams. Showing local fallback results.");
     } finally {
       setUniqueLoading(false);
     }
@@ -156,7 +156,7 @@ export default function NGramsExtractor() {
       {(uniqueResults.length > 0 || uniqueError) && (
         <div className="ctool-card">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
-            <Sparkles className="ctool-card-icon h-4 w-4" /> DeepSeek Unique N-Grams
+            <Sparkles className="ctool-card-icon h-4 w-4" /> AI Unique N-Grams
           </h3>
           {uniqueError && (
             <p className="app-alert app-alert-warning mb-3">

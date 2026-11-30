@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Globe,
   Loader2,
@@ -17,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useProjects } from "../../context/ProjectsContext.jsx";
-import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import { useCrawlProgress, useProjectSelection } from "../../context/CrawlContext.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 import {
   PROTOCOLS,
@@ -28,8 +26,8 @@ import {
   projectToFormValues,
   validateProjectForm,
 } from "../../lib/projectFormFields.js";
+import Pager from "../../components/Pager.jsx";
 
-const PAGE_SIZE = 10;
 
 const STATUS_STYLES = {
   crawling: { label: "Crawling", cls: "bg-amber-500/15 text-amber-300" },
@@ -356,6 +354,12 @@ export default function ProjectsList() {
     useProjects();
   // Crawl runtime state is a separate, page-specific concern.
   const { projectStates } = useCrawlProgress();
+  const { selectProject } = useProjectSelection();
+  const navigate = useNavigate();
+  const openStudio = (project) => {
+    selectProject(project.id);
+    navigate("/studio/overview");
+  };
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -391,11 +395,7 @@ export default function ProjectsList() {
       });
   }, [projects, search, statusFilter, statusOf]);
 
-  const { page, setPage, totalPages, pageRows, total } = useClientPagination(
-    rows,
-    `${search}|${statusFilter}`,
-    PAGE_SIZE
-  );
+  const { pageRows, pagerProps } = useClientPagination(rows, `${search}|${statusFilter}`);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -468,7 +468,7 @@ export default function ProjectsList() {
             Refresh
           </button>
           <Link
-            to="/auditor/new"
+            to="/projects/add"
             className="flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-400"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -561,7 +561,7 @@ export default function ProjectsList() {
                     </p>
                     {projects.length === 0 && (
                       <Link
-                        to="/auditor/new"
+                        to="/projects/add"
                         className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-400"
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -626,6 +626,19 @@ export default function ProjectsList() {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center justify-end gap-2">
+                          <Link
+                            to={`/sync/${encodeURIComponent(project.id)}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/60 transition hover:bg-white/[0.06] hover:text-white"
+                          >
+                            Auto Sync
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => openStudio(project)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-brand-300 transition hover:bg-brand-500/10 hover:text-brand-200"
+                          >
+                            AI Content Studio
+                          </button>
                           <button
                             onClick={() => {
                               setEditing(project);
@@ -656,36 +669,7 @@ export default function ProjectsList() {
           </table>
         </div>
 
-        {!isLoading && total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3">
-            <span className="text-[11px] text-white/35">
-              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
-            </span>
-            {totalPages > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setPage(Math.max(1, page - 1))}
-                  disabled={page <= 1}
-                  className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="text-[11px] text-white/45">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage(Math.min(totalPages, page + 1))}
-                  disabled={page >= totalPages}
-                  className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:text-white disabled:opacity-30"
-                  aria-label="Next page"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {!isLoading && <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />}
       </div>
 
       {editing && (

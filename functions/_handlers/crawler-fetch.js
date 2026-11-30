@@ -13,6 +13,56 @@ const TEXT_TYPES = [
   "image/svg+xml",
 ];
 
+/** Fetches one page and parses it for the audits; redirects are reported, not followed. */
+export async function crawlPage(targetRaw) {
+  const target = parsePublicHttpUrl(targetRaw);
+
+  const started = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  const response = await fetchPublicHttpUrl(target.toString(), {
+    maxRedirects: 0,
+    signal: controller.signal,
+    headers: {
+      "user-agent":
+        "SEOXBot/1.0 (+https://seox.local/crawler; compatible; site-audit)",
+      accept:
+        "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
+    },
+  }).finally(() => clearTimeout(timeout));
+
+  const contentType = response.headers.get("content-type") || "unknown";
+  const location = response.headers.get("location");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const text = isTextContent(contentType)
+    ? bytes.toString("utf8").slice(0, 2_000_000)
+    : "";
+  const finalUrl = response.url || target.toString();
+  const parsed = parseCrawlText(text, contentType, finalUrl);
+  if (location) {
+    parsed.links = [
+      ...new Set(
+        [
+          ...(parsed.links || []),
+          resolveUrl(location, finalUrl),
+        ].filter(Boolean)
+      ),
+    ];
+  }
+
+  return {
+    url: target.toString(),
+    finalUrl,
+    status: response.status,
+    contentType,
+    redirectedTo: location ? resolveUrl(location, finalUrl) : null,
+    xRobotsTag: response.headers.get("x-robots-tag") || "",
+    sizeKb: Math.round((bytes.length / 1024) * 10) / 10,
+    loadTime: Date.now() - started,
+    ...parsed,
+  };
+}
+
 export default async function handler(req, res) {
   try {
     await requireAuthenticatedUser(req);
@@ -24,52 +74,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    const target = parsePublicHttpUrl(targetParam);
-
-    const started = Date.now();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    const response = await fetchPublicHttpUrl(target.toString(), {
-      maxRedirects: 0,
-      signal: controller.signal,
-      headers: {
-        "user-agent":
-          "SEOXBot/1.0 (+https://seox.local/crawler; compatible; site-audit)",
-        accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
-      },
-    }).finally(() => clearTimeout(timeout));
-
-    const contentType = response.headers.get("content-type") || "unknown";
-    const location = response.headers.get("location");
-    const bytes = Buffer.from(await response.arrayBuffer());
-    const text = isTextContent(contentType)
-      ? bytes.toString("utf8").slice(0, 2_000_000)
-      : "";
-    const finalUrl = response.url || target.toString();
-    const parsed = parseCrawlText(text, contentType, finalUrl);
-    if (location) {
-      parsed.links = [
-        ...new Set(
-          [
-            ...(parsed.links || []),
-            resolveUrl(location, finalUrl),
-          ].filter(Boolean)
-        ),
-      ];
-    }
-
-    sendJson(res, 200, {
-      url: target.toString(),
-      finalUrl,
-      status: response.status,
-      contentType,
-      redirectedTo: location ? resolveUrl(location, finalUrl) : null,
-      xRobotsTag: response.headers.get("x-robots-tag") || "",
-      sizeKb: Math.round((bytes.length / 1024) * 10) / 10,
-      loadTime: Date.now() - started,
-      ...parsed,
-    });
+    sendJson(res, 200, await crawlPage(targetParam));
   } catch (error) {
     const status = error?.name === "AbortError" ? 504 : error?.status || 500;
     sendJson(res, status, {
@@ -109,7 +114,13 @@ export function parseCrawlText(text, contentType, baseUrl) {
   return parseHtml(text, baseUrl);
 }
 
-function parseHtml(html, baseUrl) {
+const MAX_PARSE_CHARS = 1_000_000;
+const MAX_ELEMENTS = 5000;
+const MAX_SRCSET_CANDIDATES = 2000;
+
+function parseHtml(fullHtml, baseUrl) {
+  const truncatedForParse = fullHtml.length > MAX_PARSE_CHARS;
+  const html = truncatedForParse ? fullHtml.slice(0, MAX_PARSE_CHARS) : fullHtml;
   const links = new Set();
   const linkDetails = [];
   const resources = new Map();
@@ -153,6 +164,7 @@ function parseHtml(html, baseUrl) {
     disallow: [],
     contentText: contentSnapshot.text,
     headings: contentSnapshot.headings,
+    ...(truncatedForParse ? { truncatedForParse: true } : {}),
     audit: extractHtmlAudit(html, baseUrl, {
       links: linkUrls,
       resources: resourceUrls,
@@ -170,6 +182,19 @@ function extractHtmlAudit(html, baseUrl, discovered) {
   const canonical = linkTags.find((attrs) =>
     String(attrs.rel || "").toLowerCase().split(/\s+/).includes("canonical")
   );
+  const htmlTag = matchTagBlocks(html, "html")[0];
+  const htmlLang = htmlTag ? String(parseAttributes(htmlTag).lang || "").trim() : "";
+  const hreflangs = linkTags
+    .filter((attrs) =>
+      String(attrs.rel || "").toLowerCase().split(/\s+/).includes("alternate") &&
+      String(attrs.hreflang || "").trim() &&
+      attrs.href
+    )
+    .map((attrs) => ({
+      lang: String(attrs.hreflang).trim(),
+      url: resolveUrl(attrs.href, baseUrl),
+    }))
+    .filter((item) => item.url);
   const robotsMeta = metaTags
     .filter((attrs) => String(attrs.name || "").toLowerCase() === "robots")
     .map((attrs) => String(attrs.content || "").toLowerCase())
@@ -221,7 +246,15 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     /http-equiv\s*=\s*["']?refresh/i.test(tag)
   );
 
+  const bodyTag = matchTagBlocks(html, "body")[0];
+  const pageSignals = {
+    bodyClasses: String(bodyTag ? parseAttributes(bodyTag).class || "" : "").split(/\s+/).filter(Boolean).slice(0, 60),
+    ogType: String(ogTags["og:type"] || "").slice(0, 60),
+    schemaTypes: extractSchemaTypes(html),
+  };
+
   return {
+    pageSignals,
     titleCount: titleTags.length,
     titleText: titleTags[0] || "",
     titleLength: (titleTags[0] || "").length,
@@ -232,8 +265,10 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     metaDescriptionLength: (metaDescriptions[0]?.content || "").length,
     anyDescriptionCount: descriptions.length,
     canonicalUrl: canonical?.href ? resolveUrl(canonical.href, baseUrl) : "",
+    htmlLang,
+    hreflangs,
     robotsMeta,
-    noindex: /\bnoindex\b/i.test(robotsMeta),
+    noindex:/\bnoindex\b/i.test(robotsMeta),
     nofollow: /\bnofollow\b/i.test(robotsMeta),
     ogTags,
     twitterTags,
@@ -263,13 +298,33 @@ function extractHtmlAudit(html, baseUrl, discovered) {
   };
 }
 
+// @type values declared in JSON-LD blocks (nested and @graph included).
+function extractSchemaTypes(html) {
+  const types = new Set();
+  const walk = (node, depth) => {
+    if (!node || typeof node !== "object" || depth > 6 || types.size >= 30) return;
+    if (!Array.isArray(node)) {
+      for (const type of [].concat(node["@type"] || [])) if (typeof type === "string") types.add(type);
+    }
+    for (const value of Object.values(node)) walk(value, depth + 1);
+  };
+  for (const block of matchElements(html, "script")) {
+    if (!/ld\+json/i.test(block.type || "")) continue;
+    try {
+      walk(JSON.parse(block.text), 0);
+    } catch {
+      // a malformed block only loses its own types
+    }
+  }
+  return Array.from(types);
+}
+
 function extractContentSnapshot(html) {
-  const withoutNoise = String(html || "")
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ");
-  const body = withoutNoise.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || withoutNoise;
+  let withoutNoise = String(html || "");
+  for (const tag of ["script", "style", "noscript", "svg"]) {
+    withoutNoise = removeBlocks(withoutNoise, tag);
+  }
+  const body = findBodyInner(withoutNoise) || withoutNoise;
   const headings = ["h1", "h2", "h3", "h4"]
     .flatMap((tag) =>
       matchTags(body, tag).map((value) => ({
@@ -301,52 +356,195 @@ function isIgnoredMixedContentUrl(value) {
 
 function matchAttributes(html, tag, attr) {
   const matches = [];
-  const tagRe = new RegExp(`<${tag}\\b[^>]*>`, "gi");
   const attrRe = new RegExp(`${attr}\\s*=\\s*(["'])(.*?)\\1`, "i");
-  for (const tagMatch of html.matchAll(tagRe)) {
-    const attrMatch = tagMatch[0].match(attrRe);
+  for (const block of matchTagBlocks(html, tag)) {
+    const attrMatch = block.match(attrRe);
     if (attrMatch?.[2]) matches.push(decodeHtml(attrMatch[2].trim()));
   }
   return matches;
 }
 
+// ---- linear-time tag scanning (no regex backtracking on hostile input) ----
+
+const lowerAscii = (c) => (c >= 65 && c <= 90 ? c + 32 : c);
+const isWordCode = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+function matchesAt(s, pos, lit) {
+  if (pos + lit.length > s.length) return false;
+  for (let k = 0; k < lit.length; k += 1) {
+    if (lowerAscii(s.charCodeAt(pos + k)) !== lit.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
+// Finds "<tag" followed by a word boundary, at or after `from`.
+function findOpenTag(s, tag, from) {
+  const n = tag.length;
+  let p = from;
+  for (;;) {
+    p = s.indexOf("<", p);
+    if (p === -1) return -1;
+    if (matchesAt(s, p + 1, tag) && !(p + 1 + n < s.length && isWordCode(s.charCodeAt(p + 1 + n)))) return p;
+    p += 1;
+  }
+}
+
+// "<tag\b[^>]*>" -> { start, nameEnd, gt } or null (no '>' left means no later match either).
+function findStartTag(s, tag, from) {
+  const p = findOpenTag(s, tag, from);
+  if (p === -1) return null;
+  const nameEnd = p + 1 + tag.length;
+  const gt = s.indexOf(">", nameEnd);
+  return gt === -1 ? null : { start: p, nameEnd, gt };
+}
+
+// "</tag>" at or after `from`, or -1.
+function findCloser(s, tag, from) {
+  const n = tag.length;
+  let p = from;
+  for (;;) {
+    p = s.indexOf("</", p);
+    if (p === -1) return -1;
+    if (matchesAt(s, p + 2, tag) && s.charCodeAt(p + 2 + n) === 62) return p;
+    p += 2;
+  }
+}
+
+// Equivalent of /<tag\b[^>]*>[\s\S]*?<\/tag>/gi, calling cb(start, closerStart, end).
+// A start tag with no closer means no later start can match either, so stop.
+function eachElement(html, tag, cb) {
+  let i = 0;
+  for (;;) {
+    const st = findStartTag(html, tag, i);
+    if (!st) return;
+    const c = findCloser(html, tag, st.gt + 1);
+    if (c === -1) return;
+    const end = c + 3 + tag.length;
+    if (cb(st, c, end) === true) return;
+    i = end;
+  }
+}
+
 function matchElements(html, tag) {
   const matches = [];
-  const re = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}>`, "gi");
-  for (const match of html.matchAll(re)) {
+  eachElement(html, tag, (st, c) => {
     matches.push({
-      ...parseAttributes(match[1] || ""),
-      text: match[2] || "",
+      ...parseAttributes(html.slice(st.nameEnd, st.gt)),
+      text: html.slice(st.gt + 1, c) || "",
     });
-  }
+    return matches.length >= MAX_ELEMENTS;
+  });
   return matches;
 }
 
 function matchTags(html, tag) {
-  const re = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi");
-  return Array.from(html.matchAll(re), (match) => match[0]);
+  const out = [];
+  eachElement(html, tag, (st, c, end) => { out.push(html.slice(st.start, end)); return out.length >= MAX_ELEMENTS; });
+  return out;
 }
 
 function matchTagBlocks(html, tag) {
-  const re = new RegExp(`<${tag}\\b[^>]*>`, "gi");
-  return Array.from(html.matchAll(re), (match) => match[0]);
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const st = findStartTag(html, tag, i);
+    if (!st || out.length >= MAX_ELEMENTS) return out;
+    out.push(html.slice(st.start, st.gt + 1));
+    i = st.gt + 1;
+  }
 }
 
+// Equivalent of html.replace(/<tag\b[\s\S]*?<\/tag>/gi, " ").
+function removeBlocks(html, tag) {
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const p = findOpenTag(html, tag, i);
+    if (p === -1) break;
+    const c = findCloser(html, tag, p + 1 + tag.length);
+    if (c === -1) break;
+    out += html.slice(i, p) + " ";
+    i = c + 3 + tag.length;
+  }
+  return out + html.slice(i);
+}
+
+function findBodyInner(html) {
+  const st = findStartTag(html, "body", 0);
+  if (!st) return "";
+  const c = findCloser(html, "body", st.gt + 1);
+  return c === -1 ? "" : html.slice(st.gt + 1, c);
+}
+
+const isSpaceCode = (c) =>
+  c === 32 || (c >= 9 && c <= 13) || c === 160 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+  c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+const isNameStart = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 58;
+const isNameChar = (c) => isNameStart(c) || (c >= 48 && c <= 57) || c === 45 || c === 46;
+const isBareValueStop = (c) => isSpaceCode(c) || c === 34 || c === 39 || c === 61 || c === 60 || c === 62 || c === 96;
+
+// Equivalent of matching /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
 function parseAttributes(tag) {
   const attrs = {};
-  const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
-  for (const match of tag.matchAll(attrRe)) {
-    attrs[match[1].toLowerCase()] = decodeHtml(
-      match[2] || match[3] || match[4] || ""
-    );
+  const s = String(tag);
+  const len = s.length;
+  let noDq = false;
+  let noSq = false;
+  let i = 0;
+  while (i < len) {
+    if (!isNameStart(s.charCodeAt(i))) { i += 1; continue; }
+    let e = i + 1;
+    while (e < len && isNameChar(s.charCodeAt(e))) e += 1;
+    let j = e;
+    while (j < len && isSpaceCode(s.charCodeAt(j))) j += 1;
+    if (s.charCodeAt(j) !== 61) { i = e; continue; }
+    j += 1;
+    while (j < len && isSpaceCode(s.charCodeAt(j))) j += 1;
+    const q = s.charCodeAt(j);
+    let value = null;
+    let next = j;
+    if (q === 34 || q === 39) {
+      const known = q === 34 ? noDq : noSq;
+      const close = known ? -1 : s.indexOf(q === 34 ? '"' : "'", j + 1);
+      if (close === -1) {
+        if (q === 34) noDq = true; else noSq = true;
+      } else {
+        value = s.slice(j + 1, close);
+        next = close + 1;
+      }
+    } else if (j < len && !isBareValueStop(q)) {
+      let k = j + 1;
+      while (k < len && !isBareValueStop(s.charCodeAt(k))) k += 1;
+      value = s.slice(j, k);
+      next = k;
+    }
+    if (value === null) { i = e; continue; }
+    attrs[s.slice(i, e).toLowerCase()] = decodeHtml(value || "");
+    i = next;
   }
   return attrs;
 }
 
+// Equivalent of value.replace(/<[^>]+>/g, " ") without quadratic retries on unclosed "<".
 function stripTags(value) {
-  return decodeHtml(
-    String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-  );
+  const s = String(value);
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const p = s.indexOf("<", i);
+    if (p === -1) break;
+    const gt = s.indexOf(">", p + 1);
+    if (gt === -1) break;
+    if (gt === p + 1) {
+      out += s.slice(i, p + 1);
+      i = p + 1;
+      continue;
+    }
+    out += s.slice(i, p) + " ";
+    i = gt + 1;
+  }
+  out += s.slice(i);
+  return decodeHtml(out.replace(/\s+/g, " ").trim());
 }
 
 function countMissing(source, keys) {
@@ -355,7 +553,7 @@ function countMissing(source, keys) {
 
 function parseSrcSet(srcset) {
   return String(srcset)
-    .split(",")
+    .split(",", MAX_SRCSET_CANDIDATES)
     .map((part) => part.trim().split(/\s+/)[0])
     .filter(Boolean);
 }
@@ -387,10 +585,49 @@ function resourceTypeFromUrl(value) {
   return "Resource";
 }
 
+/**
+ * Linear scan for <loc>...</loc> values (case-insensitive tag, CDATA, entities).
+ * No regex: hostile sitemaps must not be able to trigger catastrophic backtracking.
+ */
+export function scanSitemapLocs(xml, { maxLocs = 5000, maxLen = 2048 } = {}) {
+  const s = String(xml || "");
+  const out = [];
+  let i = 0;
+  while (out.length < maxLocs) {
+    const p = s.indexOf("<", i);
+    if (p === -1) break;
+    const after = s.charCodeAt(p + 4);
+    const isLoc = matchesAt(s, p + 1, "loc") && (after === 62 || isSpaceCode(after) || after === 47);
+    if (!isLoc) { i = p + 1; continue; }
+    const gt = s.indexOf(">", p + 4);
+    if (gt === -1) break;
+    let q = gt + 1;
+    while (q < s.length && isSpaceCode(s.charCodeAt(q))) q += 1;
+    let text;
+    let end;
+    if (s.startsWith("<![CDATA[", q)) {
+      const cd = s.indexOf("]]>", q + 9);
+      if (cd === -1) break;
+      text = s.slice(q + 9, cd);
+      end = cd + 3;
+    } else {
+      end = s.indexOf("<", q);
+      if (end === -1) break;
+      text = s.slice(q, end);
+    }
+    i = end;
+    if (text.length <= maxLen) {
+      const decoded = decodeHtml(text).replace(/&apos;/g, "'").trim();
+      if (decoded) out.push(decoded);
+    }
+  }
+  return out;
+}
+
 function extractSitemapLocs(xml, baseUrl) {
   const urls = new Set();
-  for (const match of xml.matchAll(/<loc[^>]*>\s*([^<]+)\s*<\/loc>/gi)) {
-    addResolved(urls, decodeHtml(match[1].trim()), baseUrl);
+  for (const loc of scanSitemapLocs(xml, { maxLocs: 50000 })) {
+    addResolved(urls, loc, baseUrl);
   }
   return Array.from(urls);
 }

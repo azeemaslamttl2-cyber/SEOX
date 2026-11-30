@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { configureMysqlConnection, queryOne } from './mysql.js';
+import { enforceRequestAccess } from './acl-guard.js';
 
 function secret(env = process.env) {
   const value = String(env.AUTH_JWT_SECRET || '');
@@ -31,7 +32,10 @@ export async function requireUser(request, env = process.env) {
       user = await queryOne('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1', [payload.sub]);
     }
     if (!user) { const error = new Error('Unauthorized'); error.status = 401; throw error; }
-    return { uid: String(user.id), id: user.id, email: user.email, admin: Boolean(user.is_admin) || user.role === 'admin', plan: user.plan, displayName: user.display_name };
+    const identity = { uid: String(user.id), id: user.id, email: user.email, admin: Boolean(user.is_admin) || user.role === 'admin', plan: user.plan, displayName: user.display_name };
+    // Access control: per-module permission check (report-only unless a module is switched to enforce).
+    await enforceRequestAccess(request, identity, env);
+    return identity;
   } catch (cause) {
     if (cause.status) throw cause;
     if (String(cause?.message || '').includes('AUTH_JWT_SECRET')) throw cause;

@@ -1,5 +1,5 @@
-import GscKeywordExplorer from "../../components/keywords/GscKeywordExplorer.jsx";
+import KeywordIntelExplorer from "../../components/keywords/KeywordIntelExplorer.jsx";
 
 export default function LowHangingKeywords() {
-  return <GscKeywordExplorer kind="low-hanging" />;
+  return <KeywordIntelExplorer kind="low-hanging" />;
 }

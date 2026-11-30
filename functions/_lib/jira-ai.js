@@ -1,19 +1,17 @@
-// AI enrichment for a Jira issue, on the DeepSeek key SEOX already stores.
+// AI enrichment for a Jira issue, on the active AI provider (DeepSeek or Claude).
 //
 // This is a thin layer over the existing AI infrastructure, not a second AI
-// system: the key comes from deepseek-key.js (per-user
-// deepseek_api_settings, then the DEEPSEEK_API_KEY fallback) and the call
-// shape follows gbp-ai.js. It also spends the existing 'ai:generate' rate
+// system: credentials come from ai-provider.js (the active provider chosen in
+// admin Settings > AI Provider) and the call goes through ai-client.js. It also spends the existing 'ai:generate' rate
 // limit bucket rather than adding a Jira-specific one.
 //
 // Hard rule: AI never blocks issue creation. If the key is missing, the
 // model is slow, or the JSON comes back malformed, the caller falls back to
 // the static template and the issue is filed anyway.
 
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { AiProviderError, PROVIDER_LABELS, callAi } from './ai-client.js';
+import { resolveAiCredentials } from './ai-provider.js';
 
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const DEEPSEEK_MODEL = 'deepseek-chat';
 const TIMEOUT_MS = 60000;
 
 // The model ignores length instructions often enough that every field is
@@ -97,43 +95,27 @@ function buildPrompt(finding, project) {
   return lines.join('\n');
 }
 
-async function callDeepSeek({ apiKey, prompt }) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
+async function callDeepSeek({ creds, prompt }) {
   try {
-    const response = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_INSTRUCTION },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.3,
-        max_tokens: 1600,
-        stream: false,
-      }),
-      signal: controller.signal,
+    const result = await callAi({
+      module: 'jira',
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      system: SYSTEM_INSTRUCTION,
+      prompt,
+      temperature: 0.3,
+      maxTokens: 1600,
+      timeoutMs: TIMEOUT_MS,
     });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data?.error?.message || `DeepSeek returned ${response.status}.`);
-      error.status = response.status === 401 ? 401 : 502;
-      throw error;
-    }
-    return data.choices?.[0]?.message?.content || '';
+    return result.text || '';
   } catch (cause) {
-    if (cause.name === 'AbortError') {
-      const error = new Error('AI generation timed out.');
-      error.status = 504;
+    if (cause instanceof AiProviderError) {
+      const error = new Error(cause.code === 'timeout' ? 'AI generation timed out.' : cause.message);
+      error.status = cause.code === 'timeout' ? 504 : cause.status === 401 ? 401 : 502;
       throw error;
     }
     throw cause;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -147,23 +129,23 @@ async function callDeepSeek({ apiKey, prompt }) {
  * @returns {Promise<{fields: object|null, reason: string}>}
  */
 export async function draftJiraIssueContent({ env, user, finding, project }) {
-  let apiKey = '';
+  let creds;
   try {
-    apiKey = await resolveDeepSeekApiKey(user, env);
+    creds = await resolveAiCredentials(user, env);
   } catch {
-    return { fields: null, reason: 'The DeepSeek key could not be read.' };
+    return { fields: null, reason: 'The AI key could not be read.' };
   }
 
-  if (!apiKey) {
+  if (!creds.apiKey) {
     return {
       fields: null,
-      reason: 'DeepSeek is not configured, so the standard description was used.',
+      reason: `${PROVIDER_LABELS[creds.provider] || 'AI'} is not configured, so the standard description was used.`,
     };
   }
 
   let raw;
   try {
-    raw = await callDeepSeek({ apiKey, prompt: buildPrompt(finding, project) });
+    raw = await callDeepSeek({ creds, prompt: buildPrompt(finding, project) });
   } catch (error) {
     // Logged, not surfaced: the issue still gets created.
     console.warn('Jira AI drafting failed:', error?.message || error);

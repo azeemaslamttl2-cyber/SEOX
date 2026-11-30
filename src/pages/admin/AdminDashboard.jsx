@@ -1,5 +1,4 @@
 import {
-  DollarSign,
   Users,
   Rocket,
   MousePointerClick,
@@ -13,107 +12,7 @@ import {
   Filter,
   Calendar,
 } from "lucide-react";
-import { formatCurrency, formatNumber, useAdminData } from "../../hooks/useAdminData.js";
-
-/* ================================================================
-   SVG Donut Chart — User Types
-   ================================================================ */
-function DonutChart({ data }) {
-  const total = data.reduce((s, d) => s + d.value, 0);
-  const size = 140;
-  const strokeWidth = 26;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-
-  return (
-    <div className="flex items-center gap-7 flex-wrap">
-      <svg width={size} height={size} className="transform -rotate-90">
-        {data.map((d, i) => {
-          const dashLength = total ? (d.value / total) * circumference : 0;
-          const dashOffset = -offset;
-          offset += dashLength;
-          return (
-            <circle
-              key={i}
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={d.color}
-              strokeWidth={strokeWidth}
-              strokeDasharray={`${dashLength} ${circumference - dashLength}`}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="butt"
-            />
-          );
-        })}
-      </svg>
-      <div className="flex flex-col gap-1.5">
-        {data.map((d, i) => (
-          <div key={i} className="flex items-center gap-2 text-xs">
-            <span className="h-2.5 w-2.5 rounded-sm flex-shrink-0" style={{ background: d.color }} />
-            <span className="text-white/50 min-w-[90px]">{d.label}</span>
-            <span className="font-bold text-white">{d.value.toLocaleString()}</span>
-            <span className="text-white/30 text-[11px]">({total ? Math.round((d.value / total) * 100) : 0}%)</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ================================================================
-   SVG Area/Line Chart
-   ================================================================ */
-function AreaChart({ points, color = "#df3c27", height = 140, labels = [] }) {
-  const maxVal = Math.max(...points);
-  const w = 500;
-  const h = height;
-  const pad = 20;
-  const stepX = points.length > 1 ? (w - pad * 2) / (points.length - 1) : 0;
-
-  const pathPoints = points.map(
-    (v, i) => `${pad + i * stepX},${h - pad - ((v / (maxVal || 1)) * (h - pad * 2))}`
-  );
-  const linePath = `M${pathPoints.join(" L")}`;
-  const areaPath = `${linePath} L${pad + (points.length - 1) * stepX},${h - pad} L${pad},${h - pad} Z`;
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h + 30}`} className="w-full h-auto">
-      <defs>
-        <linearGradient id={`ag-${color.replace("#", "")}`} x1="0" y1="0" x2="0" y2={h}>
-          <stop offset="0" stopColor={color} stopOpacity="0.25" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {/* Y-axis grid */}
-      {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-        const y = h - pad - frac * (h - pad * 2);
-        const val = Math.round(frac * maxVal);
-        return (
-          <g key={frac}>
-            <line x1={pad} y1={y} x2={w - pad} y2={y} stroke="#eef0f5" strokeWidth="1" />
-            <text x={pad - 8} y={y + 4} textAnchor="end" fill="#727a94" fontSize="10" fontFamily="Gotham, Century Gothic, sans-serif">
-              {val ? `Rs ${(val / 1000).toFixed(0)}k` : "Rs 0"}
-            </text>
-          </g>
-        );
-      })}
-      <path d={areaPath} fill={`url(#ag-${color.replace("#", "")})`} />
-      <path d={linePath} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
-      {pathPoints.map((p, i) => {
-        const [x, y] = p.split(",").map(Number);
-        return <circle key={i} cx={x} cy={y} r="3" fill="#ffffff" stroke={color} strokeWidth="2" />;
-      })}
-      {labels.map((label, i) => (
-        <text key={i} x={pad + i * stepX} y={h + 14} textAnchor="middle" fill="#727a94" fontSize="10" fontFamily="Gotham, Century Gothic, sans-serif">
-          {label}
-        </text>
-      ))}
-    </svg>
-  );
-}
+import { formatNumber, useAdminData } from "../../hooks/useAdminData.js";
 
 /* ================================================================
    Dual Line Chart (Search Console Performance)
@@ -249,23 +148,6 @@ export default function AdminDashboard() {
     }).length;
   });
   const userGrowthLabels = months.map((month) => month.label);
-  const lifetimeIncomeData = userGrowthData.map((_, index) => {
-    const monthKeys = months.slice(0, index + 1).map((month) => month.key);
-    const lifetimeCount = users.filter((user) => {
-      const created = new Date(user.createdAt);
-      const key = `${created.getFullYear()}-${created.getMonth()}`;
-      return user.level === "enterprise" && user.tenure === "lifetime" && monthKeys.includes(key);
-    }).length;
-    return lifetimeCount * 5000;
-  });
-  const lifetimeLabels = userGrowthLabels;
-
-  const userTypeData = [
-    { label: "Free", value: stats.freeUsers, color: "#3b82f6" },
-    { label: "Professional", value: stats.professionalUsers, color: "#22c55e" },
-    { label: "Enterprise", value: stats.enterpriseUsers, color: "#df3c27" },
-    { label: "Admin", value: stats.admins, color: "#ef4444" },
-  ];
 
   const searchConsoleClicks = [0];
   const searchConsoleImpressions = [0];
@@ -301,44 +183,10 @@ export default function AdminDashboard() {
       {error && <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
 
       {/* Top stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-5">
-        <StatCard icon={DollarSign} value={formatCurrency(stats.lifetimeIncome)} label="Lifetime Revenue" color="#22c55e" iconBg="rgba(34,197,94,0.15)" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-5">
         <StatCard icon={Users} value={formatNumber(stats.totalUsers)} label="Total Users" color="#3b82f6" iconBg="rgba(59,130,246,0.15)" />
         <StatCard icon={Percent} value={`${stats.conversionRate.toFixed(1)}%`} label="Conversion Rate" color="#f59e0b" iconBg="rgba(245,158,11,0.15)" />
         <StatCard icon={Crown} value={formatNumber(stats.lifetimeEnterprise)} label="Lifetime Enterprise" color="#df3c27" iconBg="rgba(223,60,39,0.15)" />
-      </div>
-
-      {/* Lifetime Deals Income + User Types */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-4 mb-4">
-        <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-6">
-          <h3 className="font-display text-sm font-bold flex items-center gap-2 mb-4">
-            <Crown className="h-4 w-4 text-amber-400" />
-            Lifetime Deals Income
-          </h3>
-          <AreaChart points={lifetimeIncomeData} color="#df3c27" height={140} labels={lifetimeLabels} />
-          <div className="grid grid-cols-3 gap-3 mt-5">
-            <div className="text-center rounded-xl border border-white/10 p-4">
-              <div className="text-[11px] text-white/40 mb-1">Lifetime Users</div>
-              <div className="font-display text-xl font-bold">{formatNumber(stats.lifetimeEnterprise)}</div>
-            </div>
-            <div className="text-center rounded-xl border border-white/10 p-4">
-              <div className="text-[11px] text-white/40 mb-1">Per User</div>
-              <div className="font-display text-xl font-bold">Rs 5,000</div>
-            </div>
-            <div className="text-center rounded-xl bg-gradient-to-r from-brand-500 to-amber-500 p-4">
-              <div className="text-[11px] text-white/80 mb-1">Total Income</div>
-              <div className="font-display text-xl font-bold">{formatCurrency(stats.lifetimeIncome)}</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-6">
-          <h3 className="font-display text-sm font-bold flex items-center gap-2 mb-5">
-            <Users className="h-4 w-4 text-brand-400" />
-            User Types
-          </h3>
-          <DonutChart data={userTypeData} />
-        </div>
       </div>
 
       {/* Conversion Funnel */}
@@ -478,54 +326,8 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Revenue Breakdown + Signup Timeline */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4">
-        {/* Revenue Breakdown */}
-        <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-6">
-          <h3 className="font-display text-sm font-bold flex items-center gap-2 mb-5">
-            <DollarSign className="h-4 w-4 text-emerald-400" />
-            Revenue Breakdown
-          </h3>
-          {(() => {
-            const lifetimeRev = stats.lifetimeEnterprise * 5000;
-            const monthlyRev = stats.monthlyEnterprise * 800;
-            const total = lifetimeRev + monthlyRev;
-            const segments = [
-              { label: "Lifetime Deals", value: lifetimeRev, count: stats.lifetimeEnterprise, color: "#df3c27", unit: "Rs 5,000/user" },
-              { label: "Monthly Subs", value: monthlyRev, count: stats.monthlyEnterprise, color: "#22c55e", unit: "Rs 800/mo" },
-            ];
-            return (
-              <div className="space-y-4">
-                {segments.map((seg, i) => (
-                  <div key={i} className="flex items-center gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-medium text-white/60 flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full flex-shrink-0" style={{ background: seg.color }} />
-                          {seg.label}
-                        </span>
-                        <span className="text-xs text-white/35">{seg.count} users × {seg.unit}</span>
-                      </div>
-                      <div className="h-3 rounded-full overflow-hidden bg-white/[0.04]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${total ? (seg.value / total) * 100 : 0}%`, background: seg.color }}
-                        />
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-white w-24 text-right">{formatCurrency(seg.value)}</span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
-                  <span className="text-xs font-bold uppercase tracking-wider text-white/40">Total Revenue</span>
-                  <span className="font-display text-lg font-bold bg-gradient-to-r from-brand-400 to-amber-400 bg-clip-text text-transparent">{formatCurrency(total)}</span>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-
-        {/* Signup Timeline (last 30 days) */}
+      {/* Signup Timeline */}
+      <div className="mb-4">
         <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-6">
           <h3 className="font-display text-sm font-bold flex items-center gap-2 mb-4">
             <Calendar className="h-4 w-4 text-violet-400" />

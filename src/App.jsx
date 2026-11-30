@@ -12,6 +12,7 @@ import DashboardLayout from "./layouts/DashboardLayout.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import { useCrawl } from "./context/CrawlContext.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import PageLoader from "./components/PageLoader.jsx";
 import RouteErrorBoundary from "./components/RouteErrorBoundary.jsx";
@@ -60,7 +61,11 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy.jsx"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService.jsx"));
 
 /* ---- Projects & settings ---- */
+import { shouldRedirectToImport } from "./lib/postLoginRoute.js";
 const ProjectsList = lazy(() => import("./pages/projects/ProjectsList.jsx"));
+const SyncDashboard = lazy(() => import("./pages/sync/SyncDashboard.jsx"));
+const ProjectSync = lazy(() => import("./pages/sync/ProjectSync.jsx"));
+const AddProject = lazy(() => import("./pages/projects/AddProject.jsx"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage.jsx"));
 const LegacySettingsRedirect = lazy(() => import("./pages/settings/LegacySettingsRedirect.jsx"));
 
@@ -115,13 +120,14 @@ const RobotsAnalyzer = lazy(() => import("./pages/techseo/RobotsAnalyzer.jsx"));
 const CrawlOptimization = lazy(() => import("./pages/techseo/CrawlOptimization.jsx"));
 const SpeedOptimization = lazy(() => import("./pages/techseo/SpeedOptimization.jsx"));
 const W3CValidator = lazy(() => import("./pages/techseo/W3CValidator.jsx"));
+const GtmetrixAudit = lazy(() => import("./pages/techseo/GtmetrixAudit.jsx"));
 const GscAudit = lazy(() => import("./pages/techseo/GscAudit.jsx"));
 const BingWebmaster = lazy(() => import("./pages/techseo/BingWebmaster.jsx"));
 const BacklinksAudit = lazy(() => import("./pages/techseo/BacklinksAudit.jsx"));
 const DuplicateChecker = lazy(() => import("./pages/techseo/DuplicateChecker.jsx"));
-const PlagiarismChecker = lazy(() => import("./pages/techseo/PlagiarismChecker.jsx"));
 const SemanticAudit = lazy(() => import("./pages/techseo/SemanticAudit.jsx"));
 const WordPressSecurity = lazy(() => import("./pages/techseo/WordPressSecurity.jsx"));
+const AiSuggestionsPage = lazy(() => import("./pages/techseo/AiSuggestionsPage.jsx"));
 
 /* ---- On-Page SEO ---- */
 const OnPageSeoLayout = lazy(() => import("./layouts/OnPageSeoLayout.jsx"));
@@ -144,6 +150,17 @@ const LowHangingKeywords = lazy(() => import("./pages/keywords/LowHangingKeyword
 const LostKeywords = lazy(() => import("./pages/keywords/LostKeywords.jsx"));
 const BrandedKeywords = lazy(() => import("./pages/keywords/BrandedKeywords.jsx"));
 const KeywordCannibalization = lazy(() => import("./pages/keywords/KeywordCannibalization.jsx"));
+
+/* ---- AI Content Studio ---- */
+const StudioLayout = lazy(() => import("./layouts/StudioLayout.jsx"));
+const StudioOverview = lazy(() => import("./pages/studio/StudioOverview.jsx"));
+const TopicStrategy = lazy(() => import("./pages/studio/TopicStrategy.jsx"));
+const ContentCalendar = lazy(() => import("./pages/studio/ContentCalendar.jsx"));
+const ArticlePrompts = lazy(() => import("./pages/studio/ArticlePrompts.jsx"));
+const AllArticles = lazy(() => import("./pages/studio/AllArticles.jsx"));
+const ArticleDetail = lazy(() => import("./pages/studio/ArticleDetail.jsx"));
+const StudioSettings = lazy(() => import("./pages/studio/StudioSettings.jsx"));
+const PublishedArticles = lazy(() => import("./pages/studio/PublishedArticles.jsx"));
 
 /* ---- Content Writing ---- */
 const ContentLayout = lazy(() => import("./layouts/ContentLayout.jsx"));
@@ -198,12 +215,11 @@ const BrandRadarAIVisibility = lazy(() => import("./pages/brandradar/BrandRadarA
 /* ---- Admin ---- */
 const AdminLayout = lazy(() => import("./layouts/AdminLayout.jsx"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
-const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.jsx"));
-const AdminPayments = lazy(() => import("./pages/admin/AdminPayments.jsx"));
 const AdminNiches = lazy(() => import("./pages/admin/AdminNiches.jsx"));
 const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
-const AdminStripe = lazy(() => import("./pages/admin/AdminStripe.jsx"));
+const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
+const AdminEmailSettings = lazy(() => import("./pages/admin/AdminEmailSettings.jsx"));
+const AdminAlerts = lazy(() => import("./pages/admin/AdminAlerts.jsx"));
 const AdminApis = lazy(() => import("./pages/admin/AdminApis.jsx"));
 
 /* ---- Google Business Profile ---- */
@@ -286,6 +302,17 @@ function RoutedContent({ children }) {
   );
 }
 
+// First screen after login: users with no projects land on "Import or add
+// your project" instead of an empty dashboard.
+function DashboardGate() {
+  const { projects, storageReady } = useCrawl();
+  const location = useLocation();
+  if (shouldRedirectToImport({ storageReady, projectCount: (projects || []).length, cameFromImport: Boolean(location.state?.fromImport) })) {
+    return <Navigate to="/projects/add" replace />;
+  }
+  return <Dashboard />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -315,8 +342,10 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<DashboardGate />} />
               <Route path="/projects" element={<ProjectsList />} />
+              <Route path="/sync" element={<SyncDashboard />} />
+              <Route path="/sync/:projectId" element={<ProjectSync />} />
               {/* Jira tickets. A page rather than another settings tab: it is
                   a working surface across every project, while Settings > Jira
                   stays the per-project connection screen. */}
@@ -335,6 +364,20 @@ export default function App() {
               <Route path="/settings/*" element={<Navigate to="/settings/general" replace />} />
             </Route>
 
+            {/* Access Control (roles, permissions, users). Not requireAdmin: delegated user managers may
+                reach it; the page and the API check the specific admin.* permission. */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/admin/access" element={<AdminAccessControl />} />
+              <Route path="/admin/email" element={<AdminEmailSettings />} />
+              <Route path="/admin/alerts" element={<AdminAlerts />} />
+            </Route>
+
             {/* Admin Panel */}
             <Route
               element={
@@ -344,10 +387,6 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/users" element={<AdminUsers />} />
-              <Route path="/admin/analytics" element={<AdminAnalytics />} />
-              <Route path="/admin/payments" element={<AdminPayments />} />
-              <Route path="/admin/stripe" element={<AdminStripe />} />
               <Route path="/admin/apis" element={<AdminApis />} />
               <Route path="/admin/niches" element={<AdminNiches />} />
               <Route path="/admin/affiliates" element={<AdminAffiliates />} />
@@ -370,6 +409,17 @@ export default function App() {
               <Route path="/brand-radar/cited-pages" element={<BrandRadarCitedPages />} />
               <Route path="/brand-radar/*" element={<Navigate to="/brand-radar" replace />} />
             </Route>
+
+            {/* Import or add your project (full-screen). Users with no projects
+                are sent here from the dashboard; others reach it via "Add project". */}
+            <Route
+              path="/projects/add"
+              element={
+                <ProtectedRoute>
+                  <AddProject />
+                </ProtectedRoute>
+              }
+            />
 
             {/* New Project wizard (full-screen, no sidebars) */}
             <Route
@@ -472,13 +522,14 @@ export default function App() {
               <Route path="/tech-seo/crawl" element={<CrawlOptimization />} />
               <Route path="/tech-seo/speed" element={<SpeedOptimization />} />
               <Route path="/tech-seo/w3c" element={<W3CValidator />} />
+              <Route path="/tech-seo/gtmetrix" element={<GtmetrixAudit />} />
               <Route path="/tech-seo/gsc-audit" element={<GscAudit />} />
               <Route path="/tech-seo/bing" element={<BingWebmaster />} />
               <Route path="/tech-seo/backlinks" element={<BacklinksAudit />} />
               <Route path="/tech-seo/duplicate" element={<DuplicateChecker />} />
-              <Route path="/tech-seo/plagiarism" element={<PlagiarismChecker />} />
               <Route path="/tech-seo/screaming-frog" element={<ScreamingFrogAnalyzer />} />
               <Route path="/tech-seo/wordpress-security" element={<WordPressSecurity />} />
+              <Route path="/tech-seo/ai-suggestions/:category" element={<AiSuggestionsPage />} />
               <Route path="/tech-seo" element={<Navigate to="/tech-seo/eeat" replace />} />
               <Route path="/tech-seo/*" element={<Navigate to="/tech-seo/eeat" replace />} />
             </Route>
@@ -492,6 +543,7 @@ export default function App() {
               }
             >
               <Route path="/on-page/analyzer" element={<OnPageAnalyzer />} />
+              <Route path="/on-page/ai-suggestions" element={<AiSuggestionsPage category="on-page" />} />
               <Route path="/on-page" element={<Navigate to="/on-page/analyzer" replace />} />
               <Route path="/on-page/*" element={<Navigate to="/on-page/analyzer" replace />} />
             </Route>
@@ -507,6 +559,7 @@ export default function App() {
               <Route path="/off-page/expired-domains" element={<ExpiredDomainFinder />} />
               <Route path="/off-page/backlink-cleaner" element={<BacklinkCleaner />} />
               <Route path="/off-page/backlink-indexer" element={<BacklinkIndexer />} />
+              <Route path="/off-page/ai-suggestions" element={<AiSuggestionsPage category="off-page" />} />
               <Route path="/off-page/backlink-directory" element={<BacklinkDirectory />} />
               <Route path="/off-page/ai-link-builder" element={<AIBacklinkGenerator />} />
               <Route path="/off-page/csv-generator" element={<CsvGenerator />} />
@@ -530,8 +583,29 @@ export default function App() {
               <Route path="/keywords/lost" element={<LostKeywords />} />
               <Route path="/keywords/branded" element={<BrandedKeywords />} />
               <Route path="/keywords/cannibalization" element={<KeywordCannibalization />} />
+              <Route path="/keywords/ai-suggestions" element={<AiSuggestionsPage category="keywords" />} />
               <Route path="/keywords" element={<Navigate to="/keywords/research" replace />} />
               <Route path="/keywords/*" element={<Navigate to="/keywords/research" replace />} />
+            </Route>
+
+            {/* AI Content Studio section */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <StudioLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/studio" element={<Navigate to="/studio/overview" replace />} />
+              <Route path="/studio/overview" element={<StudioOverview />} />
+              <Route path="/studio/topics" element={<TopicStrategy />} />
+              <Route path="/studio/articles" element={<AllArticles />} />
+              <Route path="/studio/articles/:id" element={<ArticleDetail />} />
+              <Route path="/studio/prompts" element={<ArticlePrompts />} />
+              <Route path="/studio/calendar" element={<ContentCalendar />} />
+              <Route path="/studio/published" element={<PublishedArticles />} />
+              <Route path="/studio/settings" element={<StudioSettings />} />
+              <Route path="/studio/*" element={<Navigate to="/studio/overview" replace />} />
             </Route>
 
             {/* Content Writing section */}

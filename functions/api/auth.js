@@ -2,9 +2,13 @@ import bcrypt from 'bcryptjs';
 import process from 'node:process';
 import { createPool } from 'mysql2/promise';
 import { SignJWT, jwtVerify } from 'jose';
-import { issueAccessToken } from '../_lib/auth-token.js';
+import { issueAccessToken, requireUser } from '../_lib/auth-token.js';
+import { loadProfile, saveProfile } from '../_lib/profile-store.js';
 import { getAdminSettings } from '../_lib/app-settings.js';
+import { ensureProfileColumns, ensurePasskeysTable } from '../_lib/auth-schema.js';
 import { appOrigin, googleRedirectUri } from '../_lib/google-redirects.js';
+import { passkeyRp } from '../_lib/passkeys.js';
+import { passkeyRegisterOptions, passkeyRegisterVerify, passkeyLoginOptions, passkeyLoginVerify } from '../_lib/passkey-routes.js';
 
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -73,6 +77,13 @@ async function ensureUsersTable(pool, env = process.env) {
       UNIQUE KEY uq_users_email (email)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   `);
+  await ensureProfileColumns(pool);
+  // Only passkey routes need this table; never let it break password/Google login.
+  try {
+    await ensurePasskeysTable(pool);
+  } catch (error) {
+    console.error('ensurePasskeysTable failed:', error?.message);
+  }
 }
 
 async function serializeUser(row, env) {
@@ -83,6 +94,7 @@ async function serializeUser(row, env) {
     provider: row.provider || 'email',
     createdAt: row.created_at || row.createdAt || null,
     updatedAt: row.updated_at || row.updatedAt || null,
+    profileCompleted: Boolean(row.profile_completed_at),
     uid: String(row.id),
     accessToken: await issueAccessToken(row, env),
   };
@@ -145,7 +157,7 @@ async function findOrCreateGoogleUser(pool, profile, env) {
   }
 
   const [existingRows] = await pool.query(
-    'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
+    'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
     [email]
   );
   let user = existingRows[0];
@@ -162,20 +174,68 @@ async function findOrCreateGoogleUser(pool, profile, env) {
       [email, displayName, now, now]
     );
     const [rows] = await pool.query(
-      'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?',
+      'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?',
       [inserted.insertId]
     );
     user = rows[0];
   }
 
   const [rows] = await pool.query(
-    'SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?',
+    'SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?',
     [user.id]
   );
   return serializeUser(rows[0], env);
 }
 
+async function profileRoute(request, env, input) {
+  try {
+    const user = await requireUser(request, env);
+    return await withPool(env, async (pool) => {
+      if (!pool) return Response.json({ ok: false, error: 'Database is not configured.' }, { status: 500 });
+      await ensureUsersTable(pool, env);
+      if (input === undefined) {
+        return Response.json({ ok: true, profile: await loadProfile(pool, user.id) });
+      }
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const result = await saveProfile(pool, user.id, input, now);
+      if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 400 });
+      return Response.json({ ok: true, profile: result.profile });
+    });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error('Profile route failed:', error);
+    const message = status < 500 ? error?.message || 'Profile request failed.' : 'Profile request failed.';
+    return Response.json({ ok: false, error: message }, { status });
+  }
+}
+
+// Passkey routes. `auth` routes require a signed-in user; `db` routes need the
+// pool. Errors with a status below 500 are our own messages (e.g. requireUser's
+// 401); anything else is logged and answered with a generic message so library
+// or database error text never reaches the client.
+async function passkeyRoute(request, env, body, handler, { auth = false, db = true } = {}) {
+  try {
+    const user = auth ? await requireUser(request, env) : null;
+    const rp = passkeyRp(request, env);
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    if (!db) return await handler({ user, body, rp, env, now });
+    return await withPool(env, async (pool) => {
+      if (!pool) return Response.json({ ok: false, error: 'Database is not configured.' }, { status: 500 });
+      await ensureUsersTable(pool, env);
+      return handler({ pool, user, body, rp, env, now, serializeUser });
+    });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error('Passkey route failed:', error);
+    const message = status < 500 ? error.message : 'Passkey request failed.';
+    return Response.json({ ok: false, error: message }, { status });
+  }
+}
+
 export async function onRequestGet({ request, env }) {
+  if (new URL(request.url).pathname.endsWith('/profile')) {
+    return profileRoute(request, env);
+  }
   try {
     const url = new URL(request.url);
     const { clientId, clientSecret } = await googleConfig(env);
@@ -247,6 +307,23 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json().catch(() => ({}));
     const path = new URL(request.url).pathname;
 
+    if (path.endsWith('/profile')) {
+      return profileRoute(request, env, body);
+    }
+
+    if (path.endsWith('/passkey/register/options')) {
+      return passkeyRoute(request, env, body, passkeyRegisterOptions, { auth: true });
+    }
+    if (path.endsWith('/passkey/register/verify')) {
+      return passkeyRoute(request, env, body, passkeyRegisterVerify, { auth: true });
+    }
+    if (path.endsWith('/passkey/login/options')) {
+      return passkeyRoute(request, env, body, passkeyLoginOptions, { db: false });
+    }
+    if (path.endsWith('/passkey/login/verify')) {
+      return passkeyRoute(request, env, body, passkeyLoginVerify);
+    }
+
     if (path.endsWith('/register')) {
       const email = normalizeEmail(body.email);
       const password = String(body.password || '');
@@ -276,7 +353,7 @@ export async function onRequestPost({ request, env }) {
             'INSERT INTO users (email, password_hash, display_name, provider, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
             [email, passwordHash, displayName || null, 'email', now, now]
           );
-          const [rows] = await pool.query('SELECT id, email, display_name, provider, created_at, updated_at FROM users WHERE id = ?', [result.insertId]);
+          const [rows] = await pool.query('SELECT id, email, display_name, provider, profile_completed_at, created_at, updated_at FROM users WHERE id = ?', [result.insertId]);
           const user = rows[0];
           return Response.json({ ok: true, user: await serializeUser(user, env) });
         }
@@ -286,6 +363,7 @@ export async function onRequestPost({ request, env }) {
           email,
           displayName,
           provider: 'email',
+          profileCompleted: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -304,7 +382,7 @@ export async function onRequestPost({ request, env }) {
       return withPool(env, async (pool) => {
         if (pool) {
           await ensureUsersTable(pool, env);
-          const [rows] = await pool.query('SELECT id, email, display_name, password_hash, provider, created_at, updated_at FROM users WHERE email = ? LIMIT 1', [email]);
+          const [rows] = await pool.query('SELECT id, email, display_name, password_hash, provider, profile_completed_at, created_at, updated_at FROM users WHERE email = ? LIMIT 1', [email]);
           const user = rows[0];
           try {
             const masked = password ? `len:${password.length}` : 'empty';

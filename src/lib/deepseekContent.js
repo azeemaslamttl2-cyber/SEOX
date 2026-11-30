@@ -1,4 +1,5 @@
 import { markSafeAiError } from "./contentInput.js";
+import { callAi, normalizeAiCredentials, PROVIDER_LABELS } from "../../functions/_lib/ai-client.js";
 import {
   analyzeContentOptimization,
   generateEntitiesForKeywords,
@@ -8,7 +9,7 @@ import {
 } from "./contentTools.js";
 
 const CONTENT_SYSTEM = [
-  "You are DeepSeek acting as an expert semantic SEO content assistant.",
+  "You are an expert semantic SEO content assistant.",
   "Create practical, non-generic outputs that a content strategist can use immediately.",
   "Avoid filler. Prefer concise lists, search-intent coverage, and semantic SEO clarity.",
 ].join(" ");
@@ -57,51 +58,40 @@ export async function callDeepSeekContent({
     return data;
   }
 
-  const configuredApiKey = typeof apiKey === "string" ? apiKey.trim() : "";
-  if (!configuredApiKey) {
+  // Server-side path. `apiKey` is either a plain DeepSeek key string or a { provider, apiKey, model } object
+  // for the active AI provider (see normalizeAiCredentials); the transport lives in ai-client.js.
+  const creds = normalizeAiCredentials(apiKey);
+  if (!creds.apiKey) {
     throw markSafeAiError(
-      new Error("DeepSeek API is not configured. Please configure it from DeepSeek Settings.")
+      new Error(
+        creds.provider === "deepseek"
+          ? "DeepSeek API is not configured. Please configure it from DeepSeek Settings."
+          : `${PROVIDER_LABELS[creds.provider] || "AI"} API is not configured. Add the key in Settings > AI Provider.`
+      )
     );
   }
 
-  const wantsJson = responseMimeType === "application/json";
-  const systemMessages = [];
-  if (systemInstruction) systemMessages.push(systemInstruction);
-  if (wantsJson) systemMessages.push("Return valid JSON only.");
-
-  const messages = [];
-  if (systemMessages.length > 0) {
-    messages.push({ role: "system", content: systemMessages.join("\n\n") });
-  }
-  messages.push({ role: "user", content: prompt });
-
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${configuredApiKey}`,
-    },
-    body: JSON.stringify({
-      model: "deepseek-chat",
-      messages,
+  try {
+    const result = await callAi({
+      module: 'content-library',
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      system: systemInstruction,
+      prompt,
       temperature,
-      max_tokens: maxTokens,
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data?.error?.message || `DeepSeek request failed (${response.status})`;
-    throw markSafeAiError(new Error(message));
+      maxTokens,
+      json: responseMimeType === "application/json",
+      timeoutMs: 60000,
+    });
+    return { text: result.text, usage: result.usage, model: result.model };
+  } catch (error) {
+    const label = PROVIDER_LABELS[creds.provider] || "AI";
+    // Provider API errors (HTTP status, timeout) carry a message that is safe to show. A network-level failure
+    // can embed host/credential details from the runtime, so it is NOT marked safe and callers show a generic reason.
+    if (error?.details?.network || !error?.code) throw new Error(`${label} request failed`);
+    throw markSafeAiError(new Error(error.message));
   }
-
-  return {
-    text: data.choices?.[0]?.message?.content || "",
-    usage: data.usage,
-    model: data.model,
-  };
 }
 
 export async function callDeepSeekJson(options) {

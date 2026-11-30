@@ -1,4 +1,5 @@
 import { clearSession, getSessionToken } from './authSession.js';
+import { invalidateProjectDataKeys, stripListArtifacts } from './projectDataKeys.js';
 
 function projectApiUrl(query) {
   const url = new URL('/api/projects', window.location.origin);
@@ -35,15 +36,40 @@ export async function loadProjects(uid) {
   const payload = await projectApi('GET');
   return { projects: Array.isArray(payload.projects) ? payload.projects : [], selectedProjectId: payload.selectedProjectId || null, deletedProjectIds: Array.isArray(payload.deletedProjectIds) ? payload.deletedProjectIds : [] };
 }
-export function saveProjectWithMeta(uid, project, meta) { return !uid || !project?.id ? null : projectApi('POST', { action: 'saveProjectWithMeta', project, selectedProjectId: meta.selectedProjectId || project.id, deletedProjectIds: meta.deletedProjectIds }); }
+// The list carries a size-shaped project_data (omitted keys, light crawl copies);
+// stripListArtifacts keeps those list-only artefacts out of the save.
+export function saveProjectWithMeta(uid, project, meta) { return !uid || !project?.id ? null : projectApi('POST', { action: 'saveProjectWithMeta', project: stripListArtifacts(project), selectedProjectId: meta.selectedProjectId || project.id, deletedProjectIds: meta.deletedProjectIds }); }
 export function deleteProject(uid, projectId) { return !uid || !projectId ? undefined : projectApi('DELETE', { projectId }); }
 export function saveProjectMeta(uid, meta) { return !uid ? undefined : projectApi('POST', { action: 'saveMeta', ...meta }); }
+/** Full value of one project_data key the list omitted or lightened. */
+export async function loadProjectDataKey(uid, { projectId, key }) {
+  if (!uid || !projectId || !key) return null;
+  const payload = await projectApi('GET', null, { action: 'projectDataKey', projectId, key }, { preserveSession: true });
+  return payload.value ?? null;
+}
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
-export function saveToolResult(uid, body) { return !uid ? undefined : projectApi('POST', { action: 'saveToolResult', ...body }, undefined, { preserveSession: true }); }
+/** Several tool results for one project in one request: { [toolKey]: { result, updatedAt } }. */
+export async function loadToolResults(uid, { projectId, keys }) {
+  if (!uid || !projectId || !Array.isArray(keys) || !keys.length) return {};
+  const payload = await projectApi('GET', null, { action: 'toolResults', projectId, keys: keys.join(',') }, { preserveSession: true });
+  return payload.results || {};
+}
+// A successful save makes any lazily loaded copy of the saved key(s) stale.
+export function saveToolResult(uid, body) {
+  return !uid
+    ? undefined
+    : projectApi('POST', { action: 'saveToolResult', ...body }, undefined, { preserveSession: true }).then((payload) => {
+      invalidateProjectDataKeys(body?.projectId, [body?.toolKey]);
+      return payload;
+    });
+}
 export function saveProjectData(uid, body) {
   return !uid
     ? undefined
-    : projectApi('POST', { action: 'saveProjectData', ...body }, undefined, { preserveSession: true });
+    : projectApi('POST', { action: 'saveProjectData', ...body }, undefined, { preserveSession: true }).then((payload) => {
+      invalidateProjectDataKeys(body?.projectId, body?.key ? [body.key] : Object.keys(body?.projectData || {}));
+      return payload;
+    });
 }
 
 export async function saveProjectDataObject(uid, { projectId, projectData }) {
@@ -54,6 +80,7 @@ export async function saveProjectDataObject(uid, { projectId, projectData }) {
     key: 'branded-keywords',
     value: projectData['branded-keywords'] || [],
   }, undefined, { preserveSession: true });
+  invalidateProjectDataKeys(projectId, ['branded-keywords']);
   return payload;
 }
 export async function loadProjectInfo(uid, params) {

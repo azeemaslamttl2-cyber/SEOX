@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Zap,
   Send,
@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 import { backlinkIndexerData } from "../../data/offPageData.js";
 import GoogleIndexingPanel from "../../components/offpage/GoogleIndexingPanel.jsx";
+import { buildBacklinkIndexerSnapshot } from "../../lib/offPageSnapshots.js";
+import { saveProjectData } from "../../lib/projectsApi.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 
 const PING_BUILDERS = {
   "Google Ping": (u) => `https://www.google.com/ping?sitemap=${encodeURIComponent(u)}`,
@@ -64,6 +68,30 @@ export default function BacklinkIndexer() {
 
   const urlCount = parseUrls(urls).length;
   const enabledCount = d.pingServices.filter((s) => enabled[s.name]).length;
+  const { user } = useAuth();
+  const { project } = useSelectedProjectDomain();
+
+  // Save a summary of what was submitted (never the IndexNow key itself) per project, so AI Suggestions can review the
+  // submission approach. Only after ping links were generated; debounced; a failed save never affects the tool.
+  useEffect(() => {
+    if (!user?.uid || !project?.id || !pingLinks.length) return undefined;
+    const timer = setTimeout(() => {
+      const all = parseUrls(urls);
+      const snapshot = buildBacklinkIndexerSnapshot({
+        urls: all.filter(isHttpUrl),
+        invalidUrls: all.filter((u) => !isHttpUrl(u)),
+        services: d.pingServices.map((s) => s.name),
+        enabledServices: d.pingServices.filter((s) => enabled[s.name]).map((s) => s.name),
+        indexNowKeyProvided: Boolean(indexNowKey.trim()),
+        pingLinks,
+        opened: pinged,
+        googleSubmitted,
+      });
+      if (snapshot) saveProjectData(user.uid, { projectId: project.id, key: "backlinkIndexerRun", value: snapshot })?.catch?.(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pingLinks, pinged, googleSubmitted, user?.uid, project?.id]);
 
   const generatePingLinks = () => {
     const list = parseUrls(urls);

@@ -1,5 +1,6 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { configureMysqlConnection, queryOne } from '../../_lib/mysql.js';
+import { aiNotConfiguredMessage, resolveAiCredentials } from '../../_lib/ai-provider.js';
 import { processAiHelperRequest } from '../../../src/lib/aiHelperService.js';
 
 const MAX_TOKEN_LENGTH = 512;
@@ -65,34 +66,18 @@ async function verifyAdminToken(token, env) {
   return admin;
 }
 
-async function resolveDeepSeekApiKeyForUser(user, env) {
-  if (!user?.id) {
-    const error = new Error('DeepSeek API is not configured. Please configure it from DeepSeek Settings.');
+async function resolveAiCredentialsForUser(user, env) {
+  const notConfigured = (provider) => {
+    const error = new Error(aiNotConfiguredMessage(provider));
     error.status = 400;
-    throw error;
-  }
+    return error;
+  };
 
-  try {
-    configureMysqlConnection(env);
-    const row = await queryOne(
-      'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-      [user.id]
-    );
-    const apiKey = typeof row?.api_key === 'string' ? row.api_key.trim() : '';
-    if (!apiKey) {
-      const error = new Error('DeepSeek API is not configured. Please configure it from DeepSeek Settings.');
-      error.status = 400;
-      throw error;
-    }
-    return apiKey;
-  } catch (error) {
-    if (error?.code === 'ER_NO_SUCH_TABLE') {
-      const error2 = new Error('DeepSeek API is not configured. Please configure it from DeepSeek Settings.');
-      error2.status = 400;
-      throw error2;
-    }
-    throw error;
-  }
+  if (!user?.id) throw notConfigured('deepseek');
+
+  const creds = await resolveAiCredentials(user, env);
+  if (!creds.apiKey) throw notConfigured(creds.provider);
+  return creds;
 }
 
 export async function onRequest({ request, env }) {
@@ -107,7 +92,7 @@ export async function onRequest({ request, env }) {
     const body = await readJson(request);
     const adminToken = normalizeAdminToken(body?.admin_token);
     const adminUser = await verifyAdminToken(adminToken, env);
-    const deepSeekApiKey = await resolveDeepSeekApiKeyForUser(adminUser, env);
+    const aiCredentials = await resolveAiCredentialsForUser(adminUser, env);
 
     const action = String(body?.action || 'chat').trim();
     const keyword = String(body?.keyword || '').trim();
@@ -119,7 +104,7 @@ export async function onRequest({ request, env }) {
       return apiError(Object.assign(new Error('keyword, content, or message is required.'), { status: 400 }), headers);
     }
 
-    const result = await processAiHelperRequest({ action, keyword, content, message, context, apiKey: deepSeekApiKey });
+    const result = await processAiHelperRequest({ action, keyword, content, message, context, apiKey: aiCredentials });
 
     return jsonResponse(
       {

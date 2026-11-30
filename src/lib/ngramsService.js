@@ -30,7 +30,7 @@ export const NGRAM_SIZES = [1, 2, 3];
 export const SIZE_KEYS = { 1: "unigrams", 2: "bigrams", 3: "trigrams" };
 
 export const UNIQUE_FALLBACK_MESSAGE =
-  "DeepSeek could not generate unique n-grams. Showing local fallback results.";
+  "AI could not generate unique n-grams. Showing local fallback results.";
 
 function validationError(message, field) {
   const error = new Error(message);

@@ -1,0 +1,143 @@
+Ticket Number,Title,Description,Page/Route,Module/Section,Priority
+1,SEO Platform Home,"Presents the public product landing page with an overview of SEO capabilities, product benefits, pricing, FAQs, and calls to action.",/,Public Site,Medium
+2,Privacy Policy,Explains the platform's privacy practices and provides visitors with the applicable privacy-policy information.,/privacy,Public Site,Medium
+3,Terms of Service,Presents the terms governing use of the platform and its services.,/terms,Public Site,Medium
+4,Dashboard,"Shows the signed-in user's main workspace with key SEO summaries, project information, and navigation to the platform's tools.",/dashboard,Dashboard,Medium
+5,Projects List,Lists the user's projects and provides controls to review and manage project records.,/projects,Projects,Medium
+6,Jira Tickets,Provides the cross-project Jira ticket workspace for viewing and working with tickets connected to the platform.,/jira/tickets,Jira Integration,Medium
+7,General Settings,"Provides the central settings experience, including general preferences and tabbed configuration for connected services and credentials.",/settings/general,Settings,Medium
+8,Admin Dashboard,"Summarizes administration activity and provides navigation to user, payment, analytics, integration, niche, and affiliate management.",/admin,Administration,Medium
+9,Admin User Management,Allows administrators to review and manage platform user accounts.,/admin/users,Administration,Medium
+10,Admin User Analytics,Presents analytics about platform users to support administrative monitoring and review.,/admin/analytics,Administration,Medium
+11,Admin Pending Payments,Displays payment records requiring administrative attention and provides payment-management actions.,/admin/payments,Administration,Medium
+12,Admin Stripe Management,Provides administrative tools for reviewing and managing Stripe-related payment configuration and activity.,/admin/stripe,Administration,Medium
+13,Admin API Management,Allows administrators to review and manage platform API configuration.,/admin/apis,Administration,Medium
+14,Admin Niche Management,Allows administrators to review and manage the platform's niche data.,/admin/niches,Administration,Medium
+15,Admin Affiliate Management,Allows administrators to review and manage affiliate records and program information.,/admin/affiliates,Administration,Medium
+16,Brand Radar,"Opens the Brand Radar workspace for monitoring brand presence, AI visibility, responses, topics, and cited pages.",/brand-radar,Brand Radar,Medium
+17,Brand Radar Overview,Summarizes Brand Radar monitoring results and the current state of brand visibility.,/brand-radar/overview,Brand Radar,Medium
+18,Brand Radar AI Visibility,Analyzes the brand's visibility across AI-generated search and answer experiences.,/brand-radar/ai-visibility,Brand Radar,Medium
+19,Brand Radar AI Responses,Displays AI-generated responses mentioning or relating to the tracked brand for review.,/brand-radar/ai-responses,Brand Radar,Medium
+20,Brand Radar Topics,Organizes and presents topics associated with the brand's AI visibility and monitoring data.,/brand-radar/topics,Brand Radar,Medium
+21,Brand Radar Cited Pages,Shows pages cited in AI responses so users can inspect sources associated with brand visibility.,/brand-radar/cited-pages,Brand Radar,Medium
+22,Create Auditor Project,Guides the user through creating a site-audit project and configuring its crawl setup.,/auditor/new,Site Auditor,Medium
+23,Site Auditor Overview,"Summarizes a selected site's crawl and audit status and gives access to issues, reports, and exploration tools.",/auditor,Site Auditor,Medium
+24,Auditor Issues,Lists detected site-audit issues and supports reviewing issue details and prioritizing fixes.,/auditor/issues,Site Auditor,Medium
+25,Auditor Issue Detail,"Shows details for a selected audit issue, including its affected pages and information needed to investigate the finding.",/auditor/issues/:slug,Site Auditor,Medium
+26,Auditor Bulk Export,Lets users select and export site-audit data for reporting or follow-up.,/auditor/export,Site Auditor,Medium
+27,Auditor Project History,Shows historical audit runs for a project so users can review prior crawl results over time.,/auditor/history,Site Auditor,Medium
+28,Auditor Crawl Log,Displays crawl activity and log details to help users inspect the progress and outcome of a site crawl.,/auditor/log,Site Auditor,Medium
+29,Auditor Page Explorer,"Explores crawled pages and their audit attributes, supporting investigation of individual URLs.",/auditor/pages,Site Auditor,Medium
+30,Auditor Link Explorer,Explores links discovered during a crawl and supports investigation of link relationships.,/auditor/links,Site Auditor,Medium
+31,Auditor Internal Links,Analyzes internal-link relationships within the crawled site to help users inspect linking structure.,/auditor/internal-links,Site Auditor,Medium
+32,Auditor Structure Explorer,Presents the crawled site's structure so users can inspect its hierarchy and organization.,/auditor/structure,Site Auditor,Medium
+33,Internal Pages Report,Reports on internal pages found during a crawl and their associated audit data.,/auditor/reports/internal,Site Audit Reports,Medium
+34,Indexability Report,Reports on page indexability signals and helps users find pages that may not be eligible for search indexing.,/auditor/reports/indexability,Site Audit Reports,Medium
+35,Links Report,Summarizes crawl link findings for review of internal and external link health.,/auditor/reports/links,Site Audit Reports,Medium
+36,Redirects Report,Lists redirect findings discovered during a crawl so users can review redirect behavior and chains.,/auditor/reports/redirects,Site Audit Reports,Medium
+37,Content Report,Reports on content-related crawl findings to help users identify pages that need content improvements.,/auditor/reports/content,Site Audit Reports,Medium
+38,Social Tags Report,Checks social-sharing metadata found on crawled pages and reports missing or problematic tags.,/auditor/reports/social,Site Audit Reports,Medium
+39,Duplicate Pages Report,Identifies duplicate-content findings across crawled pages for review and remediation.,/auditor/reports/duplicates,Site Audit Reports,Medium
+40,Localization Report,Reports on localization and internationalization findings across the crawled site.,/auditor/reports/localization,Site Audit Reports,Medium
+41,Performance Report,Summarizes performance-related crawl findings to help users identify pages needing optimization.,/auditor/reports/performance,Site Audit Reports,Medium
+42,Images Report,Reports on image-related issues discovered across crawled pages.,/auditor/reports/images,Site Audit Reports,Medium
+43,JavaScript Report,Reports on JavaScript-related crawl findings and page rendering concerns.,/auditor/reports/javascript,Site Audit Reports,Medium
+44,CSS Report,Reports on CSS-related crawl findings for inspection of page styling resources.,/auditor/reports/css,Site Audit Reports,Medium
+45,External Pages Report,Lists external pages and destinations found during the crawl for link review.,/auditor/reports/external,Site Audit Reports,Medium
+46,Sitemaps Report,Reports on sitemap discovery and sitemap-related crawl findings.,/auditor/reports/sitemaps,Site Audit Reports,Medium
+47,Other Audit Report,Collects site-audit findings that do not belong to the dedicated report categories.,/auditor/reports/other,Site Audit Reports,Medium
+48,Google Search Console Dashboard,Shows connected Search Console properties and provides entry points for property-level performance data and bulk analysis.,/gsc,Google Search Console,Medium
+49,Search Engine Bulk Analysis,Runs bulk analysis for a selected Search Console site and presents the resulting search-performance data.,/gsc/bulk-analysis,Google Search Console,Medium
+50,Bing Bulk Analysis,Runs bulk analysis for Bing Webmaster data and presents results for review.,/gsc/bing-bulk-analysis,Bing Webmaster Tools,Medium
+51,Yandex Bulk Analysis,Runs bulk analysis for Yandex search data and presents the resulting metrics for review.,/gsc/yandex-bulk-analysis,Yandex Webmaster Tools,Medium
+52,Search Console Property Overview,"Shows search-performance overview data for the selected property and allows users to navigate to its keywords, pages, and anonymous-query views.",/gsc/:siteId,Google Search Console,Medium
+53,Search Console Keywords,Displays keyword/query performance for a selected Search Console property and supports analysis of its search terms.,/gsc/:siteId/keywords,Google Search Console,Medium
+54,Search Console Pages,Displays page-level search-performance data for a selected Search Console property.,/gsc/:siteId/pages,Google Search Console,Medium
+55,Search Console Anonymous Queries,Presents anonymous-query data for a selected Search Console property where available.,/gsc/:siteId/anonymous,Google Search Console,Medium
+56,E-E-A-T Audit,"Evaluates experience, expertise, authoritativeness, and trust signals for a site and presents findings for SEO review.",/tech-seo/eeat,Technical SEO,Medium
+57,Semantic SEO Audit,Analyzes semantic SEO signals and entity coverage to help users assess topical relevance.,/tech-seo/semantic,Technical SEO,Medium
+58,Robots.txt Analyzer,Loads or accepts robots.txt content and helps users inspect directives affecting search-engine crawling.,/tech-seo/robots,Technical SEO,Medium
+59,Crawl Optimization,Helps users review crawl efficiency and identify opportunities to improve how search engines crawl a site.,/tech-seo/crawl,Technical SEO,Medium
+60,Page Speed Optimization,Evaluates page-speed factors and provides users with findings to guide performance improvements.,/tech-seo/speed,Technical SEO,Medium
+61,W3C Validator,Validates web markup and presents standards-related errors or warnings for troubleshooting.,/tech-seo/w3c,Technical SEO,Medium
+62,Google Search Console Audit,Audits or reviews Google Search Console data and surfaces issues relevant to site search performance.,/tech-seo/gsc-audit,Technical SEO,Medium
+63,Bing Webmaster Audit,Connects to or analyzes Bing Webmaster information to help users review indexing and search visibility.,/tech-seo/bing,Technical SEO,Medium
+64,Backlinks Audit,Reviews backlink information and presents link-profile findings for SEO investigation.,/tech-seo/backlinks,Technical SEO,Medium
+65,Duplicate Content Checker,Checks provided pages or content for duplication and helps users inspect matching content.,/tech-seo/duplicate,Technical SEO,Medium
+66,Plagiarism Checker,Checks submitted content for potential plagiarism matches and presents results for review.,/tech-seo/plagiarism,Technical SEO,Medium
+67,Screaming Frog Analyzer,Analyzes imported Screaming Frog crawl data to help users review crawl findings and SEO metrics.,/tech-seo/screaming-frog,Technical SEO,Medium
+68,WordPress Security Checker,Checks WordPress security-related signals and presents findings that can guide site hardening.,/tech-seo/wordpress-security,Technical SEO,Medium
+69,On-Page SEO Analyzer,Analyzes a page URL or supplied page content for on-page SEO factors and presents optimization findings.,/on-page/analyzer,On-Page SEO,Medium
+70,Expired Domain Finder,Searches for expired domains and provides filters and domain metrics to help users identify candidates.,/off-page/expired-domains,Off-Page SEO,Medium
+71,Backlink Cleaner,Helps users review and prepare backlink-cleanup data for managing unwanted or harmful links.,/off-page/backlink-cleaner,Off-Page SEO,Medium
+72,Backlink Indexer,Submits or organizes backlink URLs for indexing workflows and lets users review processing results.,/off-page/backlink-indexer,Off-Page SEO,Medium
+73,Backlink Directory,Provides a directory-style view of backlink resources or opportunities for off-page SEO research.,/off-page/backlink-directory,Off-Page SEO,Medium
+74,AI Link Builder,Generates or supports AI-assisted backlink-building ideas and lets users work with suggested link opportunities.,/off-page/ai-link-builder,Off-Page SEO,Medium
+75,CSV Generator,Creates downloadable CSV data for backlink or off-page SEO workflows from user-provided inputs.,/off-page/csv-generator,Off-Page SEO,Medium
+76,Keyword Research,Researches keywords and presents search terms and related metrics to support SEO planning.,/keywords/research,Keyword Research,Medium
+77,Keyword Suggestions,Generates related keyword ideas from user inputs for expanding a keyword list.,/keywords/suggest,Keyword Research,Medium
+78,Ubersuggest Keyword Research,Provides an Ubersuggest-oriented keyword research workflow for reviewing keyword ideas and metrics.,/keywords/ubersuggest,Keyword Research,Medium
+79,New Keywords,Identifies newly discovered or emerging keywords for monitoring and content planning.,/keywords/new,Keyword Research,Medium
+80,Low-Hanging Keywords,Finds keywords with achievable ranking potential so users can prioritize near-term SEO opportunities.,/keywords/low-hanging,Keyword Research,Medium
+81,Lost Keywords,Identifies keywords that have lost visibility or rankings for investigation and recovery planning.,/keywords/lost,Keyword Research,Medium
+82,Branded Keywords,Analyzes branded search terms and supports review of brand-related keyword visibility.,/keywords/branded,Keyword Research,Medium
+83,Keyword Cannibalization,Finds cases where multiple pages compete for the same keyword and helps users investigate cannibalization.,/keywords/cannibalization,Keyword Research,Medium
+84,Semantic Content Writer Dashboard,Provides a content-writing workspace for organizing semantic writing tasks and opening the editor.,/content/semantic-writer,Content Writing,Medium
+85,Semantic Content Writer Editor,Lets users draft and edit semantic SEO content with writing and optimization controls.,/content/semantic-writer/editor,Content Writing,Medium
+86,AI Content Helper,Assists users with AI-supported content tasks through an interactive writing interface.,/content/ai-helper,Content Writing,Medium
+87,Content Outline Creator,Builds structured content outlines from user topics or keywords for editorial planning.,/content/outline,Content Writing,Medium
+88,Entity Extractor,Extracts entities from submitted text so users can review the concepts and named entities present in content.,/content/entities-extractor,Content Writing,Medium
+89,Entity Generator,Generates relevant entities from user-provided topics or content to support semantic coverage.,/content/entities-generator,Content Writing,Medium
+90,N-Grams Extractor,Extracts n-grams from supplied text for phrase and term-frequency analysis.,/content/ngrams,Content Writing,Medium
+91,NLP Terms Extractor,Extracts NLP-related terms from text to help users assess topical language and content coverage.,/content/nlp,Content Writing,Medium
+92,Grammar Generator,Checks or improves submitted writing with grammar-focused suggestions and editing interactions.,/content/grammar,Content Writing,Medium
+93,Unique N-Grams,Identifies unique n-grams in supplied content for comparison and phrase-level analysis.,/content/unique-ngrams,Content Writing,Medium
+94,Skip-Gram Words,Generates skip-gram word combinations from submitted text for language and phrase analysis.,/content/skip-gram,Content Writing,Medium
+95,Content Optimization,Evaluates content against optimization signals and helps users refine text for SEO and topical coverage.,/content/optimization,Content Writing,Medium
+96,AI Watermark Remover,Processes submitted AI-generated text to reduce detectable watermark patterns and presents revised text for review.,/content/watermark-remover,Content Writing,Medium
+97,Semantic Keyword Generator,Analyzes a topic and generates semantic keyword ideas to expand content coverage.,/content/semantic-generator,Content Writing,Medium
+98,Competitor Content Analyzer,Analyzes competitor content to surface themes and content insights users can apply to their own strategy.,/content/content-analyzer,Content Writing,Medium
+99,Semantic SEO Resources,Provides semantic SEO reference resources and related learning content for users.,/semantic-seo/resources,Semantic SEO,Medium
+100,AI Agents,Presents AI-agent capabilities and controls for using agents in SEO-related workflows.,/semantic-seo/ai-agents,Semantic SEO,Medium
+101,Schema Generator,"Creates structured data markup for a selected schema type and lets users configure, inspect, and use the generated schema.",/schema-seo,Schema SEO,Medium
+102,Competitor Schema Checker,Checks competitor pages for structured data and lets users inspect discovered schema markup.,/schema-seo/competitor-schema,Schema SEO,Medium
+103,Schema Type Generator,Opens the schema generator for the requested schema type and provides type-specific structured-data inputs and output.,/schema-seo/:schemaType,Schema SEO,Medium
+104,Google Business Profile Connection,Guides users through connecting a Google Business Profile account and selecting the profile to manage.,/local-seo/gbp,Local SEO,Medium
+105,Google Business Profile Overview,Summarizes the connected Google Business Profile and provides navigation to its management and reporting tools.,/local-seo/gbp/overview,Local SEO,Medium
+106,Google Business Profile Manager,Displays profile information and supports reviewing or updating available business details.,/local-seo/gbp/profile,Local SEO,Medium
+107,Google Business Profile Audit,Audits the connected business profile and presents optimization findings and recommendations.,/local-seo/gbp/audit,Local SEO,Medium
+108,Google Business Profile Posts,Lets users review and manage Google Business Profile posts and their publishing status.,/local-seo/gbp/posts,Local SEO,Medium
+109,Google Business Profile Reviews,Displays customer reviews and provides review-monitoring and management interactions.,/local-seo/gbp/reviews,Local SEO,Medium
+110,Google Business Profile Insights,Presents performance insights for the connected business profile to support local visibility analysis.,/local-seo/gbp/insights,Local SEO,Medium
+111,Google Business Profile Q&A,Displays business-profile questions and answers and supports their review or management.,/local-seo/gbp/qanda,Local SEO,Medium
+112,Google Business Profile Recommendations,Provides recommendations for improving the connected Google Business Profile.,/local-seo/gbp/recommendations,Local SEO,Medium
+113,Google Business Profile History,Shows historical changes or activity associated with the connected business profile.,/local-seo/gbp/history,Local SEO,Medium
+114,Google Business Profile Operations,Provides operational controls and status information for managing Google Business Profile workflows.,/local-seo/gbp/operations,Local SEO,Medium
+115,Google Business Profile Automation,Configures or manages automation workflows for Google Business Profile activities.,/local-seo/gbp/automation,Local SEO,Medium
+116,Image Geo-Tagger,Adds or edits geographic metadata for images and supports preparing location-tagged image files.,/local-seo/image-geo-tagger,Local SEO,Medium
+117,Local Rank Grid,Visualizes local search rankings across a geographic grid to help users assess location-based visibility.,/local-seo/rank-grid-pro,Local SEO,Medium
+118,Local Lead Finder,Finds local business leads from user-defined search criteria and provides results for prospecting.,/local-seo/lead-finder,Local SEO,Medium
+119,Local Expired Domain Finder,Finds expired domains relevant to local SEO and allows users to review potential acquisition candidates.,/local-seo/local-expired-finder,Local SEO,Medium
+120,SEO Tools Hub,Provides a central directory of utility tools and navigation to individual SEO tool workflows.,/seo-tools,SEO Tools,Medium
+121,URL Editor,Edits or transforms URLs in bulk and allows users to review or copy the resulting URL list.,/seo-tools/url-editor,SEO Tools,Medium
+122,Text Editor,Provides text-processing and editing utilities for transforming user-supplied text.,/seo-tools/text-editor,SEO Tools,Medium
+123,Domain Separator,Parses domain lists and separates or normalizes domain components for subsequent SEO workflows.,/seo-tools/domain-separator,SEO Tools,Medium
+124,Word Counter,Counts words and related text metrics for content entered or pasted by the user.,/seo-tools/word-counter,SEO Tools,Medium
+125,Search Bot Viewer,Shows how search bots may access or interpret a page and helps users inspect crawler-facing content.,/seo-tools/bot-viewer,SEO Tools,Medium
+126,Bulk DA/PA Checker,Checks domain-authority and page-authority metrics for multiple URLs or domains and presents the results.,/seo-tools/da-pa-checker,SEO Tools,Medium
+127,Sitemap Generator,Generates an XML sitemap from user-provided site information or URLs for search-engine submission.,/seo-tools/sitemap-generator,SEO Tools,Medium
+128,Robots.txt Generator,Builds robots.txt directives from user selections and provides output for use on a website.,/seo-tools/robots-generator,SEO Tools,Medium
+129,XML Sitemap Extractor,Extracts URLs and related data from an XML sitemap for review or export.,/seo-tools/sitemap-extractor,SEO Tools,Medium
+130,Bulk Meta Extractor,"Extracts page metadata from a list of URLs so users can review titles, descriptions, and related fields.",/seo-tools/meta-extractor,SEO Tools,Medium
+131,AI Prompt Tracking,Tracks prompts used to monitor brand or site presence in AI answers and presents recorded results.,/geo/prompt-tracking,Generative Engine Optimization,Medium
+132,Brand Sentiment Analysis,Analyzes sentiment associated with a brand in AI or web results and presents findings for review.,/geo/brand-sentiment,Generative Engine Optimization,Medium
+133,AI Citation Flow,Visualizes or analyzes citation relationships in AI search results to help users understand source influence.,/geo/citation-flow,Generative Engine Optimization,Medium
+134,AI Competitor Research,Researches competitors' visibility and presence in AI-generated answers and presents comparative insights.,/geo/competitor-research,Generative Engine Optimization,Medium
+135,Internal Links Crawl,Crawls or analyzes internal links to reveal site-linking relationships for AI visibility and SEO review.,/geo/internal-links,Generative Engine Optimization,Medium
+136,AI Chat Console,Provides an interactive console for querying AI models and reviewing their responses.,/geo/ai-chat,Generative Engine Optimization,Medium
+137,LLMs.txt Generator,Generates an llms.txt file from user-provided site information to describe content for AI systems.,/geo/llms-generator,Generative Engine Optimization,Medium
+138,AI Model Index Checker,Checks whether selected AI models can access or index a site and presents compatibility findings.,/geo/ai-model-checker,Generative Engine Optimization,Medium
+139,AI Model Compatibility Checker,Evaluates site compatibility with AI models and provides results or guidance for improving access.,/geo/ai-compatibility,Generative Engine Optimization,Medium
+140,YouTube SEO Checker,Analyzes a YouTube video or channel for SEO opportunities and presents optimization findings.,/youtube/seo-checker,YouTube SEO,Medium
+141,Sign In,Authenticates existing users and provides form interactions for submitting account credentials and recovering access.,/login,Authentication,Medium
+142,Create Account,Registers a new user and provides the form interactions needed to create an account.,/register,Authentication,Medium

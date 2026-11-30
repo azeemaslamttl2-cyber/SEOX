@@ -8,19 +8,23 @@ import {
   Key,
   Shield,
   WalletCards,
+  Mail,
+  Bell,
 } from "lucide-react";
 import RouteOutlet from "../components/RouteOutlet.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { filterItems } from "../lib/filterNav.js";
 
 const sideNavItems = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard, end: true },
-  { label: "Manage Users", to: "/admin/users", icon: Users },
-  { label: "User Analytics", to: "/admin/analytics", icon: BarChart3 },
-  { label: "Pending Payments", to: "/admin/payments", icon: CreditCard },
-  { label: "Stripe Management", to: "/admin/stripe", icon: WalletCards },
   { label: "APIs", to: "/admin/apis", icon: Key },
+  { label: "User Management", to: "/admin/access", icon: Shield },
+  { label: "Email (SMTP)", to: "/admin/email", icon: Mail },
+  { label: "Alerts", to: "/admin/alerts", icon: Bell },
 ];
 
 export default function AdminLayout() {
+  const { canRoute } = useAuth();
   return (
     <div className="app-shell relative min-h-screen overflow-x-clip bg-ink-900 text-white">
       <div className="flex">
@@ -38,7 +42,7 @@ export default function AdminLayout() {
 
           {/* Nav items */}
           <nav className="space-y-1">
-            {sideNavItems.map((item) => (
+            {filterItems(sideNavItems, canRoute).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

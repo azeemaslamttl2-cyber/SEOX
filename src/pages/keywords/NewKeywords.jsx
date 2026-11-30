@@ -1,5 +1,5 @@
-import GscKeywordExplorer from "../../components/keywords/GscKeywordExplorer.jsx";
+import KeywordIntelExplorer from "../../components/keywords/KeywordIntelExplorer.jsx";
 
 export default function NewKeywords() {
-  return <GscKeywordExplorer kind="new" />;
+  return <KeywordIntelExplorer kind="new" />;
 }

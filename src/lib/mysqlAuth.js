@@ -1,11 +1,11 @@
 const AUTH_API_BASE = '/api/auth';
 
-async function requestAuth(path, body) {
-  const response = await fetch(`${AUTH_API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+async function requestAuth(path, body, { token, method = 'POST' } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const init = { method, headers };
+  if (method !== 'GET') init.body = JSON.stringify(body);
+  const response = await fetch(`${AUTH_API_BASE}${path}`, init);
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.ok === false) {
@@ -32,4 +32,28 @@ export async function logout() {
 
 export async function resetPassword(email) {
   return requestAuth('/password-reset', { email });
+}
+
+export async function passkeyLoginOptions() {
+  return requestAuth('/passkey/login/options', {});
+}
+
+export async function passkeyLoginVerify({ response, challengeToken }) {
+  return requestAuth('/passkey/login/verify', { response, challengeToken });
+}
+
+export async function passkeyRegisterOptions(token) {
+  return requestAuth('/passkey/register/options', {}, { token });
+}
+
+export async function passkeyRegisterVerify({ response, challengeToken }, token) {
+  return requestAuth('/passkey/register/verify', { response, challengeToken }, { token });
+}
+
+export async function fetchProfile(token) {
+  return requestAuth('/profile', undefined, { token, method: 'GET' });
+}
+
+export async function saveProfile(input, token) {
+  return requestAuth('/profile', input, { token });
 }

@@ -26,6 +26,8 @@ import {
   Youtube,
 } from "lucide-react";
 import IconRail from "../components/auditor/IconRail.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { filterNav } from "../lib/filterNav.js";
 import ProjectSelector from "../components/ProjectSelector.jsx";
 import RouteOutlet from "../components/RouteOutlet.jsx";
 
@@ -149,6 +151,7 @@ function getTitle(config, pathname) {
 }
 
 export default function FeatureGroupLayout({ group }) {
+  const { canRoute } = useAuth();
   const { pathname } = useLocation();
   const config = groups[group] || groups.semantic;
   const accent = accentClasses[config.accent];
@@ -161,7 +164,7 @@ export default function FeatureGroupLayout({ group }) {
 
       <aside className="app-sidebar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block no-scrollbar">
         <nav className="space-y-5">
-          {config.sections.map((section) => (
+          {filterNav(config.sections, canRoute).map((section) => (
             <div key={section.label}>
               <h4 className="flex items-center gap-1.5 px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-white/40">
                 <GroupIcon className="h-3.5 w-3.5" />

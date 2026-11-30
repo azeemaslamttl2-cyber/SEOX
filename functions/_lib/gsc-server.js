@@ -1,4 +1,4 @@
-import { queryOne, update } from "./mysql.js";
+import { query, queryOne, update } from "./mysql.js";
 import { getAdminSettings } from "./app-settings.js";
 import { googleFetch } from "./google-fetch.js";
 import { findMatchingSiteForProject, runGscAudit } from "../../src/lib/gscAuditCore.js";
@@ -44,7 +44,7 @@ async function loadConnection(userId, projectId) {
     `SELECT id, access_token, refresh_token, expires_at
        FROM gsc_connections
       WHERE user_id = ? AND (project_id = ? OR project_id IS NULL)
-      ORDER BY project_id IS NULL
+      ORDER BY project_id IS NULL, updated_at DESC, id DESC
       LIMIT 1`,
     [userId, projectId]
   );
@@ -87,8 +87,7 @@ async function refreshAccessToken(env, connection) {
   return data.access_token;
 }
 
-async function getAccessToken(env, userId, projectId) {
-  const connection = await loadConnection(userId, projectId);
+async function accessTokenFor(env, connection) {
   if (!connection?.access_token && !connection?.refresh_token) {
     throw fail("GSC_NOT_CONNECTED", "Search Console is not connected for this project owner.");
   }
@@ -97,13 +96,85 @@ async function getAccessToken(env, userId, projectId) {
   return refreshAccessToken(env, connection);
 }
 
-async function googleJson(url, init, label) {
+export async function getAccessToken(env, userId, projectId) {
+  return accessTokenFor(env, await loadConnection(userId, projectId));
+}
+
+/**
+ * Every Google account connected for this user/project, newest first, one row per account (a reconnect inserts a new
+ * row each time, and project-scoped rows win over user-wide ones).
+ */
+export async function loadConnections(userId, projectId) {
+  const rows = await query(
+    `SELECT id, access_token, refresh_token, expires_at, google_email
+       FROM gsc_connections
+      WHERE user_id = ? AND (project_id = ? OR project_id IS NULL)
+      ORDER BY project_id IS NULL, updated_at DESC, id DESC`,
+    [userId, projectId]
+  );
+  const seen = new Set();
+  return (rows || []).filter((row) => {
+    const key = String(row.google_email || `id:${row.id}`).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * The connected Google account that actually has this project's property. A user can have several accounts connected
+ * (each reconnect adds one); guessing "the newest" picked an account without the site and the sync failed with
+ * "property not found" while another connected account owned it. Tries each account (newest first) and returns the
+ * first match with that account's token. If none matches, the error lists the accounts that were checked.
+ * `deps` (loadConnections, tokenFor, listSites) exist for tests.
+ */
+export async function findSiteAcrossConnections({ env, userId, projectId, fullUrl, domain, deps = {} }) {
+  const connections = await (deps.loadConnections || loadConnections)(userId, projectId);
+  if (!connections.length) throw fail("GSC_NOT_CONNECTED", "Search Console is not connected for this project owner.");
+  const tokenFor = deps.tokenFor || accessTokenFor;
+  const listSites = deps.listSites || (async (token) => (await googleJson(SITES_ENDPOINT, { headers: { Authorization: `Bearer ${token}` } }, "Search Console sites"))?.siteEntry || []);
+  const checked = [];
+  let firstError = null;
+  let available = 0;
+  for (const connection of connections) {
+    try {
+      const token = await tokenFor(env, connection);
+      const list = await listSites(token);
+      available += list.length;
+      checked.push(connection.google_email || `account #${connection.id}`);
+      const site = findMatchingSiteForProject(list, fullUrl, domain);
+      if (site) return { site, token, sitesAvailable: list.length, email: connection.google_email || null };
+    } catch (error) {
+      firstError = firstError || error; // a revoked / expired account must not hide a working one
+    }
+  }
+  if (!checked.length && firstError) throw firstError;
+  const error = fail("GSC_SITE_NOT_FOUND", `No Google Search Console property matched ${domain || fullUrl}${checked.length ? ` (checked ${checked.join(", ")})` : ""}.`);
+  error.sitesAvailable = available;
+  throw error;
+}
+
+export async function googleJson(url, init, label) {
   const response = await googleFetch(url, init, { label });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw fail("GSC_API_ERROR", payload?.error?.message || `${label} returned HTTP ${response.status}`);
+    const error = fail("GSC_API_ERROR", payload?.error?.message || `${label} returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return payload;
+}
+
+/**
+ * Token -> sites list -> matching property for a project. Throws the same coded
+ * errors as resolveGscData (GSC_NOT_CONNECTED, GSC_TOKEN_*, GSC_SITE_NOT_FOUND).
+ * Returns { site, token, sitesAvailable }.
+ */
+export async function loadMatchedSite({ env, project }) {
+  const { site, token, sitesAvailable } = await findSiteAcrossConnections({
+    env, userId: project.user_id, projectId: project.project_id, fullUrl: project.full_url, domain: project.domain
+  });
+  return { site, token, sitesAvailable };
 }
 
 /**
@@ -151,13 +222,12 @@ export async function resolveGscData({ env, project, saved = {}, want = Object.k
   let headers;
   let sitesAvailable = 0;
   try {
-    const token = await getAccessToken(env, project.user_id, project.project_id);
-    headers = { Authorization: `Bearer ${token}` };
-    const sites = await googleJson(SITES_ENDPOINT, { headers }, "Search Console sites");
-    const list = sites?.siteEntry || [];
-    sitesAvailable = list.length;
-    site = findMatchingSiteForProject(list, project.full_url, project.domain);
-    if (!site) throw fail("GSC_SITE_NOT_FOUND", `No Google Search Console property matched ${project.domain || project.full_url}.`);
+    const found = await findSiteAcrossConnections({
+      env, userId: project.user_id, projectId: project.project_id, fullUrl: project.full_url, domain: project.domain
+    });
+    headers = { Authorization: `Bearer ${found.token}` };
+    site = found.site;
+    sitesAvailable = found.sitesAvailable;
   } catch (error) {
     for (const key of stale) out[key] = errorEntry(saved, key, error);
     return out;

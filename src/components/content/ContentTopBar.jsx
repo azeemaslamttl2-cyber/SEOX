@@ -2,6 +2,7 @@ import { useLocation } from "react-router-dom";
 import { Search, Bell, Moon } from "lucide-react";
 import ProjectSelector from "../ProjectSelector.jsx";
 import UserMenu from "../UserMenu.jsx";
+import ActiveAiBadge from "./ActiveAiBadge.jsx";
 
 const titles = {
   "/content/semantic-writer": "Content Writer",
@@ -17,6 +18,10 @@ const titles = {
   "/content/skip-gram": "Skip Gram Words",
   "/content/optimization": "Content Optimization",
   "/content/watermark-remover": "ChatGPT Watermark Remover",
+  "/content/semantic-generator": "Semantic Generator",
+  "/content/content-analyzer": "Content Analyzer",
+  "/content/semantic-writer/editor": "Content Writer",
+  "/content/content-writer/editor": "Content Writer",
 };
 
 export default function ContentTopBar() {
@@ -36,6 +41,8 @@ export default function ContentTopBar() {
       </div>
 
       <div className="flex items-center gap-3">
+        {/* The one AI provider chosen in Settings > AI Integrations, shown on every Content Creation module. */}
+        <ActiveAiBadge />
         <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-ink-900/60 px-3 py-1.5">
           <Search className="h-3.5 w-3.5 text-white/30" />
           <input

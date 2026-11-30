@@ -50,6 +50,7 @@
 
 import { normalizeSeverity } from './jira-status-map.js';
 import { normalizeFindingType } from './jira-fingerprint.js';
+import { speedMetricStatus } from '../../src/lib/speedMetrics.js';
 
 /** Per source, so one pathological blob cannot dominate a response. */
 const MAX_FINDINGS_PER_SOURCE = 500;
@@ -216,9 +217,9 @@ function extractChecks(toolKey, result, config) {
  * Speed stores three different carriers. The section checks come from the
  * generic walker; these are the other two.
  *
- * A failing Core Web Vital is rated 'error' rather than 'warning': the module
- * has explicitly judged it (`good: false`) and these are the measurements
- * Google ranks on, so they should sort above an optimisation hint.
+ * The band comes from the measured value (speedMetrics.js), the same as the Speed page: a poor metric is
+ * an 'error' (these are the measurements Google ranks on), needs-improvement is a 'warning'. Only an entry
+ * whose value cannot be read falls back to the stored `good: false`.
  */
 function extractSpeedMetrics(result) {
   const findings = [];
@@ -226,7 +227,8 @@ function extractSpeedMetrics(result) {
   const detectedAt = resultTimestamp(result);
 
   for (const metric of arr(result?.cwv)) {
-    if (metric?.good !== false) continue;
+    const status = speedMetricStatus(metric, { estimated: result?.estimated }) || (metric?.good === false ? 'poor' : null);
+    if (!status || status === 'good') continue;
     const key = text(metric?.metric, 40) || text(metric?.full, 80);
     if (!key) continue;
     const label = text(metric?.full, 120) || key;
@@ -236,7 +238,7 @@ function extractSpeedMetrics(result) {
       title: `Core Web Vital below threshold: ${label}`,
       category: 'Core Web Vitals',
       sourceLabel: 'Speed Optimization',
-      severity: 'error',
+      severity: status === 'poor' ? 'error' : 'warning',
       description: `${label} is outside Google's "good" threshold.`,
       recommendation: `Bring ${label} into the "good" range.`,
       currentValue: text(metric?.value, 60),

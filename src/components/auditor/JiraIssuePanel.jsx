@@ -256,7 +256,7 @@ export default function JiraIssuePanel({ finding, projectId: projectIdProp }) {
               <span>
                 Enhance with AI
                 <span className="block text-white/35">
-                  Uses your DeepSeek key to draft a root cause, a fix and acceptance criteria. If it
+                  Uses the active AI provider to draft a root cause, a fix and acceptance criteria. If it
                   is unavailable the standard description is used instead.
                 </span>
               </span>

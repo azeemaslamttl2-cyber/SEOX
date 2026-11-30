@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Download, Eye, FileDown, Search } from "lucide-react";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import { useCrawlProgress } from "../../context/CrawlContext.jsx";
-import { downloadTextFile, rowsToCsv, slugForFilename } from "../../lib/auditorExport.js";
+import { downloadTextFile, issuesZip, rowsToCsv, slugForFilename } from "../../lib/auditorExport.js";
 import {
   classifyContentType,
   duplicateClusters,
@@ -144,22 +144,6 @@ export default function BulkExport() {
 
   const exportRowsFor = (row) => {
     const latestUrls = stats?.latestUrls || [];
-    const issueRows = auditData.issueCategories.flatMap((category) =>
-      category.subgroups
-        ? category.subgroups.flatMap((group) => group.items)
-        : category.items
-    );
-    if (row.name === "All issues") {
-      return {
-        headers: ["severity", "title", "crawled", "change"],
-        rows: issueRows.map((item) => ({
-          severity: item.severity,
-          title: item.title,
-          crawled: item.crawled || 0,
-          change: item.change || 0,
-        })),
-      };
-    }
     if (row.name.toLowerCase().includes("link") || row.name.includes("Anchor texts")) {
       const links = linkStats(latestUrls).rows;
       return {
@@ -187,9 +171,12 @@ export default function BulkExport() {
 
   const handleExport = (key, row) => {
     setExporting(key);
-    const { headers, rows } = exportRowsFor(row);
-    const filename = `${slugForFilename(row.name)}.${row.zip ? "zip.csv" : "csv"}`;
-    downloadTextFile(filename, rowsToCsv(headers, rows));
+    if (row.zip) {
+      downloadTextFile(`${slugForFilename(row.name)}.zip`, issuesZip(auditData.issueCategories), "application/zip");
+    } else {
+      const { headers, rows } = exportRowsFor(row);
+      downloadTextFile(`${slugForFilename(row.name)}.csv`, rowsToCsv(headers, rows));
+    }
     setTimeout(() => setExporting(null), 350);
   };
 

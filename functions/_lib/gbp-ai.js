@@ -1,64 +1,47 @@
-// AI copy generation for GBP posts, on the DeepSeek key SEOX already stores.
+// AI copy generation for GBP posts, on the active AI provider (DeepSeek or Claude).
 //
 // The model only ever produces a draft. Nothing here publishes: the caller
 // decides whether the draft becomes a draft row, an approval item, or a
 // scheduled post.
 
-import { queryOne } from './mysql.js';
+import { AiProviderError, PROVIDER_LABELS, callAi } from './ai-client.js';
+import { resolveAiCredentials } from './ai-provider.js';
 
-const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const DEEPSEEK_MODEL = 'deepseek-chat';
-
-export async function resolveDeepSeekKey(env, userId) {
+// Credentials for the active AI provider (DeepSeek or Claude), chosen in admin Settings > AI Provider.
+async function resolveGbpAiCredentials(env, userId) {
   try {
-    const row = await queryOne(
-      'SELECT api_key FROM deepseek_api_settings WHERE user_id = ? ORDER BY id DESC LIMIT 1',
-      [userId]
-    );
-    if (row?.api_key) return row.api_key;
+    return await resolveAiCredentials({ id: userId }, env);
   } catch {
-    // Table may not exist on older installations; fall through to the env key.
+    return { provider: 'deepseek', apiKey: '', model: '' };
   }
-  return env?.DEEPSEEK_API_KEY || '';
 }
 
-async function callDeepSeek({ apiKey, systemInstruction, prompt, temperature = 0.7, maxTokens = 1200 }) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60000);
+const missingKeyMessage = (creds, task) =>
+  `No ${PROVIDER_LABELS[creds.provider] || 'AI'} API key configured. Add one in Settings before generating ${task}.`;
 
+async function callDeepSeek({ creds, systemInstruction, prompt, temperature = 0.7, maxTokens = 1200 }) {
   try {
-    const response = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: [
-          { role: 'system', content: `${systemInstruction}\n\nReturn valid JSON only.` },
-          { role: 'user', content: prompt },
-        ],
-        temperature,
-        max_tokens: maxTokens,
-        stream: false,
-      }),
-      signal: controller.signal,
-    });
+    const result = await callAi({
+      module: 'gbp',
+      provider: creds.provider,
+      apiKey: creds.apiKey,
+      model: creds.model,
+      system: `${systemInstruction}
 
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data?.error?.message || `DeepSeek returned ${response.status}.`);
-      error.status = response.status === 401 ? 401 : 502;
-      throw error;
-    }
-    return data.choices?.[0]?.message?.content || '';
+Return valid JSON only.`,
+      prompt,
+      temperature,
+      maxTokens,
+      timeoutMs: 60000,
+    });
+    return result.text || '';
   } catch (cause) {
-    if (cause.name === 'AbortError') {
-      const error = new Error('AI generation timed out.');
-      error.status = 504;
+    if (cause instanceof AiProviderError) {
+      const error = new Error(cause.code === 'timeout' ? 'AI generation timed out.' : cause.message);
+      error.status = cause.code === 'timeout' ? 504 : cause.status === 401 ? 401 : 502;
       throw error;
     }
     throw cause;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -100,10 +83,11 @@ Respond with JSON: {"summary": string, "ctaType": one of BOOK|ORDER|SHOP|LEARN_M
  * generated from a website page (the Website -> GBP automation).
  */
 export async function generatePostCopy(env, userId, input) {
-  const apiKey = await resolveDeepSeekKey(env, userId);
+  const creds = await resolveGbpAiCredentials(env, userId);
+  const apiKey = creds.apiKey;
   if (!apiKey) {
     const error = new Error(
-      'No DeepSeek API key configured. Add one in Settings before generating post copy.'
+      missingKeyMessage(creds, 'post copy')
     );
     error.status = 400;
     throw error;
@@ -126,7 +110,7 @@ export async function generatePostCopy(env, userId, input) {
   ].filter(Boolean);
 
   const text = await callDeepSeek({
-    apiKey,
+    creds,
     systemInstruction: SYSTEM,
     prompt: `${lines.join('\n')}\n\nWrite one Google Business Profile post.`,
   });
@@ -144,7 +128,8 @@ Return JSON: {"positive": [{"theme": string, "mentions": number}], "negative": [
 Themes are two or three words. Only count what actually appears in the reviews.`;
 
 export async function extractReviewThemes(env, userId, reviews) {
-  const apiKey = await resolveDeepSeekKey(env, userId);
+  const creds = await resolveGbpAiCredentials(env, userId);
+  const apiKey = creds.apiKey;
   if (!apiKey) return null;
 
   const body = reviews
@@ -154,7 +139,7 @@ export async function extractReviewThemes(env, userId, reviews) {
   if (!body.trim()) return null;
 
   const text = await callDeepSeek({
-    apiKey,
+    creds,
     systemInstruction: THEME_SYSTEM,
     prompt: body,
     temperature: 0.3,
@@ -181,10 +166,11 @@ Hard rules:
 Respond with JSON: {"reply": string, "tone": "warm"|"neutral"|"apologetic"}`;
 
 export async function generateReviewReply(env, userId, input) {
-  const apiKey = await resolveDeepSeekKey(env, userId);
+  const creds = await resolveGbpAiCredentials(env, userId);
+  const apiKey = creds.apiKey;
   if (!apiKey) {
     const error = new Error(
-      'No DeepSeek API key configured. Add one in Settings before generating review replies.'
+      missingKeyMessage(creds, 'review replies')
     );
     error.status = 400;
     throw error;
@@ -200,7 +186,7 @@ export async function generateReviewReply(env, userId, input) {
   ].filter(Boolean);
 
   const text = await callDeepSeek({
-    apiKey,
+    creds,
     systemInstruction: REPLY_SYSTEM,
     prompt: lines.join('\n'),
     temperature: 0.6,
@@ -228,10 +214,11 @@ Set confident to false and name what was missing when the supplied details do no
 contain the answer.`;
 
 export async function generateQuestionAnswer(env, userId, input) {
-  const apiKey = await resolveDeepSeekKey(env, userId);
+  const creds = await resolveGbpAiCredentials(env, userId);
+  const apiKey = creds.apiKey;
   if (!apiKey) {
     const error = new Error(
-      'No DeepSeek API key configured. Add one in Settings before generating answers.'
+      missingKeyMessage(creds, 'answers')
     );
     error.status = 400;
     throw error;
@@ -251,7 +238,7 @@ export async function generateQuestionAnswer(env, userId, input) {
   ].filter((line) => line !== null);
 
   const text = await callDeepSeek({
-    apiKey,
+    creds,
     systemInstruction: ANSWER_SYSTEM,
     prompt: lines.join('\n'),
     temperature: 0.3,

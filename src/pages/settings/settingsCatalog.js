@@ -1,4 +1,4 @@
-import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban } from "lucide-react";
+import { CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
 
 /**
  * Catalog for the central Settings page (`/settings/general`).
@@ -7,7 +7,8 @@ import { BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, 
  * only place that describes how they are presented:
  *
  *   admin_settings        -> /api/settings/general  (application-wide credentials)
- *   deepseek_api_settings -> /api/deepseek-settings (per-user AI provider key)
+ *   deepseek_api_settings -> /api/deepseek-settings (per-user DeepSeek key)
+ *   admin_settings        -> ai_provider / claude_api_key / claude_model (which AI provider is active, and Claude's key)
  *   stripe_connections    -> /api/stripe-connect    (per-user payouts account)
  *   jira_connections      -> /api/jira/*            (per-user, per-project)
  *
@@ -73,6 +74,15 @@ export const CREDENTIAL_SECTIONS = [
     accent: "bg-amber-500/15 text-amber-300",
     keys: ["google_indexing_service_account"],
   },
+  {
+    id: "ai-provider",
+    title: "AI Integrations",
+    description:
+      "Configure OpenAI, Gemini, Meta Llama, Grok, DeepSeek and Claude, test each one, and choose the single provider that powers every AI feature.",
+    icon: Sparkles,
+    tone: "info",
+    keys: ["ai_provider", "claude_api_key", "claude_model", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "grok_api_key", "grok_model", "llama_api_key", "llama_model", "llama_host", "ai_provider_state"],
+  },
 ];
 
 export const SECTION_BY_ID = new Map(CREDENTIAL_SECTIONS.map((section) => [section.id, section]));
@@ -90,6 +100,9 @@ export const HINTS = {
     "Must be exactly https://your-domain/api/auth/google/callback and registered on the OAuth client.",
   google_indexing_service_account:
     "Paste the full service-account JSON key. Enable the Web Search Indexing API on its project and add its client_email as an Owner of each site in Search Console.",
+  ai_provider: "Exactly one provider is active at a time. Every AI tool in the application uses it.",
+  claude_api_key: "Anthropic API key (starts with sk-ant-). Stored on the server and never sent back to the browser.",
+  claude_model: "Leave blank to use the default, claude-sonnet-5-5.",
   google_gbp_redirect_uri:
     "Must be exactly https://your-domain/gbp/oauth-callback. Leave blank to use that automatically - do not reuse the Search Console or sign-in URI, they return to different pages.",
 };
@@ -126,11 +139,13 @@ export const SETTINGS_TABS = [
     panel: "stripe",
   },
   {
-    id: "deepseek",
-    label: "DeepSeek AI",
-    icon: BrainCircuit,
-    description: "The DeepSeek API key used by the AI-powered SEO and content tools.",
-    panel: "deepseek",
+    id: "ai-provider",
+    label: "AI Integrations",
+    icon: Sparkles,
+    description:
+      "Every AI provider in one place: OpenAI, Gemini, Meta Llama, Grok, DeepSeek and Claude. Add each one's API key, test it, and activate the single provider every AI feature uses.",
+    sections: ["ai-provider"],
+    panel: "ai-provider",
   },
   {
     id: "jira",
@@ -139,6 +154,21 @@ export const SETTINGS_TABS = [
     description:
       "Connect a Jira project so SEO findings can be sent to your development backlog and their status tracked back into SEOX. Configured per project, so each site can use its own Jira.",
     panel: "jira",
+  },
+  {
+    id: "gtmetrix",
+    label: "GTmetrix",
+    icon: Gauge,
+    description:
+      "Your GTmetrix API key for website performance tests. It is verified with GTmetrix, stored encrypted on the server and never shown again.",
+    panel: "gtmetrix",
+  },
+  {
+    id: "security",
+    label: "Security",
+    icon: ShieldCheck,
+    description: "Add a passkey so you can sign in with your fingerprint, face or device PIN.",
+    panel: "security",
   },
 ];
 
@@ -162,7 +192,13 @@ const TAB_ALIASES = {
   gbp: "google",
   payment: "stripe",
   payments: "stripe",
-  ai: "deepseek",
+  ai: "ai-provider",
+  deepseek: "ai-provider",
+  "deepseek-ai": "ai-provider",
+  claude: "ai-provider",
+  "ai-provider": "ai-provider",
+  anthropic: "ai-provider",
+  gtmetrix: "gtmetrix",
   atlassian: "jira",
   issues: "jira",
   tickets: "jira",

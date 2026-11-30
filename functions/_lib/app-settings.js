@@ -1,6 +1,7 @@
 import process from "node:process";
 import { configureMysqlConnection, query, update } from "./mysql.js";
 import { getStoredDocument } from "./mysql-storage.js";
+import { isSealedSecret, openSecret, sealSecret, sealingKeyAvailable } from "./ai-secrets.js";
 
 /** `datetime` columns in this schema use "YYYY-MM-DD HH:MM:SS". */
 function sqlTimestamp(date = new Date()) {
@@ -118,6 +119,72 @@ export const SETTING_DEFINITIONS = [
     secret: false,
     public: true,
   },
+  {
+    // Which AI provider every AI feature uses: "deepseek" (default when unset) or "claude".
+    key: "ai_provider",
+    group: "ai",
+    label: "Active AI provider",
+    envKeys: [],
+    secret: false,
+  },
+  {
+    key: "claude_api_key",
+    group: "ai",
+    label: "Claude API Key",
+    envKeys: ["CLAUDE_API_KEY", "ANTHROPIC_API_KEY"],
+    secret: true,
+    // "prefer": sealed when an encryption key exists, so a deployment that has none keeps saving this key as before.
+    encrypt: "prefer",
+  },
+  {
+    key: "claude_model",
+    group: "ai",
+    label: "Claude model",
+    envKeys: [],
+    secret: false,
+  },
+  // Providers added by the AI Integrations manager. Their keys are sealed at rest ("required"): saving one without an
+  // encryption key configured is refused rather than stored in plaintext.
+  {
+    key: "openai_api_key",
+    group: "ai",
+    label: "OpenAI API Key",
+    envKeys: ["OPENAI_API_KEY"],
+    secret: true,
+    encrypt: "required",
+  },
+  { key: "openai_model", group: "ai", label: "OpenAI model", envKeys: [], secret: false },
+  {
+    key: "gemini_api_key",
+    group: "ai",
+    label: "Google Gemini API Key",
+    envKeys: ["GEMINI_API_KEY"],
+    secret: true,
+    encrypt: "required",
+  },
+  { key: "gemini_model", group: "ai", label: "Gemini model", envKeys: [], secret: false },
+  {
+    key: "grok_api_key",
+    group: "ai",
+    label: "Grok (xAI) API Key",
+    envKeys: ["XAI_API_KEY", "GROK_API_KEY"],
+    secret: true,
+    encrypt: "required",
+  },
+  { key: "grok_model", group: "ai", label: "Grok model", envKeys: [], secret: false },
+  {
+    key: "llama_api_key",
+    group: "ai",
+    label: "Meta Llama API Key",
+    envKeys: ["LLAMA_API_KEY"],
+    secret: true,
+    encrypt: "required",
+  },
+  { key: "llama_model", group: "ai", label: "Llama model", envKeys: [], secret: false },
+  // Which Llama host serves the model: meta (direct), groq or together. See LLAMA_HOSTS in ai-client.js.
+  { key: "llama_host", group: "ai", label: "Llama host", envKeys: [], secret: false },
+  // JSON blob: per-provider test results and the disabled flag. Written only by the AI Integrations API.
+  { key: "ai_provider_state", group: "ai", label: "AI provider status", envKeys: [], secret: false, internal: true },
 ];
 
 export const SETTING_KEYS = SETTING_DEFINITIONS.map((item) => item.key);
@@ -183,7 +250,16 @@ async function readSettingRows(env) {
         // A plain (non-JSON) string is still a usable value.
       }
     }
-    const value = normalizeValue(parsed);
+    let value = normalizeValue(parsed);
+    if (isSealedSecret(value)) {
+      try {
+        value = await openSecret(value, env);
+      } catch (error) {
+        // A sealed value that cannot be opened is treated as not configured. Log that it failed, never the value.
+        console.warn(`admin_settings value ${row.setting_key} could not be decrypted:`, error?.message || error);
+        value = "";
+      }
+    }
     if (value) {
       map.set(row.setting_key, {
         value,
@@ -350,7 +426,11 @@ export async function saveAdminSettings(values, { env = process.env, updatedBy =
   const entries = Object.entries(values || {}).filter(([key]) => DEFINITION_BY_KEY.has(key));
 
   for (const [key, rawValue] of entries) {
-    const value = typeof rawValue === "string" ? rawValue.trim() : "";
+    let value = typeof rawValue === "string" ? rawValue.trim() : "";
+    const mode = DEFINITION_BY_KEY.get(key)?.encrypt;
+    if (value && mode && (mode === "required" || sealingKeyAvailable(env))) {
+      value = await sealSecret(value, env);
+    }
     await update(
       "INSERT INTO `admin_settings` (`setting_key`, `setting_value`, `updated_at`, `updated_by`) " +
         "VALUES (?, ?, ?, ?) " +

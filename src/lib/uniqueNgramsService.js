@@ -24,7 +24,7 @@ export async function generateUniqueNgramPhrases({ topic, apiKey } = {}) {
     run: () => generateUniqueNgramsDeepSeek(normalizedTopic, { apiKey }),
     fallback: () => generateUniqueNgrams(normalizedTopic),
     isUsable: (value) => normalizeList(value).length > 0,
-    emptyReason: "DeepSeek returned no usable n-grams.",
+    emptyReason: "The AI returned no usable n-grams.",
   });
 
   const ngrams = normalizeList(result);

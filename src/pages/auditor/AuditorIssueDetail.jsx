@@ -5,41 +5,61 @@ import {
   ChevronDown,
   ExternalLink,
   HelpCircle,
-  MoreVertical,
   Search,
-  Code2,
   Download,
-  Columns3,
   AlertCircle,
 } from "lucide-react";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import JiraIssuePanel from "../../components/auditor/JiraIssuePanel.jsx";
 import { buildAuditorFinding } from "../../lib/jiraFindings.js";
+import { getIssueGuidance } from "../../lib/issueGuidance.js";
+import { downloadTableCsv } from "../../lib/auditorExport.js";
+import { AdvancedFilterForm, AdvancedFilterToggle, ColumnsMenu, HiddenColumns, LostNotice, ResultTabs, useAdvancedFilter } from "../../components/auditor/TableControls.jsx";
+import { matchesRules } from "../../lib/auditorAdvancedFilter.js";
 
-const filterTabs = [
-  "All URLs",
-  "Pages",
-  "Resources",
-  "Content",
-  "Links",
-  "Redirects",
-  "Indexability",
-  "Sitemaps",
+// Fields and headers of the affected-URL table.
+const FIELDS = [
+  { key: "url", label: "URL" },
+  { key: "title", label: "Title" },
+  { key: "status", label: "HTTP status code" },
+  { key: "indexable", label: "Is indexable page" },
+];
+const TABLE_HEADERS = [
+  "PR", "URL", "Organic traffic", "HTTP status code", "Is indexable page", "Is noindex", "Patch noindex",
+  "Is nofollow", "Patch nofollow", "Meta robots", "Robots HTTP headers",
+];
+const fieldValue = (row, field) => {
+  if (field === "title") return pageLabelForRow(row);
+  if (field === "indexable") return row.indexable === undefined ? "" : row.indexable ? "Yes" : "No";
+  return row[field];
+};
+
+const AFFECTED_COLUMNS = [
+  ["URL", (u) => u.url],
+  ["Title", (u) => pageLabelForRow(u)],
+  ["HTTP status code", (u) => u.status],
+  ["Is indexable page", (u) => (u.indexable === undefined ? "" : u.indexable ? "Yes" : "No")],
 ];
 
 export default function AuditorIssueDetail() {
   const { slug } = useParams();
-  const [filter, setFilter] = useState("All URLs");
+  const [search, setSearch] = useState("");
+  const [resultTab, setResultTab] = useState("all");
+  const advanced = useAdvancedFilter(FIELDS[0].key);
+  const [hiddenColumns, setHiddenColumns] = useState([]);
   const auditData = useAuditData();
   const data = useMemo(
     () => buildIssueDetail(auditData, slug),
     [auditData, slug]
   );
-  const resultTabs = [
-    { label: "All filter results", count: data.total, active: true },
-    { label: "Lost from filter results", count: 0 },
-    { label: "Lost", count: 0 },
-  ];
+  // The search box (URL or title), then the advanced rules on top.
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? data.urls.filter((u) => `${u.url} ${pageLabelForRow(u)}`.toLowerCase().includes(q)) : data.urls;
+  }, [data.urls, search]);
+  const urls = searched.filter((u) => matchesRules(u, advanced.applied.rules, advanced.applied.logic, fieldValue));
+  const previewCount = advanced.open ? searched.filter((u) => matchesRules(u, advanced.rules, advanced.logic, fieldValue)).length : 0;
+  const filtered = urls.length !== data.urls.length;
   const titleIssue = isTitleIssue(data.slug);
   const missingAltIssue = data.slug === "missing-alt-text";
 
@@ -76,39 +96,25 @@ export default function AuditorIssueDetail() {
 
       {/* Filter tabs */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-ink-800/60 p-1.5 backdrop-blur">
-        {filterTabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilter(t)}
-            className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-              filter === t
-                ? "bg-white/[0.08] text-white"
-                : "text-white/55 hover:bg-white/[0.04] hover:text-white"
-            }`}
-          >
-            {t}
-            {["Pages", "Resources", "Content", "Links", "Redirects", "Indexability", "Sitemaps"].includes(t) && (
-              <ChevronDown className="h-3 w-3 opacity-50" />
-            )}
-          </button>
-        ))}
         <div className="ml-auto flex items-center gap-2 px-2">
           <div className="hidden h-8 items-center gap-2 rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs sm:flex">
             <Search className="h-3.5 w-3.5 text-white/40" />
             <input
               type="text"
               placeholder="Word or phrase"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search URL or title"
               className="w-32 bg-transparent text-white placeholder:text-white/30 focus:outline-none"
             />
           </div>
-          <button className="hidden h-8 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs text-white/70 hover:bg-white/[0.08] sm:flex">
-            URL <ChevronDown className="h-3 w-3" />
-          </button>
-          <button className="h-8 items-center rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs text-white/70 hover:bg-white/[0.08]">
-            Advanced filter
-          </button>
+          <AdvancedFilterToggle filter={advanced} />
         </div>
       </div>
+
+      {advanced.open && (
+        <AdvancedFilterForm filter={advanced} fields={FIELDS} resultCount={previewCount} onApply={() => setResultTab("all")} />
+      )}
 
       {/* Crawl history */}
       <details className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
@@ -140,55 +146,29 @@ export default function AuditorIssueDetail() {
       <JiraIssuePanel finding={jiraFinding} />
 
       {/* Results filter + table */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
+      <div className="rounded-2xl border border-white/10 bg-ink-800/60 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {resultTabs.map((t) => (
-              <button
-                key={t.label}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  t.active
-                    ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30"
-                    : "text-white/55 hover:bg-white/[0.04] hover:text-white"
-                }`}
-              >
-                {t.label}
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    t.active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"
-                  }`}
-                >
-                  {t.count}
-                </span>
-              </button>
-            ))}
-          </div>
+          <ResultTabs view={resultTab} onView={setResultTab} count={filtered ? urls.length : data.total} />
           <div className="flex items-center gap-2 text-xs">
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              Patches: Show all <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              Changes: Don't show <ChevronDown className="h-3 w-3" />
-            </button>
-            <button className="hidden items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08] lg:flex">
-              <Columns3 className="h-3.5 w-3.5" /> Columns
-            </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
-              <Code2 className="h-3.5 w-3.5" /> AI · API
-            </button>
-            <button className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
+            {!titleIssue && !missingAltIssue && (
+              <ColumnsMenu columns={TABLE_HEADERS} keep={1} hidden={hiddenColumns} onChange={setHiddenColumns} />
+            )}
+            <button type="button" onClick={() => downloadTableCsv(`${data.slug || "issue"}-urls`, AFFECTED_COLUMNS, urls)} disabled={resultTab !== "all" || !urls.length} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-white/80 hover:bg-white/[0.08]">
               <Download className="h-3.5 w-3.5" /> Export
             </button>
           </div>
         </div>
 
-        {missingAltIssue ? (
-          <MissingAltResults data={data} />
+        {resultTab !== "all" ? (
+          <LostNotice />
+        ) : missingAltIssue ? (
+          <MissingAltResults data={{ ...data, urls }} />
         ) : titleIssue ? (
-          <TitleIssueResults data={data} />
+          <TitleIssueResults data={{ ...data, urls }} />
         ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-sm">
+          <HiddenColumns table="id-results" hidden={hiddenColumns} />
+          <table className="id-results w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wider text-white/40">
                 <th className="px-3 py-3 font-medium">
@@ -208,7 +188,7 @@ export default function AuditorIssueDetail() {
               </tr>
             </thead>
             <tbody>
-              {data.urls.map((u, i) => (
+              {urls.map((u, i) => (
                 <tr
                   key={i}
                   className="group border-b border-white/[0.05] transition-colors hover:bg-white/[0.025]"
@@ -259,9 +239,6 @@ export default function AuditorIssueDetail() {
                   </td>
                   <td className="px-3 py-3 text-xs text-white/60">{u.headers || "—"}</td>
                   <td className="py-3 text-right">
-                    <button className="rounded p-1 text-white/40 transition-colors hover:bg-white/5 hover:text-white">
-                      <MoreVertical className="h-4 w-4" />
-                    </button>
                   </td>
                 </tr>
               ))}
@@ -271,7 +248,7 @@ export default function AuditorIssueDetail() {
         )}
 
         <div className="flex items-center justify-center border-t border-white/10 px-4 py-3 text-xs text-white/50">
-          Showing {data.urls.length} of {data.total}
+          Showing {urls.length.toLocaleString()} of {data.total.toLocaleString()}
         </div>
       </div>
     </div>
@@ -358,9 +335,6 @@ function MissingAltResults({ data }) {
                   {u.missingAltImageCount || images.length || 1}
                 </td>
                 <td className="py-3 text-right">
-                  <button className="rounded p-1 text-white/40 transition-colors hover:bg-white/5 hover:text-white">
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
                 </td>
               </tr>
             );
@@ -460,9 +434,6 @@ function TitleIssueResults({ data }) {
                   />
                 </td>
                 <td className="py-3 text-right">
-                  <button className="rounded p-1 text-white/40 transition-colors hover:bg-white/5 hover:text-white">
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
                 </td>
               </tr>
             );
@@ -517,48 +488,6 @@ function WhyFixTooltip({ data }) {
   );
 }
 
-function getIssueGuidance(data) {
-  const title = String(data?.title || "This issue");
-  const description = String(data?.description || "").trim();
-  const slug = String(data?.slug || "").toLowerCase();
-  const combined = `${slug} ${title}`.toLowerCase();
-  const defaultWhy =
-    description ||
-    `${title} can make search engines waste crawl budget, misunderstand the page, or show weaker search snippets.`;
-  let how =
-    "Review the affected URLs, update the CMS/template rule that creates the issue, publish the change, and run another crawl to confirm the issue count drops.";
-
-  if (combined.includes("canonical")) {
-    how =
-      "Set each affected page to a single indexable canonical URL, avoid canonicals that point to redirects or errors, and make sure the canonical target is the preferred page.";
-  } else if (combined.includes("noindex") || combined.includes("nofollow")) {
-    how =
-      "Check meta robots and X-Robots-Tag rules, remove accidental noindex/nofollow directives from pages that should rank, then recrawl the affected URLs.";
-  } else if (combined.includes("title")) {
-    how =
-      "Add one clear title tag per page, keep it unique, align it with the page intent, and avoid duplicate, empty, or overly long title templates.";
-  } else if (combined.includes("description")) {
-    how =
-      "Add one useful meta description per page, keep it unique, and rewrite empty, duplicate, too short, or too long descriptions in the page template.";
-  } else if (combined.includes("redirect") || combined.includes("3xx")) {
-    how =
-      "Update internal links, canonicals, and sitemap entries to point directly at the final 200 URL, then remove unnecessary redirect hops.";
-  } else if (combined.includes("4xx") || combined.includes("broken")) {
-    how =
-      "Restore the missing page, redirect it to the best replacement, or remove internal links and sitemap entries that still point to the broken URL.";
-  } else if (combined.includes("sitemap")) {
-    how =
-      "Regenerate the sitemap so it only contains canonical, indexable, 200-status URLs, then resubmit it after deployment.";
-  } else if (combined.includes("alt")) {
-    how =
-      "Add concise, descriptive alt text to linked images that communicate meaning, and leave decorative images empty only when they are truly decorative.";
-  } else if (combined.includes("word count") || combined.includes("content")) {
-    how =
-      "Expand thin pages with useful original copy, consolidate near-duplicates, and make sure the page answers the search intent better than competing pages.";
-  }
-
-  return { why: defaultWhy, how };
-}
 
 function buildIssueDetail(auditData, slug) {
   const issue = findIssueBySlug(auditData, slug) || auditData.issueDetail;

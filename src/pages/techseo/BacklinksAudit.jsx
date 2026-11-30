@@ -12,6 +12,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
 import { analyzeBacklink, DEFAULT_CHECKS, parseBacklinkText } from "../../lib/backlinksAnalyzer.js";
@@ -21,7 +22,7 @@ const EMPTY_BACKLINKS_RESULT = buildBacklinksToolResult({});
 
 export default function BacklinksAudit() {
   const { project, projectUrl, displayUrl } = useSelectedProjectDomain();
-  const { result: savedResult, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedResult, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "backlinks",
     project,
     projectUrl,
@@ -120,6 +121,7 @@ export default function BacklinksAudit() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="backlinks-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

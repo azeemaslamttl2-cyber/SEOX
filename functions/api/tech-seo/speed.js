@@ -79,7 +79,7 @@ async function findProject(user, targetUrl) {
   );
 }
 
-async function crawlTarget(target) {
+export async function crawlTarget(target) {
   const started = Date.now();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 12000);
@@ -110,7 +110,7 @@ async function crawlTarget(target) {
   }
 }
 
-async function pageSpeed(target, strategy, env) {
+export async function pageSpeed(target, strategy, env) {
   const apiKey = await getAdminSetting("pagespeed_api_key", env);
   if (!apiKey) return { error: "PageSpeed API key not configured. Add it in Settings > General." };
   const url = new URL(PAGE_SPEED_URL);

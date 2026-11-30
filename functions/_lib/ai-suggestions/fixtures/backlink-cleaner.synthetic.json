@@ -1,0 +1,510 @@
+{
+ "analyzedAt": "2026-11-18T08:00:00.000Z",
+ "source": "sample-backlinks.csv - 240 rows",
+ "totalLinks": 240,
+ "clean": 0,
+ "flagged": 240,
+ "avgDR": 37,
+ "issueBreakdown": {
+  "Low Authority": 240
+ },
+ "tldBreakdown": {
+  "com": 60,
+  "net": 30,
+  "org": 30,
+  "xyz": 30,
+  "top": 30,
+  "info": 30,
+  "click": 30
+ },
+ "drDistribution": {
+  "0-19": 66,
+  "20-39": 64,
+  "40-59": 63,
+  "60+": 47
+ },
+ "uniqueDomains": 240,
+ "flaggedSample": [
+  {
+   "domain": "site0.example.com",
+   "url": "https://site0.example.com/resources/page-0",
+   "dr": 0,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site75.example.org",
+   "url": "https://site75.example.org/resources/page-75",
+   "dr": 0,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site150.example.info",
+   "url": "https://site150.example.info/resources/page-150",
+   "dr": 0,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site225.example.com",
+   "url": "https://site225.example.com/resources/page-225",
+   "dr": 0,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site52.example.xyz",
+   "url": "https://site52.example.xyz/resources/page-52",
+   "dr": 1,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site127.example.click",
+   "url": "https://site127.example.click/resources/page-127",
+   "dr": 1,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site202.example.net",
+   "url": "https://site202.example.net/resources/page-202",
+   "dr": 1,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site29.example.top",
+   "url": "https://site29.example.top/resources/page-29",
+   "dr": 2,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site104.example.com",
+   "url": "https://site104.example.com/resources/page-104",
+   "dr": 2,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site179.example.org",
+   "url": "https://site179.example.org/resources/page-179",
+   "dr": 2,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site6.example.info",
+   "url": "https://site6.example.info/resources/page-6",
+   "dr": 3,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site81.example.com",
+   "url": "https://site81.example.com/resources/page-81",
+   "dr": 3,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site156.example.xyz",
+   "url": "https://site156.example.xyz/resources/page-156",
+   "dr": 3,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site231.example.click",
+   "url": "https://site231.example.click/resources/page-231",
+   "dr": 3,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site58.example.net",
+   "url": "https://site58.example.net/resources/page-58",
+   "dr": 4,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site133.example.top",
+   "url": "https://site133.example.top/resources/page-133",
+   "dr": 4,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site208.example.com",
+   "url": "https://site208.example.com/resources/page-208",
+   "dr": 4,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site35.example.org",
+   "url": "https://site35.example.org/resources/page-35",
+   "dr": 5,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site110.example.info",
+   "url": "https://site110.example.info/resources/page-110",
+   "dr": 5,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site185.example.com",
+   "url": "https://site185.example.com/resources/page-185",
+   "dr": 5,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site12.example.xyz",
+   "url": "https://site12.example.xyz/resources/page-12",
+   "dr": 6,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site87.example.click",
+   "url": "https://site87.example.click/resources/page-87",
+   "dr": 6,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site162.example.net",
+   "url": "https://site162.example.net/resources/page-162",
+   "dr": 6,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site237.example.top",
+   "url": "https://site237.example.top/resources/page-237",
+   "dr": 6,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site64.example.com",
+   "url": "https://site64.example.com/resources/page-64",
+   "dr": 7,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site139.example.org",
+   "url": "https://site139.example.org/resources/page-139",
+   "dr": 7,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site214.example.info",
+   "url": "https://site214.example.info/resources/page-214",
+   "dr": 7,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site41.example.com",
+   "url": "https://site41.example.com/resources/page-41",
+   "dr": 8,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site116.example.xyz",
+   "url": "https://site116.example.xyz/resources/page-116",
+   "dr": 8,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site191.example.click",
+   "url": "https://site191.example.click/resources/page-191",
+   "dr": 8,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site18.example.net",
+   "url": "https://site18.example.net/resources/page-18",
+   "dr": 9,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site93.example.top",
+   "url": "https://site93.example.top/resources/page-93",
+   "dr": 9,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site168.example.com",
+   "url": "https://site168.example.com/resources/page-168",
+   "dr": 9,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site70.example.info",
+   "url": "https://site70.example.info/resources/page-70",
+   "dr": 10,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site145.example.com",
+   "url": "https://site145.example.com/resources/page-145",
+   "dr": 10,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site220.example.xyz",
+   "url": "https://site220.example.xyz/resources/page-220",
+   "dr": 10,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site47.example.click",
+   "url": "https://site47.example.click/resources/page-47",
+   "dr": 11,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site122.example.net",
+   "url": "https://site122.example.net/resources/page-122",
+   "dr": 11,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site197.example.top",
+   "url": "https://site197.example.top/resources/page-197",
+   "dr": 11,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site24.example.com",
+   "url": "https://site24.example.com/resources/page-24",
+   "dr": 12,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site99.example.org",
+   "url": "https://site99.example.org/resources/page-99",
+   "dr": 12,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site174.example.info",
+   "url": "https://site174.example.info/resources/page-174",
+   "dr": 12,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site1.example.com",
+   "url": "https://site1.example.com/resources/page-1",
+   "dr": 13,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site76.example.xyz",
+   "url": "https://site76.example.xyz/resources/page-76",
+   "dr": 13,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site151.example.click",
+   "url": "https://site151.example.click/resources/page-151",
+   "dr": 13,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site226.example.net",
+   "url": "https://site226.example.net/resources/page-226",
+   "dr": 13,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site53.example.top",
+   "url": "https://site53.example.top/resources/page-53",
+   "dr": 14,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site128.example.com",
+   "url": "https://site128.example.com/resources/page-128",
+   "dr": 14,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site203.example.org",
+   "url": "https://site203.example.org/resources/page-203",
+   "dr": 14,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site30.example.info",
+   "url": "https://site30.example.info/resources/page-30",
+   "dr": 15,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site105.example.com",
+   "url": "https://site105.example.com/resources/page-105",
+   "dr": 15,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site180.example.xyz",
+   "url": "https://site180.example.xyz/resources/page-180",
+   "dr": 15,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site7.example.click",
+   "url": "https://site7.example.click/resources/page-7",
+   "dr": 16,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site82.example.net",
+   "url": "https://site82.example.net/resources/page-82",
+   "dr": 16,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site157.example.top",
+   "url": "https://site157.example.top/resources/page-157",
+   "dr": 16,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site232.example.com",
+   "url": "https://site232.example.com/resources/page-232",
+   "dr": 16,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  },
+  {
+   "domain": "site59.example.org",
+   "url": "https://site59.example.org/resources/page-59",
+   "dr": 17,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Forum"
+  },
+  {
+   "domain": "site134.example.info",
+   "url": "https://site134.example.info/resources/page-134",
+   "dr": 17,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Directory"
+  },
+  {
+   "domain": "site209.example.com",
+   "url": "https://site209.example.com/resources/page-209",
+   "dr": 17,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "News"
+  },
+  {
+   "domain": "site36.example.xyz",
+   "url": "https://site36.example.xyz/resources/page-36",
+   "dr": 18,
+   "issues": "Low Authority",
+   "status": "200",
+   "category": "Blog"
+  }
+ ],
+ "sampleIsPartial": true
+}

@@ -1,5 +1,5 @@
-import GscKeywordExplorer from "../../components/keywords/GscKeywordExplorer.jsx";
+import KeywordIntelExplorer from "../../components/keywords/KeywordIntelExplorer.jsx";
 
 export default function LostKeywords() {
-  return <GscKeywordExplorer kind="lost" />;
+  return <KeywordIntelExplorer kind="lost" />;
 }

@@ -9,6 +9,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import {
   csvEscape,
@@ -77,7 +78,7 @@ async function searchPhrase(phrase) {
 
 export default function PlagiarismChecker() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
-  const { result, saveResult, persistenceError } = useTechSeoToolResult({
+  const { result, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "plagiarism",
     project,
     projectUrl,
@@ -247,6 +248,7 @@ export default function PlagiarismChecker() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="plagiarism-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

@@ -159,7 +159,8 @@ test("the Jira settings tab is additive and owns no admin_settings keys", async 
 
   // The four original tabs are all still present and still first.
   const ids = SETTINGS_TABS.map((tab) => tab.id);
-  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "deepseek"]);
+  // DeepSeek AI was folded into AI Integrations, which took its place in the first four.
+  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "ai-provider"]);
   assert.equal(DEFAULT_TAB_ID, "seo-apis", "the default landing tab must not move");
 
   // Jira stores nothing in admin_settings, so it cannot create a second copy
@@ -244,8 +245,8 @@ test("the AI path reuses the existing DeepSeek infrastructure", () => {
   const jiraAi = readFileSync("functions/_lib/jira-ai.js", "utf8");
 
   // One key resolver for the whole product, not a Jira-specific copy.
-  assert.ok(jiraAi.includes("resolveDeepSeekApiKey"));
-  assert.ok(jiraAi.includes("from './deepseek-key.js'"));
+  assert.ok(jiraAi.includes("resolveAiCredentials"));
+  assert.ok(jiraAi.includes("from './ai-provider.js'"));
 
   // And it must never be able to fail a create.
   assert.ok(

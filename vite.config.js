@@ -12,11 +12,41 @@ import { onRequest as gbpAuditOnRequest } from "./functions/api/gbp/audit.js";
 import { onRequest as gbpPostsOnRequest } from "./functions/api/gbp/posts.js";
 import { onRequest as gbpAutomationOnRequest } from "./functions/api/gbp/automation.js";
 import { onRequest as gbpJobsOnRequest } from "./functions/api/gbp/jobs.js";
+import { onRequest as syncJobsOnRequest } from "./functions/api/sync/jobs.js";
+import { onRequest as syncOnRequest } from "./functions/api/sync/index.js";
+import { onRequest as pageUrlsOnRequest } from "./functions/api/page-urls.js";
+import { onRequest as semanticCompetitorsOnRequest } from "./functions/api/semantic-competitors.js";
+import { onRequest as aclOnRequest } from "./functions/api/acl.js";
+import { onRequest as emailSettingsOnRequest } from "./functions/api/email-settings.js";
+import { onRequest as alertsOnRequest } from "./functions/api/alerts.js";
+import { onRequest as adminDataOnRequest } from "./functions/api/admin-data.js";
+import { onRequest as alertsClientOnRequest } from "./functions/api/alerts-client.js";
+import { startAlertTicker } from "./functions/_lib/alerts-core.js";
 import { onRequest as gbpReviewsOnRequest } from "./functions/api/gbp/reviews.js";
 import { onRequest as gbpInsightsOnRequest } from "./functions/api/gbp/insights.js";
 import { onRequest as gbpQandaOnRequest } from "./functions/api/gbp/qanda.js";
 import { onRequest as gbpRecommendationsOnRequest } from "./functions/api/gbp/recommendations.js";
 import { onRequest as gbpHistoryOnRequest } from "./functions/api/gbp/history.js";
+import { onRequest as keywordIntelOnRequest } from "./functions/api/keywords/intel.js";
+import { onRequest as studioJobsOnRequest } from "./functions/api/studio/jobs.js";
+import { onRequest as studioRunsOnRequest } from "./functions/api/studio/runs.js";
+import { onRequest as studioOverviewOnRequest } from "./functions/api/studio/overview.js";
+import { onRequest as studioSettingsOnRequest } from "./functions/api/studio/settings.js";
+import { onRequest as studioProfileOnRequest } from "./functions/api/studio/profile.js";
+import { onRequest as studioTopicsOnRequest } from "./functions/api/studio/topics.js";
+import { onRequest as studioCompetitorsOnRequest } from "./functions/api/studio/competitors.js";
+import { onRequest as studioSemanticOnRequest } from "./functions/api/studio/semantic.js";
+import { onRequest as seoResearchOnRequest } from "./functions/api/seo/research.js";
+import { onRequest as writerNlpOnRequest } from "./functions/api/content/writer-nlp.js";
+import { onRequest as contentWriterMergeOnRequest } from "./functions/api/content-writer-merge.js";
+import { onRequest as studioPromptsOnRequest } from "./functions/api/studio/prompts.js";
+import { onRequest as studioArticlesOnRequest } from "./functions/api/studio/articles.js";
+import { onRequest as studioEditorOnRequest } from "./functions/api/studio/editor.js";
+import { onRequest as studioCmsOnRequest } from "./functions/api/studio/cms.js";
+import { onRequest as studioPublishOnRequest } from "./functions/api/studio/publish.js";
+import { onRequest as studioCalendarOnRequest } from "./functions/api/studio/calendar.js";
+import { onRequest as studioPerformanceOnRequest } from "./functions/api/studio/performance.js";
+import { onRequest as gtmetrixOnRequest } from "./functions/api/gtmetrix.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -29,6 +59,9 @@ import { onRequest as jiraWebhookOnRequest } from "./functions/api/jira/webhook.
 import { onRequest as jiraJobsOnRequest } from "./functions/api/jira/jobs.js";
 import { onRequest as wordpressSecurityOnRequest } from "./functions/api/tech-seo/wordpress-security.js";
 import { onRequest as deepseekSettingsOnRequest } from "./functions/api/deepseek-settings.js";
+import { onRequest as nlpEntitiesOnRequest } from "./functions/api/nlp/entities.js";
+import { onRequest as nlpKeywordsOnRequest } from "./functions/api/nlp/keywords.js";
+import { onRequest as deepseekHandlerOnRequest } from "./functions/api/deepseek.js";
 import { onRequest as pagespeedOnRequest } from "./functions/api/pagespeed.js";
 import { onRequest as speedOnRequest } from "./functions/api/tech-seo/speed.js";
 import { onRequest as screamingFrogOnRequest } from "./functions/api/tech-seo/screaming-frog.js";
@@ -36,6 +69,8 @@ import { onRequest as screamingFrogReportDownloadOnRequest } from "./functions/a
 import { onRequest as screamingFrogUrlReportsOnRequest } from "./functions/api/tech-seo/screaming-frog/url-reports.js";
 import { onRequest as projectsOnRequest } from "./functions/api/projects.js";
 import { onRequest as generalSettingsOnRequest } from "./functions/api/settings/general.js";
+import { onRequest as aiProvidersSettingsOnRequest } from "./functions/api/settings/ai-providers.js";
+import { onRequest as aiActiveSettingsOnRequest } from "./functions/api/settings/ai-active.js";
 import { onRequest as publicSettingsOnRequest } from "./functions/api/settings/public.js";
 import { onRequest as projectDetailsOnRequest } from "./functions/api/project-details.js";
 import { onRequest as backlinksAnalyzeOnRequest } from "./functions/api/tech-seo/backlinks/analyze.js";
@@ -45,6 +80,11 @@ import { onRequest as expiredDomainsCheckOnRequest } from "./functions/api/off-p
 import { onRequest as backlinkCleanerOnRequest } from "./functions/api/off-page/backlink-cleaner.js";
 import { onRequest as backlinkIndexerOnRequest } from "./functions/api/off-page/backlink-indexer.js";
 import { onRequest as keywordResearchOnRequest } from "./functions/api/keywords/research.js";
+import { onRequest as keywordResearchSearchOnRequest } from "./functions/api/keywords/research-search.js";
+import { onRequest as keywordSuggestSearchOnRequest } from "./functions/api/keywords/suggest-search.js";
+import { onRequest as keywordBucketOnRequest } from "./functions/api/keywords/bucket.js";
+import { onRequest as keywordAiResearchOnRequest } from "./functions/api/keywords/ai-research.js";
+import { onRequest as keywordUbersuggestSearchOnRequest } from "./functions/api/keywords/ubersuggest-search.js";
 import { onRequest as ubersuggestOnRequest } from "./functions/api/keywords/ubersuggest.js";
 import { onRequest as contentOutlineOnRequest } from "./functions/api/content/outline.js";
 import { onRequest as aiHelperOnRequest } from "./functions/api/content/ai-helper.js";
@@ -79,6 +119,7 @@ import { onRequest as aiCompatibilityOnRequest } from "./functions/api/geo/ai-co
 import { onRequest as semanticWriterEditorOnRequest } from "./functions/api/content/semantic-writer/editor.js";
 import { onRequest as contentWriterOnRequest } from "./functions/api/content-writer.js";
 import { onRequest as auditorOnRequest } from "./functions/api/auditor.js";
+import { onRequest as aiSuggestionsOnRequest } from "./functions/api/ai-suggestions.js";
 import { onRequestGet as authOnRequestGet, onRequestPost as authOnRequestPost } from "./functions/api/auth.js";
 import fetchUrlMetaHandler from "./functions/_handlers/fetch-url-meta.js";
 import webmasterApiHandler from "./functions/_handlers/webmaster-api.js";
@@ -179,12 +220,37 @@ async function readRawBody(req) {
   });
 }
 
+// Parses a JSON request body for the middlewares that hand a plain object to a
+// Node-style handler. Empty or malformed bodies yield {} so the handler can
+// answer with its own validation error instead of the middleware throwing.
+async function readJsonBody(req) {
+  const raw = await readRawBody(req);
+  if (!raw || !raw.length) return {};
+  try {
+    const parsed = JSON.parse(raw.toString("utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 /* ── Proxy API middleware (for content tools to fetch external URLs) ── */
 function proxyApiPlugin() {
   return {
     name: "seox-proxy-api",
     configureServer(server) {
-      server.middlewares.use("/api/proxy", async (req, res) => {
+      registerProxyMiddleware(server);
+    },
+    // Production runs `vite preview`; without this hook /api/proxy returned 404
+    // there and every tool that fetches a page through it had no fallback.
+    configurePreviewServer(server) {
+      registerProxyMiddleware(server);
+    },
+  };
+}
+
+function registerProxyMiddleware(server) {
+  server.middlewares.use("/api/proxy", async (req, res) => {
         try {
           try {
             await verifyDevApiRequest(req);
@@ -220,135 +286,35 @@ function proxyApiPlugin() {
             message: error?.message || "Unknown error",
           });
         }
-      });
-    },
-  };
+  });
 }
 
-/* ── DeepSeek API middleware (for AI-powered content tools) ── */
+/* ── AI API middleware (for AI-powered content tools) ──
+   /api/deepseek and /api/connect-deepseek are served by the shared handler, which uses whichever AI provider
+   (DeepSeek or Claude) is active in admin Settings > AI Provider. No provider is called from this file. */
 function registerDeepseekMiddleware(server) {
-  const handleDeepSeekRequest = async (req, res) => {
-        // CORS headers
-        res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
-        if (req.method === "OPTIONS") {
-          res.statusCode = 200;
-          return res.end();
-        }
-
-        if (req.method !== "POST") {
-          return sendJson(res, 405, { error: "Method not allowed" });
-        }
-
-        try {
-          await verifyDevApiRequest(req);
-        } catch (error) {
-          return sendUnauthorized(res, error);
-        }
-
-        // Read env using dotenv-style loading
-        const env = loadEnv("development", process.cwd(), "");
-        const apiKey = env.DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY;
-
-        if (!apiKey) {
-          return sendJson(res, 500, {
-            error:
-              "DeepSeek API key not configured. Add DEEPSEEK_API_KEY to your .env file.",
-          });
-        }
-
-        // Parse JSON body
-        const body = await new Promise((resolve) => {
-          let data = "";
-          req.on("data", (chunk) => (data += chunk));
-          req.on("end", () => {
-            try {
-              resolve(JSON.parse(data));
-            } catch {
-              resolve({});
-            }
-          });
-        });
-
-        const {
-          prompt,
-          systemInstruction,
-          responseMimeType,
-          temperature = 0.7,
-          maxTokens = 8192,
-        } = body;
-
-        if (!prompt) {
-          return sendJson(res, 400, { error: "Prompt is required" });
-        }
-
-        try {
-          const wantsJson = responseMimeType === "application/json";
-          const systemMessages = [];
-          if (systemInstruction) systemMessages.push(systemInstruction);
-          if (wantsJson) systemMessages.push("Return valid JSON only.");
-
-          const messages = [];
-          if (systemMessages.length > 0) {
-            messages.push({
-              role: "system",
-              content: systemMessages.join("\n\n"),
-            });
-          }
-          messages.push({ role: "user", content: prompt });
-
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 60000);
-
-          const response = await fetch(
-            "https://api.deepseek.com/chat/completions",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${apiKey}`,
-              },
-              body: JSON.stringify({
-                model: "deepseek-chat",
-                messages,
-                temperature,
-                max_tokens: maxTokens,
-                stream: false,
-              }),
-              signal: controller.signal,
-            }
-          );
-          clearTimeout(timeoutId);
-
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            return sendJson(res, response.status, {
-              error:
-                errorData.error?.message ||
-                `DeepSeek API error: ${response.status}`,
-            });
-          }
-
-          const data = await response.json();
-          const text = data.choices?.[0]?.message?.content || "";
-
-          sendJson(res, 200, {
-            text,
-            usage: data.usage,
-            model: data.model,
-          });
-        } catch (error) {
-          console.error("DeepSeek API error:", error);
-          sendJson(res, 500, {
-            error: error?.message || "Failed to call DeepSeek API",
-          });
-        }
+  const handleAiRequest = (mountPath) => async (req, res) => {
+    try {
+      const rawBody = await readRawBody(req);
+      const headers = new Headers();
+      Object.entries(req.headers || {}).forEach(([key, value]) => {
+        if (Array.isArray(value)) headers.set(key, value.join(", "));
+        else if (value !== undefined) headers.set(key, String(value));
+      });
+      const request = new Request(mountedUrl(req, mountPath), {
+        method: req.method || "GET",
+        headers,
+        body: rawBody && req.method !== "GET" && req.method !== "HEAD" ? rawBody : undefined,
+      });
+      const response = await deepseekHandlerOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, { error: error?.message || "AI request failed" });
+    }
   };
 
-  server.middlewares.use("/api/deepseek", handleDeepSeekRequest);
-  server.middlewares.use("/api/connect-deepseek", handleDeepSeekRequest);
+  server.middlewares.use("/api/deepseek", handleAiRequest("/api/deepseek"));
+  server.middlewares.use("/api/connect-deepseek", handleAiRequest("/api/connect-deepseek"));
 }
 
 function deepseekApiPlugin() {
@@ -492,12 +458,33 @@ const GBP_ROUTES = {
   "/api/gbp/posts": gbpPostsOnRequest,
   "/api/gbp/automation": gbpAutomationOnRequest,
   "/api/gbp/jobs": gbpJobsOnRequest,
+  "/api/sync/jobs": syncJobsOnRequest,
+  "/api/sync": syncOnRequest,
+  "/api/page-urls": pageUrlsOnRequest,
+  "/api/semantic-competitors": semanticCompetitorsOnRequest,
+  "/api/acl": aclOnRequest,
+  "/api/email-settings": emailSettingsOnRequest,
+  "/api/alerts": alertsOnRequest,
+  "/api/admin-data": adminDataOnRequest,
+  "/api/alerts-client": alertsClientOnRequest,
   "/api/gbp/reviews": gbpReviewsOnRequest,
   "/api/gbp/insights": gbpInsightsOnRequest,
   "/api/gbp/qanda": gbpQandaOnRequest,
   "/api/gbp/recommendations": gbpRecommendationsOnRequest,
   "/api/gbp/history": gbpHistoryOnRequest,
+  "/api/keywords/intel": keywordIntelOnRequest,
 };
+
+// In-process scheduler for the alert system (production preview server only). It does nothing until an admin
+// enables alerts, and it never starts for tests.
+function alertsTickerPlugin() {
+  return {
+    name: "seox-alerts-ticker",
+    configurePreviewServer() {
+      startAlertTicker();
+    },
+  };
+}
 
 function registerGbpMiddleware(server) {
   for (const [mountPath, handler] of Object.entries(GBP_ROUTES)) {
@@ -524,6 +511,60 @@ function gbpApiPlugin() {
     },
     configurePreviewServer(server) {
       registerGbpMiddleware(server);
+    },
+  };
+}
+
+// AI Content Studio. Later Studio endpoints are added here. Connect's use(path) matches a PREFIX, so
+// any longer path sharing a prefix with a shorter one MUST be listed first. Registered for both the
+// dev and the preview server (production serves /api/* from `vite preview`).
+const STUDIO_ROUTES = {
+  "/api/studio/jobs": studioJobsOnRequest,
+  "/api/studio/runs": studioRunsOnRequest,
+  "/api/studio/overview": studioOverviewOnRequest,
+  "/api/studio/settings": studioSettingsOnRequest,
+  "/api/studio/profile": studioProfileOnRequest,
+  "/api/studio/topics": studioTopicsOnRequest,
+  "/api/studio/competitors": studioCompetitorsOnRequest,
+  "/api/studio/semantic": studioSemanticOnRequest,
+  "/api/seo/research": seoResearchOnRequest,
+  "/api/content/writer-nlp": writerNlpOnRequest,
+  "/api/content-writer-merge": contentWriterMergeOnRequest,
+  "/api/studio/prompts": studioPromptsOnRequest,
+  "/api/studio/articles": studioArticlesOnRequest,
+  "/api/studio/editor": studioEditorOnRequest,
+  "/api/studio/cms": studioCmsOnRequest,
+  "/api/studio/publish": studioPublishOnRequest,
+  "/api/studio/calendar": studioCalendarOnRequest,
+  "/api/studio/performance": studioPerformanceOnRequest,
+  "/api/gtmetrix": gtmetrixOnRequest,
+};
+
+function registerStudioMiddleware(server) {
+  for (const [mountPath, handler] of Object.entries(STUDIO_ROUTES)) {
+    server.middlewares.use(mountPath, async (req, res) => {
+      try {
+        const request = await createWebRequest(req, mountPath);
+        const response = await handler({ request, env: loadDevApiEnv() });
+        await sendWebResponse(res, response);
+      } catch (error) {
+        sendJson(res, error?.status || 500, {
+          error: "Studio request failed",
+          message: error?.message || "Unknown error",
+        });
+      }
+    });
+  }
+}
+
+function studioApiPlugin() {
+  return {
+    name: "seox-studio-api",
+    configureServer(server) {
+      registerStudioMiddleware(server);
+    },
+    configurePreviewServer(server) {
+      registerStudioMiddleware(server);
     },
   };
 }
@@ -637,6 +678,8 @@ function backlinksAnalyzeApiPlugin() {
 // that serves /api/* - registered for `vite dev` AND `vite preview` (:4173).
 const SETTINGS_ROUTES = {
   "/api/settings/general": generalSettingsOnRequest,
+  "/api/settings/ai-providers": aiProvidersSettingsOnRequest,
+  "/api/settings/ai-active": aiActiveSettingsOnRequest,
   "/api/settings/public": publicSettingsOnRequest,
 };
 
@@ -1067,6 +1110,37 @@ function internalLinksApiPlugin() {
   };
 }
 
+const NLP_ROUTES = {
+  "/api/nlp/entities": nlpEntitiesOnRequest,
+  "/api/nlp/keywords": nlpKeywordsOnRequest,
+};
+
+function registerNlpEntitiesMiddleware(server) {
+  for (const [mountPath, handler] of Object.entries(NLP_ROUTES)) {
+    server.middlewares.use(mountPath, async (req, res) => {
+      try {
+        const request = await createWebRequest(req, mountPath);
+        const response = await handler({ request, env: loadDevApiEnv() });
+        await sendWebResponse(res, response);
+      } catch (error) {
+        sendJson(res, error?.status || 500, { error: "NLP request failed" });
+      }
+    });
+  }
+}
+
+function nlpEntitiesApiPlugin() {
+  return {
+    name: "seox-nlp-entities-api",
+    configureServer(server) {
+      registerNlpEntitiesMiddleware(server);
+    },
+    configurePreviewServer(server) {
+      registerNlpEntitiesMiddleware(server);
+    },
+  };
+}
+
 function aiChatApiPlugin() {
   return {
     name: "seox-ai-chat-api",
@@ -1139,6 +1213,18 @@ function contentWriterApiPlugin() {
   };
 }
 
+function aiSuggestionsApiPlugin() {
+  return {
+    name: "seox-ai-suggestions-api",
+    configureServer(server) {
+      registerAiSuggestionsMiddleware(server);
+    },
+    configurePreviewServer(server) {
+      registerAiSuggestionsMiddleware(server);
+    },
+  };
+}
+
 function auditorApiPlugin() {
   return {
     name: "seox-auditor-api",
@@ -1167,16 +1253,25 @@ function mountedUrl(req, mountPath) {
 
 function registerFetchUrlMetaMiddleware(server) {
   server.middlewares.use("/api/fetch-url-meta", async (req, res) => {
-    const requestUrl = new URL(req.url || "", "http://127.0.0.1");
-    const query = Object.fromEntries(requestUrl.searchParams.entries());
-    const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
-      ? await readJsonBody(req)
-      : {};
+    try {
+      const requestUrl = new URL(req.url || "", "http://127.0.0.1");
+      const query = Object.fromEntries(requestUrl.searchParams.entries());
+      const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
+        ? await readJsonBody(req)
+        : {};
 
-    await fetchUrlMetaHandler(
-      { method: req.method || "GET", headers: req.headers, query, body },
-      createNodeJsonResponse(res)
-    );
+      await fetchUrlMetaHandler(
+        { method: req.method || "GET", headers: req.headers, query, body, env: loadDevApiEnv() },
+        createNodeJsonResponse(res)
+      );
+    } catch (error) {
+      // An uncaught throw in an async middleware kills the whole server process.
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: error?.message || "fetch-url-meta failed" });
+      } else {
+        res.end();
+      }
+    }
   });
 }
 
@@ -1455,6 +1550,66 @@ function registerBacklinkIndexerMiddleware(server) {
 }
 
 function registerKeywordResearchMiddleware(server) {
+  server.middlewares.use("/api/keywords/ubersuggest-search", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/ubersuggest-search");
+      const response = await keywordUbersuggestSearchOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "Ubersuggest request failed.",
+      });
+    }
+  });
+  server.middlewares.use("/api/keywords/ai-research", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/ai-research");
+      const response = await keywordAiResearchOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "AI keyword research request failed.",
+      });
+    }
+  });
+  server.middlewares.use("/api/keywords/bucket", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/bucket");
+      const response = await keywordBucketOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "Keyword bucket request failed.",
+      });
+    }
+  });
+  server.middlewares.use("/api/keywords/suggest-search", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/suggest-search");
+      const response = await keywordSuggestSearchOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "Keyword suggestions request failed.",
+      });
+    }
+  });
+  server.middlewares.use("/api/keywords/research-search", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/keywords/research-search");
+      const response = await keywordResearchSearchOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, {
+        success: false,
+        error: error?.message || "Keyword research request failed.",
+      });
+    }
+  });
   server.middlewares.use("/api/keywords/research", async (req, res) => {
     try {
       const request = await createWebRequest(req, "/api/keywords/research");
@@ -1998,6 +2153,18 @@ function registerAuditorMiddleware(server) {
   });
 }
 
+function registerAiSuggestionsMiddleware(server) {
+  server.middlewares.use("/api/ai-suggestions", async (req, res) => {
+    try {
+      const request = await createWebRequest(req, "/api/ai-suggestions");
+      const response = await aiSuggestionsOnRequest({ request, env: loadDevApiEnv() });
+      await sendWebResponse(res, response);
+    } catch (error) {
+      sendJson(res, error?.status || 500, { success: false, status: "error", message: "AI suggestions failed.", data: null });
+    }
+  });
+}
+
 function registerWebmasterApiMiddleware(server) {
   server.middlewares.use("/api/webmaster-api", async (req, res) => {
     let decoded;
@@ -2007,22 +2174,31 @@ function registerWebmasterApiMiddleware(server) {
       return sendUnauthorized(res, error);
     }
 
-    const requestUrl = new URL(req.url || "", "http://127.0.0.1");
-    const query = Object.fromEntries(requestUrl.searchParams.entries());
-    const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
-      ? await readJsonBody(req)
-      : {};
+    try {
+      const requestUrl = new URL(req.url || "", "http://127.0.0.1");
+      const query = Object.fromEntries(requestUrl.searchParams.entries());
+      const body = ["POST", "PUT", "PATCH"].includes(req.method || "")
+        ? await readJsonBody(req)
+        : {};
 
-    await webmasterApiHandler(
-      {
-        method: req.method || "GET",
-        query,
-        body,
-        env: loadDevApiEnv(),
-        user: decoded,
-      },
-      createNodeJsonResponse(res)
-    );
+      await webmasterApiHandler(
+        {
+          method: req.method || "GET",
+          query,
+          body,
+          env: loadDevApiEnv(),
+          user: decoded,
+        },
+        createNodeJsonResponse(res)
+      );
+    } catch (error) {
+      // An uncaught throw in an async middleware kills the whole server process.
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: error?.message || "webmaster-api failed" });
+      } else {
+        res.end();
+      }
+    }
   });
 }
 
@@ -2225,6 +2401,10 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     twitterMissingAll: Object.keys(twitterTags).length === 0,
     imageCount: imgTags.length,
     missingImageAltCount: imgTags.filter((attrs) => !String(attrs.alt || "").trim()).length,
+    missingImageAltUrls: imgTags
+      .filter((attrs) => !String(attrs.alt || "").trim())
+      .map((attrs) => (attrs.src ? resolveUrl(attrs.src, baseUrl) : ""))
+      .filter(Boolean),
     mixedContentCount: isHttps ? httpUrls.length : 0,
     httpImageCount: isHttps ? imageHttpUrls.length : 0,
     metaRefreshRedirect: Boolean(metaRefresh),
@@ -2381,7 +2561,7 @@ function sendJson(res, status, payload) {
 }
 
 export default defineConfig({
-  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin()],
+  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin(), aiSuggestionsApiPlugin(), alertsTickerPlugin()],
   server: {
     port: 3000,
     host: true,

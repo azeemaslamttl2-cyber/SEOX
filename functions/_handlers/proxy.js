@@ -128,7 +128,7 @@ function firstTaskResult(data) {
     return data?.tasks?.[0]?.result?.[0] || null;
 }
 
-async function getSavedDataForSeoCredentials(env) {
+export async function getSavedDataForSeoCredentials(env) {
     try {
         // admin_settings is the source of truth; the service handles the legacy
         // `apis` document and the .env migration fallback internally.
@@ -157,8 +157,9 @@ async function resolveDataForSeoCredentials(body = {}, env) {
     };
 }
 
-async function callDataForSEO(endpoint, postData, authHeader) {
+export async function callDataForSEO(endpoint, postData, authHeader, { signal } = {}) {
     const response = await fetch(endpoint, {
+        signal: signal || AbortSignal.timeout(30000),
         method: 'POST',
         headers: {
             'Authorization': authHeader,
@@ -346,6 +347,22 @@ async function handleDataForSEO(req, res) {
                 break;
             }
 
+            case 'serp_organic': {
+                const { keyword: serpKeyword, depth: serpDepth, location_name } = req.body;
+                if (!serpKeyword) {
+                    return res.status(400).json({ error: 'keyword is required for serp_organic' });
+                }
+                endpoint = 'https://api.dataforseo.com/v3/serp/google/organic/live/advanced';
+                postData = [{
+                    keyword: compactString(serpKeyword, 700),
+                    ...(location_name ? { location_name: compactString(location_name, 120) } : { location_code: location_code || 2840 }),
+                    language_code: language_code || 'en',
+                    device: 'desktop',
+                    depth: Math.min(Math.max(Number(serpDepth) || 10, 1), 100)
+                }];
+                break;
+            }
+
             default:
                 return res.status(400).json({ error: `Unknown action: ${action}` });
         }
@@ -420,6 +437,18 @@ async function handleDataForSEO(req, res) {
                             breadcrumb: item.breadcrumb,
                             position: item.rank_absolute || item.rank_group,
                             etv: item.estimated_paid_traffic_cost
+                        }));
+                }
+            } else if (action === 'serp_organic') {
+                if (taskResult[0] && taskResult[0].items) {
+                    results = taskResult[0].items
+                        .filter(item => item.type === 'organic')
+                        .map(item => ({
+                            url: item.url,
+                            domain: item.domain,
+                            title: item.title,
+                            description: item.description || '',
+                            rank: item.rank_group || item.rank_absolute
                         }));
                 }
             } else if (action === 'google_maps_serp') {

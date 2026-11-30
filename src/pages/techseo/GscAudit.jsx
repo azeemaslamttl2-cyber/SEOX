@@ -6,8 +6,6 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
-  ChevronRight,
   Search,
   TrendingUp,
   Target,
@@ -17,10 +15,13 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { restoreGscSession } from "../../lib/gscSession.js";
 import { csvEscape, downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
 import { findMatchingSiteForProject, runGscAudit } from "../../lib/gscAuditCore.js";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const RANGE_OPTIONS = [7, 28, 90];
 const EMPTY_GSC_AUDIT_DATA = {
@@ -58,13 +59,22 @@ function asArray(value) {
 // them before render so an incomplete cached or database result cannot crash it.
 function normalizeGscAuditData(value, projectUrl = "") {
   const source = asRecord(value);
+  // The "gsc" result is also written by the GSC dashboard, which stores its
+  // daily series as `dailyData` ({ date, clicks, impressions }) and no chartData.
+  const chartData = asArray(source.chartData).length
+    ? asArray(source.chartData)
+    : asArray(source.dailyData).map((row, index) => ({
+        day: row.date || index + 1,
+        clicks: row.clicks || 0,
+        impressions: row.impressions || 0,
+      }));
   return {
     ...EMPTY_GSC_AUDIT_DATA,
     ...source,
     selectedSite: typeof source.selectedSite === "string" ? source.selectedSite : projectUrl,
     dateLabel: typeof source.dateLabel === "string" ? source.dateLabel : EMPTY_GSC_AUDIT_DATA.dateLabel,
     metrics: { ...EMPTY_GSC_AUDIT_DATA.metrics, ...asRecord(source.metrics) },
-    chartData: asArray(source.chartData),
+    chartData,
     topQueries: asArray(source.topQueries),
     topPages: asArray(source.topPages),
     quickWins: asArray(source.quickWins),
@@ -102,7 +112,7 @@ export default function GscAudit() {
   const { user } = useAuth();
   const { project, projectUrl, projectDomain, hasProject, displayUrl } = useSelectedProjectDomain();
   const userId = getUserId(user);
-  const { result: savedGscResult, saveResult: saveGscResult, persistenceError } = useTechSeoToolResult({
+  const { result: savedGscResult, saveResult: saveGscResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "gsc",
     project,
     projectUrl,
@@ -288,6 +298,7 @@ export default function GscAudit() {
 
   return (
     <div className="">
+      <ToolLoadingBanner active={isPending} />
       {/* ─── Hero Header ─── */}
       <div className="gsc-audit-hero">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -436,12 +447,8 @@ function TopList({ title, icon, rows }) {
   );
 }
 
-const INSIGHT_PAGE_SIZE = 10;
-
 function InsightCard({ icon, title, subtitle, badge, badgeColor, open, toggle, rows, type }) {
-  const [page, setPage] = useState(0);
-  const totalPages = Math.max(1, Math.ceil(rows.length / INSIGHT_PAGE_SIZE));
-  const pagedRows = rows.slice(page * INSIGHT_PAGE_SIZE, (page + 1) * INSIGHT_PAGE_SIZE);
+  const { pageRows, offset, pagerProps } = useClientPagination(rows, title);
 
   return (
     <div className="mt-3 overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
@@ -462,27 +469,8 @@ function InsightCard({ icon, title, subtitle, badge, badgeColor, open, toggle, r
         <div className="border-t border-white/[0.04] px-5 py-4">
           {rows.length ? (
             <>
-              {pagedRows.map((row, i) => <InsightRow key={page * INSIGHT_PAGE_SIZE + i} row={row} type={type} />)}
-              {totalPages > 1 && (
-                <div className="mt-4 flex items-center justify-between">
-                  <span className="text-[11px] text-white/30">
-                    Showing {page * INSIGHT_PAGE_SIZE + 1}–{Math.min((page + 1) * INSIGHT_PAGE_SIZE, rows.length)} of {rows.length}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent">
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                    {Array.from({ length: totalPages }, (_, i) => (
-                      <button key={i} onClick={() => setPage(i)} className={`min-w-[28px] rounded-lg px-1.5 py-1 text-[11px] font-bold transition ${i === page ? "bg-brand-500/20 text-brand-300" : "text-white/40 hover:bg-white/[0.06]"}`}>
-                        {i + 1}
-                      </button>
-                    ))}
-                    <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="rounded-lg border border-white/10 p-1.5 text-white/50 transition hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent">
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              {pageRows.map((row, i) => <InsightRow key={offset + i} row={row} type={type} />)}
+              <Pager {...pagerProps} className="mt-4" />
             </>
           ) : <p className="text-xs text-white/30">No rows in this group for the loaded date range.</p>}
         </div>

@@ -1,6 +1,8 @@
 import { Component } from "react";
 import { AlertTriangle, RefreshCw, RotateCcw } from "lucide-react";
 import { endRouteTransition } from "../lib/routeTransition.js";
+import { isChunkLoadError, autoReloadOnce } from "../lib/chunkReload.js";
+import { reportClientError } from "../lib/clientErrorReporter.js";
 
 /**
  * Catches anything a routed page throws while rendering, so a failure ends in a
@@ -42,6 +44,9 @@ export default class RouteErrorBoundary extends Component {
     endRouteTransition(null, { immediate: true });
     // Never log request bodies or credentials - only where it broke.
     console.error("Page failed to render:", error?.message || error, info?.componentStack);
+    // A failed chunk download usually clears on reload; do it for the user.
+    if (isChunkLoadError(error)) autoReloadOnce();
+    else reportClientError({ kind: "render", message: error?.message, stack: error?.stack });
   }
 
   handleRetry() {
@@ -58,9 +63,7 @@ export default class RouteErrorBoundary extends Component {
 
     // A lazy import caches its rejection, so re-rendering the same chunk throws
     // again; a reload is the reliable recovery and is offered first.
-    const isChunkError = /dynamically imported module|Importing a module script|chunk/i.test(
-      String(error?.message || "")
-    );
+    const isChunkError = isChunkLoadError(error);
 
     return (
       <div className="page-error" role="alert">

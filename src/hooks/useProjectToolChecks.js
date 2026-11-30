@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  applyModuleCards,
   createEmptyProjectToolChecks,
+  loadModuleCards,
   loadProjectToolChecks,
   runProjectToolChecks,
   saveProjectToolChecks,
   shouldRunProjectToolChecks,
+  syncModuleResultToDashboardCache,
 } from "../lib/projectToolChecks.js";
+import { useSpeedWatch } from "./useSpeedWatch.js";
 import { loadToolResult, saveToolResult } from "../lib/projectsApi.js";
 
 const DASHBOARD_CHECKS_KEY = "dashboardChecks";
@@ -40,11 +44,19 @@ export function useProjectToolChecks(project, user) {
     }
 
     let cancelled = false;
-    loadToolResult(userId, { projectId: project.id, toolKey: DASHBOARD_CHECKS_KEY })
-      .then((storedChecks) => {
-        if (cancelled || !storedChecks) return;
-        saveProjectToolChecks(project, storedChecks);
-        setChecks(storedChecks);
+    Promise.all([
+      loadToolResult(userId, { projectId: project.id, toolKey: DASHBOARD_CHECKS_KEY }),
+      // The audit modules' own saved results always win over the dashboard's record, so a retest on any module page
+      // shows here on the next load (and immediately via the "seox:audit-synced" event below).
+      loadModuleCards(userId, project).catch(() => ({})),
+    ])
+      .then(([storedChecks, moduleCards]) => {
+        if (cancelled) return;
+        const base = storedChecks || cachedChecks;
+        const merged = applyModuleCards(base, moduleCards);
+        if (!storedChecks && merged === base) return;
+        saveProjectToolChecks(project, merged);
+        setChecks(merged);
       })
       .catch(() => {
         // The session cache remains available if the database is temporarily unavailable.
@@ -57,6 +69,30 @@ export function useProjectToolChecks(project, user) {
       cancelled = true;
     };
   }, [project, projectKey, userId]);
+
+  // A module page just saved a new result for this project: pick up its refreshed card without a reload.
+  useEffect(() => {
+    if (!project) return undefined;
+    const onSynced = (event) => {
+      if (event?.detail?.projectId && event.detail.projectId !== (project.id || projectKey)) return;
+      const next = loadProjectToolChecks(project);
+      if (next) setChecks(next);
+    };
+    window.addEventListener("seox:audit-synced", onSynced);
+    return () => window.removeEventListener("seox:audit-synced", onSynced);
+  }, [project, projectKey]);
+
+  // A scheduled speed test saves on the server: refresh the Speed card when the stored report changes.
+  const speedSeenRef = useRef("");
+  useSpeedWatch(userId ? project?.id : "", async ({ stamp: speed }) => {
+    const key = `${project.id}|${speed?.analyzedAt || ""}`;
+    const previous = speedSeenRef.current;
+    speedSeenRef.current = key;
+    // The first answer for a website only sets the baseline; its cards were just loaded from the database.
+    if (!speed?.analyzedAt || previous === key || !previous.startsWith(`${project.id}|`)) return;
+    const result = await loadToolResult(userId, { projectId: project.id, toolKey: "speed" }).catch(() => null);
+    if (result) syncModuleResultToDashboardCache(project, "speed", result, speed.analyzedAt);
+  });
 
   const persistChecks = useCallback(
     (nextChecks) => {

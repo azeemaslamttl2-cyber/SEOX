@@ -1,6 +1,6 @@
 import { emptyResponse, jsonResponse, readJson } from './http.js';
 import { adminApiHeaders, apiErrorResponse, requireAdminToken } from './admin-auth.js';
-import { resolveDeepSeekApiKey } from './deepseek-key.js';
+import { resolveContentAi } from './ai-provider.js';
 
 /**
  * Factory for the content tool JSON endpoints.
@@ -12,8 +12,9 @@ import { resolveDeepSeekApiKey } from './deepseek-key.js';
  *
  * @param {object} config
  * @param {string} config.errorMessage generic message used for unexpected 5xx
- * @param {(body: object, ctx: { apiKey: string, env: object }) => Promise<any>} config.run
- * @param {boolean} [config.needsDeepSeek] resolve a DeepSeek key before running
+ * @param {(body: object, ctx: { apiKey: object|'', notConfigured: string, env: object }) => Promise<any>} config.run
+ * @param {boolean} [config.needsDeepSeek] resolve the active AI provider's credentials before running
+ *   (the option name is historical; `ctx.apiKey` is a { provider, apiKey, model } object or '')
  * @param {(result: any) => string} [config.message] success message builder
  */
 export function createContentEndpoint({
@@ -41,8 +42,8 @@ export function createContentEndpoint({
       // Authentication first - nothing below runs for an unauthenticated caller.
       const adminUser = await requireAdminToken(body, env);
 
-      const apiKey = needsDeepSeek ? await resolveDeepSeekApiKey(adminUser, env) : '';
-      const result = await run(body, { apiKey, env });
+      const ai = needsDeepSeek ? await resolveContentAi(adminUser, env) : { credential: undefined, notConfigured: '' };
+      const result = await run(body, { apiKey: ai.credential || '', notConfigured: ai.notConfigured, env });
 
       return jsonResponse(
         { success: true, status: 'success', message: message(result), data: result },

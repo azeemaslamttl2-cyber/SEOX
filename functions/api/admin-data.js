@@ -53,8 +53,10 @@ function normalizeUser(user) {
     claims.planName ||
     claims.subscription ||
     claims.subscriptionLevel ||
+    user.plan ||
     "free";
-  const level = claims.admin ? "admin" : normalizeTier(rawPlan);
+  // The local users table stores the admin flag and plan as columns (there is no claims blob).
+  const level = claims.admin || Number(user.admin) === 1 ? "admin" : normalizeTier(rawPlan);
 
   return {
     id: user.localId,
@@ -115,6 +117,17 @@ function normalizeAffiliate(doc) {
   };
 }
 
+// Optional collections (payments, niches, affiliates) may have no table in this database. One missing
+// collection must not take the whole admin response (including the users list) down with it.
+async function readOptionalCollection(env, envName, fallbacks) {
+  try {
+    return await readFirstCollection(env, envName, fallbacks);
+  } catch (error) {
+    if (/Unsupported storage collection|doesn't exist|ER_NO_SUCH_TABLE/i.test(String(error?.message || error?.code || ""))) return [];
+    throw error;
+  }
+}
+
 export async function onRequest({ request, env }) {
   const headers = {
     ...corsHeaders("GET, OPTIONS"),
@@ -131,17 +144,17 @@ export async function onRequest({ request, env }) {
 
     const [users, payments, niches, affiliates] = await Promise.all([
       listAuthUsers(env),
-      readFirstCollection(env, "ADMIN_PAYMENTS_COLLECTION", [
+      readOptionalCollection(env, "ADMIN_PAYMENTS_COLLECTION", [
         "paymentRequests",
         "payments",
         "upgradeRequests",
       ]),
-      readFirstCollection(env, "ADMIN_NICHES_COLLECTION", [
+      readOptionalCollection(env, "ADMIN_NICHES_COLLECTION", [
         "nicheSubmissions",
         "niches",
         "userNiches",
       ]),
-      readFirstCollection(env, "ADMIN_AFFILIATES_COLLECTION", [
+      readOptionalCollection(env, "ADMIN_AFFILIATES_COLLECTION", [
         "affiliates",
         "affiliateUsers",
         "referrals",
