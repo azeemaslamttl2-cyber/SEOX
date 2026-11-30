@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useCompetitorSchema } from '../../hooks/useCompetitorSchema.js';
 import {
     Globe, Search, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, Trash2, ExternalLink, Code, AlertCircle, Lightbulb, FileCode,
@@ -8,18 +9,26 @@ import {
 } from 'lucide-react';
 
 const CompetitorSchemaChecker = () => {
-    const [urls, setUrls] = useState(['']);
+    // Saved per website: URLs, scan results, AI insights and template come back on the next visit.
+    const {
+        projectId, saveError, urls, setUrls, results, setResults,
+        aiRecommendations, setAiRecommendations, generatedTemplate, setGeneratedTemplate,
+    } = useCompetitorSchema();
     const [isAnalyzing, setIsAnalyzing] = useState({});
-    const [results, setResults] = useState([]);
     const [error, setError] = useState('');
     const [copiedIndex, setCopiedIndex] = useState(null);
     const [expandedResults, setExpandedResults] = useState({});
-    const [aiRecommendations, setAiRecommendations] = useState(null);
     const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
     const [activeTab, setActiveTab] = useState('results');
     const [selectedSchema, setSelectedSchema] = useState(null);
     const [isGeneratingTemplate, setIsGeneratingTemplate] = useState(false);
-    const [generatedTemplate, setGeneratedTemplate] = useState(null);
+
+    // Messages and open panels belong to the website that was on screen.
+    useEffect(() => {
+        setError('');
+        setIsAnalyzing({});
+        setExpandedResults({});
+    }, [projectId]);
 
     // Schema type icons and colors
     const SCHEMA_TYPES = {
@@ -549,6 +558,13 @@ Generate a best-practice template that incorporates the best patterns from these
                             <Search className="w-4 h-4" />
                             Scan All URLs
                         </button>
+                    )}
+
+                    {saveError && (
+                        <div className="app-alert app-alert-error mt-4" role="status">
+                            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                            {saveError}
+                        </div>
                     )}
 
                     {error && (

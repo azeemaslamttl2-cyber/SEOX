@@ -53,6 +53,7 @@ const TOOL_RESULT_KEYS = new Set([
   "w3c-validation",
   "auditor",
   "crawlState",
+  "competitorSchema",
 ]);
 
 /**
