@@ -9,7 +9,7 @@ import MiniBars from "../../components/auditor/MiniBars.jsx";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import { formatDuration, useCrawlProgress } from "../../context/CrawlContext.jsx";
-import { downloadTextFile, rowsToCsv, slugForFilename } from "../../lib/auditorExport.js";
+import { downloadAllIssues, downloadTextFile, issueExportRows, rowsToCsv, slugForFilename } from "../../lib/auditorExport.js";
 
 /* Stacked bar chart for HTTP status by depth */
 function DepthChart({ data }) {
@@ -69,6 +69,7 @@ export default function AuditorOverview() {
     aiContentLevel,
     httpStatusByDepth,
     bulkExportSummary,
+    issueCategories,
   } = useAuditData();
 
   const isCrawling = status === "crawling";
@@ -269,7 +270,12 @@ export default function AuditorOverview() {
             <button className="ui-button auditor-toolbar-button">
               <Code2 className="h-3.5 w-3.5" /> AI · API
             </button>
-            <button className="ui-button auditor-toolbar-button">
+            <button
+              type="button"
+              className="ui-button auditor-toolbar-button"
+              onClick={() => downloadAllIssues(issueCategories, project?.domain || project?.name)}
+              disabled={!issueExportRows(issueCategories).length}
+            >
               <Download className="h-3.5 w-3.5" /> Export all issues
             </button>
           </div>

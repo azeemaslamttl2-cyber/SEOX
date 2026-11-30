@@ -2,6 +2,7 @@ import { useState, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, Code2, Download, Filter, Loader2, RefreshCw } from "lucide-react";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
+import { downloadAllIssues, issueExportRows } from "../../lib/auditorExport.js";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import { useCrawl, formatDuration } from "../../context/CrawlContext.jsx";
 
@@ -25,6 +26,7 @@ export default function AuditorIssues() {
   peak.current.pct = Math.max(peak.current.pct, rawPct);
   const pct = peak.current.pct;
   const searchQuery = searchParams.get("q")?.trim() || "";
+  const hasIssues = useMemo(() => issueExportRows(issueCategories).length > 0, [issueCategories]);
 
   const tabs = useMemo(() => {
     const rows = issueCategories.flatMap((cat) =>
@@ -138,7 +140,13 @@ export default function AuditorIssues() {
           <button className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/[0.08]">
             <Code2 className="h-3.5 w-3.5" /> AI · API
           </button>
-          <button className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => downloadAllIssues(issueCategories, project?.domain || project?.name)}
+            disabled={!hasIssues}
+            title={hasIssues ? "Download every issue and its affected URLs as CSV" : "No issues to export yet"}
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white/70 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Download className="h-3.5 w-3.5" /> Export all issues
           </button>
         </div>
