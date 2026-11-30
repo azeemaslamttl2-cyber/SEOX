@@ -19,6 +19,9 @@ export default function LocalizationReport() {
   const htmlLangMissing = hasHtmlLangSignal ? Math.max(0, pages.length - htmlLangFound) : 0;
   const issueGroups = issueGroupsForCategory(issueCategories.find((category) => category.title === "Localization"));
   const issueRows = issueRowsForGroups(issueGroups);
+  // A crawl that did not record language data must not read as "0 pages".
+  const hreflangValue = (count) => (hasHreflangSignal ? count : "–");
+  const missingData = !hasHreflangSignal || !hasHtmlLangSignal;
 
   return (
     <ReportShell title="Localization">
@@ -27,11 +30,20 @@ export default function LocalizationReport() {
           <TrackedIssuesPanel rows={issueRows} groups={issueGroups} />
         ) : (
           <div className="space-y-4">
+            {missingData && (
+              <div className="app-alert" role="status">
+                <span>
+                  {pages.length
+                    ? "This crawl did not record language data. Run a new crawl to collect language data."
+                    : "No crawled pages yet. Run a new crawl to collect language data."}
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatCard label="Pages with hreflang" value={pagesWithHreflang} accent="brand" />
-              <StatCard label="Pages missing hreflang" value={pagesMissingHreflang} accent="brand" />
-              <StatCard label="Unique hreflangs" value={uniqueHreflangs} accent="brand" />
-              <StatCard label="Hreflang clusters" value={pagesWithHreflang} accent="brand" />
+              <StatCard label="Pages with hreflang" value={hreflangValue(pagesWithHreflang)} accent="brand" />
+              <StatCard label="Pages missing hreflang" value={hreflangValue(pagesMissingHreflang)} accent="brand" />
+              <StatCard label="Unique hreflangs" value={hreflangValue(uniqueHreflangs)} accent="brand" />
+              <StatCard label="Hreflang clusters" value={hreflangValue(pagesWithHreflang)} accent="brand" />
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
@@ -47,15 +59,6 @@ export default function LocalizationReport() {
                 ) : (
                   <NoData />
                 )}
-              </ChartCard>
-              <ChartCard title="Non-indexable pages declared as hreflang" hint>
-                <NoData />
-              </ChartCard>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <ChartCard title="Hreflang issues distribution" hint>
-                <NoData />
               </ChartCard>
               <ChartCard title="HTML lang tags status" hint>
                 {hasHtmlLangSignal ? (
