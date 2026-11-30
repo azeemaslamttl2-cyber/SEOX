@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FolderOpen, Loader2 } from "lucide-react";
 import RelevanceBadge from "../keywords/RelevanceBadge.jsx";
+import KeywordPageControls from "../keywords/KeywordPageControls.jsx";
 import { RANGE_OPTIONS, describeSyncState, formatLastSynced, formatMetric, lostStatusLabel } from "../../lib/keywordIntelUi.js";
 import {
-  bucketSummary, effectiveTopLimit, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
+  bucketSummary, cardsFromCounts, emptyTabTitle, rangeSelection, rowDisplay, shouldShowModuleLinks,
 } from "../../lib/keywordBucketModel.js";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -161,7 +162,7 @@ export function KeywordModuleLinks({ gsc, tab, hasProject }) {
   );
 }
 
-/** Search Console tabs of the Dashboard Keyword Bucket (range, cards, summary, top-10 table, states). */
+/** Search Console tabs of the Dashboard Keyword Bucket (range, cards, summary, paginated table, states). */
 export default function KeywordBucketGscView({ gsc, tab }) {
   const { range, from, to, rangeReady, dashboard, list } = gsc;
   const data = dashboard.data;
@@ -206,8 +207,9 @@ export default function KeywordBucketGscView({ gsc, tab }) {
 
   const card = cardsFromCounts(data.counts, { range, from, to }).find((c) => c.kind === tab);
   const summary = bucketSummary(data);
-  const rows = (list?.rows || []).slice(0, effectiveTopLimit(list?.defaultLimit ?? data?.defaultLimit));
-  const capped = Boolean(list?.capped || data?.window?.capped);
+  const rows = list?.rows || [];
+  // The list's own total once loaded, the dashboard count while a page is loading (same server predicate).
+  const total = Number(list?.total ?? card?.count) || 0;
 
   return (
     <>
@@ -224,10 +226,6 @@ export default function KeywordBucketGscView({ gsc, tab }) {
         <Stat label={`Impressions (${summary.totalsLabel.toLowerCase()})`} value={summary.impressions} />
       </div>
 
-      {capped && (
-        <p className="mx-6 mt-3 text-[11px] text-white/40">Showing the top 500 queries for this custom range.</p>
-      )}
-
       <div className="mt-4">
         {list?.status === "error" ? (
           <Panel title="Could not load keywords" body={list.error}>
@@ -240,11 +238,18 @@ export default function KeywordBucketGscView({ gsc, tab }) {
         ) : (
           <KeywordRows tab={tab} rows={rows} />
         )}
-        {card && list?.status === "ready" && rows.length > 0 && (
-          <p className="border-t border-white/5 px-6 py-2 text-[11px] text-white/40">
-            Showing {rows.length} of {card.count.toLocaleString("en-US")}.{" "}
-            <Link to={card.href} className="font-semibold underline">View all ({card.count.toLocaleString("en-US")})</Link>
-          </p>
+        {total > 0 && (
+          <KeywordPageControls
+            total={total}
+            page={gsc.page}
+            pageSize={gsc.pageSize}
+            onPage={gsc.setPage}
+            onPageSize={gsc.setPageSize}
+            disabled={!list || list.status === "loading"}
+            label={card?.title || "Keywords"}
+          >
+            {card && <Link to={card.href} className="font-semibold underline">Search and sort all</Link>}
+          </KeywordPageControls>
         )}
       </div>
     </>

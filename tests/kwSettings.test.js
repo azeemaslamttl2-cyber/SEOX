@@ -224,6 +224,8 @@ test('saveKwSettings re-derives categories and rollup visibility when a score th
   assert.match(ups[1].sql, /WHERE r\.user_id = \? AND r\.project_id = \?/);
   assert.ok(!/user_projects|COLLATE/.test(ups[1].sql));
   assert.deepEqual(ups[1].params, [1, 'p1']);
+  // not-yet-judged keywords stay visible, exactly like isVisible()
+  assert.match(ups[1].sql, /k\.relevance_category IN \('highly_relevant','relevant','needs_review'\)/);
 });
 
 test('saveKwSettings visibleMin above 80 raises the highly_relevant band like categoryForScore', async () => {

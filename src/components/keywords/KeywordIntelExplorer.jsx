@@ -8,10 +8,11 @@ import {
   RANGE_OPTIONS, describeFilterEmpty, describeSyncState, formatLastSynced, readRangeFromSearch, writeRangeToSearch,
 } from "../../lib/keywordIntelUi.js";
 import {
-  BRAND_OPTIONS, MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, buildListParams, canViewAll, clampQuery, effectiveTopLimit,
-  hasActiveFilters, isValidKind, normalizeBrand, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
+  BRAND_OPTIONS, MAX_QUERY_LENGTH, SEARCH_DEBOUNCE_MS, buildListParams, clampQuery, hasActiveFilters, initialPageSize,
+  isValidKind, normalizeBrand, pageInfo, relevanceFilterOptions, resolveRangeChange, sortOptionsFor,
 } from "../../lib/keywordIntelExplorerModel.js";
 import KeywordIntelTable from "./KeywordIntelTable.jsx";
+import KeywordPageControls from "./KeywordPageControls.jsx";
 import KeywordRelevanceAdmin from "./KeywordRelevanceAdmin.jsx";
 
 const KIND_CONFIG = {
@@ -52,8 +53,10 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   const [sort, setSort] = useState("rank");
   const [dir, setDir] = useState(null);
   const [relevance, setRelevance] = useState("default");
-  const [viewAll, setViewAll] = useState(false);
   const [page, setPage] = useState(1);
+  const [chosenSize, setChosenSize] = useState(null); // null until the user picks one
+  const [projectDefault, setProjectDefault] = useState(null);
+  const pageSize = chosenSize ?? initialPageSize(projectDefault);
   const [tick, setTick] = useState(0);
   const [adminRow, setAdminRow] = useState(null);
 
@@ -62,7 +65,7 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   // Reset view state when the page kind or the selected project changes.
   useEffect(() => {
     setQInput(""); setQ(""); setBrand(defaultBrand); setSort("rank"); setDir(null); setRelevance("default");
-    setViewAll(false); setPage(1); setAdminRow(null); setForbidden(false);
+    setPage(1); setChosenSize(null); setProjectDefault(null); setAdminRow(null); setForbidden(false);
   }, [kind, projectId, defaultBrand]);
 
   // Debounced search.
@@ -74,8 +77,8 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   }, [qInput, q]);
 
   const params = useMemo(
-    () => buildListParams({ kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin: admin, viewAll, page, serverTop: true }),
-    [kind, projectId, range, from, to, q, brand, sort, dir, relevance, admin, viewAll, page],
+    () => buildListParams({ kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin: admin, page, pageSize }),
+    [kind, projectId, range, from, to, q, brand, sort, dir, relevance, admin, page, pageSize],
   );
   const requestKey = `${kind}|${JSON.stringify(params)}|${tick}`;
   const requestSeq = useRef(0);
@@ -92,6 +95,7 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
       .then((data) => {
         if (seq !== requestSeq.current || controller.signal.aborted) return;
         setState({ key: requestKey, status: "ready", data: { ...data, projectId }, error: "" });
+        setProjectDefault(data.defaultLimit);
       })
       .catch((error) => {
         if (seq !== requestSeq.current || controller.signal.aborted || error?.name === "AbortError") return;
@@ -109,17 +113,14 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
   const loading = state.status === "loading";
   const rows = data?.rows || [];
   const total = Number(data?.total) || 0;
-  const topLimit = effectiveTopLimit(data?.defaultLimit);
-  const paging = pageInfo({ total, page, viewAll, topLimit });
+  const paging = pageInfo({ total, page, pageSize });
   const filtersActive = hasActiveFilters({ q, brand, relevance, isAdmin: admin, defaultBrand });
 
-  // Clamp the page when the data shows it is out of range (e.g. total shrank after a filter/override).
+  // Clamp the page when the current answer shows it is out of range (e.g. total shrank after a sync or override).
+  const settled = state.status === "ready" && state.key === requestKey;
   useEffect(() => {
-    if (!data || !viewAll) return;
-    const info = pageInfo({ total: data.total, page, viewAll });
-    if (!data.rows?.length && Number(data.total) > 0 && page > 1) setPage(1);
-    else if (info.page !== page) setPage(info.page);
-  }, [data, viewAll, page]);
+    if (settled && paging.page !== page) setPage(paging.page);
+  }, [settled, paging.page, page]);
 
   const applyRange = (selected, nextDraft) => {
     const r = resolveRangeChange({ selected, draft: nextDraft, today: todayIso, urlFrom: from, urlTo: to });
@@ -228,26 +229,11 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
         <div className="app-alert" role="status"><Loader2 className="h-4 w-4 animate-spin" /><span>{syncInfo.title} {syncInfo.body}</span></div>
       ) : null}
 
-      {data?.window?.capped ? (
-        <p className="text-xs text-white/35">Showing the top 500 queries for this custom range; narrow the date range or search to see more.</p>
-      ) : null}
-
       <div className="gsc-keyword-results kw-results" aria-busy={loading}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+        <div className="border-b border-white/[0.06] px-5 py-3">
           <h3 className="text-sm font-bold text-white/70">
-            {viewAll ? config.title : `Top ${topLimit} ${config.title}`}{" "}
-            <span className="text-white/30">({data ? total : "..."})</span>
+            {config.title} <span className="text-white/30">({data ? total.toLocaleString("en-US") : "..."})</span>
           </h3>
-          {data && (viewAll || canViewAll(total, topLimit)) ? (
-            <button
-              type="button"
-              className={`ui-button ${viewAll ? "gke-secondary" : "ui-button-primary"}`}
-              onClick={() => { setViewAll((v) => !v); setPage(1); }}
-              aria-pressed={viewAll}
-            >
-              {viewAll ? `Show top ${topLimit}` : `View all (${total.toLocaleString("en-US")})`}
-            </button>
-          ) : null}
         </div>
 
         <div className="sr-only" role="status" aria-live="polite">{loading ? "Loading keywords" : data ? `${total} keywords` : ""}</div>
@@ -274,18 +260,20 @@ export default function KeywordIntelExplorer({ kind: kindProp, brandMode = "all"
               onOpenAdmin={setAdminRow}
               caption={`${config.title}, ${paging.first}-${paging.last} of ${total}`}
             />
-            {viewAll ? (
-              <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-3 text-xs text-white/45">
-                <span>{paging.first}-{paging.last} of {total.toLocaleString("en-US")}{paging.capped ? <span className="ml-2 text-amber-300">Showing the first 10,000 results - refine your filters</span> : null}</span>
-                <nav className="flex items-center gap-2" aria-label="Pagination">
-                  <button className="ui-button gke-secondary" disabled={!paging.hasPrev || loading} onClick={() => setPage(paging.page - 1)}>Previous</button>
-                  <span>Page {paging.page} of {paging.totalPages}</span>
-                  <button className="ui-button gke-secondary" disabled={!paging.hasNext || loading} onClick={() => setPage(paging.page + 1)}>Next</button>
-                </nav>
-              </div>
-            ) : null}
           </div>
         )}
+
+        {data && total > 0 && state.status !== "error" ? (
+          <KeywordPageControls
+            total={total}
+            page={paging.page}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(size) => { setChosenSize(size); setPage(1); }}
+            disabled={loading}
+            label={config.title}
+          />
+        ) : null}
       </div>
 
       {admin && adminRow ? (

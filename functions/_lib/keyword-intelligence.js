@@ -3,10 +3,9 @@
  *
  * Every exported function takes an optional LAST `db` argument ({ query, queryOne, insert, update }).
  * Standard ranges (7d/28d/3m/6m/12m) read project_keyword_rollups (window_days). Custom from/to ranges
- * are aggregated live from gsc_history, BOUNDED to the CUSTOM_CANDIDATES (500) queries with the most
- * impressions over [prevStart, end]; flags are then decided with the SAME computeFlags/combinedRank
- * as the rollup builder, so one definition exists. List/count/total for custom ranges are therefore
- * computed over that capped candidate set (the response carries window.capped = true).
+ * are aggregated live from gsc_history over EVERY query in [prevStart, end] (IN-lists of at most
+ * CUSTOM_BATCH); flags are then decided with the SAME computeFlags/combinedRank as the rollup
+ * builder, so one definition exists. window.capped stays in the response and is always false.
  *
  * Lists and counts share buildPredicate(), so the SQL WHERE text is identical; custom ranges use the
  * matching JS predicate generated from the same spec. Ownership is checked through user_projects with
@@ -26,7 +25,7 @@ export const RANGE_DAYS = Object.freeze({ '7d': 7, '28d': 28, '3m': 90, '6m': 18
 export const DEFAULT_RANGE = '28d';
 export const LAG_DAYS = 3;
 export const MAX_CUSTOM_DAYS = 400;
-export const CUSTOM_CANDIDATES = 500;
+export const CUSTOM_BATCH = 500;
 export const MAX_LIMIT = 100;
 export const MAX_OFFSET = 10000;
 export const MAX_Q = 80;
@@ -212,7 +211,8 @@ export function normalizeOptions(kind, opts = {}, { isAdmin = false, defaultLimi
   const dirRaw = opts.dir == null || opts.dir === '' ? SORT_COLUMNS[sort].dir : String(opts.dir).toLowerCase();
   if (dirRaw !== 'asc' && dirRaw !== 'desc') throw bad('dir must be asc or desc');
   const limit = intParam(opts.limit, 'limit', 1, MAX_LIMIT, true) ?? Math.min(MAX_LIMIT, Math.max(1, defaultLimit));
-  const offset = intParam(opts.offset, 'offset', 0, MAX_OFFSET, false) ?? 0;
+  // No result cap on lists: every page up to the last row must be reachable (MAX_OFFSET is the cannibalization view's).
+  const offset = intParam(opts.offset, 'offset', 0, Number.MAX_SAFE_INTEGER, false) ?? 0;
   return { relevance, brand, q, sort, dir: dirRaw, limit, offset };
 }
 
@@ -418,7 +418,7 @@ export async function rollupStats(db, userId, projectId, windowDays) {
   return { rollupRows: num(row?.n), visibleRows: num(row?.vis), windowDays };
 }
 
-// ---------- custom range (live, bounded) ----------
+// ---------- custom range (live) ----------
 
 async function loadCustomItems(db, userId, projectId, window, settings) {
   const spanFrom = window.prevStart;
@@ -426,43 +426,58 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
     `SELECT query COLLATE utf8mb4_bin AS q, SUM(impressions) AS imp
        FROM gsc_history
       WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IS NOT NULL
-      GROUP BY query COLLATE utf8mb4_bin ORDER BY imp DESC LIMIT ${CUSTOM_CANDIDATES}`,
+      GROUP BY query COLLATE utf8mb4_bin`,
     [projectId, String(userId), spanFrom, window.end]
   );
   const queries = (cand || []).map((c) => c.q).filter(Boolean);
-  if (!queries.length) return { items: [], capped: false };
-  const ph = placeholders(queries.length);
+  if (!queries.length) return { items: [] };
   const between = 'snapshot_date BETWEEN ? AND ?';
   const cur = [window.start, window.end];
   const prev = [window.prevStart, window.prevEnd];
-  const metricRows = await db.query(
-    `SELECT query COLLATE utf8mb4_bin AS q,
-       SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS c_clicks,
-       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
-       SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS c_pw,
-       SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS p_clicks,
-       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp,
-       SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS p_pw
-     FROM gsc_history
-     WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
-     GROUP BY query COLLATE utf8mb4_bin`,
-    [...cur, ...cur, ...cur, ...prev, ...prev, ...prev, projectId, String(userId), spanFrom, window.end, ...queries]
-  );
-  const pageRows = await db.query(
-    `SELECT query COLLATE utf8mb4_bin AS q, page_url AS page,
-       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
-       SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp
-     FROM gsc_history
-     WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
-     GROUP BY query COLLATE utf8mb4_bin, page_url`,
-    [...cur, ...prev, projectId, String(userId), spanFrom, window.end, ...queries]
-  );
-  const obsRows = await db.query(
-    `SELECT query COLLATE utf8mb4_bin AS q, DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date,
-            DATE_FORMAT(MAX(CASE WHEN snapshot_date <= ? THEN snapshot_date END), '%Y-%m-%d') AS last_date
-       FROM gsc_history WHERE project_id = ? AND user_id = ? AND query IN (${ph}) GROUP BY query COLLATE utf8mb4_bin`,
-    [window.end, projectId, String(userId), ...queries]
-  );
+  const metricRows = [];
+  const pageRows = [];
+  const obsRows = [];
+  // `query IN` matches case-insensitively, so spellings that differ only by case can land in two batches and
+  // return the same aggregate twice; keyed by the exact spelling so it is only counted once.
+  const seen = [new Set(), new Set(), new Set()];
+  const collect = (into, set, rows, keyOf) => {
+    for (const row of rows || []) {
+      const key = keyOf(row);
+      if (!set.has(key)) { set.add(key); into.push(row); }
+    }
+  };
+  for (let i = 0; i < queries.length; i += CUSTOM_BATCH) {
+    const batch = queries.slice(i, i + CUSTOM_BATCH);
+    const ph = placeholders(batch.length);
+    collect(metricRows, seen[0], await db.query(
+      `SELECT query COLLATE utf8mb4_bin AS q,
+         SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS c_clicks,
+         SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
+         SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS c_pw,
+         SUM(CASE WHEN ${between} THEN clicks ELSE 0 END) AS p_clicks,
+         SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp,
+         SUM(CASE WHEN ${between} THEN position * impressions ELSE 0 END) AS p_pw
+       FROM gsc_history
+       WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
+       GROUP BY query COLLATE utf8mb4_bin`,
+      [...cur, ...cur, ...cur, ...prev, ...prev, ...prev, projectId, String(userId), spanFrom, window.end, ...batch]
+    ), (r) => r.q);
+    collect(pageRows, seen[1], await db.query(
+      `SELECT query COLLATE utf8mb4_bin AS q, page_url AS page,
+         SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS c_imp,
+         SUM(CASE WHEN ${between} THEN impressions ELSE 0 END) AS p_imp
+       FROM gsc_history
+       WHERE project_id = ? AND user_id = ? AND snapshot_date BETWEEN ? AND ? AND query IN (${ph})
+       GROUP BY query COLLATE utf8mb4_bin, page_url`,
+      [...cur, ...prev, projectId, String(userId), spanFrom, window.end, ...batch]
+    ), (r) => JSON.stringify([r.q, r.page]));
+    collect(obsRows, seen[2], await db.query(
+      `SELECT query COLLATE utf8mb4_bin AS q, DATE_FORMAT(MIN(snapshot_date), '%Y-%m-%d') AS first_date,
+              DATE_FORMAT(MAX(CASE WHEN snapshot_date <= ? THEN snapshot_date END), '%Y-%m-%d') AS last_date
+         FROM gsc_history WHERE project_id = ? AND user_id = ? AND query IN (${ph}) GROUP BY query COLLATE utf8mb4_bin`,
+      [window.end, projectId, String(userId), ...batch]
+    ), (r) => r.q);
+  }
   const merged = new Map();
   const slot = (q) => {
     if (!normalizeKeyword(q)) return null;
@@ -490,13 +505,18 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
     if (num(r.p_imp) > 0) m.prevPages.set(r.page, (m.prevPages.get(r.page) || 0) + num(r.p_imp));
   }
   const hashes = [...merged.keys()];
-  const kwRows = hashes.length ? await db.query(
-    `SELECT id, keyword_hash, keyword, relevance_score, relevance_category, relevance_reason, override_state, is_branded,
-            DATE_FORMAT(first_observed_at, '%Y-%m-%d') AS first_observed
-       FROM project_keywords WHERE user_id = ? AND project_id = ? AND keyword_hash IN (${placeholders(hashes.length)})`,
-    [uid(userId), projectId, ...hashes]
-  ) : [];
-  const kwByHash = new Map((kwRows || []).map((k) => [k.keyword_hash, k]));
+  const kwRows = [];
+  for (let i = 0; i < hashes.length; i += CUSTOM_BATCH) {
+    const batch = hashes.slice(i, i + CUSTOM_BATCH);
+    const found = await db.query(
+      `SELECT id, keyword_hash, keyword, relevance_score, relevance_category, relevance_reason, override_state, is_branded,
+              DATE_FORMAT(first_observed_at, '%Y-%m-%d') AS first_observed
+         FROM project_keywords WHERE user_id = ? AND project_id = ? AND keyword_hash IN (${placeholders(batch.length)})`,
+      [uid(userId), projectId, ...batch]
+    );
+    kwRows.push(...(found || []));
+  }
+  const kwByHash = new Map(kwRows.map((k) => [k.keyword_hash, k]));
 
   const minRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date ASC LIMIT 1", [projectId, String(userId)]);
   const maxRow = await db.queryOne("SELECT DATE_FORMAT(snapshot_date, '%Y-%m-%d') AS d FROM gsc_history WHERE project_id = ? AND user_id = ? ORDER BY snapshot_date DESC LIMIT 1", [projectId, String(userId)]);
@@ -539,7 +559,7 @@ async function loadCustomItems(db, userId, projectId, window, settings) {
       kinds: kindsOf(flags, cm.impressions), flags, visible, overrideState: kw.override_state ?? null, _reason: kw.relevance_reason ?? null
     });
   }
-  return { items, capped: queries.length >= CUSTOM_CANDIDATES };
+  return { items };
 }
 
 function sortItems(items, sort, dir) {
@@ -565,7 +585,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
   const { settings, window, now } = await loadContext(userId, projectId, opts, db);
   const o = normalizeOptions(kind, opts, { isAdmin, defaultLimit: settings.defaultLimit });
   const pred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: window.windowDays, userId, projectId });
-  let rows; let total; let stats; let capped = false;
+  let rows; let total; let stats;
 
   if (window.kind === 'standard') {
     const from = 'FROM project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id';
@@ -590,7 +610,6 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
     stats = await rollupStats(db, userId, projectId, window.windowDays);
   } else {
     const loaded = await loadCustomItems(db, userId, projectId, window, settings);
-    capped = loaded.capped;
     const customPred = buildPredicate({ kind, relevance: o.relevance, brand: o.brand, q: o.q, windowDays: 0, userId, projectId });
     const matched = sortItems(loaded.items.filter(customPred.matches), o.sort, o.dir);
     total = matched.length;
@@ -603,7 +622,7 @@ export async function listKeywords(userId, projectId, kind, opts = {}, role = 'u
   return {
     rows: rows.map((r) => publicRow(r, isAdmin)),
     total, limit: o.limit, offset: o.offset,
-    window: { ...window, capped },
+    window,
     defaultLimit: settings.defaultLimit,
     syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
   };
@@ -701,7 +720,7 @@ async function buildCounts(userId, projectId, ctx, o, db, loaded) {
   const lastSyncedAt = await readLastSynced(db, userId, projectId);
   return {
     counts, totals, relevantTotals,
-    window: { ...window, capped: window.kind === 'custom' ? !!loaded.capped : false },
+    window,
     syncState: meta.syncState, syncing: meta.syncing, lastSyncedAt
   };
 }

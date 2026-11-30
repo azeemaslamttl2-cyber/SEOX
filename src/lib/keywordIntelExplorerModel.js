@@ -1,9 +1,8 @@
 // Pure view-model helpers for the New / Low Hanging / Lost keyword pages (no React, no fetch).
 
-export const TOP_LIMIT = 10;
-export const VIEW_ALL_PAGE_SIZE = 25;
+export const PAGE_SIZE_OPTIONS = Object.freeze([10, 25, 50, 100]);
+export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_QUERY_LENGTH = 80;
-export const MAX_OFFSET = 10000;
 export const CUSTOM_LAG_DAYS = 3;
 export const CUSTOM_DEFAULT_SPAN_DAYS = 28;
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -72,52 +71,37 @@ export function clampQuery(q) {
   return String(q ?? '').trim().slice(0, MAX_QUERY_LENGTH);
 }
 
-// The server's per-project default page size (settings.defaultLimit, 5..50) is the 'top' size; 10 when absent.
-export function effectiveTopLimit(responseDefault) {
-  const n = Number(responseDefault);
-  if (responseDefault == null || responseDefault === '' || !Number.isFinite(n)) return TOP_LIMIT;
-  return Math.min(50, Math.max(5, Math.floor(n)));
+// Page size a list opens with: the project's "default list size" when it is one of the options, else 10.
+export function initialPageSize(projectDefault) {
+  const n = Number(projectDefault);
+  return PAGE_SIZE_OPTIONS.includes(n) ? n : DEFAULT_PAGE_SIZE;
 }
 
-export function pageSizeFor(viewAll, topLimit = TOP_LIMIT) {
-  return viewAll ? VIEW_ALL_PAGE_SIZE : effectiveTopLimit(topLimit);
-}
-
-// Page math. Top-10 mode is a single page; view-all pages by 25 with server offsets.
-export function pageInfo({ total, page = 1, viewAll, topLimit = TOP_LIMIT }) {
-  const size = pageSizeFor(viewAll, topLimit);
+export function pageInfo({ total, page = 1, pageSize = DEFAULT_PAGE_SIZE }) {
+  const size = initialPageSize(pageSize);
   const t = Math.max(0, Number(total) || 0);
-  const rawPages = Math.max(1, Math.ceil(t / size));
-  // The server rejects offsets above MAX_OFFSET, so view-all stops at that many results.
-  const capped = viewAll && rawPages > Math.floor(MAX_OFFSET / size);
-  const totalPages = viewAll ? Math.min(rawPages, Math.floor(MAX_OFFSET / size)) : 1;
+  const totalPages = Math.max(1, Math.ceil(t / size));
   const current = Math.min(Math.max(1, Math.floor(Number(page)) || 1), totalPages);
-  const offset = viewAll ? (current - 1) * size : 0;
-  const first = t === 0 ? 0 : offset + 1;
-  const last = viewAll ? Math.min(offset + size, t) : Math.min(size, t);
+  const offset = (current - 1) * size;
   return {
-    size, totalPages, page: current, offset, first, last, capped,
-    hasPrev: viewAll && current > 1,
-    hasNext: viewAll && current < totalPages,
+    size, totalPages, page: current, offset,
+    first: t === 0 ? 0 : offset + 1,
+    last: Math.min(offset + size, t),
+    hasPrev: current > 1,
+    hasNext: current < totalPages,
   };
 }
-
-// The View all toggle is only worth showing when there is more than the top-10 to see.
-export const canViewAll = (total, topLimit = TOP_LIMIT) => Number(total) > effectiveTopLimit(topLimit);
 
 /**
  * Builds the fetchKeywords option bag from UI state. `dir` is only sent when the user picked one
  * explicitly (the server picks the natural direction otherwise).
  */
 export function buildListParams({
-  kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin = false, viewAll = false, page = 1,
-  topLimit = TOP_LIMIT, serverTop = false,
+  kind, projectId, range, from, to, q, brand, sort, dir, relevance, isAdmin = false, page = 1, pageSize = DEFAULT_PAGE_SIZE,
 }) {
-  const size = pageSizeFor(viewAll, topLimit);
-  const offset = viewAll ? (Math.max(1, Math.floor(Number(page)) || 1) - 1) * size : 0;
+  const size = initialPageSize(pageSize);
+  const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * size;
   const params = { projectId, range, limit: size, offset };
-  // serverTop: let the server apply the project's defaultLimit for the top view instead of sending a limit.
-  if (serverTop && !viewAll) delete params.limit;
   if (range === 'custom') { params.from = from; params.to = to; }
   const query = clampQuery(q);
   if (query) params.q = query;

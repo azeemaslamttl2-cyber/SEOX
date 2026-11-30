@@ -12,7 +12,7 @@ const GROUPS = [
   { title: "Low hanging", keys: ["lowHangingMinPosition", "lowHangingMaxPosition", "minImpressions"], hint: "Keywords ranking between these positions with enough impressions." },
   { title: "Lost keywords", keys: ["lostMinPrevImpressions", "lostConfirmChecks", "declinePct"], hint: "A keyword is lost after it stays missing for the confirm checks; declining means impressions fell by the decline %." },
   { title: "Relevance", keys: ["visibleMinScore", "partialMinScore", "aiBatchesPerRun"], hint: "Keywords scoring at or above the visible score are shown. AI batches per run caps AI scoring cost (0 turns it off)." },
-  { title: "Lists", keys: ["defaultLimit"], hint: "Rows shown before View all." },
+  { title: "Lists", keys: ["defaultLimit"], hint: "Rows per page a keyword list opens with (10, 25 or 50; other values open at 10)." },
 ];
 
 export default function KeywordSettingsPanel() {

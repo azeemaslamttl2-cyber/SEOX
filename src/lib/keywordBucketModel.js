@@ -1,10 +1,20 @@
+import { initialPageSize } from './keywordIntelExplorerModel.js';
 import { moduleLink, normalizeRange, readRangeFromSearch, rangeToParams, writeRangeToSearch } from './keywordIntelUi.js';
 
-export { effectiveTopLimit } from './keywordIntelExplorerModel.js';
-export const DISPLAY_LIMIT = 10; // fallback only; the server's defaultLimit (effectiveTopLimit) is the page size
 export const GSC_TAB_KINDS = Object.freeze(['new', 'low-hanging', 'lost']);
 
 export const isGscTab = (id) => GSC_TAB_KINDS.includes(id);
+
+// Each tab keeps its own page (per project + range, so those changes start at page 1) and page size.
+export function bucketPaging({ pages, sizes }, scope, tab, projectDefault) {
+  return { page: pages[scope]?.[tab] || 1, pageSize: sizes[tab] || initialPageSize(projectDefault) };
+}
+
+// A changed count or sync time means the stored page is out of date.
+export const bucketListKey = ({ scope, tab, page, pageSize, count, lastSyncedAt }) =>
+  [scope, tab, page, pageSize, count ?? '', lastSyncedAt || ''].join('|');
+
+export const tabCount = (data, tab) => Number(data?.counts?.[COUNT_KEYS[tab]]) || 0;
 
 export const NO_VALUE = '—';
 

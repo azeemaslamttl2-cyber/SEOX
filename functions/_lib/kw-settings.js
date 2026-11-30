@@ -216,7 +216,7 @@ export async function rederiveRelevance(userId, projectId, settings, db = defaul
     `UPDATE project_keyword_rollups r JOIN project_keywords k ON k.id = r.keyword_id
      SET r.visible = CASE
        WHEN k.override_state = 'relevant' THEN 1
-       WHEN k.override_state IS NULL AND k.relevance_category IN ('highly_relevant','relevant') THEN 1
+       WHEN k.override_state IS NULL AND k.relevance_category IN ('highly_relevant','relevant','needs_review') THEN 1
        ELSE 0 END
      WHERE r.user_id = ? AND r.project_id = ?`,
     [userId, projectId]

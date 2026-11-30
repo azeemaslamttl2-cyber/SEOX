@@ -5,6 +5,7 @@ import {
   resolveWindow, buildPredicate, escapeLike, listKeywords, keywordCounts, dashboardSummary,
   relevanceDetail, setOverride, getSettings, saveSettings, deriveSyncState, dateStr, VISIBLE_SQL, LOST_SQL
 } from '../functions/_lib/keyword-intelligence.js';
+import { keywordHash } from '../functions/_lib/kw-relevance.js';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
@@ -158,7 +159,7 @@ test('limit/offset: default from settings, clamps, validation', async () => {
   assert.match((await lim({ limit: '25', offset: '5' })).sql, /LIMIT 25 OFFSET 5$/);
   await assert.rejects(lim({ limit: 'abc' }), (e) => e.status === 400);
   await assert.rejects(lim({ offset: '-1' }), (e) => e.status === 400);
-  await assert.rejects(lim({ offset: '10001' }), (e) => e.status === 400);
+  await assert.rejects(lim({ offset: '9007199254740993' }), (e) => e.status === 400);
   await assert.rejects(lim({ offset: '1.5' }), (e) => e.status === 400);
   await assert.rejects(lim({ q: 'x'.repeat(81) }), (e) => e.status === 400);
   await assert.rejects(lim({ brand: 'maybe' }), (e) => e.status === 400);
@@ -167,6 +168,36 @@ test('limit/offset: default from settings, clamps, validation', async () => {
   const res = await listKeywords(7, 'p1', 'new', { now: NOW, offset: '50' }, 'user', db);
   assert.equal(res.rows.length, 0);
   assert.equal(res.total, 3);
+});
+
+test('every page stays reachable past 10,000 keywords', async () => {
+  const db = fakeDb(listRules([1], 25000));
+  const res = await listKeywords(7, 'p1', 'new', { now: NOW, limit: '100', offset: '24900' }, 'user', db);
+  assert.equal(res.total, 25000);
+  assert.equal(res.rows.length, 1);
+  assert.match(db.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /LIMIT 100 OFFSET 24900$/);
+});
+
+test('custom range reads every query, in bounded IN-list batches', async () => {
+  const names = Array.from({ length: 1203 }, (_, i) => `shoe model ${i}`);
+  const kwByHash = new Map(names.map((q, i) => [keywordHash(q), { id: i + 1, keyword: q }]));
+  const db = fakeDb([
+    [/^SELECT query COLLATE utf8mb4_bin AS q, SUM\(impressions\) AS imp/, names.map((q) => ({ q, imp: 100 }))],
+    [/SUM\(CASE WHEN snapshot_date BETWEEN \? AND \? THEN clicks/, (sql, params) => params.slice(16).map((q) => ({ q, c_clicks: 1, c_imp: 100, c_pw: 600, p_clicks: 0, p_imp: 0, p_pw: 0 }))],
+    [/GROUP BY query COLLATE utf8mb4_bin, page_url/, []],
+    [/AS first_date/, (sql, params) => params.slice(3).map((q) => ({ q, first_date: '2026-10-05', last_date: '2026-10-09' }))],
+    [/FROM project_keywords WHERE user_id = \? AND project_id = \? AND keyword_hash IN/, (sql, params) => params.slice(2).map((h) => ({
+      ...kwByHash.get(h), keyword_hash: h, relevance_score: 90, relevance_category: 'highly_relevant', override_state: null, is_branded: 0, first_observed: '2026-10-05'
+    }))],
+    [/ORDER BY snapshot_date (ASC|DESC) LIMIT 1/, { d: '2026-10-09' }]
+  ]);
+  const res = await listKeywords(7, 'p1', 'all', { now: NOW, range: 'custom', from: '2026-10-01', to: '2026-10-10', limit: '100', offset: '1200' }, 'user', db);
+  assert.equal(res.total, 1203);
+  assert.equal(res.rows.length, 3);
+  assert.equal(res.window.capped, false);
+  assert.doesNotMatch(db.calls.find((c) => /SUM\(impressions\) AS imp/.test(c.sql)).sql, /LIMIT/);
+  const inLists = db.calls.map((c) => (c.sql.match(/ IN \(([?, ]+)\)/) || [])[1]).filter(Boolean).map((list) => list.split(',').length);
+  assert.ok(inLists.length && Math.max(...inLists) <= 500, `IN lists: ${inLists}`);
 });
 
 test('q is passed as a bound, escaped LIKE param', async () => {
@@ -305,7 +336,7 @@ test('custom range: window validation surfaces as 400 and a valid one reads gsc_
   assert.equal(res.window.kind, 'custom');
   assert.equal(res.total, 0);
   const cand = db2.calls.find((c) => /SUM\(impressions\) AS imp/.test(c.sql));
-  assert.match(cand.sql, /LIMIT 500$/);
+  assert.doesNotMatch(cand.sql, /LIMIT/);
   assert.equal(cand.params[2], '2026-09-21'); // candidates span the previous + current window
 });
 
