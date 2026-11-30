@@ -13,8 +13,8 @@ const BulkAnalysisToggle = () => {
 
     const options = [
         { id: 'google', label: 'Google', path: '/gsc/bulk-analysis' },
-        { id: 'bing', label: 'Bing', path: '/gsc/bing-bulk-analysis' },
-        { id: 'yandex', label: 'Yandex', path: '/gsc/yandex-bulk-analysis' }
+        { id: 'bing', label: 'Bing', path: '/gsc/bing-bulk-analysis', hidden: true }, // hidden on request
+        { id: 'yandex', label: 'Yandex', path: '/gsc/yandex-bulk-analysis', hidden: true } // hidden on request
     ];
 
     const GoogleIcon = () => (
@@ -52,6 +52,7 @@ const BulkAnalysisToggle = () => {
                 return (
                     <button
                         key={opt.id}
+                        style={opt.hidden ? { display: 'none' } : undefined}
                         onClick={() => navigate(opt.path)}
                         className={`bulk-engine-btn ${isActive ? 'active' : ''}`}
                         aria-pressed={isActive}

@@ -31,8 +31,9 @@ export default function GscSecondaryNav() {
           items: [
             { label: "GSC Insights", to: "/gsc", end: true },
             { label: "Google Bulk Analysis", to: "/gsc/bulk-analysis" },
-            { label: "Bing Bulk Analysis", to: "/gsc/bing-bulk-analysis" },
-            { label: "Yandex Bulk Analysis", to: "/gsc/yandex-bulk-analysis" },
+            // Bing and Yandex are hidden from the menu on request; remove `hidden` to show them again.
+            { label: "Bing Bulk Analysis", to: "/gsc/bing-bulk-analysis", hidden: true },
+            { label: "Yandex Bulk Analysis", to: "/gsc/yandex-bulk-analysis", hidden: true },
           ],
         },
       ];
@@ -47,7 +48,7 @@ export default function GscSecondaryNav() {
             </h4>
             <ul className="space-y-0.5">
               {section.items.map((item) => (
-                <li key={item.to}>
+                <li key={item.to} style={item.hidden ? { display: "none" } : undefined}>
                   <NavLink
                     to={item.to}
                     end={item.end}
