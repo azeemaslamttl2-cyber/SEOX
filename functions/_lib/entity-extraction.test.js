@@ -86,6 +86,18 @@ test('a failed re-extraction keeps the earlier results; no NLP means nothing is 
   assert.equal(store.rows.length, 1);
 });
 
+test('separate lines reach the models as separate sentences, and praise words are not services', async () => {
+  let sent = '';
+  await runExtraction({ store: memoryStore(), userId: 'u1', projectId: 'p1', text: 'Book Your Free Survey
+Advancing solar solutions for every home.
+More details:', deps: { nlp: async (input) => { sent = input; return NLP; } } });
+  assert.equal(sent, 'Book Your Free Survey.
+Advancing solar solutions for every home.
+More details:');
+  const list = consolidateEntities({ nlp: { entities: [], nounPhrases: [{ phrase: 'excellent services', count: 1 }, { phrase: 'successful installation', count: 1 }, { phrase: 'innovative solar technologies', count: 1 }] } });
+  assert.deepEqual(list.map((e) => e.name), ['solar technologies']);
+});
+
 test('pasted text is analysed without fetching anything', async () => {
   const store = memoryStore();
   const out = await runExtraction({ store, userId: 'u1', projectId: 'p1', text: 'Rival Energy works in Lahore. '.repeat(3), deps: { nlp, fetchPage: async () => { throw new Error('must not fetch'); } } });

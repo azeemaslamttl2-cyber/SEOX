@@ -17,7 +17,9 @@ const RULES = [
   ['Service', /(services?|installation|maintenance|consulting|consultancy|repair|training|design|development|marketing|audit)$/],
   ['Technology', /(inverters?|batter(y|ies)|panels?|software|platform|sensors?|technolog(y|ies)|systems?|photovoltaics?|algorithm|api)$/],
 ];
-const VAGUE = new Set(['a', 'an', 'the', 'our', 'your', 'their', 'its', 'this', 'that', 'these', 'those', 'all', 'more', 'other', 'any', 'we', 'you', 'my', 'his', 'her', 'some', 'such', 'each', 'every']);
+const VAGUE = new Set(['a', 'an', 'the', 'our', 'your', 'their', 'its', 'this', 'that', 'these', 'those', 'all', 'more', 'other', 'any', 'we', 'you', 'my', 'his', 'her', 'some', 'such', 'each', 'every',
+  // praise and filler in front of a term: "excellent services" names no service
+  'excellent', 'successful', 'best', 'quality', 'great', 'top', 'professional', 'reliable', 'innovative', 'new', 'various', 'many', 'different', 'optional', 'complete', 'free']);
 
 export const GROUPS = { Organization: 'Organizations', Person: 'People', Location: 'Locations', Product: 'Products', Service: 'Services', Brand: 'Brands', Technology: 'Technologies' };
 const MAX_ENTITIES = 150;

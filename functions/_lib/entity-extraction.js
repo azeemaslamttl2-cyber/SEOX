@@ -45,7 +45,10 @@ async function extract({ store, userId, projectId, url, text, deps }) {
   }
 
   const analyse = deps.nlp || ((input) => analyzeViaNlp(input, { entities: true, bertMaxChars: 20_000, options: { top: 80 }, timeoutMs: 90_000 }));
-  const nlp = await analyse(body);
+  // A heading, button or list item has no full stop: add one for the models, so neighbours are not read as one name.
+  const nlp = await analyse(body.replace(/([^.!?:;,
+])(?=
+)/g, '$1.'));
   if (!nlp?.entities) throw fail('The NLP service is not responding. Please try again in a minute.', 503);
 
   const entities = consolidateEntities({ nlp, schemaNodes: page?.schemaNodes, text: body });
