@@ -11,6 +11,13 @@ def s(text, label, start=0):
 
 
 class MergeTests(unittest.TestCase):
+    def test_each_entity_says_which_model_found_it_and_only_bert_has_a_score(self):
+        bert = [b("Tower Tech", "ORG", score=0.91)]
+        spacy = [s("March 2026", "DATE", start=30), s("Europe", "LOC", start=60)]
+        out = {e["entity"]: e for e in merge_entities(bert, spacy, limit=10)}
+        self.assertEqual((out["Tower Tech"]["engines"], out["Tower Tech"]["modelScore"]), (["BERT"], 0.91))
+        self.assertEqual((out["March 2026"]["engines"], out["March 2026"]["modelScore"]), (["spaCy"], None))
+
     def test_bert_is_authoritative_for_people_orgs_places(self):
         bert = [b("Sundar Pichai", "PER", start=10), b("Daraz", "ORG", start=40), b("Lahore", "LOC", start=60)]
         spacy = [s("Sundar Pichai", "ORG", start=10), s("Daraz", "PERSON", start=40), s("Lahore", "GPE", start=60)]
@@ -79,7 +86,7 @@ class MergeTests(unittest.TestCase):
 
     def test_output_shape_matches_the_app(self):
         out = merge_entities([b("Ahrefs", "ORG")], [], limit=5)
-        self.assertEqual(set(out[0]), {"entity", "type", "mentions", "salience", "confidence"})
+        self.assertEqual(set(out[0]), {"entity", "type", "mentions", "salience", "confidence", "engines", "modelScore"})
 
 
 if __name__ == "__main__":

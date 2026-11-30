@@ -57,7 +57,7 @@ export async function extractEntitiesViaNlp(text, { limit = 40, env = process.en
  * object, or null when the service is off / down / slow / answers badly (callers record that, never invent data).
  *   NLP_SERVICE_TOKEN  optional shared secret, sent as X-NLP-Token (must match the service's NLP_SERVICE_TOKEN).
  */
-export async function analyzeViaNlp(text, { keyword = null, options = {}, entities = true, env = process.env, fetchImpl = fetch, timeoutMs = 60000 } = {}) {
+export async function analyzeViaNlp(text, { keyword = null, options = {}, entities = true, bertMaxChars = null, env = process.env, fetchImpl = fetch, timeoutMs = 60000 } = {}) {
   const url = baseUrl(env);
   const body = String(text ?? '').slice(0, MAX_CHARS);
   if (!url || !body.trim()) return null;
@@ -67,7 +67,7 @@ export async function analyzeViaNlp(text, { keyword = null, options = {}, entiti
     const response = await fetchImpl(`${url}/analyze`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: body, keyword, options, entities }),
+      body: JSON.stringify({ text: body, keyword, options, entities, ...(bertMaxChars ? { bertMaxChars } : {}) }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return null;

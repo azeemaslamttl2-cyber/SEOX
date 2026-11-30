@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useEntityExtractions } from '../../hooks/useEntityExtractions.js';
+import EntityExtractionPanel, { EntityExtractNotes } from '../../components/schema/EntityExtractionPanel.jsx';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
     ChevronLeft, Copy, Check, Loader2, Sparkles, Building2, List,
@@ -793,8 +795,37 @@ Key points about Dubai's alcohol regulations:
     };
 
     // Import from URL using AI extraction
+    // Entity Schema: extractions are saved per website, and the open one fills the form.
+    const entity = useEntityExtractions(activeSchema === 'entity');
+    const entityFormSetters = {
+        entityArticle: setEntityArticle, articleUrl: setArticleUrl, articleDescription: setArticleDescription,
+        articleImage: setArticleImage, entityLogoUrl: setEntityLogoUrl, entityAuthorUrl: setEntityAuthorUrl,
+        entityDatePublished: setEntityDatePublished, entityDateModified: setEntityDateModified,
+        entityAuthorName: setEntityAuthorName, entityAuthorJobTitle: setEntityAuthorJobTitle, entitySocialLinks: setEntitySocialLinks,
+    };
+    const entityFormValues = () => ({
+        entityArticle, articleUrl, articleDescription, articleImage, entityLogoUrl, entityAuthorUrl,
+        entityDatePublished, entityDateModified, entityAuthorName, entityAuthorJobTitle, entitySocialLinks,
+    });
+    const appliedExtraction = useRef('');
+    useEffect(() => {
+        if (activeSchema !== 'entity') return;
+        const record = entity.current;
+        const key = record ? `${entity.projectId}|${record.id}|${record.updatedAt}` : `${entity.projectId}|`;
+        if (key === appliedExtraction.current) return;
+        const showedOne = appliedExtraction.current !== '' && !appliedExtraction.current.endsWith('|');
+        appliedExtraction.current = key;
+        if (!record && !showedOne) return; // nothing saved: leave whatever has been typed
+        Object.entries(entityFormSetters).forEach(([field, set]) => set(record?.form?.[field] || ''));
+        setGeneratedSchema(null);
+    }, [activeSchema, entity.current, entity.projectId]);
+
     const importFromUrl = async (schemaType) => {
         if (!importUrl.trim()) return;
+        if (schemaType === 'entity') {
+            if (await entity.extract({ url: importUrl.trim() })) setImportUrl('');
+            return;
+        }
         setIsImporting(true);
 
         try {
@@ -817,6 +848,10 @@ Key points about Dubai's alcohol regulations:
     // Import from pasted text using AI extraction
     const importFromText = async (schemaType) => {
         if (!importText.trim()) return;
+        if (schemaType === 'entity') {
+            if (await entity.extract({ text: importText })) setImportText('');
+            return;
+        }
         setIsImporting(true);
 
         try {
@@ -968,15 +1003,17 @@ Key points about Dubai's alcohol regulations:
                             </div>
                             <button
                                 onClick={() => importFromUrl(schemaType)}
-                                disabled={!importUrl.trim() || isImporting}
+                                disabled={!importUrl.trim() || isImporting || (schemaType === 'entity' && (entity.busy || !entity.projectId))}
                                 className="ui-button ui-button-primary"
                             >
-                                {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                                {isImporting || (schemaType === 'entity' && entity.busy) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                                 Extract
                             </button>
                         </div>
                         <p className="schema-hint">
-                            AI will automatically extract relevant information from the URL and fill the form fields.
+                            {schemaType === 'entity'
+                                ? 'The page is read on our server with spaCy, NLTK and BERT (no paid AI). Only details the page states are filled in.'
+                                : 'AI will automatically extract relevant information from the URL and fill the form fields.'}
                         </p>
                     </div>
                 ) : (
@@ -993,14 +1030,15 @@ Key points about Dubai's alcohol regulations:
                         />
                         <button
                             onClick={() => importFromText(schemaType)}
-                            disabled={!importText.trim() || isImporting}
+                            disabled={!importText.trim() || isImporting || (schemaType === 'entity' && (entity.busy || !entity.projectId))}
                             className="ui-button ui-button-primary w-full"
                         >
-                            {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                            {isImporting || (schemaType === 'entity' && entity.busy) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                             Extract Entities
                         </button>
                     </div>
                 )}
+                {schemaType === 'entity' && <EntityExtractNotes entity={entity} />}
             </div>
         </div>
     );
@@ -2351,6 +2389,14 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
     const renderEntityForm = () => (
         <div className="space-y-4">
             {renderQuickFillSection('entity', 'from-brand-500/[0.04] to-transparent', 'border-white/[0.08]')}
+            <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className="ui-button ui-button-secondary" disabled={!entity.current || entity.busy} onClick={() => entity.save(entityFormValues())}>
+                    Save form
+                </button>
+                <span className="schema-hint">
+                    {entity.current ? 'Saves your changes to this extraction.' : 'Extract a URL or some text first; then your changes can be saved.'}
+                </span>
+            </div>
             <div>
                 <label className="schema-label">
                     Article URL (Canonical) *
@@ -4416,6 +4462,11 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
                             </div>
                         )}
                     </div>
+                    {activeSchema === 'entity' && (
+                        <div className="min-w-0 lg:col-span-2">
+                            <EntityExtractionPanel entity={entity} />
+                        </div>
+                    )}
                     {/* Bottom spacing */}
                     <div className="pb-16"></div>
                 </div>

@@ -44,7 +44,7 @@ export const MODULES = [
   { key: 'seo.brand_radar', name: 'Brand Radar', group: 'SEO Tools', routes: ['/brand-radar'], api: [], actions: TOOL, write: 'execute', legacy: true },
   { key: 'seo.intel', name: 'SEO Intelligence (research / NLP)', group: 'SEO Tools', routes: [], api: ['/api/seo/research'], actions: TOOL, write: 'execute', legacy: true },
 
-  { key: 'content.writer', name: 'Content Writer & Semantic Tools', group: 'Content Management', routes: ['/content', '/semantic-seo', '/schema-seo', '/youtube'], api: ['/api/content', '/api/content-writer', '/api/content-writer-merge', '/api/nlp'], actions: [...ALL], write: 'execute', legacy: true },
+  { key: 'content.writer', name: 'Content Writer & Semantic Tools', group: 'Content Management', routes: ['/content', '/semantic-seo', '/schema-seo', '/youtube'], api: ['/api/content', '/api/content-writer', '/api/content-writer-merge', '/api/nlp', '/api/schema/entity-extractions'], actions: [...ALL], write: 'execute', legacy: true },
   { key: 'content.studio', name: 'AI Content Studio', group: 'Content Management', routes: ['/studio'], api: ['/api/studio'], actions: ALL, custom: [{ key: 'publish', label: 'Publish' }], write: 'crud', legacy: true },
 
   { key: 'local.gbp', name: 'Local SEO / Google Business Profile', group: 'Local SEO', routes: ['/local-seo', '/gbp'], api: ['/api/gbp', '/api/local-leads', '/api/local-expired-finder'], actions: ALL, custom: [{ key: 'publish', label: 'Publish posts' }], write: 'crud', legacy: true },

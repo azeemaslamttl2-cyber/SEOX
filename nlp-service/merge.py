@@ -61,13 +61,13 @@ def _overlaps(start, end, spans):
 
 
 def merge_entities(bert, spacy_ents, limit=40, bert_available=True, min_score=MIN_BERT_SCORE, bert_covered=None):
-    accepted = []  # (text, label, score, start, end)
+    accepted = []  # (text, label, score, start, end, engine)
     bert_spans = []
 
     for item in bert or []:
         if float(item.get("score", 0)) < min_score:
             continue
-        accepted.append((item["text"], item["label"], float(item["score"]), item["start"], item["end"]))
+        accepted.append((item["text"], item["label"], float(item["score"]), item["start"], item["end"], "BERT"))
         bert_spans.append((item["start"], item["end"]))
 
     for item in spacy_ents or []:
@@ -81,19 +81,24 @@ def merge_entities(bert, spacy_ents, limit=40, bert_available=True, min_score=MI
                     continue
             if label in ("GPE", "LOC", "FAC", "NORP") and _overlaps(item["start"], item["end"], bert_spans):
                 continue
-        accepted.append((item["text"], label, 0.7, item["start"], item["end"]))
+        accepted.append((item["text"], label, 0.7, item["start"], item["end"], "spaCy"))
 
     table = OrderedDict()
-    for text, label, score, _start, _end in accepted:
+    for text, label, score, _start, _end, engine in accepted:
         name = clean_text(text)
         if not name or name.lower() in JARGON:
             continue
         key = name.lower()
         entry = table.get(key)
         if entry is None:
-            entry = table[key] = {"entity": name, "type": TYPE_MAP.get(label, "Named Entity"), "mentions": 0, "confidence": 0.0}
+            entry = table[key] = {"entity": name, "type": TYPE_MAP.get(label, "Named Entity"), "mentions": 0, "confidence": 0.0,
+                                  "engines": [], "modelScore": None}
         entry["mentions"] += 1
         entry["confidence"] = max(entry["confidence"], round(score, 2))
+        if engine not in entry["engines"]:
+            entry["engines"].append(engine)
+        if engine == "BERT":  # spaCy gives no probability, so only a BERT score is reported as one
+            entry["modelScore"] = max(entry["modelScore"] or 0.0, round(score, 2))
 
     ranked = sorted(table.values(), key=lambda e: (-e["mentions"], -e["confidence"], e["entity"].lower()))[: max(1, int(limit))]
     top = max([e["mentions"] for e in ranked], default=1)

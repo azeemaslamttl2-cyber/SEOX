@@ -79,9 +79,12 @@ def run_analysis(payload):
     with _infer_lock:
         result = analysis.analyze_text(text, nlp=full_pipeline(), keyword=keyword, options=options)
     if payload.get("entities"):
-        ents = extract(text, 60, "hybrid")
+        asked = payload.get("bertMaxChars")  # a caller may let BERT read further than the default, within a hard cap
+        bert_max = min(asked, 30000) if isinstance(asked, int) and asked > 0 else BERT_MAX_CHARS
+        ents = extract(text, 60, "hybrid", bert_max)
         result["entities"] = ents["entities"]
         result["entityEngine"] = ents["engine"]
+        result["bertChars"] = ents["bertChars"]
     if keyword:
         result["intent"] = analysis.classify_intent_heuristic(keyword)
     result["libraries"]["transformers_model"] = BERT_MODEL if _state["bert"] else None
@@ -103,9 +106,9 @@ def chunks(text, size=CHUNK_CHARS):
         position = end
 
 
-def run_bert(text):
+def run_bert(text, max_chars=BERT_MAX_CHARS):
     found = []
-    for offset, piece in chunks(text[:BERT_MAX_CHARS]):
+    for offset, piece in chunks(text[:max_chars]):
         for item in _bert(piece):
             start, end = expand_to_word(piece, int(item["start"]), int(item["end"]))
             found.append({
@@ -118,15 +121,15 @@ def run_bert(text):
     return found
 
 
-def extract(text, limit, engine):
+def extract(text, limit, engine, bert_max=BERT_MAX_CHARS):
     text = re.sub(r"[ \t\r\f\v]+", " ", text).strip()
     started = time.time()
     use_bert = engine != "spacy" and _state["bert"]
     with _infer_lock:
         doc = _spacy(text[:SPACY_MAX_CHARS])
         spacy_ents = [{"text": e.text, "label": e.label_, "start": e.start_char, "end": e.end_char} for e in doc.ents]
-        bert_ents = run_bert(text) if use_bert else []
-    covered = min(len(text), BERT_MAX_CHARS) if use_bert else None
+        bert_ents = run_bert(text, bert_max) if use_bert else []
+    covered = min(len(text), bert_max) if use_bert else None
     entities = merge_entities(bert_ents, spacy_ents, limit=limit, bert_available=use_bert, bert_covered=covered)
     return {
         "engine": "hybrid" if use_bert else "spacy",
