@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEntityExtractions } from '../../hooks/useEntityExtractions.js';
+import { askSchemaAi, parseAiJson, schemaErrorMessage } from '../../lib/schemaAi.js';
 import EntityExtractionPanel, { EntityExtractNotes } from '../../components/schema/EntityExtractionPanel.jsx';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -41,6 +42,8 @@ const SchemaGenerator = () => {
     const [generatedSchema, setGeneratedSchema] = useState(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [aiError, setAiError] = useState('');
+    useEffect(() => setAiError(''), [activeSchema]);
 
     // Sync activeSchema with URL parameter
     useEffect(() => {
@@ -826,22 +829,23 @@ Key points about Dubai's alcohol regulations:
             if (await entity.extract({ url: importUrl.trim() })) setImportUrl('');
             return;
         }
+        setAiError('');
         setIsImporting(true);
 
         try {
             const { textContent, success } = await fetchPageContent(importUrl);
             if (!success) {
-                alert('Failed to fetch page content. Please try pasting the text manually.');
+                setAiError('Could not read that page. Check the address, or paste its text in the Text tab.');
                 setIsImporting(false);
                 return;
             }
             await extractAndFillFields(schemaType, textContent, importUrl);
+            setImportUrl('');
         } catch (e) {
             console.error('Import error:', e);
-            alert('Import failed. Please try again or paste content manually.');
+            setAiError(schemaErrorMessage(e));
         } finally {
             setIsImporting(false);
-            setImportUrl('');
         }
     };
 
@@ -852,16 +856,17 @@ Key points about Dubai's alcohol regulations:
             if (await entity.extract({ text: importText })) setImportText('');
             return;
         }
+        setAiError('');
         setIsImporting(true);
 
         try {
             await extractAndFillFields(schemaType, importText, '');
+            setImportText('');
         } catch (e) {
             console.error('Import error:', e);
-            alert('Import failed. Please try again.');
+            setAiError(schemaErrorMessage(e));
         } finally {
             setIsImporting(false);
-            setImportText('');
         }
     };
 
@@ -880,18 +885,13 @@ Key points about Dubai's alcohol regulations:
         const prompt = prompts[schemaType] || `Extract relevant information for a ${schemaType} schema from this content. Return JSON with appropriate fields.`;
 
         try {
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `${prompt}\n\nContent:\n${content.substring(0, 8000)}`,
                     responseMimeType: 'application/json',
                     temperature: 0.3
-                })
-            });
+                });
 
-            const data = await response.json();
-            const extracted = JSON.parse(data.text.replace(/```json\n?|```\n?/g, '').trim());
+            const extracted = parseAiJson(data.text);
 
             // Apply extracted data based on schema type
             switch (schemaType) {
@@ -1283,14 +1283,12 @@ Key points about Dubai's alcohol regulations:
     // AI-powered Entity Schema Generator
     const generateEntitySchema = async () => {
         if (!entityArticle.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
         try {
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Generate Schema.org entities for this article.
 
 TYPE RULES (use specific types, NOT Thing or DefinedTerm for places):
@@ -1320,18 +1318,15 @@ Return JSON:
   ],
   "pageUrl": "article-slug"
 }`
-                })
-            });
+                });
 
-            const data = await response.json();
             let parsed = null;
 
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                parsed = JSON.parse(cleanResponse);
+                parsed = parseAiJson(data.text);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to parse entity data. Please try again.');
+                setAiError(schemaErrorMessage(e));
                 setIsGenerating(false);
                 return;
             }
@@ -1508,7 +1503,7 @@ Return JSON:
             setGeneratedSchema(schema);
         } catch (error) {
             console.error('Entity extraction failed:', error);
-            alert('Failed to extract entities. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -1517,14 +1512,12 @@ Return JSON:
     // AI-powered Local Business Schema Generator
     const generateLocalBusinessSchema = async () => {
         if (!businessName.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
         try {
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Based on this business information, determine the most appropriate Schema.org LocalBusiness subtype and generate a complete LocalBusiness schema.
 
 Business Name: ${businessName}
@@ -1556,22 +1549,19 @@ Return a complete JSON-LD schema in this format:
 }
 
 Parse the address intelligently. Only return valid JSON, no markdown.`
-                })
-            });
+                });
 
-            const data = await response.json();
 
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                const schema = JSON.parse(cleanResponse);
+                const schema = parseAiJson(data.text);
                 setGeneratedSchema(schema);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to generate schema. Please try again.');
+                setAiError(schemaErrorMessage(e));
             }
         } catch (error) {
             console.error('Local business schema generation failed:', error);
-            alert('Failed to generate schema. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -2019,6 +2009,7 @@ Parse the address intelligently. Only return valid JSON, no markdown.`
     // Advanced Organization Schema Generator (AI-powered)
     const generateAdvancedOrganizationSchema = async () => {
         if (!advOrgName.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
@@ -2029,10 +2020,7 @@ Parse the address intelligently. Only return valid JSON, no markdown.`
             const sameAsList = advOrgSameAs.filter(s => s.trim());
             const additionalTypesList = advOrgAdditionalTypes.filter(t => t.trim());
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Generate a comprehensive Schema.org Organization JSON-LD schema with these details:
 
 Business Name: ${advOrgName}
@@ -2069,21 +2057,18 @@ Requirements:
 9. IMPORTANT: Do NOT use availableFor or eligibleCustomerType on Offer (these cause validation errors). Put audience information on the Service using serviceAudience or audience property instead.
 
 Return ONLY valid JSON-LD, no markdown or explanation.`
-                })
-            });
+                });
 
-            const data = await response.json();
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                const schema = JSON.parse(cleanResponse);
+                const schema = parseAiJson(data.text);
                 setGeneratedSchema(schema);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to generate schema. Please try again.');
+                setAiError(schemaErrorMessage(e));
             }
         } catch (error) {
             console.error('Advanced organization schema generation failed:', error);
-            alert('Failed to generate schema. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -2092,6 +2077,7 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
     // Advanced Local Business Schema Generator (AI-powered)
     const generateAdvancedLocalBusinessSchema = async () => {
         if (!advLbName.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
@@ -2104,10 +2090,7 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
             const sameAsList = advLbSameAs.filter(s => s.trim());
             const additionalTypesList = advLbAdditionalTypes.filter(t => t.trim());
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Generate a comprehensive Schema.org LocalBusiness JSON-LD schema with these details:
 
 Business Name: ${advLbName}
@@ -2150,21 +2133,18 @@ Requirements:
 12. IMPORTANT: Do NOT use availableFor or eligibleCustomerType on Offer (these cause validation errors). Put audience information on the Service using serviceAudience or audience property instead.
 
 Return ONLY valid JSON-LD, no markdown or explanation.`
-                })
-            });
+                });
 
-            const data = await response.json();
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                const schema = JSON.parse(cleanResponse);
+                const schema = parseAiJson(data.text);
                 setGeneratedSchema(schema);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to generate schema. Please try again.');
+                setAiError(schemaErrorMessage(e));
             }
         } catch (error) {
             console.error('Advanced local business schema generation failed:', error);
-            alert('Failed to generate schema. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -2173,16 +2153,14 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
     // Advanced Service Schema Generator (AI-powered)
     const generateAdvancedServiceSchema = async () => {
         if (!advSvcName.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
         try {
             const subServicesJson = JSON.stringify(advSvcSubServices.filter(s => s.name.trim()));
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Generate a comprehensive Schema.org Service JSON-LD schema with these details:
 
 Service Name: ${advSvcName}
@@ -2205,21 +2183,18 @@ Requirements:
 6. Use @id references for areaServed
 
 Return ONLY valid JSON-LD, no markdown or explanation.`
-                })
-            });
+                });
 
-            const data = await response.json();
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                const schema = JSON.parse(cleanResponse);
+                const schema = parseAiJson(data.text);
                 setGeneratedSchema(schema);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to generate schema. Please try again.');
+                setAiError(schemaErrorMessage(e));
             }
         } catch (error) {
             console.error('Advanced service schema generation failed:', error);
-            alert('Failed to generate schema. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -2228,6 +2203,7 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
     // Advanced WebPage Schema Generator (AI-powered)
     const generateAdvancedWebPageSchema = async () => {
         if (!advWpUrl.trim()) return;
+        setAiError('');
         setIsGenerating(true);
         setGeneratedSchema(null);
 
@@ -2235,10 +2211,7 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
             const aboutJson = JSON.stringify(advWpAboutEntities.filter(e => e.name.trim()));
             const mentionsJson = JSON.stringify(advWpMentionsEntities.filter(e => e.name.trim()));
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: `Generate a comprehensive Schema.org WebPage JSON-LD schema with these details:
 
 Page URL (@id): ${advWpUrl}
@@ -2261,21 +2234,18 @@ Requirements:
 6. For each entity, generate Knowledge Graph search URL
 
 Return ONLY valid JSON-LD, no markdown or explanation.`
-                })
-            });
+                });
 
-            const data = await response.json();
             try {
-                const cleanResponse = data.text.replace(/```json\n?|```\n?/g, '').trim();
-                const schema = JSON.parse(cleanResponse);
+                const schema = parseAiJson(data.text);
                 setGeneratedSchema(schema);
             } catch (e) {
                 console.error('Failed to parse AI response:', e);
-                alert('Failed to generate schema. Please try again.');
+                setAiError(schemaErrorMessage(e));
             }
         } catch (error) {
             console.error('Advanced webpage schema generation failed:', error);
-            alert('Failed to generate schema. Please try again.');
+            setAiError(schemaErrorMessage(error));
         } finally {
             setIsGenerating(false);
         }
@@ -4404,6 +4374,11 @@ Return ONLY valid JSON-LD, no markdown or explanation.`
                     {/* Input Form */}
                     <div className="schema-card">
                         <h3 className="schema-card-title mb-4">Input Details</h3>
+                        {aiError && (
+                            <div className="app-alert app-alert-error mb-4" role="alert">
+                                {aiError}
+                            </div>
+                        )}
                         {renderForm()}
                     </div>
 

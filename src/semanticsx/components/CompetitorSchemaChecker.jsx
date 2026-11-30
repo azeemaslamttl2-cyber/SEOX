@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useCompetitorSchema } from '../../hooks/useCompetitorSchema.js';
+import { askSchemaAi, parseAiJson, schemaErrorMessage } from '../../lib/schemaAi.js';
 import {
     Globe, Search, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, Trash2, ExternalLink, Code, AlertCircle, Lightbulb, FileCode,
@@ -381,26 +382,18 @@ ${JSON.stringify(schemasSummary, null, 2)}
 
 Provide comprehensive recommendations for outperforming these competitors with structured data.`;
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: userPrompt,
                     systemInstruction: systemPrompt,
                     responseMimeType: 'application/json',
                     temperature: 0.3
-                })
-            });
-
-            if (!response.ok) throw new Error('AI API error');
-
-            const data = await response.json();
-            setAiRecommendations(JSON.parse(data.text));
+                });
+            setAiRecommendations(parseAiJson(data.text));
             setActiveTab('insights');
 
         } catch (err) {
             console.error('Error generating recommendations:', err);
-            setError(`Failed to generate recommendations: ${err.message}`);
+            setError(`Failed to generate recommendations: ${schemaErrorMessage(err)}`);
         } finally {
             setIsGeneratingRecommendations(false);
         }
@@ -436,26 +429,18 @@ ${JSON.stringify(competitorExamples, null, 2)}
 
 Generate a best-practice template that incorporates the best patterns from these examples.`;
 
-            const response = await fetch('/api/deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const data = await askSchemaAi({
                     prompt: userPrompt,
                     systemInstruction: systemPrompt,
                     responseMimeType: 'application/json',
                     temperature: 0.2
-                })
-            });
-
-            if (!response.ok) throw new Error('AI API error');
-
-            const data = await response.json();
-            setGeneratedTemplate({ type: schemaType, ...JSON.parse(data.text) });
+                });
+            setGeneratedTemplate({ type: schemaType, ...parseAiJson(data.text) });
             setActiveTab('template');
 
         } catch (err) {
             console.error('Error generating template:', err);
-            setError(`Failed to generate template: ${err.message}`);
+            setError(`Failed to generate template: ${schemaErrorMessage(err)}`);
         } finally {
             setIsGeneratingTemplate(false);
         }
