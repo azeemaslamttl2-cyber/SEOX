@@ -26,6 +26,7 @@ import {
   buildRequestBody,
   buildSiteSummary,
 } from "../lib/gscInsightsCore.js";
+import { gscEndDate } from "../lib/gscDateRange.js";
 
 export const GSC_DATE_PRESETS = [
   { id: "7", label: "Last 7 days", days: 7 },
@@ -213,11 +214,7 @@ export function GscInsightsProvider({ children }) {
   const selectedPreset =
     GSC_DATE_PRESETS.find((preset) => preset.id === datePreset) || GSC_DATE_PRESETS[3];
 
-  const currentEnd = useMemo(() => {
-    const date = new Date();
-    date.setDate(date.getDate() - 1);
-    return date;
-  }, [datePreset]);
+  const currentEnd = useMemo(() => gscEndDate(), [datePreset]);
 
   const currentStart = useMemo(() => {
     const date = new Date(currentEnd);

@@ -48,6 +48,7 @@ import {
 import { getGscAuthUrl } from '../../lib/googleOAuthConfig.js';
 import { periodTotals } from '../../lib/gscTotals.js';
 import './bulkAnalysisDetail.css';
+import { gscEndDate, localIsoDate } from '../../lib/gscDateRange.js';
 
 // The Google OAuth client id lives in admin_settings and is applied by the
 // server when it builds the authorisation URL (see getGscAuthUrl), so no client
@@ -542,9 +543,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack, dateRange, setDateR
 
     const getRangeForValue = (value) => {
         // GSC data has a ~2 day delay, so end date should be 2 days ago
-        const end = new Date();
-        end.setDate(end.getDate() - 2);
-        end.setHours(0, 0, 0, 0);
+        const end = gscEndDate();
 
         const start = new Date(end);
         if (!value) {
@@ -639,7 +638,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack, dateRange, setDateR
         setIsLoading(true);
         const { start: startDate, end: endDate } = getRangeForValue(dateRange);
 
-        const formatDate = (d) => d.toISOString().split('T')[0];
+        const formatDate = localIsoDate;
 
         try {
             const token = await getValidAccessToken();
@@ -1603,9 +1602,7 @@ const BulkAnalysisPage = () => {
 
     // Helper to get date range from value (with GSC 2-day delay)
     const getMainRangeForValue = (value) => {
-        const end = new Date();
-        end.setDate(end.getDate() - 2); // GSC 2-day delay
-        end.setHours(0, 0, 0, 0);
+        const end = gscEndDate();
 
         const start = new Date(end);
         if (!value) {
@@ -1839,7 +1836,7 @@ const BulkAnalysisPage = () => {
         const prevStartDate = new Date(prevEndDate);
         prevStartDate.setDate(prevStartDate.getDate() - daysInRange + 1);
 
-        const formatDate = (d) => d.toISOString().split('T')[0];
+        const formatDate = localIsoDate;
 
         try {
             const token = await getValidAccessToken();
