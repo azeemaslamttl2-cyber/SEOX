@@ -61,7 +61,7 @@ const pathOf = (value) => {
 const failure = (error, status, code) => ({ ok: false, error, status, code });
 
 /** Search Console errors as messages a user can act on. Google's own text is never echoed. */
-function explain(error) {
+export function explainGscError(error) {
   const code = error?.code;
   const status = Number(error?.status) || 0;
   if (code === "GSC_NOT_CONNECTED") return failure("Search Console is not connected for this website. Connect it on the Search Console page.", 409, code);
@@ -130,7 +130,7 @@ export async function runGscKeywordSearch({ userId, projectId, mode, query, loca
     });
   } catch (error) {
     console.error("[keyword-research] Search Console:", error?.code || error?.status || error?.name || "error");
-    return explain(error);
+    return explainGscError(error);
   }
 
   const seen = new Map();

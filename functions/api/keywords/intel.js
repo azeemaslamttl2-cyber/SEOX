@@ -9,16 +9,17 @@
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { verifyAccessToken as realVerify } from '../../_lib/mysql-storage.js';
 import * as realService from '../../_lib/keyword-intelligence.js';
+import { runPageChanges as realPageChanges } from '../../_lib/gsc-page-changes.js';
 import { listCannibalization as realCannibalization, STATUSES as CANNIBALIZATION_STATUSES } from '../../_lib/kw-cannibalization.js';
 
 const LIST_VIEWS = ['new', 'low-hanging', 'lost', 'all'];
-const VIEWS = ['dashboard', ...LIST_VIEWS, 'counts', 'detail', 'settings', 'cannibalization'];
+const VIEWS = ['dashboard', ...LIST_VIEWS, 'counts', 'detail', 'settings', 'cannibalization', 'page-changes'];
 const clean = (msg) => String(msg || '').replace(/Bearer\s+\S+/gi, '[redacted]').slice(0, 300);
 
 export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
   const headers = { ...corsHeaders('GET, PUT, OPTIONS'), 'Cache-Control': 'no-store' };
   if (request.method === 'OPTIONS') return emptyResponse(204, headers);
-  const svc = { listCannibalization: realCannibalization, ...realService, ...(deps.service || {}) };
+  const svc = { pageChanges: realPageChanges, listCannibalization: realCannibalization, ...realService, ...(deps.service || {}) };
   const verify = deps.verifyAccessToken || realVerify;
   const fail = (status, error) => jsonResponse({ error }, status, headers);
 
@@ -41,6 +42,12 @@ export async function handleKeywordIntelRequest({ request, env }, deps = {}) {
       if (view === 'detail') {
         if (!isAdmin) return fail(403, 'You do not have admin access.');
         return jsonResponse({ detail: await svc.relevanceDetail(userId, projectId, q.get('keywordId'), role) }, 200, headers);
+      }
+      // Per-page Search Console figures, current vs previous 28 days (Auditor "Other" report).
+      if (view === 'page-changes') {
+        const outcome = await svc.pageChanges({ userId, projectId, env });
+        if (!outcome.ok) return jsonResponse({ error: outcome.error, code: outcome.code }, outcome.status, headers);
+        return jsonResponse(outcome.body, 200, headers);
       }
       if (view === 'cannibalization') {
         const status = q.get('status') || undefined;
