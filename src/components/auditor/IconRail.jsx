@@ -32,7 +32,8 @@ const tools = [
   { Icon: Lightbulb, label: "GSC Insights", to: "/gsc" },
   { Icon: Wrench, label: "Technical SEO", to: "/tech-seo" },
   { Icon: FileSearch, label: "On-Page SEO", to: "/on-page" },
-  { Icon: Link2, label: "Off-Page SEO", to: "/off-page" },
+  // Hidden from the menu on request; the pages and routes still exist. Remove `hidden` to show it again.
+  { Icon: Link2, label: "Off-Page SEO", to: "/off-page", hidden: true },
   { Icon: Search, label: "Keyword Research", to: "/keywords" },
   // AI Content Studio lives inside the Content Creation menu; this icon stays active on its /studio pages.
   { Icon: PenTool, label: "Content Creation", to: "/content", also: ["/studio"] },
@@ -85,6 +86,7 @@ export default function IconRail() {
             <Link
               key={t.label}
               to={t.to}
+              style={t.hidden ? { display: "none" } : undefined}
               aria-label={t.label + (t.soon ? " (coming soon)" : "")}
               onMouseEnter={(event) => showTip(event, t.label, t.soon)}
               onMouseLeave={hideTip}
