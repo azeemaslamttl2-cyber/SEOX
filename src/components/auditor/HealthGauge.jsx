@@ -1,6 +1,6 @@
 /**
  * Half-circle SVG gauge with gradient stroke and animated needle.
- * Score is laid out cleanly inside the half-circle, and the needle
+ * The score is written below the half-circle, and the needle
  * has a tapered shape so it points unambiguously at the value.
  */
 export default function HealthGauge({ score = 94, grade = "Excellent" }) {
@@ -97,21 +97,18 @@ export default function HealthGauge({ score = 94, grade = "Excellent" }) {
           <circle cx={cx} cy={cy} r="7" fill="#1b1f33" stroke="#ffffff" strokeWidth="2.5" />
           <circle cx={cx} cy={cy} r="3" fill="#ffffff" />
 
-          {/* Score label, centered above the pivot, inside the arc */}
-          <text
-            x={cx}
-            y={cy - 18}
-            textAnchor="middle"
-            className="font-display fill-white"
-            style={{ fontSize: 44, fontWeight: 700, letterSpacing: "-0.02em" }}
-          >
-            {clamped}
-          </text>
         </svg>
       </div>
 
+      {/* Under the dial, so the needle never crosses it. HTML text: "text-white" follows the theme's text colour,
+          whereas an SVG fill stayed literally white and vanished on the light card. */}
+      <div className="font-display text-4xl font-bold leading-none text-white">
+        {clamped}
+        <span className="ml-0.5 text-sm font-semibold text-white/40">/100</span>
+      </div>
+
       <div
-        className={`-mt-1 inline-flex rounded-full px-3 py-0.5 text-xs font-semibold uppercase tracking-wider ${gradeColor}`}
+        className={`mt-2 inline-flex rounded-full px-3 py-0.5 text-xs font-semibold uppercase tracking-wider ${gradeColor}`}
       >
         {grade}
       </div>
