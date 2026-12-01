@@ -15,7 +15,7 @@ const deps = (over = {}) => ({
   fetchHtml: async (url) => page(url[8]),
   analyzeViaNlp: async () => null,
   googleSuggestions: async () => [{ keyword: 'solar panel price today' }],
-  gscRows: async () => [{ keyword: 'solar panel price', clicks: 2, impressions: 50, ctr: 4, position: 9.5, window_days: 28 }, { keyword: 'solar panel rate in lahore' }],
+  gscRows: async () => [{ keyword: 'solar panel price', clicks: 2, impressions: 50, ctr: 4, position: 9.5, window_days: 28 }, { keyword: 'solar panel rate in lahore', impressions: 3 }],
   ...over,
 });
 const run = (over, extra = {}) => runKdAnalysis({ ...input, ...extra }, { deps: deps(over) });

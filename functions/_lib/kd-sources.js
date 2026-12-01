@@ -36,14 +36,21 @@ export function createDataForSeo({ env = {}, deps = {} } = {}) {
     return auth;
   };
 
+  let lastError = null; // serpOrganic wraps errors and drops the task code, so keep the original
   const call = async (url, body, header) => {
-    if (deps.callDataForSEO) return deps.callDataForSEO(url, body, header);
-    try { await (await import('./google-fetch.js')).tuneOutboundNetworking(); } catch { /* best effort */ }
-    return (await import('../_handlers/proxy.js')).callDataForSEO(url, body, header);
+    try {
+      if (deps.callDataForSEO) return await deps.callDataForSEO(url, body, header);
+      try { await (await import('./google-fetch.js')).tuneOutboundNetworking(); } catch { /* best effort */ }
+      return await (await import('../_handlers/proxy.js')).callDataForSEO(url, body, header);
+    } catch (error) {
+      lastError = error;
+      throw error;
+    }
   };
 
   async function run(work) {
     if (blocked) return { ok: false, reason: blocked };
+    lastError = null;
     try {
       const header = await authHeader();
       if (!header) {
@@ -52,8 +59,7 @@ export function createDataForSeo({ env = {}, deps = {} } = {}) {
       }
       return { ok: true, data: await work(header) };
     } catch (error) {
-      // serpOrganic wraps the original error; its status is kept
-      const { account, reason } = dataForSeoReason(error);
+      const { account, reason } = dataForSeoReason(lastError || error);
       if (account) blocked = reason;
       return { ok: false, reason };
     }

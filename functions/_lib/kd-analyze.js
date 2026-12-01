@@ -6,13 +6,16 @@ import {
 } from '../../src/lib/kdScore.js';
 import { parsePageForKd } from './kd-page.js';
 import { createDataForSeo, openPageRank as realOpenPageRank } from './kd-sources.js';
-import { fetchPageHtml } from './content-fetch.js';
+import { fetchKdPage } from './kd-fetch.js';
 import { analyzeViaNlp as realAnalyzeViaNlp } from './nlp-client.js';
 import { WRITER_NLP_OPTIONS, aggregateWriterResults, fetchGoogleSuggestions } from './writer-nlp.js';
 import { normalizeDomain } from './studio-serp.js';
 
 export const MAX_COMPETITORS = 10;
 const MIN_PAGE_WORDS = 100;
+// The whole run must finish well inside kd-store's 10 minute "did not finish" limit.
+const NLP_BUDGET_MS = 3 * 60 * 1000;
+const NLP_PAGE_TIMEOUT_MS = 30_000;
 const NAMES = { domain: 'Domain strength', backlinks: 'Backlink strength', content: 'Competitor content quality', topical: 'Topical coverage', onPage: 'Competitor on-page SEO', serp: 'SERP competition' };
 const STOPWORDS = new Set('a about after all also an and any are as at be because been but by can could do does for from had has have how i if in into is it its may more most no not of on one only or other our out over should so some such than that the their them then there these they this to up use was we were what when which who why will with would you your'.split(' '));
 
@@ -60,11 +63,13 @@ function builtInTerms(pages) {
 
 async function extractTerms(pages, keyword, env, analyze) {
   const analyses = [];
+  const deadline = Date.now() + NLP_BUDGET_MS;
   for (const page of pages) {
+    if (Date.now() > deadline) break;
     // one at a time: the NLP service shares a small CPU
-    const results = await analyze(page.text.slice(0, 30_000), { keyword, options: WRITER_NLP_OPTIONS, bertMaxChars: 2000, env }).catch(() => null);
-    if (results) analyses.push({ ref: page.url, results });
-    else if (!analyses.length) break;
+    const results = await analyze(page.text.slice(0, 30_000), { keyword, options: WRITER_NLP_OPTIONS, bertMaxChars: 2000, env, timeoutMs: NLP_PAGE_TIMEOUT_MS }).catch(() => null);
+    if (!results) break; // all pages or none: mixed methods would not be comparable
+    analyses.push({ ref: page.url, results });
   }
   if (analyses.length < pages.length) return { terms: builtInTerms(pages), entities: [], source: 'built-in term extraction (NLP service unavailable)' };
   const aggregate = aggregateWriterResults(analyses, { keyword });
@@ -78,15 +83,19 @@ async function extractTerms(pages, keyword, env, analyze) {
 }
 
 async function defaultGscRows(db, { userId, projectId, keyword }) {
-  const first = keyword.toLowerCase().split(/\s+/).filter((w) => w.length > 2).slice(0, 4);
-  if (!db || !first.length) return [];
-  return db.query(
-    `SELECT k.keyword, r.clicks, r.impressions, r.ctr, r.position, r.window_days
+  if (!db) return [];
+  const select = `SELECT k.keyword, r.clicks, r.impressions, r.ctr, r.position, r.window_days
        FROM project_keywords k JOIN project_keyword_rollups r ON r.keyword_id = k.id AND r.user_id = k.user_id
-      WHERE k.user_id = ? AND k.project_id = ? AND r.window_days = 28 AND (${first.map(() => 'k.normalized_keyword LIKE ?').join(' OR ')})
-      ORDER BY r.impressions DESC LIMIT 100`,
+      WHERE k.user_id = ? AND k.project_id = ? AND r.window_days = 28 AND r.impressions > 0`;
+  // The keyword itself first: a rarely seen one would not make the related list below.
+  const exact = await db.query(`${select} AND k.normalized_keyword = ? LIMIT 1`, [userId, projectId, keyword.toLowerCase()]);
+  const first = keyword.toLowerCase().split(/\s+/).filter((w) => w.length > 2).slice(0, 4);
+  if (!first.length) return exact;
+  const related = await db.query(
+    `${select} AND (${first.map(() => 'k.normalized_keyword LIKE ?').join(' OR ')}) ORDER BY r.impressions DESC LIMIT 100`,
     [userId, projectId, ...first.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`)],
   );
+  return [...exact, ...related];
 }
 
 /** Values for one factor from the first source that covers at least three competitors. */
@@ -110,7 +119,7 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
   const list = competitorList(live ? serp.data.map((r) => r.url) : competitorUrls, ownDomain);
 
   // ---- pages
-  const fetchHtml = deps.fetchHtml || fetchPageHtml;
+  const fetchHtml = deps.fetchHtml || fetchKdPage;
   const pages = [];
   const competitors = await inBatches(list, 4, async ({ url, domain }) => {
     try {
@@ -130,15 +139,16 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
 
   // ---- authority: DataForSEO, then the uploaded CSV, then Open PageRank
   const domains = [...new Set(list.map((c) => c.domain))];
-  const ranks = list.length ? await dfs.domainRanks(domains) : { ok: false, reason: '' };
-  const refs = list.length ? await dfs.referringDomains(list.map((c) => c.url)) : { ok: false, reason: '' };
+  const worthPaying = list.length >= MIN_ITEMS;
+  const ranks = worthPaying ? await dfs.domainRanks(domains) : { ok: false, reason: '' };
+  const refs = worthPaying ? await dfs.referringDomains(list.map((c) => c.url)) : { ok: false, reason: '' };
   const dfsRanks = list.map((c) => ranks.data?.[c.domain]);
   const dfsRefs = list.map((c) => refs.data?.[c.url]);
   const csv = new Map(Object.entries(backlinks || {}).map(([k, v]) => [trimUrl(k).toLowerCase(), v]));
   const csvRefs = list.map((c) => csv.get(trimUrl(c.url).toLowerCase()) ?? csv.get(c.domain));
 
   let opr = { ok: false, reason: '', data: {} };
-  if (list.length && (domainScore(dfsRanks) === null || (backlinkScore(dfsRefs) === null && backlinkScore(csvRefs) === null))) {
+  if (worthPaying && (domainScore(dfsRanks) === null || (backlinkScore(dfsRefs) === null && backlinkScore(csvRefs) === null))) {
     opr = await (deps.openPageRank || realOpenPageRank)(domains, { env, deps });
   }
 
@@ -169,7 +179,9 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
   const scores = combine(factors, pages.length);
 
   // ---- display values (never part of the score)
-  const [difficulty, volume] = await Promise.all([dfs.keywordDifficulty(keyword, country), dfs.searchVolume(keyword, country)]);
+  const [difficulty, volume] = scores.overall === null
+    ? [{ ok: false }, { ok: false }]
+    : await Promise.all([dfs.keywordDifficulty(keyword, country), dfs.searchVolume(keyword, country)]);
   const typed = Number(external?.value);
   let externalKd = null;
   if (difficulty.ok && typeof difficulty.data === 'number') externalKd = { value: difficulty.data, source: 'DataForSEO' };
@@ -179,6 +191,7 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
 
   let gscRows = [];
   try { gscRows = await (deps.gscRows || ((args) => defaultGscRows(db, args)))({ userId, projectId, keyword }); } catch { gscRows = []; }
+  gscRows = gscRows.filter((row) => Number(row.impressions) > 0); // rows with no data are zeroed, not measured
   const exact = gscRows.find((row) => String(row.keyword).toLowerCase() === keyword.toLowerCase());
   const gsc = exact ? { clicks: Number(exact.clicks), impressions: Number(exact.impressions), ctr: Number(exact.ctr), position: Number(exact.position), windowDays: Number(exact.window_days) } : null;
 

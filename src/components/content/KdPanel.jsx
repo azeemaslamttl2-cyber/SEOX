@@ -51,9 +51,11 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
 
   // The saved analysis of this article; nothing is recalculated by opening it.
   useEffect(() => {
+    // No cleanup here: React would run it for the previous render and cancel the analysis that was just started.
+    // A real change of article or project aborts below; leaving the page aborts in the effect after this one.
     if (ownIdRef.current && ownIdRef.current === articleId) {
       ownIdRef.current = null;
-      return () => abortRef.current?.abort();
+      return;
     }
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -66,8 +68,9 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
         if (latest?.status === "running") follow({ projectId, articleId }, controller.signal);
       }).catch((err) => { if (!controller.signal.aborted) setError(err.message); });
     }
-    return () => abortRef.current?.abort();
   }, [projectId, articleId, otherProject, follow]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const patch = (changes) => onChange({ ...kd, ...changes });
 
