@@ -42,7 +42,7 @@ const REPORT_ICONS = {
   Other: Boxes,
 };
 
-export default function ReportShell({ title, icon, tabs = ["Overview", "Issues"], children }) {
+export default function ReportShell({ title, icon, tabs = ["Overview", "Issues"], description = "Report data for the active crawl. Switch tabs to review issues.", children }) {
   const Icon = icon || REPORT_ICONS[title] || FileBarChart;
   const [tab, setTab] = useState(tabs[0]);
   return (
@@ -54,7 +54,7 @@ export default function ReportShell({ title, icon, tabs = ["Overview", "Issues"]
             <div>
               <h1 className="font-display">{title}</h1>
               <p className="auditor-description">
-                Report data for the active crawl. Switch tabs to review issues.
+                {description}
               </p>
             </div>
           </div>

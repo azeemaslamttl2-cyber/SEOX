@@ -675,6 +675,25 @@ CREATE TABLE IF NOT EXISTS `project_crawl_pages` (
   KEY `idx_project_crawl_pages_state` (`user_id`,`project_id`,`state`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Dumping structure for table code-step-mysql.auditor_localization_snapshots
+-- Created on demand by functions/_lib/localization-history.js.
+CREATE TABLE IF NOT EXISTS `auditor_localization_snapshots` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `project_id` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
+  `crawl_key` varchar(40) COLLATE utf8mb4_general_ci NOT NULL,
+  `project_url` varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `finished_at` datetime NOT NULL,
+  `crawled_count` int NOT NULL DEFAULT '0',
+  `html_pages` int NOT NULL DEFAULT '0',
+  `data_status` varchar(10) COLLATE utf8mb4_general_ci NOT NULL,
+  `pages` mediumtext COLLATE utf8mb4_general_ci NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_localization_snapshot` (`user_id`,`project_id`,`crawl_key`),
+  KEY `idx_localization_snapshot_date` (`user_id`,`project_id`,`finished_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Dumping structure for table code-step-mysql.project_crawl_state
 CREATE TABLE IF NOT EXISTS `project_crawl_state` (
   `id` bigint NOT NULL AUTO_INCREMENT,

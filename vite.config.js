@@ -2341,6 +2341,18 @@ function parseHtml(html, baseUrl) {
 }
 
 function extractHtmlAudit(html, baseUrl, discovered) {
+  // Language signals for the Localization report; mirrors functions/_handlers/crawler-fetch.js.
+  const htmlTag = html.match(/<html\b[^>]*>/i)?.[0] || "";
+  const htmlLang = htmlTag ? String(parseAttributes(htmlTag).lang || "").trim() : "";
+  const hreflangs = matchTagBlocks(html, "link")
+    .map(parseAttributes)
+    .filter((attrs) =>
+      String(attrs.rel || "").toLowerCase().split(/\s+/).includes("alternate") &&
+      String(attrs.hreflang || "").trim() &&
+      attrs.href
+    )
+    .map((attrs) => ({ lang: String(attrs.hreflang).trim(), url: resolveUrl(attrs.href, baseUrl) }))
+    .filter((item) => item.url);
   const titleTags = matchTags(html, "title").map((tag) => stripTags(tag));
   const h1Tags = matchTags(html, "h1").map((tag) => stripTags(tag));
   const metaTags = matchTagBlocks(html, "meta").map(parseAttributes);
@@ -2392,6 +2404,8 @@ function extractHtmlAudit(html, baseUrl, discovered) {
     metaDescriptionLength: (metaDescriptions[0]?.content || "").length,
     anyDescriptionCount: descriptions.length,
     canonicalUrl: canonical?.href ? resolveUrl(canonical.href, baseUrl) : "",
+    htmlLang,
+    hreflangs,
     robotsMeta,
     noindex: /\bnoindex\b/i.test(robotsMeta),
     nofollow: /\bnofollow\b/i.test(robotsMeta),

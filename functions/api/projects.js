@@ -960,6 +960,19 @@ export async function onRequest({ request, env }) {
         return jsonResponse({ results }, 200, headers);
       }
 
+      // Saved Localization data of completed crawls. Read only: nothing here starts a crawl.
+      if (["localizationHistory", "localizationCrawl"].includes(url.searchParams.get("action"))) {
+        const projectId = normalizeDocumentId(url.searchParams.get("projectId"), "Project id");
+        const history = await import("../_lib/localization-history.js");
+        return jsonResponse(
+          url.searchParams.get("action") === "localizationHistory"
+            ? { crawls: await history.listCrawls(userId, projectId) }
+            : { crawl: await history.loadCrawl(userId, projectId, url.searchParams.get("crawlId")) },
+          200,
+          headers
+        );
+      }
+
       if (url.searchParams.get("action") === "projectDataKey") {
         const projectId = normalizeDocumentId(url.searchParams.get("projectId"), "Project id");
         const key = normalizeProjectDataKey(url.searchParams.get("key"));
@@ -1039,6 +1052,10 @@ export async function onRequest({ request, env }) {
           import("../_lib/alerts-audit.js")
             .then((m) => m.fireCrawlAudit({ userId, projectId: String(body.projectId || ""), crawlState: body.value }))
             .catch(() => {});
+          // Keep this crawl's language data: the next crawl overwrites crawlState.
+          await import("../_lib/localization-history.js")
+            .then((m) => m.recordCrawl(userId, String(body.projectId || ""), body.value))
+            .catch((error) => console.warn("Localization history:", error?.message));
         }
         return jsonResponse(result, 200, headers);
       }

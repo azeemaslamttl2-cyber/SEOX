@@ -47,6 +47,16 @@ export async function loadProjectDataKey(uid, { projectId, key }) {
   const payload = await projectApi('GET', null, { action: 'projectDataKey', projectId, key }, { preserveSession: true });
   return payload.value ?? null;
 }
+/** Completed crawls with saved Localization data, newest first. */
+export async function loadLocalizationHistory(uid, { projectId }) {
+  if (!uid || !projectId) return [];
+  const payload = await projectApi('GET', null, { action: 'localizationHistory', projectId }, { preserveSession: true });
+  return payload.crawls || [];
+}
+export async function loadLocalizationCrawl(uid, { projectId, crawlId }) {
+  const payload = await projectApi('GET', null, { action: 'localizationCrawl', projectId, crawlId }, { preserveSession: true });
+  return payload.crawl;
+}
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
 /** Like loadToolResult, but returns { result, version, notModified } so an unchanged copy is not downloaded again. */
 export async function loadToolResultIfChanged(uid, params) {
