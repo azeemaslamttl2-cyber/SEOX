@@ -16,6 +16,7 @@ const titles = {
   "/tech-seo/bing": "Bing Webmaster",
   "/tech-seo/backlinks": "Backlinks Audit",
   "/tech-seo/duplicate": "Duplicate Checker",
+  "/tech-seo/screaming-frog": "Screaming Frog",
   "/tech-seo/plagiarism": "Plagiarism Checker",
 };
 

@@ -730,39 +730,34 @@ const DetailedIssueTable = ({ details, type, itemId, tablePage, setTablePage }) 
     };
 
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+        <div>
+            <table className="sf-detail-table">
                 <thead>
-                    <tr className="bg-gray-100 text-left">
-                        <th className="px-3 py-2 font-semibold text-gray-700 w-1/2">URL</th>
-                        <th className="px-3 py-2 font-semibold text-gray-700">{getLabel()}</th>
-                        <th className="px-3 py-2 font-semibold text-gray-700 w-20 text-center">Length</th>
+                    <tr>
+                        <th className="sf-col-url">URL</th>
+                        <th>{getLabel()}</th>
+                        <th className="sf-col-length">Length</th>
                     </tr>
                 </thead>
                 <tbody>
                     {paginatedDetails.map((item, idx) => (
-                        <tr key={idx} className="border-b border-gray-100 hover:bg-gray-50">
-                            <td className="px-3 py-2">
-                                <a
-                                    href={item.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-emerald-600 hover:text-emerald-800 hover:underline flex items-center gap-1"
-                                >
-                                    <span className="truncate max-w-[300px]">{item.url}</span>
+                        <tr key={idx}>
+                            <td data-label="URL">
+                                <a href={item.url} target="_blank" rel="noopener noreferrer" className="sf-link">
+                                    <span>{item.url}</span>
                                     <ExternalLink className="w-3 h-3 flex-shrink-0" />
                                 </a>
                             </td>
-                            <td className="px-3 py-2 text-gray-700">
-                                <span className={`${item.value === '(empty)' ? 'text-red-500 italic' : ''}`}>
+                            <td data-label={getLabel()}>
+                                <span className={item.value === '(empty)' ? 'sf-empty-value' : ''}>
                                     {item.value?.substring(0, 100)}{item.value?.length > 100 ? '...' : ''}
                                 </span>
                             </td>
-                            <td className={`px-3 py-2 text-center font-medium ${item.length === 0 ? 'text-red-500' :
-                                item.length > 60 && type === 'title' ? 'text-orange-500' :
-                                    item.length > 155 && type === 'meta' ? 'text-orange-500' :
-                                        item.length > 70 && type === 'h1' ? 'text-orange-500' :
-                                            'text-gray-600'
+                            <td data-label="Length" className={`sf-col-length ${item.length === 0 ? 'sf-len-empty' :
+                                item.length > 60 && type === 'title' ? 'sf-len-long' :
+                                    item.length > 155 && type === 'meta' ? 'sf-len-long' :
+                                        item.length > 70 && type === 'h1' ? 'sf-len-long' :
+                                            ''
                                 }`}>
                                 {item.length}
                             </td>
@@ -770,7 +765,7 @@ const DetailedIssueTable = ({ details, type, itemId, tablePage, setTablePage }) 
                     ))}
                 </tbody>
             </table>
-            <div className="mt-3 border-t border-gray-200 px-3 pt-3" onClick={(e) => e.stopPropagation()}>
+            <div className="sf-pager" onClick={(e) => e.stopPropagation()}>
                 <Pager
                     page={currentPage}
                     pageSize={pageSize}
@@ -1196,7 +1191,7 @@ const ScreamingFrogAnalyzer = () => {
     };
 
     return (
-        <div className="">
+        <div className="sf-page">
             {/* ─── Hero Header ─── */}
             <div className="sf-hero">
                 <div className="sf-title flex items-center gap-3">
@@ -1245,12 +1240,19 @@ const ScreamingFrogAnalyzer = () => {
 
                     {/* Upload Content - Hidden when collapsed after analysis */}
                     {(showUploadSection || !analysisResults) && (
-                        <div className={`${analysisResults ? 'mt-4 pt-4 border-t border-gray-100' : 'mt-4'}`}>
+                        <div className={analysisResults ? 'sf-upload-body sf-upload-body-divided' : 'sf-upload-body'}>
                             <div
                                 className="sf-dropzone"
                                 onDrop={handleDrop}
                                 onDragOver={handleDragOver}
                                 onClick={() => document.getElementById('csv-upload').click()}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                                    e.preventDefault();
+                                    document.getElementById('csv-upload').click();
+                                }}
                             >
                                 <input
                                     type="file"
@@ -1264,54 +1266,46 @@ const ScreamingFrogAnalyzer = () => {
                                     <Upload className="w-6 h-6" />
                                 </div>
                                 <p className="sf-dropzone-title">Drag &amp; drop CSV files here, or click to browse</p>
-                                <p className="text-sm text-gray-400 mb-1">
-                                    <span className="font-medium">Required files:</span> issues_overview_report.csv, internal_html.csv, external_html.csv
+                                <p>
+                                    <span className="font-semibold">Required files:</span> issues_overview_report.csv, internal_html.csv, external_html.csv
                                 </p>
-                                <p className="text-sm text-gray-400">
+                                <p>
                                     page_titles.csv, meta_description.csv, h1.csv, images.csv, canonicals.csv, structured_data.csv
                                 </p>
                             </div>
 
 
                             {fileErrors.length > 0 && (
-                                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                                <div className="sf-notice sf-notice-warn mt-4">
                                     {fileErrors.map((file) => <p key={`${file.name}-${file.reason}`}>{file.name}: {file.reason}</p>)}
                                 </div>
                             )}
 
                             {/* Uploaded Files List */}
                             {fileCount > 0 && (
-                                <div className="mt-6">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <h3 className="font-medium text-gray-700">Uploaded Files ({fileCount})</h3>
-                                        <button
-                                            onClick={clearAll}
-                                            className="text-sm text-red-600 hover:text-red-700 flex items-center gap-1"
-                                        >
+                                <div className="mt-5">
+                                    <div className="flex items-center justify-between gap-3 mb-3">
+                                        <h3 className="sf-subheading">Uploaded Files ({fileCount})</h3>
+                                        <button type="button" onClick={clearAll} className="ui-button ui-button-danger">
                                             <Trash2 className="w-4 h-4" />
                                             Clear All
                                         </button>
                                     </div>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                                         {Object.values(uploadedFiles).map(file => (
-                                            <div
-                                                key={file.name}
-                                                className="flex items-center justify-between bg-gradient-to-br from-gray-50 to-white rounded-lg px-4 py-3 border border-gray-200 shadow-sm"
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <div className="p-2 bg-emerald-100 rounded-lg">
-                                                        <FileText className="w-4 h-4 text-emerald-600" />
-                                                    </div>
-                                                    <div>
-                                                        <p className="font-medium text-gray-800 text-sm truncate max-w-[150px]">{file.name}</p>
-                                                        <p className="text-xs text-gray-500">
-                                                            {file.type !== 'unknown' ? file.type.replace(/_/g, ' ') : 'Unknown format'} • {file.rowCount} rows
-                                                        </p>
-                                                    </div>
+                                            <div key={file.name} className="sf-file">
+                                                <FileText className="sf-file-icon w-4 h-4" />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="sf-file-name" title={file.name}>{file.name}</p>
+                                                    <p className="sf-file-meta">
+                                                        {file.type !== 'unknown' ? file.type.replace(/_/g, ' ') : 'Unknown format'} • {file.rowCount} rows
+                                                    </p>
                                                 </div>
                                                 <button
+                                                    type="button"
                                                     onClick={(e) => { e.stopPropagation(); removeFile(file.name); }}
-                                                    className="text-gray-400 hover:text-red-500 transition-colors"
+                                                    className="sf-btn-icon"
+                                                    aria-label={`Remove ${file.name}`}
                                                 >
                                                     <X className="w-4 h-4" />
                                                 </button>
@@ -1321,18 +1315,19 @@ const ScreamingFrogAnalyzer = () => {
 
                                     {/* Analyze Button */}
                                     <button
+                                        type="button"
                                         onClick={runAnalysis}
                                         disabled={!hasData || isAnalyzing}
-                                        className="mt-6 w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white py-3 rounded-xl font-semibold hover:from-emerald-700 hover:to-teal-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25"
+                                        className="ui-button ui-button-primary sf-run"
                                     >
                                         {isAnalyzing ? (
                                             <>
-                                                <RefreshCw className="w-5 h-5 animate-spin" />
+                                                <RefreshCw className="w-4 h-4 animate-spin" />
                                                 Analyzing...
                                             </>
                                         ) : (
                                             <>
-                                                <Sparkles className="w-5 h-5" />
+                                                <Sparkles className="w-4 h-4" />
                                                 Run Analysis
                                             </>
                                         )}
@@ -1343,274 +1338,214 @@ const ScreamingFrogAnalyzer = () => {
                     )}
                 </div>
 
-                {/* Results Section - Premium Design */}
+                {/* Results */}
                 {analysisResults && (
                     <>
                         {persistenceMessage && (
-                            <div className={`mb-5 rounded-lg border px-4 py-3 text-sm ${persistenceMessage.startsWith('Saved') ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                            <div className={`sf-notice mb-5 ${persistenceMessage.startsWith('Saved') ? 'sf-notice-ok' : 'sf-notice-warn'}`} role="status">
                                 {persistenceMessage}
                             </div>
                         )}
-                        {/* Premium Stats Dashboard */}
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                            {/* Categories Card */}
-                            <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl p-5 text-white shadow-xl shadow-indigo-500/25 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
-                                <div className="relative z-10">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                                            <ListChecks className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-indigo-100 uppercase font-semibold tracking-wide">Categories</p>
-                                    </div>
-                                    <p className="text-3xl font-bold">{CHECKLIST_CATEGORIES.length}</p>
-                                </div>
-                            </div>
 
-                            {/* Total Checks Card */}
-                            <div className="bg-gradient-to-br from-cyan-500 to-blue-600 rounded-2xl p-5 text-white shadow-xl shadow-cyan-500/25 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
-                                <div className="relative z-10">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                                            <Check className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-cyan-100 uppercase font-semibold tracking-wide">Total Checks</p>
+                        <div className="sf-stats">
+                            {[
+                                { label: 'Total Categories', value: CHECKLIST_CATEGORIES.length, hint: 'Audit areas', Icon: ListChecks, tone: 'neutral' },
+                                { label: 'Total Checks', value: CHECKLIST_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0), hint: 'Across all categories', Icon: CheckCircle, tone: 'neutral' },
+                                { label: 'Issues Found', value: stats?.totalIssues || 0, hint: 'Checks with issues', Icon: AlertTriangle, tone: stats?.totalIssues ? 'danger' : 'ok' },
+                                { label: 'URLs Affected', value: stats?.totalUrls?.toLocaleString() || 0, hint: 'Summed over all checks', Icon: Target, tone: stats?.totalUrls ? 'warn' : 'ok' },
+                            ].map(({ label, value, hint, Icon, tone }) => (
+                                <div key={label} className={`sf-stat sf-stat-${tone}`}>
+                                    <div className="sf-stat-head">
+                                        <p className="sf-stat-label">{label}</p>
+                                        <span className="sf-stat-icon"><Icon className="w-4 h-4" /></span>
                                     </div>
-                                    <p className="text-3xl font-bold">
-                                        {CHECKLIST_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0)}
-                                    </p>
+                                    <p className="sf-stat-value">{value}</p>
+                                    <p className="sf-stat-hint">{hint}</p>
                                 </div>
-                            </div>
-
-                            {/* Issues Found Card */}
-                            <div className="bg-gradient-to-br from-orange-500 to-rose-600 rounded-2xl p-5 text-white shadow-xl shadow-orange-500/25 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
-                                <div className="relative z-10">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                                            <AlertTriangle className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-orange-100 uppercase font-semibold tracking-wide">Issues Found</p>
-                                    </div>
-                                    <p className="text-3xl font-bold">{stats?.totalIssues || 0}</p>
-                                </div>
-                            </div>
-
-                            {/* URLs Affected Card */}
-                            <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-xl shadow-emerald-500/25 relative overflow-hidden">
-                                <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-10 translate-x-10" />
-                                <div className="relative z-10">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                                            <Target className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-emerald-100 uppercase font-semibold tracking-wide">URLs Affected</p>
-                                    </div>
-                                    <p className="text-3xl font-bold">{stats?.totalUrls?.toLocaleString() || 0}</p>
-                                </div>
-                            </div>
+                            ))}
                         </div>
 
-                        {/* Export Buttons - Premium Style */}
-                        <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
-                            <h2 className="text-xl font-bold text-gray-800 flex items-center gap-3">
-                                <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-500 rounded-xl text-white shadow-lg shadow-emerald-500/25">
-                                    <FileSearch className="w-5 h-5" />
-                                </div>
+                        <div className="sf-toolbar">
+                            <h2 className="sf-heading">
+                                <FileSearch className="w-5 h-5" />
                                 Audit Checklist
                             </h2>
-                            <div className="flex gap-3">
-                                <button
-                                    onClick={exportCSV}
-                                    className="px-5 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-300 transition-all flex items-center gap-2 shadow-sm font-medium"
-                                >
-                                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                            <div className="sf-exports">
+                                <button type="button" onClick={exportCSV} className="ui-button ui-button-secondary">
+                                    <FileSpreadsheet className="w-4 h-4" />
                                     Export CSV
                                 </button>
-                                <button
-                                    onClick={exportPDF}
-                                    className="px-5 py-2.5 bg-gradient-to-r from-rose-500 to-pink-500 text-white rounded-xl hover:from-rose-600 hover:to-pink-600 transition-all flex items-center gap-2 shadow-lg shadow-rose-500/25 font-medium"
-                                >
+                                <button type="button" onClick={exportPDF} className="ui-button ui-button-primary">
                                     <Download className="w-4 h-4" />
                                     Export PDF
                                 </button>
                             </div>
                         </div>
 
-                        {/* Checklist Categories - Premium Table */}
-                        <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-xl border border-white/50 overflow-hidden">
-                            <table className="w-full">
-                                <tbody>
-                                    {CHECKLIST_CATEGORIES.map((category, catIndex) => (
-                                        <React.Fragment key={category.id}>
-                                            {/* Category Header */}
-                                            <tr className={category.color === 'blue' ? 'bg-cyan-500' : 'bg-amber-100'}>
-                                                <td
-                                                    colSpan="2"
-                                                    className={`py-3 px-4 font-bold text-center ${category.color === 'blue' ? 'text-white' : 'text-gray-800'}`}
-                                                >
-                                                    {category.name}
-                                                </td>
-                                                <td
-                                                    className={`py-3 px-4 font-bold text-center w-32 ${category.color === 'blue' ? 'text-white' : 'text-gray-800'}`}
-                                                >
-                                                    Issues
-                                                </td>
-                                            </tr>
+                        <div className="sf-categories">
+                            {CHECKLIST_CATEGORIES.map((category) => {
+                                const failing = category.items.filter(item => analysisResults[item.id]?.count > 0).length;
+                                return (
+                                    <section key={category.id} className="sf-category" aria-label={category.name}>
+                                        <header className="sf-category-header">
+                                            <h3>{category.name}</h3>
+                                            <span className={`admin-badge ${failing ? 'badge-error' : 'badge-professional'}`}>
+                                                {failing ? `${failing} of ${category.items.length} with issues` : 'No issues'}
+                                            </span>
+                                        </header>
+                                        <table className="sf-table">
+                                            <thead>
+                                                <tr>
+                                                    <th className="sf-col-check"><span className="sr-only">Reviewed</span></th>
+                                                    <th>Check</th>
+                                                    <th className="sf-col-count">Issues</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {category.items.map((item) => {
+                                                    const result = analysisResults[item.id];
+                                                    const hasIssues = result && result.count > 0;
+                                                    const isExpanded = expandedItems[item.id];
+                                                    const isChecked = checkedItems[item.id];
+                                                    const detailType = getDetailType(item.id);
+                                                    const hasDetails = item.showDetails && result?.details?.length > 0;
 
-                                            {/* Category Items */}
-                                            {category.items.map((item, itemIndex) => {
-                                                const result = analysisResults[item.id];
-                                                const hasIssues = result && result.count > 0;
-                                                const isExpanded = expandedItems[item.id];
-                                                const isChecked = checkedItems[item.id];
-                                                const detailType = getDetailType(item.id);
-                                                const hasDetails = item.showDetails && result?.details?.length > 0;
-
-                                                return (
-                                                    <React.Fragment key={item.id}>
-                                                        <tr
-                                                            className={`border-b border-gray-100 hover:bg-gray-50 transition-colors ${hasIssues ? 'bg-red-50' : ''}`}
-                                                        >
-                                                            <td className="py-2.5 px-4 w-10">
-                                                                <button
-                                                                    onClick={() => toggleCheck(item.id)}
-                                                                    className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${isChecked
-                                                                        ? 'bg-emerald-500 border-emerald-500 text-white'
-                                                                        : 'border-gray-300 hover:border-emerald-400'
-                                                                        }`}
+                                                    return (
+                                                        <React.Fragment key={item.id}>
+                                                            <tr className={`sf-row ${hasIssues ? 'sf-row-issue' : ''} ${isExpanded && hasIssues ? 'sf-row-open' : ''}`}>
+                                                                <td className="sf-col-check">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => toggleCheck(item.id)}
+                                                                        className={`sf-btn-check ${isChecked ? 'is-on' : ''}`}
+                                                                        aria-pressed={Boolean(isChecked)}
+                                                                        aria-label={`Mark "${item.name}" as reviewed`}
+                                                                    >
+                                                                        {isChecked && <Check className="w-3 h-3" />}
+                                                                    </button>
+                                                                </td>
+                                                                <td
+                                                                    className={`sf-name ${isChecked ? 'sf-name-done' : ''}`}
+                                                                    onClick={() => hasIssues && toggleExpand(item.id)}
                                                                 >
-                                                                    {isChecked && <Check className="w-3 h-3" />}
-                                                                </button>
-                                                            </td>
-                                                            <td
-                                                                className={`py-2.5 px-2 font-medium cursor-pointer ${isChecked ? 'line-through text-gray-400' : 'text-gray-800'}`}
-                                                                onClick={() => hasIssues && toggleExpand(item.id)}
-                                                            >
-                                                                <div className="flex items-center gap-2">
-                                                                    {hasIssues && (
-                                                                        isExpanded
-                                                                            ? <ChevronDown className="w-4 h-4 text-gray-400" />
-                                                                            : <ChevronRight className="w-4 h-4 text-gray-400" />
+                                                                    {hasIssues ? (
+                                                                        // The click bubbles to the cell, which toggles the row.
+                                                                        <button type="button" className="sf-btn-row" aria-expanded={Boolean(isExpanded)}>
+                                                                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                                                            <span>{item.name}</span>
+                                                                        </button>
+                                                                    ) : (
+                                                                        <span className="sf-name-static">{item.name}</span>
                                                                     )}
-                                                                    {item.name}
-                                                                </div>
-                                                            </td>
-                                                            <td className={`py-2.5 px-4 text-center font-semibold w-32 ${hasIssues ? 'text-red-600' : 'text-gray-400'}`}>
-                                                                {result?.count || 0}
-                                                            </td>
-                                                        </tr>
-
-                                                        {/* Expanded Details */}
-                                                        {isExpanded && hasIssues && (
-                                                            <tr>
-                                                                <td colSpan="3" className="bg-gray-50 px-4 py-3">
-                                                                    <div className="max-h-96 overflow-y-auto">
-                                                                        {hasDetails ? (
-                                                                            <DetailedIssueTable
-                                                                                details={result.details}
-                                                                                type={detailType}
-                                                                                itemId={item.id}
-                                                                                tablePage={tablePage}
-                                                                                setTablePage={setTablePage}
-                                                                            />
-                                                                        ) : (
-                                                                            <div>
-                                                                                <p className="text-xs text-gray-500 mb-2 font-medium">
-                                                                                    Affected URLs ({result.urls.length}):
-                                                                                </p>
-                                                                                {(() => {
-                                                                                    const pageSize = urlPageSizes[item.id] || DEFAULT_PAGE_SIZE;
-                                                                                    const currentPage = Math.min(urlPages[item.id] || 1, Math.max(1, Math.ceil(result.urls.length / pageSize)));
-                                                                                    const startIdx = (currentPage - 1) * pageSize;
-                                                                                    const endIdx = startIdx + pageSize;
-                                                                                    const paginatedUrls = result.urls.slice(startIdx, endIdx);
-
-                                                                                    return (
-                                                                                        <>
-                                                                                            {/* Mark all done button */}
-                                                                                            <div className="flex items-center justify-between mb-2">
-                                                                                                <span className="text-xs text-gray-400">
-                                                                                                    {getMarkedCount(item.id)} of {result.urls.length} marked as done
-                                                                                                </span>
-                                                                                                <button
-                                                                                                    onClick={(e) => {
-                                                                                                        e.stopPropagation();
-                                                                                                        markAllUrlsDone(item.id, result.urls);
-                                                                                                    }}
-                                                                                                    className="text-xs px-2 py-1 bg-emerald-100 text-emerald-700 rounded hover:bg-emerald-200 transition-colors"
-                                                                                                >
-                                                                                                    ✓ Mark all done
-                                                                                                </button>
-                                                                                            </div>
-                                                                                            <div className="grid gap-1">
-                                                                                                {paginatedUrls.map((url, idx) => {
-                                                                                                    const isMarked = markedUrls[item.id]?.[url];
-                                                                                                    return (
-                                                                                                        <div key={idx} className="flex items-center gap-2 group">
-                                                                                                            <button
-                                                                                                                onClick={(e) => {
-                                                                                                                    e.stopPropagation();
-                                                                                                                    toggleUrlMark(item.id, url);
-                                                                                                                }}
-                                                                                                                className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center transition-colors ${isMarked
-                                                                                                                    ? 'bg-emerald-500 border-emerald-500 text-white'
-                                                                                                                    : 'border-gray-300 hover:border-emerald-400 text-transparent'
-                                                                                                                    }`}
-                                                                                                            >
-                                                                                                                {isMarked && <Check className="w-3 h-3" />}
-                                                                                                            </button>
-                                                                                                            <a
-                                                                                                                href={url}
-                                                                                                                target="_blank"
-                                                                                                                rel="noopener noreferrer"
-                                                                                                                className={`text-sm hover:underline truncate py-0.5 flex items-center gap-1 transition-colors ${isMarked
-                                                                                                                    ? 'text-gray-400 line-through'
-                                                                                                                    : 'text-emerald-600 hover:text-emerald-800'
-                                                                                                                    }`}
-                                                                                                            >
-                                                                                                                <span className="truncate">{url}</span>
-                                                                                                                <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                                                                                                            </a>
-                                                                                                        </div>
-                                                                                                    );
-                                                                                                })}
-                                                                                            </div>
-                                                                                            <div className="mt-3 border-t border-gray-200 pt-3" onClick={(e) => e.stopPropagation()}>
-                                                                                                <Pager
-                                                                                                    page={currentPage}
-                                                                                                    pageSize={pageSize}
-                                                                                                    total={result.urls.length}
-                                                                                                    onPage={(page) => setUrlPages(prev => ({ ...prev, [item.id]: page }))}
-                                                                                                    onPageSize={(size) => {
-                                                                                                        setUrlPageSizes(prev => ({ ...prev, [item.id]: size }));
-                                                                                                        setUrlPages(prev => ({ ...prev, [item.id]: 1 }));
-                                                                                                    }}
-                                                                                                />
-                                                                                            </div>
-                                                                                        </>
-                                                                                    );
-                                                                                })()}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
+                                                                </td>
+                                                                <td className="sf-col-count">
+                                                                    <span className={`sf-count ${hasIssues ? 'sf-count-issue' : ''}`}>{result?.count || 0}</span>
                                                                 </td>
                                                             </tr>
-                                                        )}
-                                                    </React.Fragment>
-                                                );
-                                            })}
-                                        </React.Fragment>
-                                    ))}
-                                </tbody>
-                            </table>
+
+                                                            {/* Expanded Details */}
+                                                            {isExpanded && hasIssues && (
+                                                                <tr className="sf-expanded">
+                                                                    <td colSpan="3">
+                                                                        <div className="sf-scroll">
+                                                                            {hasDetails ? (
+                                                                                <DetailedIssueTable
+                                                                                    details={result.details}
+                                                                                    type={detailType}
+                                                                                    itemId={item.id}
+                                                                                    tablePage={tablePage}
+                                                                                    setTablePage={setTablePage}
+                                                                                />
+                                                                            ) : (
+                                                                                <div>
+                                                                                    <p className="sf-url-title">
+                                                                                        Affected URLs ({result.urls.length}):
+                                                                                    </p>
+                                                                                    {(() => {
+                                                                                        const pageSize = urlPageSizes[item.id] || DEFAULT_PAGE_SIZE;
+                                                                                        const currentPage = Math.min(urlPages[item.id] || 1, Math.max(1, Math.ceil(result.urls.length / pageSize)));
+                                                                                        const startIdx = (currentPage - 1) * pageSize;
+                                                                                        const endIdx = startIdx + pageSize;
+                                                                                        const paginatedUrls = result.urls.slice(startIdx, endIdx);
+
+                                                                                        return (
+                                                                                            <>
+                                                                                                {/* Mark all done button */}
+                                                                                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                                                                                    <span className="sf-url-progress">
+                                                                                                        {getMarkedCount(item.id)} of {result.urls.length} marked as done
+                                                                                                    </span>
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={(e) => {
+                                                                                                            e.stopPropagation();
+                                                                                                            markAllUrlsDone(item.id, result.urls);
+                                                                                                        }}
+                                                                                                        className="ui-button ui-button-secondary"
+                                                                                                    >
+                                                                                                        <Check className="w-3.5 h-3.5" /> Mark all done
+                                                                                                    </button>
+                                                                                                </div>
+                                                                                                <ul className="sf-url-list">
+                                                                                                    {paginatedUrls.map((url, idx) => {
+                                                                                                        const isMarked = markedUrls[item.id]?.[url];
+                                                                                                        return (
+                                                                                                            <li key={idx} className={isMarked ? 'is-done' : ''}>
+                                                                                                                <button
+                                                                                                                    type="button"
+                                                                                                                    onClick={(e) => {
+                                                                                                                        e.stopPropagation();
+                                                                                                                        toggleUrlMark(item.id, url);
+                                                                                                                    }}
+                                                                                                                    className={`sf-btn-check ${isMarked ? 'is-on' : ''}`}
+                                                                                                                    aria-pressed={Boolean(isMarked)}
+                                                                                                                    aria-label={`Mark ${url} as done`}
+                                                                                                                >
+                                                                                                                    {isMarked && <Check className="w-3 h-3" />}
+                                                                                                                </button>
+                                                                                                                <a href={url} target="_blank" rel="noopener noreferrer" className="sf-link">
+                                                                                                                    <span>{url}</span>
+                                                                                                                    <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                                                                                                                </a>
+                                                                                                            </li>
+                                                                                                        );
+                                                                                                    })}
+                                                                                                </ul>
+                                                                                                <div className="sf-pager" onClick={(e) => e.stopPropagation()}>
+                                                                                                    <Pager
+                                                                                                        page={currentPage}
+                                                                                                        pageSize={pageSize}
+                                                                                                        total={result.urls.length}
+                                                                                                        onPage={(page) => setUrlPages(prev => ({ ...prev, [item.id]: page }))}
+                                                                                                        onPageSize={(size) => {
+                                                                                                            setUrlPageSizes(prev => ({ ...prev, [item.id]: size }));
+                                                                                                            setUrlPages(prev => ({ ...prev, [item.id]: 1 }));
+                                                                                                        }}
+                                                                                                    />
+                                                                                                </div>
+                                                                                            </>
+                                                                                        );
+                                                                                    })()}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            )}
+                                                        </React.Fragment>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </section>
+                                );
+                            })}
                         </div>
                     </>
                 )}
 
-                {/* Empty State */}
-                {fileCount === 0 && (
+                {/* Empty State (not under restored results) */}
+                {fileCount === 0 && !analysisResults && (
                     <div className="sf-card">
                         <div className="app-empty-state">
                             <FileSearch className="h-7 w-7" />
