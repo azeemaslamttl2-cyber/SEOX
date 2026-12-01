@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-d
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
+import { createArticleSaveQueue, extraStateFields } from '../../lib/writerAutosave.js';
 import { useActiveAi } from '../../lib/useActiveAi.js';
 import { readAiError } from '../../lib/aiRequest.js';
 import { articlePlainText, canFinishArticle, deriveTitleFromContent, titleForFinish } from '../../lib/articleTitle.js';
@@ -141,7 +142,6 @@ const ContentWriter = () => {
     // ?review=1 (Studio "Review & Post"): walk through the pre-filled steps from step 1 instead of opening on the last one.
     const reviewStartRef = useRef(searchParams.get('review') === '1');
     const databaseSaveTimerRef = useRef(null);
-    const articleStateSaveTimerRef = useRef(null);
     const articlesLoadedRef = useRef(false);
 
     // Helper to load initial state from sessionStorage
@@ -167,6 +167,15 @@ const ContentWriter = () => {
         }
         return defaultValue;
     };
+
+    // Stored fields the editor does not manage (the AI Content Studio link), carried through every save.
+    const extrasRef = useRef(null);
+    if (extrasRef.current === null) extrasRef.current = loadFromStorage('extraFields', {});
+    // With ?article= in the URL nothing is saved until that article has loaded: the screen still shows the session copy.
+    const hydratingRef = useRef(Boolean(searchParams.get('article')) && searchParams.get('action') !== 'new');
+    const justLoadedRef = useRef(null);
+    const currentArticleIdRef = useRef(null);
+    const skipStudioPullRef = useRef(false);
 
     // Global State
     const [currentStep, setCurrentStep] = useState(() => loadFromStorage('currentStep', 1));
@@ -470,24 +479,28 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         }, DATABASE_SAVE_DELAY);
     }, [userId]);
 
-    // Save per-article state to MySQL through the local API (debounced).
-    const saveArticleStateToDatabase = useCallback((articleId, stateData) => {
-        if (!userId || !articleId) return;
-        if (articleStateSaveTimerRef.current) clearTimeout(articleStateSaveTimerRef.current);
-        articleStateSaveTimerRef.current = setTimeout(async () => {
-            setSaveStatus({ state: 'saving' });
-            try {
+    // Per-article autosave: one waiting save per article, so switching articles never drops one.
+    currentArticleIdRef.current = currentArticleId;
+    const saveQueueRef = useRef(null);
+    if (!saveQueueRef.current) {
+        saveQueueRef.current = createArticleSaveQueue({
+            delay: DATABASE_SAVE_DELAY,
+            save: async (articleId, stateData) => {
                 await updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: stateData });
-                setSaveStatus({ state: 'saved', at: new Date() });
                 // Opened from AI Content Studio: hand the saved edit back (fire-and-forget, errors swallowed).
                 const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
-                if (studioArticle && studioProject) pullFromEditor(studioProject, studioArticle).catch(() => {});
-            } catch (e) {
-                console.error('Error saving article state to local database:', e);
-                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
+                if (studioArticle && studioProject && !skipStudioPullRef.current) pullFromEditor(studioProject, studioArticle).catch(() => {});
+            },
+            onStatus: ({ id, state, error }) => {
+                if (error) console.error('Error saving article state to local database:', error);
+                if (id !== currentArticleIdRef.current) return;
+                if (state === 'saving') setSaveStatus({ state: 'saving' });
+                else if (state === 'saved') setSaveStatus({ state: 'saved', at: new Date() });
+                else setSaveStatus({ state: 'error', message: error?.message || 'Could not reach the server.' });
             }
-        }, DATABASE_SAVE_DELAY);
-    }, [userId]);
+        });
+    }
+    const saveQueue = saveQueueRef.current;
 
     // Save state to sessionStorage whenever it changes
     useEffect(() => {
@@ -515,7 +528,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             masterPrompt,
             writerMode,
             headingWordCounts,
-            currentArticleId
+            currentArticleId,
+            extraFields: extrasRef.current
         };
         try {
             sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
@@ -555,6 +569,9 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Load a saved article
     const loadArticle = async (articleId) => {
         try {
+            // Send waiting changes first, so what is read back is current.
+            if (currentArticleId && currentArticleId !== articleId) saveArticleState(currentArticleId, { now: true });
+            await saveQueue.flush(articleId);
             let state = null;
 
             // Try the local API first if logged in.
@@ -576,6 +593,9 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
 
             if (state) {
+                extrasRef.current = extraStateFields(state);
+                justLoadedRef.current = articleId;
+                setSaveStatus({ state: 'idle' });
                 setCurrentStep(reviewStartRef.current ? 1 : (state.currentStep || 1));
                 setMainKeyword(state.mainKeyword || '');
                 setCompetitors(state.competitors || ['']);
@@ -602,10 +622,12 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 setShowWordCount(false);
             }
         } catch (e) { console.error('Error loading article:', e); }
+        finally { hydratingRef.current = false; }
     };
 
-    // Save per-article state (called on article switch or periodically)
+    // Everything stored with an article. A new field goes here, in STATE_KEYS and in the autosave list below.
     const collectArticleState = (overrides = {}) => ({
+        ...extrasRef.current,
         currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline,
         competitorContent, keywordData,
         excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
@@ -616,24 +638,37 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     });
 
     // Saves the editor text to the server right now (instead of after the 3s debounce) so a score recalculation
-    // scores exactly what is on screen.
+    // scores exactly what is on screen. The caller does its own Studio pull.
     const flushStudioEditorSave = async () => {
         if (!currentArticleId) return;
-        if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
-        await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: collectArticleState() });
+        skipStudioPullRef.current = true;
+        try {
+            saveQueue.schedule(currentArticleId, collectArticleState());
+            await saveQueue.flush(currentArticleId);
+        } finally {
+            skipStudioPullRef.current = false;
+        }
     };
 
-    const saveArticleState = (articleId) => {
-        if (!articleId) return;
+    const saveArticleState = (articleId, { now = false } = {}) => {
+        if (!articleId || hydratingRef.current) return;
         const stateToSave = collectArticleState();
         try { sessionStorage.setItem(`contentWriter_${articleId}`, JSON.stringify(stateToSave)); } catch (e) { }
-        saveArticleStateToDatabase(articleId, stateToSave);
+        if (!userId) return;
+        saveQueue.schedule(articleId, stateToSave);
+        if (now) saveQueue.flush(articleId).catch(() => {});
     };
 
-    // Save current article state periodically
+    // Autosave: any change to the article is saved after a short pause. A just-loaded article is not a change.
     useEffect(() => {
-        if (currentArticleId) saveArticleState(currentArticleId);
-    }, [currentStep, mainKeyword, competitors, combinedOutline, competitorContent, content, articleTitle, headingWordCounts, masterPrompt]);
+        if (!currentArticleId || hydratingRef.current) return;
+        if (justLoadedRef.current === currentArticleId) {
+            justLoadedRef.current = null;
+            saveQueue.markClean(currentArticleId, collectArticleState());
+            return;
+        }
+        saveArticleState(currentArticleId);
+    }, [currentArticleId, currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts]);
 
     // Prefill sensible per-heading word targets when the Word Count step opens with none set
     // (H1 = 0/skipped, H2 = 300, deeper = 200). Existing user values are never overwritten.
@@ -658,7 +693,10 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     // Start new article
     const startNewArticle = (mode) => {
         // Save current article first
-        if (currentArticleId) saveArticleState(currentArticleId);
+        if (currentArticleId) saveArticleState(currentArticleId, { now: true });
+        extrasRef.current = {};
+        hydratingRef.current = false;
+        setSaveStatus({ state: 'idle' });
 
         const newId = `article_${Date.now()}`;
         setCurrentArticleId(newId);
@@ -690,7 +728,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
 
     // Go back to articles dashboard
     const goToLanding = () => {
-        if (currentArticleId) saveArticleState(currentArticleId);
+        if (currentArticleId) saveArticleState(currentArticleId, { now: true });
         navigate('/content/semantic-writer');
     };
 
@@ -702,15 +740,15 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (!title) return;
         if (!articleTitle.trim()) setArticleTitle(title);
         if (currentArticleId) {
-            if (articleStateSaveTimerRef.current) { clearTimeout(articleStateSaveTimerRef.current); articleStateSaveTimerRef.current = null; }
             const finalState = collectArticleState({ articleTitle: title });
-            setSaveStatus({ state: 'saving' });
+            skipStudioPullRef.current = true;
             try {
-                await updateContentWriterProfile({ [`contentWriterStates_${currentArticleId}`]: finalState });
-                setSaveStatus({ state: 'saved', at: new Date() });
+                saveQueue.schedule(currentArticleId, finalState);
+                await saveQueue.flush(currentArticleId);
             } catch (e) {
-                setSaveStatus({ state: 'error', message: e?.message || 'Could not reach the server.' });
                 return; // stay here: the article is still on screen and nothing has been lost
+            } finally {
+                skipStudioPullRef.current = false;
             }
             try { sessionStorage.setItem(`contentWriter_${currentArticleId}`, JSON.stringify(finalState)); } catch (e) { /* storage unavailable */ }
             const { articleId: studioArticle, projectId: studioProject } = studioLinkRef.current;
@@ -731,10 +769,10 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         try { sessionStorage.removeItem(`contentWriter_${articleId}`); } catch (e) { }
         // Remove the saved state from MySQL too.
         if (userId) {
-            try {
-                updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: null })
-                    .catch(e => console.error('Content profile delete error:', e));
-            } catch (e) { }
+            // A save still waiting for this article would bring it back.
+            saveQueue.cancel(articleId)
+                .then(() => updateContentWriterProfile({ [`contentWriterStates_${articleId}`]: null }))
+                .catch(e => console.error('Content profile delete error:', e));
         }
         if (currentArticleId === articleId) {
             setCurrentArticleId(null);
@@ -748,6 +786,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (!window.confirm('Are you sure you want to reset all progress? This cannot be undone.')) return;
 
         sessionStorage.removeItem(STORAGE_KEY);
+        extrasRef.current = {};
         setCurrentStep(1);
         setMainKeyword('');
         setCompetitors(['']);
@@ -5769,6 +5808,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
         const actionParam = searchParams.get('action');
         if (actionParam === 'new') {
             // Reset all state for a brand-new article
+            extrasRef.current = {};
             setWriterMode(null);
             setCurrentArticleId(null);
             setCurrentStep(1);
