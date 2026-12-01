@@ -214,8 +214,8 @@ test('the Content Writer can finish a hand-written article when the AI provider 
   assert.doesNotMatch(source, /disabled=\{\(currentStep === 13 && !showWordCount && !articleTitle\.trim\(\)\)/);
   // ...and it saves immediately and only leaves once that worked
   const finish = source.slice(source.indexOf('const finishArticle = async'), source.indexOf("navigate('/content/semantic-writer');\n    };", source.indexOf('const finishArticle = async')));
-  assert.ok(finish.includes('await updateContentWriterProfile'), 'saves now, not after a debounce');
-  assert.ok(finish.indexOf('await updateContentWriterProfile') < finish.length && /catch \(e\) \{[\s\S]*return;/.test(finish), 'a failed save keeps the writer on the page');
+  assert.ok(finish.includes('await saveQueue.flush(currentArticleId)'), 'saves now, not after a debounce');
+  assert.ok(/catch \(e\) \{[\s\S]*return;/.test(finish), 'a failed save keeps the writer on the page');
   assert.match(source, /onClick=\{currentStep === 13 && !showWordCount \? finishArticle : nextStep\}/);
   // the footer reports the real save outcome
   assert.doesNotMatch(source, />Auto-saved to local database</);
