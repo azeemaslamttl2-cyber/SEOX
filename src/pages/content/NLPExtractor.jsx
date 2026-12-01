@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Brain, Globe, Type, Zap } from "lucide-react";
+import { Brain, Globe, Type, Zap, Loader2 } from "lucide-react";
 import { nlpData } from "../../data/contentData.js";
 import { extractContentNlpKeywords } from "../../lib/nlpService.js";
 import { fetchServerNlp } from "../../lib/serverNlp.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 // Server engine first (spaCy + BERT entity types); the in-browser extractor is the fallback.
 async function extractKeywords({ mode, text, url }) {
@@ -20,6 +21,7 @@ export default function NLPExtractor() {
   const [loading, setLoading] = useState(false);
 
   async function handleExtract() {
+    if (loading) return;
     setLoading(true);
     try {
       const result = await extractKeywords({ mode, text, url });
@@ -93,7 +95,7 @@ export default function NLPExtractor() {
               disabled={loading}
               className="ui-button ui-button-primary"
             >
-              <Brain className="h-4 w-4" /> {loading ? "..." : "Extract NLP"}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Brain className="h-4 w-4" />} {loading ? "..." : "Extract NLP"}
             </button>
           </div>
         ) : (
@@ -110,11 +112,18 @@ export default function NLPExtractor() {
               disabled={loading}
               className="ui-button ui-button-primary mt-3"
             >
-              <Brain className="h-4 w-4" /> {loading ? "Extracting..." : "Extract NLP"}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Brain className="h-4 w-4" />} {loading ? "Extracting..." : "Extract NLP"}
             </button>
           </>
         )}
       </div>
+
+      {loading && (
+        <ProcessingStatus
+          title="Extracting NLP keywords..."
+          detail={mode === "url" ? "Fetching the page and analysing its text." : "Analysing your text."}
+        />
+      )}
 
       {results && (
         <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_6px_24px_-12px_rgba(17,24,39,0.18)]">

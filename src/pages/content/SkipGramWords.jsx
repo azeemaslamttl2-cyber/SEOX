@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Network, Sparkles, BookOpen, FileText, Search } from "lucide-react";
+import { Network, Sparkles, BookOpen, FileText, Search, Loader2 } from "lucide-react";
 import { skipGramData } from "../../data/contentData.js";
 import { generateSkipGramDominantWords } from "../../lib/skipGramService.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 export default function SkipGramWords() {
   const d = skipGramData;
@@ -11,7 +12,7 @@ export default function SkipGramWords() {
   const [error, setError] = useState("");
 
   async function handleGenerate() {
-    if (!word.trim()) return;
+    if (loading || !word.trim()) return;
     setLoading(true);
     setError("");
     try {
@@ -63,7 +64,7 @@ export default function SkipGramWords() {
             disabled={loading}
             className="ui-button ui-button-primary"
           >
-            <Sparkles className="h-4 w-4" /> {loading ? "Generating..." : "Generate"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {loading ? "Generating..." : "Generate"}
           </button>
         </div>
 
@@ -74,7 +75,14 @@ export default function SkipGramWords() {
         )}
       </div>
 
-      {!results ? (
+      {loading && (
+        <ProcessingStatus
+          title="Finding skip-gram words..."
+          detail="Looking for the words that most often appear around yours."
+        />
+      )}
+
+      {loading && !results ? null : !results ? (
         <div className="ctool-empty">
           <div className="ctool-empty-icon">
             <Network className="h-6 w-6" />

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Hash, Globe, Type, Layers, Sparkles } from "lucide-react";
+import { Hash, Globe, Type, Layers, Sparkles, Loader2 } from "lucide-react";
 import { ngramsData } from "../../data/contentData.js";
 import { generateUniqueNgrams } from "../../lib/contentTools.js";
 import { generateUniqueNgramsDeepSeek } from "../../lib/deepseekContent.js";
 import { buildUniqueSeed, extractContentNgrams } from "../../lib/ngramsService.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 export default function NGramsExtractor() {
   const d = ngramsData;
@@ -18,6 +19,7 @@ export default function NGramsExtractor() {
   const [uniqueError, setUniqueError] = useState("");
 
   async function handleExtract() {
+    if (loading) return;
     setLoading(true);
     try {
       const result = await extractContentNgrams({ mode, text, url });
@@ -31,7 +33,7 @@ export default function NGramsExtractor() {
 
   async function handleGenerateUnique() {
     const seed = buildUniqueSeed({ text, url, ngrams: results });
-    if (!seed.trim()) return;
+    if (uniqueLoading || !seed.trim()) return;
 
     setUniqueLoading(true);
     setUniqueError("");
@@ -111,7 +113,7 @@ export default function NGramsExtractor() {
               disabled={loading}
               className="ui-button ui-button-primary"
             >
-              <Hash className="h-4 w-4" /> {loading ? "..." : "Extract"}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hash className="h-4 w-4" />} {loading ? "..." : "Extract"}
             </button>
           </div>
         ) : (
@@ -128,11 +130,18 @@ export default function NGramsExtractor() {
               disabled={loading}
               className="ui-button ui-button-primary mt-3"
             >
-              <Hash className="h-4 w-4" /> {loading ? "Extracting..." : "Extract"}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hash className="h-4 w-4" />} {loading ? "Extracting..." : "Extract"}
             </button>
           </>
         )}
       </div>
+
+      {loading && (
+        <ProcessingStatus
+          title="Extracting n-grams..."
+          detail={mode === "url" ? "Fetching the page and counting its word sequences." : "Counting the word sequences in your text."}
+        />
+      )}
 
       <div className="ctool-note">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -148,10 +157,17 @@ export default function NGramsExtractor() {
             disabled={uniqueLoading || !(text.trim() || url.trim() || results)}
             className="ui-button ctool-tool-btn"
           >
-            <Sparkles className="h-3.5 w-3.5" /> {uniqueLoading ? "Generating..." : "Generate Unique"}
+            {uniqueLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {uniqueLoading ? "Generating..." : "Generate Unique"}
           </button>
         </div>
       </div>
+
+      {uniqueLoading && (
+        <ProcessingStatus
+          title="Generating unique n-grams..."
+          detail="Asking AI for uncommon phrases based on your content."
+        />
+      )}
 
       {(uniqueResults.length > 0 || uniqueError) && (
         <div className="ctool-card">

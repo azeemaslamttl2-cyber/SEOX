@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Sparkles, Lightbulb } from "lucide-react";
+import { Sparkles, Lightbulb, Loader2 } from "lucide-react";
 import { uniqueNgramsData } from "../../data/contentData.js";
 import { generateUniqueNgramPhrases } from "../../lib/uniqueNgramsService.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 export default function UniqueNGrams() {
   const d = uniqueNgramsData;
@@ -11,7 +12,7 @@ export default function UniqueNGrams() {
   const [error, setError] = useState("");
 
   async function handleGenerate() {
-    if (!topic.trim()) return;
+    if (loading || !topic.trim()) return;
     setLoading(true);
     setError("");
     try {
@@ -63,7 +64,7 @@ export default function UniqueNGrams() {
             disabled={loading}
             className="ui-button ui-button-primary"
           >
-            <Sparkles className="h-4 w-4" /> {loading ? "Generating..." : "Generate"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {loading ? "Generating..." : "Generate"}
           </button>
         </div>
 
@@ -74,7 +75,14 @@ export default function UniqueNGrams() {
         )}
       </div>
 
-      {!results ? (
+      {loading && (
+        <ProcessingStatus
+          title="Generating unique n-grams..."
+          detail="Looking for uncommon word sequences for your topic."
+        />
+      )}
+
+      {loading && !results ? null : !results ? (
         <div className="ctool-empty">
           <div className="ctool-empty-icon">
             <Sparkles className="h-6 w-6" />

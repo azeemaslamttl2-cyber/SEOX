@@ -1,7 +1,8 @@
 import { useState, useRef } from "react";
-import { BookOpen, Sparkles, Copy, Check, Download, Tag, ArrowRight } from "lucide-react";
+import { BookOpen, Sparkles, Copy, Check, Download, Tag, ArrowRight, Loader2 } from "lucide-react";
 import { grammarData } from "../../data/contentData.js";
 import { generateGrammarRelationships } from "../../lib/grammarService.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 /* Eight categories, previously eight hues driving a coloured dot, a tinted
    count badge and a blurred glow behind each card. The label already names
@@ -28,7 +29,7 @@ export default function GrammarGenerator() {
   const resultsRef = useRef(null);
 
   async function handleGenerate() {
-    if (!topic.trim()) return;
+    if (loading || !topic.trim()) return;
     setLoading(true);
     setError("");
     try {
@@ -112,7 +113,7 @@ export default function GrammarGenerator() {
             disabled={loading}
             className="ui-button ui-button-primary"
           >
-            <Sparkles className="h-4 w-4" /> {loading ? "Generating..." : "Generate"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {loading ? "Generating..." : "Generate"}
           </button>
         </div>
 
@@ -123,7 +124,14 @@ export default function GrammarGenerator() {
         )}
       </div>
 
-      {!results && (
+      {loading && (
+        <ProcessingStatus
+          title="Generating word relationships..."
+          detail="Finding proper nouns, synonyms, antonyms and related terms for the topic."
+        />
+      )}
+
+      {!results && !loading && (
         <div className="ctool-empty">
           <div className="ctool-empty-icon">
             <BookOpen className="h-6 w-6" />

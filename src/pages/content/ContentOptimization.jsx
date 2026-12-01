@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { analyzeContentOptimization } from "../../lib/contentTools.js";
 import { generateOptimizationAdviceDeepSeek } from "../../lib/deepseekContent.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 /* ── Circular Score Ring ── */
 function ScoreRing({ score }) {
@@ -57,7 +58,8 @@ export default function ContentOptimization() {
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
 
   async function handleAskAi() {
-    if (!content.trim()) return;
+    if (aiLoading || !content.trim()) return;
+    setActivePanel("advice"); // show where the answer will appear
     setAiLoading(true);
     setAiError("");
     setAiAdvice("");
@@ -359,10 +361,10 @@ export default function ContentOptimization() {
                 </div>
 
                 {aiLoading && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500 animate-pulse flex items-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin text-brand-500" />
-                    <span>AI is reviewing your content structure...</span>
-                  </div>
+                  <ProcessingStatus
+                    title="Reviewing your content..."
+                    detail="AI is checking depth, clarity, structure and keyword use."
+                  />
                 )}
 
                 {aiError && (

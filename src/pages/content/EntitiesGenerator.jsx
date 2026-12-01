@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Sparkles, Upload, Trash2 } from "lucide-react";
+import { Sparkles, Upload, Trash2, Loader2 } from "lucide-react";
 import { entitiesGeneratorData } from "../../data/contentData.js";
 import { generateEntityGroups } from "../../lib/entitiesGeneratorService.js";
+import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
 
 export default function EntitiesGenerator() {
   const d = entitiesGeneratorData;
@@ -11,7 +12,7 @@ export default function EntitiesGenerator() {
   const [error, setError] = useState("");
 
   async function handleGenerate() {
-    if (!keywords.trim()) return;
+    if (loading || !keywords.trim()) return;
     setLoading(true);
     setError("");
     try {
@@ -76,7 +77,7 @@ export default function EntitiesGenerator() {
           disabled={loading || !keywords.trim()}
           className="ui-button ui-button-primary mt-4 w-full"
         >
-          <Sparkles className="h-4 w-4" /> {loading ? "Generating..." : "Generate Entities"}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {loading ? "Generating..." : "Generate Entities"}
         </button>
 
         {error && (
@@ -86,13 +87,20 @@ export default function EntitiesGenerator() {
         )}
       </div>
 
+      {loading && (
+        <ProcessingStatus
+          title="Generating entities..."
+          detail="Asking AI for the related entities of each keyword."
+        />
+      )}
+
       <div className="ctool-note">
         <p className="text-xs leading-relaxed text-slate-600">
           <span className="ctool-note-lead">Entities Generator:</span> Enter keywords separated by comma or newline, or upload a text file. AI will generate related entities for each keyword that you should mention in your content for better SEO.
         </p>
       </div>
 
-      {!results && (
+      {!results && !loading && (
         <div className="ctool-empty">
           <div className="ctool-empty-icon">
             <Sparkles className="h-6 w-6" />
