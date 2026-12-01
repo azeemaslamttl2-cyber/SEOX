@@ -10,6 +10,8 @@ import { articlePlainText, canFinishArticle, deriveTitleFromContent, titleForFin
 import { localKeywordScore } from '../../lib/articleScore.js';
 import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
 import KdPanel from '../../components/content/KdPanel.jsx';
+import QuestionKeywordsPanel from '../../components/content/QuestionKeywordsPanel.jsx';
+import { defaultCountry } from '../../lib/writerKd.js';
 import {
     applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
 } from '../../lib/writerNlp.js';
@@ -267,6 +269,8 @@ const ContentWriter = () => {
     const [headingWordCounts, setHeadingWordCounts] = useState(() => loadFromStorage('headingWordCounts', {}));
     // Keyword difficulty inputs of this article (results are stored server-side).
     const [kd, setKd] = useState(() => loadFromStorage('kd', {}));
+    // Question / preposition / comparison suggestions shown in the Auto-Suggest step.
+    const [questionSuggestions, setQuestionSuggestions] = useState(() => loadFromStorage('questionSuggestions', null));
     const [savedArticles, setSavedArticles] = useState([]);
     const [currentArticleId, setCurrentArticleId] = useState(() => loadFromStorage('currentArticleId', null));
 
@@ -532,6 +536,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             writerMode,
             headingWordCounts,
             kd,
+            questionSuggestions,
             currentArticleId,
             extraFields: extrasRef.current
         };
@@ -540,7 +545,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         } catch (e) {
             console.error('Error saving to sessionStorage:', e);
         }
-    }, [currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, currentArticleId]);
+    }, [currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions, currentArticleId]);
 
     // Auto-save current article to articles list
     useEffect(() => {
@@ -627,6 +632,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 setWriterMode(state.writerMode || 'express');
                 setHeadingWordCounts(state.headingWordCounts || {});
                 setKd(state.kd || {});
+                setQuestionSuggestions(state.questionSuggestions || null);
                 setCurrentArticleId(articleId);
                 navigate(`/content/semantic-writer/editor?article=${articleId}`, { replace: true });
                 setShowWordCount(false);
@@ -643,7 +649,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
         selectedRules, aiInstructions, articleTitle, content, contentScore,
         autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
-        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd,
+        grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions,
         ...overrides
     });
 
@@ -678,7 +684,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             return;
         }
         saveArticleState(currentArticleId);
-    }, [currentArticleId, currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd]);
+    }, [currentArticleId, currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions]);
 
     // Prefill sensible per-heading word targets when the Word Count step opens with none set
     // (H1 = 0/skipped, H2 = 300, deeper = 200). Existing user values are never overwritten.
@@ -734,6 +740,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         setMasterPrompt('');
         setHeadingWordCounts({});
         setKd({});
+        setQuestionSuggestions(null);
         setShowWordCount(false);
     };
 
@@ -841,6 +848,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         setMasterPrompt('');
         setHeadingWordCounts({});
         setKd({});
+        setQuestionSuggestions(null);
         setWriterMode(null);
         setShowWordCount(false);
     };
@@ -1284,7 +1292,20 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             case 5: return <Step5NGrams />;
             case 6: return <Step6NLPKeywords />;
             case 7: return <Step7SkipGrams />;
-            case 8: return <Step8AutoSuggest />;
+            case 8: return (
+                <div className="space-y-6">
+                    <QuestionKeywordsPanel
+                        keyword={mainKeyword}
+                        country={kd.country || defaultCountry(projectDomain)}
+                        projectId={selectedProject?.id || selectedProject?.project_id || ''}
+                        value={questionSuggestions}
+                        onChange={setQuestionSuggestions}
+                        checked={checkedKeywords}
+                        onToggle={toggleKeywordCheck}
+                    />
+                    <Step8AutoSuggest />
+                </div>
+            );
             case 9: return <Step9GrammarGenerator />;
             case 10: return <Step10SEORules />;
             case 11: return <Step11AIInstructions />;
@@ -3784,7 +3805,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-gray-100 pt-4">
                             <button
                                 type="button"
-                                onClick={() => setCheckedKeywords(new Set(allAutoSuggestKeywords))}
+                                onClick={() => setCheckedKeywords((prev) => new Set([...prev, ...allAutoSuggestKeywords]))}
                                 disabled={checkedKeywords.size >= allAutoSuggestKeywords.length && allAutoSuggestKeywords.every((kw) => checkedKeywords.has(kw))}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                             >
@@ -5860,6 +5881,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             setMasterPrompt('');
             setHeadingWordCounts({});
             setKd({});
+            setQuestionSuggestions(null);
             setShowWordCount(false);
             hydratingRef.current = false;
         } else if (articleParam) {
