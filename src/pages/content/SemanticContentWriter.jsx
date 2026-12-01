@@ -1287,11 +1287,11 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         switch (currentStep) {
             case 1: return renderStep1();
             case 2: return renderStep2();
-            case 3: return <Step3CompetitorContent />;
-            case 4: return <Step4Entities />;
-            case 5: return <Step5NGrams />;
-            case 6: return <Step6NLPKeywords />;
-            case 7: return <Step7SkipGrams />;
+            case 3: return Step3CompetitorContent();
+            case 4: return Step4Entities();
+            case 5: return Step5NGrams();
+            case 6: return Step6NLPKeywords();
+            case 7: return Step7SkipGrams();
             case 8: return (
                 <div className="space-y-6">
                     <QuestionKeywordsPanel
@@ -1303,13 +1303,13 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                         checked={checkedKeywords}
                         onToggle={toggleKeywordCheck}
                     />
-                    <Step8AutoSuggest />
+                    {Step8AutoSuggest()}
                 </div>
             );
-            case 9: return <Step9GrammarGenerator />;
-            case 10: return <Step10SEORules />;
-            case 11: return <Step11AIInstructions />;
-            case 12: return <Step12MasterPrompt />;
+            case 9: return Step9GrammarGenerator();
+            case 10: return Step10SEORules();
+            case 11: return Step11AIInstructions();
+            case 12: return Step12MasterPrompt();
             case 13: return renderStep13();
             default: return null;
         }
@@ -5126,14 +5126,12 @@ BEGIN WRITING THE ARTICLE NOW:`;
     };
 
     // Step 12: Master Prompt - Review & Edit
-    const Step12MasterPrompt = () => {
-        // Auto-generate prompt on mount if empty
-        useEffect(() => {
-            if (!masterPrompt) {
-                setMasterPrompt(buildMegaPrompt());
-            }
-        }, []);
+    // Entering the Master Prompt step with no prompt yet builds one.
+    useEffect(() => {
+        if (currentStep === 12 && !showWordCount && !masterPrompt) setMasterPrompt(buildMegaPrompt());
+    }, [currentStep, showWordCount, currentArticleId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const Step12MasterPrompt = () => {
         return (
             <div className="space-y-4">
                 <div className="ctool-card">
@@ -6187,7 +6185,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             )}
 
             {/* Step Content */}
-            <div>
+            <div key={showWordCount ? "words" : currentStep}>
                 {showWordCount ? renderWordCountStep() : renderStepContent()}
             </div>
 
