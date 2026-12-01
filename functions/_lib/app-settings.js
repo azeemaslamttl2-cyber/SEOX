@@ -74,6 +74,14 @@ export const SETTING_DEFINITIONS = [
     legacyDocumentField: "dataforseoPassword",
   },
   {
+    // Free key used by Content Writer keyword difficulty for domain strength when DataForSEO is unavailable.
+    key: "openpagerank_api_key",
+    group: "openpagerank",
+    label: "Open PageRank API Key",
+    envKeys: ["OPENPAGERANK_API_KEY"],
+    secret: true,
+  },
+  {
     key: "google_client_id",
     group: "google",
     label: "Google Client ID",

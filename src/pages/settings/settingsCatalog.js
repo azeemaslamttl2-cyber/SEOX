@@ -48,6 +48,15 @@ export const CREDENTIAL_SECTIONS = [
     keys: ["dataforseo_login", "dataforseo_password"],
   },
   {
+    id: "openpagerank",
+    title: "Open PageRank",
+    description:
+      "Free key for domain strength in Content Writer keyword difficulty, used when DataForSEO is unavailable.",
+    icon: KeyRound,
+    tone: "navy",
+    keys: ["openpagerank_api_key"],
+  },
+  {
     id: "google-oauth",
     title: "Google OAuth / Search Console",
     description:
@@ -92,6 +101,7 @@ export const HINTS = {
   bing_webmaster_api_key: "Found in Bing Webmaster Tools under Settings > API access.",
   dataforseo_login: "Usually the account email address.",
   dataforseo_password: "The DataForSEO API password, not the dashboard password.",
+  openpagerank_api_key: "Create it at keywordseverywhere.com/account/openpagerank and register this server's IP address there.",
   google_client_id: "Ends in .apps.googleusercontent.com.",
   google_client_secret: "Never leaves the server; it is only used for token exchange.",
   google_gsc_redirect_uri:
@@ -121,7 +131,7 @@ export const SETTINGS_TABS = [
     icon: KeyRound,
     description:
       "Credentials for the SEO data providers: PageSpeed Insights, Bing Webmaster Tools and DataForSEO.",
-    sections: ["pagespeed", "bing", "dataforseo"],
+    sections: ["pagespeed", "bing", "dataforseo", "openpagerank"],
   },
   {
     id: "google",
