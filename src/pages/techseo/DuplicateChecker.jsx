@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Copy,
   Search,
@@ -20,6 +20,8 @@ import {
 } from "../../lib/techSeoTools.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { duplicateResultCache } from "../../lib/duplicateCache.js";
+import { compactDuplicateResult } from "../../lib/duplicateResult.js";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 
@@ -101,6 +103,7 @@ export default function DuplicateChecker() {
     project,
     projectUrl,
     emptyResult: EMPTY_DUPLICATE_RESULT,
+    cache: duplicateResultCache,
   });
   const [maxPages, setMaxPages] = useState(50);
   const [tab, setTab] = useState("summary");
@@ -110,6 +113,9 @@ export default function DuplicateChecker() {
   const [phase, setPhase] = useState("idle");
   const [progress, setProgress] = useState({ current: 0, total: 0, currentUrl: "" });
   const [error, setError] = useState("");
+  // The scan allowed to update this screen; a project switch retires it (its result is still saved for its project).
+  const scanIdRef = useRef(0);
+  const scanningRef = useRef(false);
 
   const isWorking = phase === "discovering" || phase === "crawling" || phase === "analyzing";
   const comparison = useMemo(() => comparisonFromSummary(summary), [summary]);
@@ -117,6 +123,8 @@ export default function DuplicateChecker() {
   const { pageRows, pagerProps } = useClientPagination(duplicatePages, duplicatePages);
 
   useEffect(() => {
+    scanIdRef.current += 1;
+    scanningRef.current = false;
     setSummary(EMPTY_DUPLICATE_SUMMARY);
     setDuplicatePages([]);
     setSkippedPages([]);
@@ -127,16 +135,28 @@ export default function DuplicateChecker() {
   }, [projectUrl]);
 
   useEffect(() => {
-    if (savedResult.status === "idle") return;
+    if (savedResult.status === "idle") {
+      if (scanningRef.current) return;
+      setSummary(EMPTY_DUPLICATE_SUMMARY);
+      setDuplicatePages([]);
+      setSkippedPages([]);
+      return;
+    }
     setSummary({ ...EMPTY_DUPLICATE_SUMMARY, ...(savedResult.summary || {}) });
     setDuplicatePages(Array.isArray(savedResult.duplicatePages) ? savedResult.duplicatePages : []);
     setSkippedPages(Array.isArray(savedResult.skippedPages) ? savedResult.skippedPages : []);
-    setTab("summary");
+    // A background refresh keeps the open tab, and must not end a running scan's progress display.
+    if (scanningRef.current) return;
     setPhase(savedResult.status === "completed" ? "done" : "idle");
     setError(savedResult.status === "failed" ? savedResult.error || "Could not scan duplicate content." : "");
   }, [savedResult]);
 
   async function runScan() {
+    const scanId = scanIdRef.current + 1;
+    scanIdRef.current = scanId;
+    scanningRef.current = true;
+    const onScreen = () => scanIdRef.current === scanId;
+    const showProgress = (next) => { if (onScreen()) setProgress(next); };
     setError("");
     setPhase("discovering");
     let pagesToScan = [];
@@ -144,21 +164,23 @@ export default function DuplicateChecker() {
     try {
       if (!hasProject) throw new Error("Select a website in the nav before running this audit.");
       const target = normalizeToolUrl(projectUrl);
-      pagesToScan = await discoverInternalPages(target, Number(maxPages) || 20, setProgress);
-      setPhase("crawling");
-      const crawlResult = await fetchDuplicatePages(pagesToScan, setProgress);
+      pagesToScan = await discoverInternalPages(target, Number(maxPages) || 20, showProgress);
+      if (onScreen()) setPhase("crawling");
+      const crawlResult = await fetchDuplicatePages(pagesToScan, showProgress);
       const { pages } = crawlResult;
       skipped = Array.isArray(crawlResult.skipped) ? crawlResult.skipped : [];
-      setSkippedPages(skipped);
+      if (onScreen()) setSkippedPages(skipped);
       if (pages.length < 2) {
         throw new Error("Need at least two crawlable pages to compare duplicate content.");
       }
-      setPhase("analyzing");
+      if (onScreen()) setPhase("analyzing");
       const analyzed = analyzeDuplicatePages(pages);
-      setSummary(analyzed.summary);
-      setDuplicatePages(analyzed.results);
-      setTab("summary");
-      await saveResult({
+      if (onScreen()) {
+        setSummary(analyzed.summary);
+        setDuplicatePages(analyzed.results);
+        setTab("summary");
+      }
+      await saveResult(compactDuplicateResult({
         status: "completed",
         summary: analyzed.summary,
         duplicatePages: analyzed.results,
@@ -167,8 +189,11 @@ export default function DuplicateChecker() {
         maxPages: Number(maxPages) || 20,
         error: "",
         scannedAt: new Date().toISOString(),
-      });
-      setPhase("done");
+      }));
+      if (onScreen()) {
+        scanningRef.current = false;
+        setPhase("done");
+      }
     } catch (err) {
       const message = err?.message || "Could not scan duplicate content.";
       try {
@@ -183,10 +208,14 @@ export default function DuplicateChecker() {
           scannedAt: new Date().toISOString(),
         });
       } catch (saveError) {
+        if (!onScreen()) return;
+        scanningRef.current = false;
         setError(saveError?.message || message);
         setPhase("idle");
         return;
       }
+      if (!onScreen()) return;
+      scanningRef.current = false;
       setError(message);
       setPhase("idle");
     }
@@ -226,7 +255,7 @@ export default function DuplicateChecker() {
               </p>
             </div>
           </div>
-          <button onClick={runScan} disabled={isWorking || !hasProject} className="ui-button ui-button-primary duplicate-scan-button">
+          <button onClick={runScan} disabled={isWorking || isPending || !hasProject} className="ui-button ui-button-primary duplicate-scan-button">
             <Search className={`h-4 w-4 ${isWorking ? "animate-pulse" : ""}`} /> {isWorking ? "Scanning..." : "Scan Site"}
           </button>
         </div>
@@ -256,6 +285,13 @@ export default function DuplicateChecker() {
           <div className="app-alert app-alert-error mt-3">{error || persistenceError}</div>
         )}
       </div>
+
+      {savedResult.status === "completed" && savedResult.scannedAt && (
+        <p className="mt-3 text-xs text-white/35">
+          Last analyzed {new Date(savedResult.scannedAt).toLocaleString()}
+          {savedResult.lastFailure ? ". A later retest failed, so these are the last successful results." : ""}
+        </p>
+      )}
 
       <div className="mt-5 flex items-center justify-between">
         <div className="flex items-center gap-1">

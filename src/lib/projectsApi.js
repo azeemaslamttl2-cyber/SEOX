@@ -48,6 +48,14 @@ export async function loadProjectDataKey(uid, { projectId, key }) {
   return payload.value ?? null;
 }
 export async function loadToolResult(uid, params) { return !uid ? null : (await projectApi('GET', null, { action: 'toolResult', ...params }, { preserveSession: true })).result || null; }
+/** Like loadToolResult, but returns { result, version, notModified } so an unchanged copy is not downloaded again. */
+export async function loadToolResultIfChanged(uid, params) {
+  if (!uid) return { result: null, version: '' };
+  const query = { action: 'toolResult', projectId: params.projectId, toolKey: params.toolKey };
+  if (params.knownVersion) query.knownVersion = params.knownVersion;
+  const payload = await projectApi('GET', null, query, { preserveSession: true });
+  return { result: payload.result || null, version: payload.version || '', notModified: Boolean(payload.notModified) };
+}
 /** Several tool results for one project in one request: { [toolKey]: { result, updatedAt } }. */
 export async function loadToolResults(uid, { projectId, keys }) {
   if (!uid || !projectId || !Array.isArray(keys) || !keys.length) return {};

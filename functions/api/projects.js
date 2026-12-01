@@ -14,6 +14,7 @@ import { autoGenerateSuggestions } from "../_lib/ai-suggestions/autorun.js";
 import { runProjectAuditChecks } from "../_lib/project-audit-autorun.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
 import { withRunTime } from "../_lib/tool-run-time.js";
+import { compactDuplicateResult, duplicateSignature } from "../../src/lib/duplicateResult.js";
 import {
   applyProjectDataWrites,
   dropUnchangedWrites,
@@ -417,7 +418,33 @@ async function persistToolResultToProjectData(userId, projectId, toolKey, result
   }
 }
 
-async function loadToolResult(userId, projectId, toolKey) {
+/** True when user_projects.project_data already holds this saved state of the duplicate result. */
+async function duplicateMirrorIsCurrent(userId, projectId, result) {
+  const signature = duplicateSignature(result);
+  if (!signature) return false;
+  const row = await queryOne(
+    `SELECT CONCAT_WS('|',
+              JSON_UNQUOTE(JSON_EXTRACT(project_data, '$.duplicate.syncedAt')),
+              JSON_UNQUOTE(JSON_EXTRACT(project_data, '$.duplicate.scannedAt')),
+              JSON_UNQUOTE(JSON_EXTRACT(project_data, '$.duplicate.lastFailure.at'))) AS signature
+     FROM user_projects WHERE user_id = ? AND project_id = ? LIMIT 1`,
+    [userId, projectId]
+  ).catch(() => null);
+  return row?.signature === signature;
+}
+
+export async function loadToolResult(userId, projectId, toolKey, { knownVersion = "" } = {}) {
+  // The browser already holds this saved copy: confirm it without reading or sending the JSON.
+  if (toolKey === "duplicate" && knownVersion) {
+    const current = await queryOne(
+      "SELECT UNIX_TIMESTAMP(updated_at) AS saved_epoch FROM tool_results WHERE user_id = ? AND project_id = ? AND tool_key = ? LIMIT 1",
+      [userId, projectId, toolKey]
+    );
+    if (current && String(current.saved_epoch) === knownVersion) {
+      return { result: null, notModified: true, version: knownVersion };
+    }
+  }
+
   // The speed endpoint writes directly to user_projects.project_data.speed.
   // Read that canonical value first so a prior tool_results row cannot mask a
   // newer API result after the page is refreshed.
@@ -451,13 +478,19 @@ async function loadToolResult(userId, projectId, toolKey) {
   if (stored) {
     // Sync result to project_data for consistency
     // This ensures project_data stays in sync even if it was cleared or out of sync
-    const parsedResult = parseObjectField(stored.result);
-    await persistToolResultToProjectData(userId, projectId, toolKey, parsedResult, stored.project_url);
+    let parsedResult = parseObjectField(stored.result);
+    // Rows saved before crawl source was dropped still carry it: never send or copy it again.
+    if (toolKey === "duplicate") parsedResult = compactDuplicateResult(parsedResult);
+    // Rewriting an unchanged multi-megabyte copy on every page visit is wasted work.
+    if (toolKey !== "duplicate" || !(await duplicateMirrorIsCurrent(userId, projectId, parsedResult))) {
+      await persistToolResultToProjectData(userId, projectId, toolKey, parsedResult, stored.project_url);
+    }
     
     return {
       result: withRunTime(parsedResult, stored.saved_epoch),
       projectUrl: stored.project_url || "",
       updatedAt: stored.updated_at || null,
+      version: String(stored.saved_epoch || ""),
     };
   }
 
@@ -711,6 +744,21 @@ export async function saveToolResult(userId, projectId, toolKey, data) {
     }
   }
 
+  if (toolKey === "duplicate") {
+    // A failed scan from a tab that had not loaded the saved result yet must not replace a completed one.
+    if (data.result?.status === "failed") {
+      const current = await queryOne(
+        "SELECT JSON_UNQUOTE(JSON_EXTRACT(result, '$.status')) AS status FROM tool_results WHERE user_id = ? AND project_id = ? AND tool_key = ? LIMIT 1",
+        [userId, projectId, toolKey]
+      );
+      if (current?.status === "completed") {
+        return { success: true, ignored: true, projectId, toolKey, updatedAt: data.updated_at };
+      }
+    }
+    // Tabs still running an older build send the crawled HTML along.
+    data = { ...data, result: compactDuplicateResult(data.result) };
+  }
+
   // Caps crawl rows (crawlState/auditor) and enforces the per-value size limit
   // before anything is written.
   const prepared = await prepareKeyWrite(projectDataDb, {
@@ -887,8 +935,10 @@ export async function onRequest({ request, env }) {
       if (url.searchParams.get("action") === "toolResult") {
         const projectId = normalizeDocumentId(url.searchParams.get("projectId"), "Project id");
         const toolKey = normalizeToolKey(url.searchParams.get("toolKey"));
-        const result = await loadToolResult(userId, projectId, toolKey);
+        const result = await loadToolResult(userId, projectId, toolKey, { knownVersion: url.searchParams.get("knownVersion") || "" });
         return jsonResponse({
+          notModified: result?.notModified || undefined,
+          version: result?.version || "",
           result: result?.result || null,
           updatedAt: result?.updatedAt || null,
           projectUrl: result?.projectUrl || "",

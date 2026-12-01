@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   loadToolResult,
+  loadToolResultIfChanged,
   saveToolResult,
 } from "../lib/projectsApi.js";
+import { reconcileSaved } from "../lib/duplicateCache.js";
+import { fetchIfNeeded } from "../lib/projectDataStore.js";
 import { syncModuleResultToDashboardCache } from "../lib/projectToolChecks.js";
 import { isFailedToolResult } from "../lib/toolResultGuards.js";
 
@@ -96,7 +99,11 @@ function writeLocalResult(toolKey, projectId, projectUrl, result) {
   }
 }
 
-export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult }) {
+/**
+ * `cache` (optional, { read, write, remove }) switches a tool to stale-while-revalidate: the cached copy is shown at
+ * once and checked against the database on every visit. Without it, the session copy is trusted for RESULT_STALE_MS.
+ */
+export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult, cache = null }) {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.uid || "";
   const projectId = projectIdFor(project, projectUrl);
@@ -135,6 +142,55 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
     const loadId = loadIdRef.current + 1;
     loadIdRef.current = loadId;
     setPersistenceError("");
+
+    if (cache) {
+      const entry = cache.read(userId, projectId, projectUrl);
+      const initial = entry
+        ? { ...emptyResultRef.current, ...entry.result }
+        : defaultResult(emptyResultRef.current, projectUrl);
+      setResultState(initial);
+      setSavedStatus(entry ? "saved" : "idle");
+      setIsLoadingSaved(false);
+      if (!userId || !projectId) return;
+      // A loading notice only when there is nothing to show yet.
+      if (!entry) {
+        setIsLoadingSaved(true);
+        setSavedStatus("loading");
+      }
+
+      const knownVersion = entry?.version || "";
+      const request = () => loadToolResultIfChanged(userId, { projectId, toolKey, knownVersion });
+      // Concurrent mounts share one request; one retry covers a transient hiccup.
+      fetchIfNeeded(projectId, `toolRequest:${toolKey}:${userId}:${knownVersion}`, () => request().catch(request))
+        .then((response) => {
+          if (loadIdRef.current !== loadId) return;
+          setIsLoadingSaved(false);
+          const shown = resultRef.current;
+          const action = reconcileSaved({ shown, startSyncedAt: initial.syncedAt, response });
+          if (action === "remove") {
+            cache.remove(userId, projectId);
+            setResultState(defaultResult(emptyResultRef.current, projectUrl));
+            setSavedStatus("empty");
+            return;
+          }
+          setSavedStatus("saved");
+          if (action === "keep") {
+            cache.write(userId, projectId, projectUrl, shown, response.version || knownVersion);
+          } else if (action === "replace") {
+            const next = { ...emptyResultRef.current, ...response.result };
+            setResultState(next);
+            cache.write(userId, projectId, projectUrl, next, response.version);
+          }
+        })
+        .catch((error) => {
+          if (loadIdRef.current !== loadId) return;
+          setIsLoadingSaved(false);
+          setSavedStatus(entry ? "saved" : "error");
+          const message = error?.message || "Could not load saved tool result.";
+          setPersistenceError(entry ? `Showing the last saved results. Could not refresh them: ${message}` : message);
+        });
+      return;
+    }
 
     const cached = readLocalResult(toolKey, projectId, projectUrl);
     setResultState(
@@ -182,7 +238,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
         setSavedStatus(cached?.result ? "saved" : "error");
         setPersistenceError(error?.message || "Could not load saved tool result.");
       });
-  }, [projectId, projectUrl, toolKey, userId]);
+  }, [cache, projectId, projectUrl, toolKey, userId]);
 
   // Re-reads the stored result, for pages whose result can change on the server (scheduled runs).
   const reload = useCallback(async () => {
@@ -227,7 +283,8 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
         setSavedStatus("saved");
         setPersistenceError("");
       }
-      writeLocalResult(toolKey, projectId, projectUrl, storableResult);
+      if (cache) cache.write(userId, projectId, projectUrl, storableResult);
+      else writeLocalResult(toolKey, projectId, projectUrl, storableResult);
 
       if (!userId || !projectId) return storableResult;
 
@@ -248,6 +305,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
         // Drop the session copy so a failed save is not mistaken for saved data
         // after the tab's cache is trusted on the next visit.
         try { sessionStorage.removeItem(storageKey(toolKey, projectId)); } catch { /* ignore */ }
+        cache?.remove(userId, projectId);
         // The local session copy is already updated, so a database outage
         // should not interrupt the tool workflow or create an unhandled
         // rejection from fire-and-forget persistence calls.
@@ -256,7 +314,7 @@ export function useTechSeoToolResult({ toolKey, project, projectUrl, emptyResult
 
       return storableResult;
     },
-    [project, projectId, projectUrl, toolKey, userId]
+    [cache, project, projectId, projectUrl, toolKey, userId]
   );
 
   // A saved copy is on its way: auth still resolving, the database read in

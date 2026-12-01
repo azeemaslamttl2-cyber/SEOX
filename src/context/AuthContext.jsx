@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { normalizeTier } from "../lib/tiers.js";
 import { getPersistedAuthUser } from "../lib/authSession.js";
 import { clearAll as clearProjectDataStore } from "../lib/projectDataStore.js";
+import { purgeDuplicateCache } from "../lib/duplicateCache.js";
 import { getMyAccess } from "../lib/aclApi.js";
 
 const AuthContext = createContext({
@@ -44,6 +45,7 @@ export function AuthProvider({ children }) {
     // per-user and must not survive either, so drop it before the new identity
     // is published.
     clearProjectDataStore();
+    purgeDuplicateCache(persistedUser?.uid || persistedUser?.id || "");
     setUser(null);
     if (persistedUser) {
       if (!persistedUser.uid && persistedUser.id) persistedUser.uid = persistedUser.id;
