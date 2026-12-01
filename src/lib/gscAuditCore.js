@@ -12,6 +12,12 @@ function formatNumber(value) {
   return num.toLocaleString();
 }
 
+// Average CTR (a percentage) and average position are shown to 4 decimals.
+// Saved results may hold raw numbers or already formatted strings ("0.89%").
+const fourDecimals = (value) => (Number.parseFloat(value) || 0).toFixed(4);
+export const formatCtr = (value) => `${fourDecimals(value)}%`;
+export const formatPosition = (value) => fourDecimals(value);
+
 export function getDateWindow(days) {
   const end = new Date();
   const start = new Date();
@@ -177,8 +183,8 @@ export function buildGscResult({ selectedSite, rangeDays, dailyRows, queryRows, 
     metrics: {
       clicks: formatNumber(totals.clicks),
       impressions: formatNumber(totals.impressions),
-      ctr: `${ctr.toFixed(2)}%`,
-      position: position.toFixed(2),
+      ctr: formatCtr(ctr),
+      position: formatPosition(position),
     },
     chartData,
     topQueries: queryRows.slice(0, 10).map((row) => ({ query: row.keys?.[0] || "", clicks: row.clicks || 0, impressions: row.impressions || 0 })),

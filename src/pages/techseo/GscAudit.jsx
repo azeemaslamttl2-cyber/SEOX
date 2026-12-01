@@ -19,7 +19,7 @@ import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { restoreGscSession } from "../../lib/gscSession.js";
 import { csvEscape, downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
-import { findMatchingSiteForProject, runGscAudit } from "../../lib/gscAuditCore.js";
+import { findMatchingSiteForProject, formatCtr, formatPosition, runGscAudit } from "../../lib/gscAuditCore.js";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 
@@ -274,8 +274,8 @@ export default function GscAudit() {
       ["Date range", d.dateLabel],
       ["Clicks", d.metrics.clicks],
       ["Impressions", d.metrics.impressions],
-      ["CTR", d.metrics.ctr],
-      ["Position", d.metrics.position],
+      ["CTR", formatCtr(d.metrics.ctr)],
+      ["Position", formatPosition(d.metrics.position)],
       [],
       ["Top Queries"],
       ["Query", "Clicks", "Impressions"],
@@ -343,8 +343,8 @@ export default function GscAudit() {
       <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricCard value={d.metrics.clicks} label="Total Clicks" color="metric-clicks" />
         <MetricCard value={d.metrics.impressions} label="Total Impressions" color="metric-impressions" />
-        <MetricCard value={d.metrics.ctr} label="Average CTR" color="metric-ctr" />
-        <MetricCard value={d.metrics.position} label="Average Position" color="metric-position" />
+        <MetricCard value={formatCtr(d.metrics.ctr)} label="Average CTR" color="metric-ctr" />
+        <MetricCard value={formatPosition(d.metrics.position)} label="Average Position" color="metric-position" />
       </div>
 
       <div className="mt-6 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5">
