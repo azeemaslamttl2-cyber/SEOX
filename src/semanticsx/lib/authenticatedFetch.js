@@ -1,20 +1,17 @@
-import { auth } from '../../lib/firebase.js';
+import { getSessionToken } from '../../lib/authSession.js';
 
+/** fetch() with the signed-in session token. The token is only ever sent to this application's own server. */
 export async function authenticatedFetch(input, init = {}) {
-    const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error('Please sign in to continue.');
+    const token = getSessionToken();
+    if (!token) throw new Error('Please sign in to continue.');
     const headers = new Headers(init.headers || {});
     if (init.body && !headers.has('Content-Type') && !(init.body instanceof FormData)) {
         headers.set('Content-Type', 'application/json');
     }
 
-    headers.set('Authorization', `Bearer ${await currentUser.getIdToken()}`);
-    let response = await fetch(input, { ...init, headers });
-    if (response.status === 401) {
-        headers.set('Authorization', `Bearer ${await currentUser.getIdToken(true)}`);
-        response = await fetch(input, { ...init, headers });
-    }
-    return response;
+    const origin = window.location.origin;
+    if (new URL(String(input), origin).origin === origin) headers.set('Authorization', `Bearer ${token}`);
+    return fetch(input, { ...init, headers });
 }
 
 export async function authenticatedJson(input, init = {}) {

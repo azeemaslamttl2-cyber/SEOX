@@ -3,8 +3,7 @@ import {
     Search, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Hash, Brain, Type, Network, Zap, Tag, Lightbulb, ClipboardList
 } from 'lucide-react';
-import { authenticatedJson } from '../lib/authenticatedFetch';
-import { parseSemanticKeywordResponse } from '../lib/semanticKeywordResult';
+import { runSemanticSections } from '../../lib/semanticGeneratorService.js';
 
 const SemanticKeywordAnalyzer = () => {
     const [keyword, setKeyword] = useState('');
@@ -99,8 +98,9 @@ const SemanticKeywordAnalyzer = () => {
         }
     };
 
-    // Generate all sections via AI
+    // Generate all sections through the application's AI route (the provider chosen in Settings).
     const generateAll = async () => {
+        if (isGenerating) return;
         if (!keyword.trim()) {
             setError('Please enter a keyword');
             return;
@@ -110,46 +110,16 @@ const SemanticKeywordAnalyzer = () => {
         setError('');
         setResults(null);
 
-        const allResults = {};
-
         try {
-            // Step 1: Entities
-            setCurrentStep('Generating Entities...');
-            const entitiesRes = await callAI('entities', 'entities.generate', { keyword });
-            allResults.entities = entitiesRes;
-
-            // Step 2: N-Grams
-            setCurrentStep('Generating N-Grams...');
-            const ngramsRes = await callAI('ngrams', 'ngrams.generate', { keyword });
-            allResults.ngrams = ngramsRes;
-
-            // Step 3: NLP Keywords
-            setCurrentStep('Generating NLP Keywords...');
-            const nlpRes = await callAI('nlp', 'nlp.generate', { keyword });
-            allResults.nlp = nlpRes;
-
-            // Step 4: Grammar
-            setCurrentStep('Generating Grammar...');
-            const grammarRes = await callAI('grammar', 'grammar.generate', { term: keyword });
-            allResults.grammar = grammarRes;
-
-            // Step 5: Unique N-Grams
-            setCurrentStep('Generating Unique N-Grams...');
-            const uniqueRes = await callAI('uniqueNgrams', 'unique-ngrams.generate', { term: keyword });
-            allResults.uniqueNgrams = uniqueRes;
-
-            // Step 6: Skip-Gram Words
-            setCurrentStep('Generating Skip-Gram Words...');
-            const skipgramRes = await callAI('skipGrams', 'skipgrams.generate', { term: keyword });
-            allResults.skipGrams = skipgramRes;
-
-            setResults(allResults);
-
-            // Expand all sections by default
-            const expanded = {};
-            Object.keys(SECTIONS).forEach(key => { expanded[key] = true; });
-            setExpandedSections(expanded);
-
+            const run = await runSemanticSections(keyword, {
+                onStep: (key) => setCurrentStep(`Generating ${SECTIONS[key].label}...`),
+            });
+            if (run.error) setError(run.error);
+            if (Object.keys(run.results).length) {
+                setResults(run.results);
+                // Expand all sections by default
+                setExpandedSections(Object.fromEntries(Object.keys(run.results).map((key) => [key, true])));
+            }
         } catch (err) {
             console.error('Semantic keyword generation failed:', err?.name || 'UnknownError');
             setError(err?.message || 'The analysis could not be generated. Please try again.');
@@ -157,19 +127,6 @@ const SemanticKeywordAnalyzer = () => {
             setIsGenerating(false);
             setCurrentStep('');
         }
-    };
-
-    // Call the allowlisted server operation and accept only bounded, expected data.
-    const callAI = async (sectionKey, operation, inputs) => {
-        const data = await authenticatedJson('/api/ai-tools', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation,
-                inputs
-            })
-        });
-        return parseSemanticKeywordResponse(sectionKey, data.text);
     };
 
     // Toggle section expansion

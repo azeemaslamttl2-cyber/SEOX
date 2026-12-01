@@ -179,3 +179,28 @@ export async function generateSemanticKeywordAnalysis({ keyword, sections, apiKe
     errors,
   };
 }
+
+const SECTION_NAMES = { entities: "Entities", ngrams: "N-Grams", nlp: "NLP keywords", grammar: "Grammar", uniqueNgrams: "Unique N-Grams", skipGrams: "Skip-Gram words" };
+// A problem with the AI account fails every section the same way: stop instead of repeating it six times.
+const ACCOUNT_PROBLEM = /credit|balance|quota|billing|api key|not configured|unauthor|authentication/i;
+
+/** The page's run: one section at a time (so progress can be shown). Returns { results, error }. */
+export async function runSemanticSections(keyword, { generate = generateSemanticKeywordAnalysis, onStep = () => {} } = {}) {
+  const results = {};
+  const failed = [];
+  let reason = "";
+  for (const section of SEMANTIC_SECTIONS) {
+    onStep(section);
+    const out = await generate({ keyword, sections: [section] });
+    if (out.results[section]) {
+      results[section] = out.results[section];
+      continue;
+    }
+    failed.push(SECTION_NAMES[section]);
+    reason = out.errors[section] || reason;
+    if (ACCOUNT_PROBLEM.test(reason)) break;
+  }
+  if (!failed.length) return { results, error: "" };
+  const error = Object.keys(results).length ? `Could not generate: ${failed.join(", ")}. ${reason}` : reason;
+  return { results, error };
+}
