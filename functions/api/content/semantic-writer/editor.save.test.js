@@ -52,3 +52,23 @@ test('when the profile cannot be read nothing is written', async () => {
   }
   assert.equal(store.merges, 0);
 });
+
+test('the article list written back is read again just before writing, not before the slow work', async () => {
+  const { store, deps } = harness();
+  let reads = 0;
+  deps.getProfile = async () => {
+    const snapshot = structuredClone(store.doc);
+    // another article is created while this request is still working
+    if (reads++ === 0) store.doc.contentWriterArticles.push({ id: 'article_c', title: 'C' });
+    return snapshot;
+  };
+  const response = await onRequest({ request: post({ article: 'article_a', action: 'save', content: '<p>new</p>' }), env: {} }, deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(store.doc.contentWriterArticles.map((a) => a.id).sort(), ['article_a', 'article_b', 'article_c']);
+});
+
+test('generate that saves nothing is not blocked by an unreadable profile', async () => {
+  const { deps } = harness({ getProfile: async () => { throw new Error('db down'); } });
+  const response = await onRequest({ request: post({ article: 'article_a', action: 'generate', save: false }), env: {} }, deps);
+  assert.equal(response.status, 400, 'reaches the normal "keyword required" check');
+});

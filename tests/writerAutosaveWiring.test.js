@@ -29,3 +29,12 @@ test("article state goes through the per-article queue only", () => {
   assert.equal((source.match(/updateContentWriterProfile\(\{ \[`contentWriterStates_/g) || []).length, 2, "only the queue's save and the delete");
   assert.match(between("const deleteArticle", "const resetAllState"), /\.cancel\(articleId\)/);
 });
+
+test("New Article from the URL does not first re-save the previous article's session copy", () => {
+  assert.match(source, /const hydratingRef = useRef\(Boolean\(searchParams\.get\('article'\)\) \|\| searchParams\.get\('action'\) === 'new'\)/);
+  assert.match(between("if (actionParam === 'new') {", "} else if (articleParam)"), /hydratingRef\.current = false/);
+});
+
+test("an article that cannot be opened because its save failed says so", () => {
+  assert.match(between("const loadArticle = async", "const collectArticleState"), /window\.alert\(/);
+});

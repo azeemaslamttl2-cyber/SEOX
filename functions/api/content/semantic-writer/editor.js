@@ -891,12 +891,21 @@ export async function onRequest({ request, env }, deps = {}) {
     } catch (dbError) {
       console.warn('Could not load project_data from MySQL:', dbError?.message);
       // Writing from an unread profile would replace the article list. Stop before any save or paid AI call.
-      const writes = ['save', 'generate', 'optimize'].includes(action)
+      const writes = action === 'save'
+        || (['generate', 'optimize'].includes(action) && body?.save !== false)
         || (['discover_competitors', 'find_competitors'].includes(action) && body?.save);
       if (writes) fail('Saved articles could not be read, so nothing was changed. Try again.', 503);
     }
 
     const stateKey = `contentWriterStates_${articleId}`;
+    // The list is read again right before writing: this request may have spent a long time on an AI call.
+    const listWith = async (meta) => {
+      const fresh = (await getProfile(env, userId)) || {};
+      const list = Array.isArray(fresh.contentWriterArticles) ? [...fresh.contentWriterArticles] : [];
+      const at = list.findIndex((a) => a.id === articleId);
+      if (at >= 0) list[at] = meta; else list.unshift(meta);
+      return list;
+    };
     let articleState = profileData[stateKey] || null;
     let savedArticles = Array.isArray(profileData.contentWriterArticles) ? [...profileData.contentWriterArticles] : [];
     let articleMeta = savedArticles.find(a => a.id === articleId) || null;
@@ -1004,20 +1013,11 @@ export async function onRequest({ request, env }, deps = {}) {
         currentStep: mergedState.currentStep || 1,
       };
 
-      const existingMetaIndex = savedArticles.findIndex(a => a.id === articleId);
-      if (existingMetaIndex >= 0) {
-        savedArticles[existingMetaIndex] = updatedMeta;
-      } else {
-        savedArticles.unshift(updatedMeta);
-      }
-
-      const patchPayload = {
-        [stateKey]: mergedState,
-        contentWriterArticles: savedArticles,
-      };
-
       try {
-        await merge(env, String(userId), patchPayload);
+        await merge(env, String(userId), {
+          [stateKey]: mergedState,
+          contentWriterArticles: await listWith(updatedMeta),
+        });
       } catch (saveError) {
         fail(`Failed to persist article save to database: ${saveError?.message}`, 500);
       }
@@ -1122,17 +1122,10 @@ export async function onRequest({ request, env }, deps = {}) {
           currentStep: 13,
         };
 
-        const existingMetaIndex = savedArticles.findIndex(a => a.id === articleId);
-        if (existingMetaIndex >= 0) {
-          savedArticles[existingMetaIndex] = updatedMeta;
-        } else {
-          savedArticles.unshift(updatedMeta);
-        }
-
         try {
           await merge(env, String(userId), {
             [stateKey]: updatedState,
-            contentWriterArticles: savedArticles,
+            contentWriterArticles: await listWith(updatedMeta),
           });
         } catch (saveError) {
           console.warn('Could not persist generated content:', saveError?.message);

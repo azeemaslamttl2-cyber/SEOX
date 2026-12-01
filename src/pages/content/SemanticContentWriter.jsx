@@ -171,8 +171,8 @@ const ContentWriter = () => {
     // Stored fields the editor does not manage (the AI Content Studio link), carried through every save.
     const extrasRef = useRef(null);
     if (extrasRef.current === null) extrasRef.current = loadFromStorage('extraFields', {});
-    // With ?article= in the URL nothing is saved until that article has loaded: the screen still shows the session copy.
-    const hydratingRef = useRef(Boolean(searchParams.get('article')) && searchParams.get('action') !== 'new');
+    // With ?article= or ?action=new nothing is saved until the URL has been handled: the screen still shows the session copy.
+    const hydratingRef = useRef(Boolean(searchParams.get('article')) || searchParams.get('action') === 'new');
     const justLoadedRef = useRef(null);
     const currentArticleIdRef = useRef(null);
     const skipStudioPullRef = useRef(false);
@@ -571,7 +571,12 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         try {
             // Send waiting changes first, so what is read back is current.
             if (currentArticleId && currentArticleId !== articleId) saveArticleState(currentArticleId, { now: true });
-            await saveQueue.flush(articleId);
+            try {
+                await saveQueue.flush(articleId);
+            } catch (e) {
+                window.alert(`This article has changes that could not be saved, so it was not reloaded. ${e?.message || ''} Try again.`);
+                return;
+            }
             let state = null;
 
             // Try the local API first if logged in.
@@ -5832,6 +5837,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             setMasterPrompt('');
             setHeadingWordCounts({});
             setShowWordCount(false);
+            hydratingRef.current = false;
         } else if (articleParam) {
             loadArticle(articleParam);
         }
