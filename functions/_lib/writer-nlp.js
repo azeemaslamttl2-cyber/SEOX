@@ -301,7 +301,18 @@ export async function getWriterResults(db, { userId, projectId, articleId, histo
  * Starts (or reuses) an extraction. Returns immediately; the heavy work continues in the background and the caller polls
  * getWriterResults(). Same keyword + same page contents as the latest finished/running run returns that run unless force.
  */
-export async function startWriterExtraction(db, { userId, projectId, articleId, keyword, sources, force = false, env = process.env, deps = {} }) {
+// One start at a time per article: two requests arriving together must not create two jobs for the same content.
+const starting = new Map();
+
+export function startWriterExtraction(db, args) {
+  const lock = JSON.stringify([args.userId, args.projectId, args.articleId]);
+  const next = (starting.get(lock) || Promise.resolve()).catch(() => {}).then(() => startOne(db, args));
+  starting.set(lock, next);
+  next.finally(() => { if (starting.get(lock) === next) starting.delete(lock); }).catch(() => {});
+  return next;
+}
+
+async function startOne(db, { userId, projectId, articleId, keyword, sources, force = false, env = process.env, deps = {} }) {
   await store.ready(db);
   const list = normaliseSources(sources);
   const kw = clean(keyword, 255);

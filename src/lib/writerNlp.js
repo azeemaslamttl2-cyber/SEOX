@@ -62,9 +62,33 @@ export function splitCompetitorSources({ competitorContent = '', manualCompetito
   return sources;
 }
 
+// Small non-cryptographic hash (FNV-1a): enough to notice that a page's text changed.
+const textHash = (text) => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+};
+
 /** Cheap, stable summary of what an extraction was run on; a different value means the results are out of date. */
 export function fingerprint(keyword, sources) {
-  return `${String(keyword || '').trim().toLowerCase()}|${sources.map((s) => `${s.url}:${s.text.length}`).join(',')}`;
+  return `${String(keyword || '').trim().toLowerCase()}|${sources.map((s) => `${s.url}:${s.text.length}:${textHash(s.text)}`).join(',')}`;
+}
+
+/** Whether moving to the Entities step should start an analysis. */
+export function needsExtraction({ blocked = null, status = 'idle', runFingerprint = null, currentFingerprint = null, hasEntities = false } = {}) {
+  if (blocked || status === 'processing') return false;
+  const current = (status === 'completed' || status === 'partial') && runFingerprint === currentFingerprint;
+  return !(current && hasEntities);
+}
+
+/**
+ * Whether a stored run should fill the article's lists when the article is opened: it finished after the writer left.
+ * keywordData.nlpVersion is the run already applied (0 = one was started). Articles from before that field keep their lists.
+ */
+export function shouldApplyStored(state, keywordData = {}) {
+  if (!state?.results || !state.version) return false;
+  if (keywordData.nlpVersion === undefined) return !keywordData.competitorEntities?.length;
+  return state.version > keywordData.nlpVersion;
 }
 
 async function call(path, options = {}) {

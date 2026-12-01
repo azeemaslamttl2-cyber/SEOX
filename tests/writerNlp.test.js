@@ -346,3 +346,13 @@ test('diagnostics: ok only when a real sample extraction returns entities, n-gra
   assert.equal(off.status, 'down');
   assert.match(off.problems[0], /switched off/);
 });
+
+test('two requests arriving together start one job', async () => {
+  const db = memoryDb();
+  const calls = [];
+  const deps = { awaitJob: true, nlp: nlpFor(calls), autosuggest: async () => [] };
+  const [a, b] = await Promise.all([startWriterExtraction(db, { ...base, deps }), startWriterExtraction(db, { ...base, deps })]);
+  assert.equal(db.t.sessions.length, 1);
+  assert.equal(calls.length, 2);
+  assert.equal([a, b].filter((r) => r.reused).length, 1);
+});

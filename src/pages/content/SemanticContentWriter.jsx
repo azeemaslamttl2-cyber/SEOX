@@ -13,7 +13,7 @@ import KdPanel from '../../components/content/KdPanel.jsx';
 import QuestionKeywordsPanel from '../../components/content/QuestionKeywordsPanel.jsx';
 import { defaultCountry } from '../../lib/writerKd.js';
 import {
-    applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
+    applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, needsExtraction, shouldApplyStored, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
 } from '../../lib/writerNlp.js';
 import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
 import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
@@ -805,6 +805,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
 
         sessionStorage.removeItem(STORAGE_KEY);
         extrasRef.current = {};
+        nlpRunRef.current = null;
+        setNlp({ status: 'idle', results: null, progress: null, error: null, version: null, completedAt: null, fingerprint: null });
         setCurrentStep(1);
         setMainKeyword('');
         setCompetitors(['']);
@@ -890,6 +892,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
             return;
         }
+        if (currentStep === 3) autoExtractEntities();
         goToStep(currentStep + 1);
     };
 
@@ -2785,10 +2788,25 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     });
     const fingerprintKey = (articleId) => `nlpFingerprint:${articleId}`;
 
+    // Lists the other steps and the Mega Prompt read, filled from a finished run.
+    const applyNlpResults = (results, version) => {
+        setKeywordData((prev) => ({ ...prev, ...keywordDataFromResults(results), nlpVersion: version || prev.nlpVersion }));
+        setAiFallback({});
+    };
+
     // Reopening an article shows its last stored extraction (and resumes one that was still running).
     useEffect(() => {
+        // A run started on this article (its id may just have been created) keeps its own state.
+        if (nlpRunRef.current?.articleId !== currentArticleId) {
+            setNlp({ status: 'idle', results: null, progress: null, error: null, version: null, completedAt: null, fingerprint: null });
+        }
         if (!nlpProjectId || !currentArticleId) return undefined;
         let cancelled = false;
+        const fill = (state) => {
+            setKeywordData((prev) => (shouldApplyStored(state, prev)
+                ? { ...prev, ...keywordDataFromResults(state.results), nlpVersion: state.version }
+                : prev));
+        };
         (async () => {
             try {
                 let state = await fetchNlpResults({ projectId: nlpProjectId, articleId: currentArticleId });
@@ -2800,45 +2818,63 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                     state = await waitForNlp({ projectId: nlpProjectId, articleId: currentArticleId, onUpdate: (s) => !cancelled && applyNlpState(s, fp) });
                     if (!cancelled) applyNlpState(state, fp);
                 }
+                if (!cancelled) fill(state);
             } catch { /* no stored extraction yet, or offline: the step simply shows "Not started" */ }
         })();
         return () => { cancelled = true; };
     }, [nlpProjectId, currentArticleId]);
 
+    // Used by the Run NLP Analysis button and by Next Step: one pipeline, one request at a time per content.
     const runNlp = (force = false) => {
-        if (nlpRunRef.current) return nlpRunRef.current;
-        const run = (async () => {
-            const keyword = (mainKeyword || '').trim();
-            const fail = (message) => { setNlp((p) => ({ ...p, status: 'failed', error: message })); return null; };
-            if (!nlpProjectId) return fail('Select a project first: the NLP research is stored per project.');
-            if (!keyword) return fail('Enter the main keyword first.');
-            if (!nlpSources.length) return fail('There is no competitor content to analyse yet. Extract or paste competitor content first.');
-            const articleId = currentArticleId || `article_${Date.now()}`;
-            if (!currentArticleId) setCurrentArticleId(articleId);
-            const fp = nlpFingerprint(keyword, nlpSources);
+        const keyword = (mainKeyword || '').trim();
+        const fail = (message) => { setNlp((p) => ({ ...p, status: 'failed', error: message })); return Promise.resolve(null); };
+        if (!nlpProjectId) return fail('Select a project first: the NLP research is stored per project.');
+        if (!keyword) return fail('Enter the main keyword first.');
+        if (!nlpSources.length) return fail('There is no competitor content to analyse yet. Extract or paste competitor content first.');
+        const articleId = currentArticleId || `article_${Date.now()}`;
+        const projectId = nlpProjectId;
+        const fp = nlpFingerprint(keyword, nlpSources);
+        const key = `${projectId}:${articleId}:${fp}`;
+        if (nlpRunRef.current?.key === key) return nlpRunRef.current.promise;
+        if (!currentArticleId) setCurrentArticleId(articleId);
+        // The writer may open another article while this runs: its screen and lists must not receive these results.
+        // A newer run, or Start Fresh, also makes this one's results unwanted.
+        const isCurrent = () => currentArticleIdRef.current === articleId && nlpRunRef.current === entry;
+        const entry = { key, articleId };
+        nlpRunRef.current = entry;
+        setNlp((p) => ({ ...p, status: 'processing', error: null, progress: { done: 0, total: nlpSources.length } }));
+        setKeywordData((prev) => ({ ...prev, nlpVersion: prev.nlpVersion ?? 0 }));
+        entry.promise = (async () => {
             try {
-                setNlp((p) => ({ ...p, status: 'processing', error: null, progress: { done: 0, total: nlpSources.length } }));
-                await startNlpExtraction({ projectId: nlpProjectId, articleId, keyword, sources: nlpSources, force });
+                await startNlpExtraction({ projectId, articleId, keyword, sources: nlpSources, force });
                 try { localStorage.setItem(fingerprintKey(articleId), fp); } catch { /* storage unavailable */ }
-                const final = await waitForNlp({ projectId: nlpProjectId, articleId, onUpdate: (s) => setNlp((p) => ({ ...p, status: s.status, progress: s.progress || p.progress })) });
+                const final = await waitForNlp({ projectId, articleId, onUpdate: (s) => isCurrent() && setNlp((p) => ({ ...p, status: s.status, progress: s.progress || p.progress })) });
+                if (!isCurrent()) return null; // stored on the server; applied when that article is opened again
                 applyNlpState(final, fp);
-                if (final.results) {
-                    const lists = keywordDataFromResults(final.results);
-                    setKeywordData((prev) => ({ ...prev, ...lists }));
-                    setAiFallback({});
-                }
+                if (final.results) applyNlpResults(final.results, final.version);
                 return final.results || null;
             } catch (error) {
-                return fail(error?.message || 'The NLP analysis failed.');
+                if (isCurrent()) setNlp((p) => ({ ...p, status: 'failed', error: error?.message || 'The NLP analysis failed.' }));
+                return null;
+            } finally {
+                if (nlpRunRef.current === entry) nlpRunRef.current = null;
             }
         })();
-        nlpRunRef.current = run;
-        run.finally(() => { nlpRunRef.current = null; });
-        return run;
+        return entry.promise;
     };
 
     const nlpBlockedReason = !nlpProjectId ? 'Select a project first.' : !mainKeyword?.trim() ? 'Enter the main keyword first.'
         : !nlpSources.length ? 'Extract or paste competitor content first (Competitor Content step).' : null;
+
+    // Next Step from Competitor Content: analyse unless the stored result already matches this content.
+    const autoExtractEntities = () => {
+        if (!needsExtraction({
+            blocked: nlpBlockedReason, status: nlp.status, runFingerprint: nlp.fingerprint,
+            currentFingerprint: nlpCurrentFingerprint, hasEntities: Boolean(keywordData.competitorEntities?.length),
+        })) return;
+        if (currentArticleId) saveArticleState(currentArticleId, { now: true }); // the content being analysed is saved first
+        runNlp(false);
+    };
 
     const renderNlpPanel = (kind) => (
         <NlpResearchPanel
@@ -3179,6 +3215,17 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         Generate AI Entities
                     </button>
                 </div>
+
+                {nlp.status === 'processing' && (
+                    <div className="app-alert app-alert-info" role="status">
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>
+                            Extracting competitor entities...
+                            {nlp.progress?.total ? ` ${nlp.progress.done} of ${nlp.progress.total} pages analysed.` : ''}
+                            {' '}Next Step becomes available when they arrive.
+                        </span>
+                    </div>
+                )}
 
                 {renderNlpPanel('entities')}
 
