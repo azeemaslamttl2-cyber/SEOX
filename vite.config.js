@@ -38,6 +38,7 @@ import { onRequest as studioCompetitorsOnRequest } from "./functions/api/studio/
 import { onRequest as studioSemanticOnRequest } from "./functions/api/studio/semantic.js";
 import { onRequest as seoResearchOnRequest } from "./functions/api/seo/research.js";
 import { onRequest as writerNlpOnRequest } from "./functions/api/content/writer-nlp.js";
+import { onRequest as writerKdOnRequest } from "./functions/api/content/writer-kd.js";
 import { onRequest as entityExtractionsOnRequest } from "./functions/api/schema/entity-extractions.js";
 import { onRequest as contentWriterMergeOnRequest } from "./functions/api/content-writer-merge.js";
 import { onRequest as studioPromptsOnRequest } from "./functions/api/studio/prompts.js";
@@ -530,6 +531,7 @@ const STUDIO_ROUTES = {
   "/api/studio/semantic": studioSemanticOnRequest,
   "/api/seo/research": seoResearchOnRequest,
   "/api/content/writer-nlp": writerNlpOnRequest,
+  "/api/content/writer-kd": writerKdOnRequest,
   "/api/schema/entity-extractions": entityExtractionsOnRequest,
   "/api/content-writer-merge": contentWriterMergeOnRequest,
   "/api/studio/prompts": studioPromptsOnRequest,
