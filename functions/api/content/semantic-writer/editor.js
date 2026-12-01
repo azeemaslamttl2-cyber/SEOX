@@ -1,5 +1,5 @@
 import { configureMysqlConnection, queryOne, update } from '../../../_lib/mysql.js';
-import { getMySqlDocument, patchMySqlDocument } from '../../../_lib/mysql-repository.js';
+import { getMySqlDocument, mergeMySqlProfile } from '../../../_lib/mysql-repository.js';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../../_lib/http.js';
 import { requireUser } from '../../../_lib/auth-token.js';
 import { AiProviderError, callAi } from '../../../_lib/ai-client.js';
@@ -862,7 +862,10 @@ async function callWriterAi(prompt, creds) {
   }
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env }, deps = {}) {
+  const getProfile = deps.getProfile || ((e, id) => getMySqlDocument(e, 'project_data', id));
+  // Merges only the keys given, in a locked transaction: other articles are never touched.
+  const merge = deps.merge || mergeMySqlProfile;
   const headers = { ...corsHeaders('POST, OPTIONS'), 'Cache-Control': 'no-store' };
   if (request.method === 'OPTIONS') return emptyResponse(204, headers);
   if (request.method !== 'POST') {
@@ -871,7 +874,7 @@ export async function onRequest({ request, env }) {
 
   try {
     const body = await readJson(request);
-    const user = await authenticate(request, body, env);
+    const user = await (deps.authenticate || authenticate)(request, body, env);
     const userId = user.id || user.uid;
 
     const url = new URL(request.url);
@@ -884,9 +887,13 @@ export async function onRequest({ request, env }) {
     // 1. Load project_data from MySQL content_writer_profiles
     let profileData = {};
     try {
-      profileData = (await getMySqlDocument(env, 'project_data', userId)) || {};
+      profileData = (await getProfile(env, userId)) || {};
     } catch (dbError) {
       console.warn('Could not load project_data from MySQL:', dbError?.message);
+      // Writing from an unread profile would replace the article list. Stop before any save or paid AI call.
+      const writes = ['save', 'generate', 'optimize'].includes(action)
+        || (['discover_competitors', 'find_competitors'].includes(action) && body?.save);
+      if (writes) fail('Saved articles could not be read, so nothing was changed. Try again.', 503);
     }
 
     const stateKey = `contentWriterStates_${articleId}`;
@@ -1010,7 +1017,7 @@ export async function onRequest({ request, env }) {
       };
 
       try {
-        await patchMySqlDocument(env, 'project_data', userId, patchPayload);
+        await merge(env, String(userId), patchPayload);
       } catch (saveError) {
         fail(`Failed to persist article save to database: ${saveError?.message}`, 500);
       }
@@ -1123,7 +1130,7 @@ export async function onRequest({ request, env }) {
         }
 
         try {
-          await patchMySqlDocument(env, 'project_data', userId, {
+          await merge(env, String(userId), {
             [stateKey]: updatedState,
             contentWriterArticles: savedArticles,
           });
@@ -1218,7 +1225,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         if (body?.save) {
           const updatedState = { ...articleState, competitors: updatedCompetitors };
           try {
-            await patchMySqlDocument(env, 'project_data', userId, {
+            await merge(env, String(userId), {
               [stateKey]: updatedState,
             });
           } catch (saveError) {
