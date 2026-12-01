@@ -20,6 +20,8 @@ import {
 } from "../../lib/techSeoTools.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import Pager from "../../components/Pager.jsx";
+import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const EMPTY_DUPLICATE_SUMMARY = {
   uniquePercent: 0,
@@ -111,6 +113,8 @@ export default function DuplicateChecker() {
 
   const isWorking = phase === "discovering" || phase === "crawling" || phase === "analyzing";
   const comparison = useMemo(() => comparisonFromSummary(summary), [summary]);
+  // A new scan, saved result or website replaces the array, which goes back to page 1.
+  const { pageRows, pagerProps } = useClientPagination(duplicatePages, duplicatePages);
 
   useEffect(() => {
     setSummary(EMPTY_DUPLICATE_SUMMARY);
@@ -320,8 +324,8 @@ export default function DuplicateChecker() {
               <TableHead label="Match Pages" />
               <TableHead label="Words" />
             </div>
-            {duplicatePages.map((row, i) => (
-              <div key={`${row.url}-${i}`} className={`grid grid-cols-[2fr_2fr_1fr_1fr_1fr_0.8fr] gap-2 px-5 py-3 transition hover:bg-white/[0.02] ${i < duplicatePages.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
+            {pageRows.map((row, i) => (
+              <div key={`${row.url}-${i}`} className={`grid grid-cols-[2fr_2fr_1fr_1fr_1fr_0.8fr] gap-2 px-5 py-3 transition hover:bg-white/[0.02] ${i < pageRows.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
                 <span className="truncate text-xs text-violet-300">{row.url}</span>
                 <span className="truncate text-xs text-white/60">{row.title}</span>
                 <span className="text-xs font-bold text-white/70">{formatNumber(row.matchWords)}</span>
@@ -333,7 +337,15 @@ export default function DuplicateChecker() {
                 <span className="text-xs text-white/50">{formatNumber(row.wordCount || row.words || 0)}</span>
               </div>
             ))}
+            {!duplicatePages.length && (
+              <p className="py-10 text-center text-sm text-white/30">
+                {isWorking ? "Scan in progress..." : "No duplicate content records yet. Run Scan Site to check this website."}
+              </p>
+            )}
           </div>
+          <Pager {...pagerProps} label="Duplicate content pagination" className="mt-4">
+            <span>Page {pagerProps.page} of {Math.max(1, Math.ceil(pagerProps.total / pagerProps.pageSize))}</span>
+          </Pager>
         </div>
       )}
 
