@@ -892,7 +892,6 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             }
             return;
         }
-        if (currentStep === 3) autoExtractEntities();
         goToStep(currentStep + 1);
     };
 
@@ -2780,6 +2779,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     const [nlp, setNlp] = useState({ status: 'idle', results: null, progress: null, error: null, version: null, completedAt: null, fingerprint: null });
     const [aiFallback, setAiFallback] = useState({});
     const nlpRunRef = useRef(null);
+    const [nlpChecked, setNlpChecked] = useState(null); // `${projectId}:${articleId}` once its stored run was looked up
+    const autoTriedRef = useRef(null);
     const nlpStale = ['completed', 'partial'].includes(nlp.status) && Boolean(nlp.fingerprint) && nlp.fingerprint !== nlpCurrentFingerprint;
 
     const applyNlpState = (state, fp) => setNlp({
@@ -2802,6 +2803,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         }
         if (!nlpProjectId || !currentArticleId) return undefined;
         let cancelled = false;
+        const looked = () => { if (!cancelled) setNlpChecked(`${nlpProjectId}:${currentArticleId}`); };
         const fill = (state) => {
             setKeywordData((prev) => (shouldApplyStored(state, prev)
                 ? { ...prev, ...keywordDataFromResults(state.results), nlpVersion: state.version }
@@ -2810,19 +2812,40 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         (async () => {
             try {
                 let state = await fetchNlpResults({ projectId: nlpProjectId, articleId: currentArticleId });
-                if (cancelled || state.status === 'not_started') return;
+                if (cancelled) return;
+                if (state.status === 'not_started') { looked(); return; }
                 let fp = null;
                 try { fp = localStorage.getItem(fingerprintKey(currentArticleId)); } catch { /* storage unavailable */ }
                 applyNlpState(state, fp);
+                looked();
                 if (state.status === 'processing') {
                     state = await waitForNlp({ projectId: nlpProjectId, articleId: currentArticleId, onUpdate: (s) => !cancelled && applyNlpState(s, fp) });
                     if (!cancelled) applyNlpState(state, fp);
                 }
                 if (!cancelled) fill(state);
-            } catch { /* no stored extraction yet, or offline: the step simply shows "Not started" */ }
+            } catch { looked(); /* no stored extraction yet, or offline */ }
         })();
         return () => { cancelled = true; };
     }, [nlpProjectId, currentArticleId]);
+
+    // Entities are extracted by themselves however the step is reached: Next Step, its tab, a reload or reopening.
+    // Once per visit and content, so a failure is shown instead of being retried in a loop.
+    useEffect(() => {
+        if (currentStep !== 4 || showWordCount) { autoTriedRef.current = null; return; }
+        if (hydratingRef.current) return;
+        if (currentArticleId && nlpProjectId && nlpChecked !== `${nlpProjectId}:${currentArticleId}`) return;
+        const attempt = `${currentArticleId}:${nlpCurrentFingerprint}`;
+        const hasEntities = Boolean(keywordData.competitorEntities?.length);
+        // Entities from before runs were recorded are left alone until the content is analysed again by the button.
+        if (hasEntities && (nlp.status === 'idle' || !nlp.fingerprint)) return;
+        const blocked = !nlpProjectId || !mainKeyword?.trim() || !nlpSources.length;
+        if (autoTriedRef.current === attempt || !needsExtraction({
+            blocked, status: nlp.status, runFingerprint: nlp.fingerprint, currentFingerprint: nlpCurrentFingerprint, hasEntities,
+        })) return;
+        autoTriedRef.current = attempt;
+        if (currentArticleId) saveArticleState(currentArticleId, { now: true }); // the content being analysed is saved first
+        runNlp(false);
+    }, [currentStep, showWordCount, currentArticleId, nlpProjectId, nlpChecked, nlpCurrentFingerprint, nlp.status, nlp.fingerprint, mainKeyword, keywordData.competitorEntities]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Used by the Run NLP Analysis button and by Next Step: one pipeline, one request at a time per content.
     const runNlp = (force = false) => {
@@ -2866,15 +2889,6 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     const nlpBlockedReason = !nlpProjectId ? 'Select a project first.' : !mainKeyword?.trim() ? 'Enter the main keyword first.'
         : !nlpSources.length ? 'Extract or paste competitor content first (Competitor Content step).' : null;
 
-    // Next Step from Competitor Content: analyse unless the stored result already matches this content.
-    const autoExtractEntities = () => {
-        if (!needsExtraction({
-            blocked: nlpBlockedReason, status: nlp.status, runFingerprint: nlp.fingerprint,
-            currentFingerprint: nlpCurrentFingerprint, hasEntities: Boolean(keywordData.competitorEntities?.length),
-        })) return;
-        if (currentArticleId) saveArticleState(currentArticleId, { now: true }); // the content being analysed is saved first
-        runNlp(false);
-    };
 
     const renderNlpPanel = (kind) => (
         <NlpResearchPanel
