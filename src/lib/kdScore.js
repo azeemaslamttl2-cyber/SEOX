@@ -18,7 +18,7 @@ const numbers = (values) => (values || []).filter((v) => typeof v === 'number' &
 const enough = (items) => Array.isArray(items) && items.length >= MIN_ITEMS;
 
 export function kdBand(score) {
-  if (typeof score !== 'number') return null;
+  if (!Number.isFinite(score)) return null;
   if (score <= 20) return 'Very Easy';
   if (score <= 40) return 'Easy';
   if (score <= 60) return 'Medium';
@@ -65,7 +65,7 @@ export function contentScore(pages) {
   if (!enough(pages)) return null;
   return Math.round(average(pages.map((p) => clamp(
     Math.min(1, (p.words || 0) / 2000) * 40
-    + Math.min(1, (p.subheadings || 0) / 8) * 25
+    + Math.min(1, (Array.isArray(p.subheadings) ? p.subheadings.length : p.subheadings || 0) / 8) * 25
     + ([p.lists, p.tables, p.images].filter((n) => n > 0).length / 3) * 15
     + clamp(p.readability || 0) * 0.2,
   ))));
@@ -108,7 +108,7 @@ export function serpScore(results, keyword) {
 }
 
 const weighted = (factors, ids) => {
-  const used = ids.filter((id) => typeof factors[id]?.score === 'number');
+  const used = ids.filter((id) => Number.isFinite(factors[id]?.score));
   if (!used.length) return null;
   const total = used.reduce((sum, id) => sum + KD_WEIGHTS[id], 0);
   return Math.round(used.reduce((sum, id) => sum + factors[id].score * KD_WEIGHTS[id], 0) / total);
@@ -116,7 +116,7 @@ const weighted = (factors, ids) => {
 
 /** factors: { domain|backlinks|content|topical|onPage|serp: { score, source } | { reason } }. */
 export function combine(factors, readablePages) {
-  const used = Object.keys(KD_WEIGHTS).filter((id) => typeof factors[id]?.score === 'number');
+  const used = Object.keys(KD_WEIGHTS).filter((id) => Number.isFinite(factors[id]?.score));
   const coverage = used.reduce((sum, id) => sum + KD_WEIGHTS[id], 0);
   const scorable = readablePages >= MIN_ITEMS;
   const overall = scorable ? weighted(factors, Object.keys(KD_WEIGHTS)) : null;

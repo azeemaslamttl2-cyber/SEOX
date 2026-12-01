@@ -84,3 +84,28 @@ test('an account refusal reported inside a SERP task also stops later paid calls
   await api.keywordDifficulty('solar', 'Pakistan');
   assert.equal(calls, 1);
 });
+
+test('every factor from real page parsing is a finite number, so the overall score is too', async () => {
+  const rich = `<html><head><title>solar guide</title></head><body><main><h1>solar</h1><h2>One</h2><h2>Two</h2><h3>Three</h3><ul><li>a</li></ul><p>${'solar panels and net metering for homes. '.repeat(40)}</p></main></body></html>`;
+  const result = await runKdAnalysis(input, { deps: deps({ dataForSeo: spy([]), fetchHtml: async () => rich }) });
+  for (const id of ['content', 'topical', 'onPage']) assert.ok(Number.isFinite(result.factors[id].score), `${id}: ${result.factors[id].score}`);
+  assert.ok(Number.isFinite(result.scores.overall));
+});
+
+test('a value that is not a number is never counted or labelled', async () => {
+  const { combine, kdBand } = await import('../../src/lib/kdScore.js');
+  const result = combine({ content: { score: Number.NaN }, topical: { score: 50 }, onPage: { score: 50 } }, 5);
+  assert.deepEqual([result.overall, result.coverage], [50, 30]);
+  assert.equal(kdBand(Number.NaN), null);
+});
+
+test('DataForSEO code 40201 is treated as an account problem', async () => {
+  let calls = 0;
+  const api = createDataForSeo({ env: {}, deps: {
+    getAdminSetting: async () => 'x',
+    callDataForSEO: async () => { calls += 1; throw Object.assign(new Error('refused'), { status: 400, data: { tasks: [{ status_code: 40201 }] } }); },
+  } });
+  assert.match((await api.domainRanks(['a.com'])).reason, /account/);
+  await api.serp('solar', 'Pakistan');
+  assert.equal(calls, 1);
+});

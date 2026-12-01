@@ -6,7 +6,7 @@ import { serpOrganic } from './studio-serp.js';
 const DFS = 'https://api.dataforseo.com/v3';
 const OPR_URL = 'https://openpagerank.keywordseverywhere.com/v1/domains/bulk';
 
-const ACCOUNT_TASK_CODES = [40100, 40200, 40210];
+const ACCOUNT_TASK_CODES = [40100, 40200, 40201, 40210];
 
 function dataForSeoReason(error) {
   const status = Number(error?.status);
@@ -17,6 +17,7 @@ function dataForSeoReason(error) {
   }
   if (status === 401 || status === 403 || code === 40100) return { account: true, reason: 'DataForSEO: the saved login or password was refused.' };
   const account = ACCOUNT_TASK_CODES.includes(code);
+  if (account) return { account, reason: `DataForSEO: the account cannot be used right now (code ${code}).` };
   if (status === 429) return { account, reason: 'DataForSEO: too many requests, try again shortly.' };
   if (!status || status >= 500) return { account, reason: 'DataForSEO: the service could not be reached.' };
   return { account, reason: `DataForSEO: the request was refused (${status}${code ? `/${code}` : ''}).` };
