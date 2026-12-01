@@ -8,7 +8,7 @@ export const STATE_KEYS = [
   'currentStep', 'mainKeyword', 'competitors', 'extractedOutlines', 'combinedOutline', 'competitorContent',
   'keywordData', 'excludedItems', 'selectedRules', 'aiInstructions', 'articleTitle', 'content', 'contentScore',
   'autoSuggestKeywords', 'aiPickedKeywords', 'checkedKeywords', 'grammarResults', 'skippedSteps', 'masterPrompt',
-  'writerMode', 'headingWordCounts',
+  'writerMode', 'headingWordCounts', 'kd',
 ];
 
 /** Stored fields the editor does not manage (for example the AI Content Studio link), to be carried through saves. */
