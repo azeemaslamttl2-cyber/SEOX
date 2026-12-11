@@ -6,7 +6,6 @@ import { requireUser } from '../../_lib/auth-token.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const MAX_HTML_LENGTH = 2_000_000;
-const MODELS = ['ChatGPT', 'Gemini', 'Claude', 'Perplexity', 'Grok'];
 const POSITIVE_WORDS = new Set(['best', 'benefit', 'expert', 'good', 'great', 'help', 'leading', 'quality', 'recommended', 'success', 'trusted', 'trust', 'useful']);
 const NEGATIVE_WORDS = new Set(['bad', 'broken', 'complaint', 'fail', 'issue', 'problem', 'risk', 'scam', 'slow', 'worst']);
 
@@ -74,56 +73,50 @@ function brandFromPage(url, audit, headings) {
   return new URL(url).hostname.replace(/^www\./i, '').split('.')[0];
 }
 
-function sentimentFor(words) {
-  const positive = words.filter((word) => POSITIVE_WORDS.has(word)).length;
-  const negative = words.filter((word) => NEGATIVE_WORDS.has(word)).length;
-  if (positive > negative + 1) return 'Positive';
-  if (negative > positive + 1) return 'Negative';
-  return 'Neutral';
+/**
+ * Wording signal of the page's OWN text only: counts of positive/negative words from a fixed lexicon.
+ * It says nothing about what any AI platform says about the brand (CALCULATED, deterministic).
+ */
+export function analyzeWording(words) {
+  const list = Array.isArray(words) ? words : [];
+  const positiveTerms = {};
+  const negativeTerms = {};
+  for (const word of list) {
+    if (POSITIVE_WORDS.has(word)) positiveTerms[word] = (positiveTerms[word] || 0) + 1;
+    else if (NEGATIVE_WORDS.has(word)) negativeTerms[word] = (negativeTerms[word] || 0) + 1;
+  }
+  const positive = Object.values(positiveTerms).reduce((a, b) => a + b, 0);
+  const negative = Object.values(negativeTerms).reduce((a, b) => a + b, 0);
+  const label = positive > negative + 1 ? 'Mostly positive wording' : negative > positive + 1 ? 'Mostly negative wording' : 'Balanced or neutral wording';
+  return { wordCount: list.length, positive, negative, positiveTerms, negativeTerms, label, provenance: 'CALCULATED',
+    note: 'Wording signal of this page, not AI platform sentiment.' };
 }
 
-function colorFor(value) {
-  if (value === 'Positive' || value === 'Strong') return 'emerald';
-  if (value === 'Negative' || value === 'Low' || value === 'Weak') return 'rose';
-  if (value === 'Unknown' || value === 'None') return 'slate';
-  return 'amber';
-}
+export const PLATFORM_SENTIMENT_UNAVAILABLE = {
+  status: 'UNAVAILABLE',
+  provenance: 'UNAVAILABLE',
+  platforms: ['ChatGPT', 'Gemini', 'Claude', 'Perplexity', 'Grok'],
+  reason: 'Sentiment of what ChatGPT, Gemini, Claude, Perplexity and Grok say about the brand is not measured yet.',
+  link: '/brand-radar',
+};
 
-function analyzePlatforms(words, contentLength, headingCount, linkCount) {
-  const sentiment = sentimentFor(words);
-  const visibility = contentLength > 5000 ? 'High' : contentLength > 1000 ? 'Medium' : 'Low';
-  const trust = headingCount >= 3 || linkCount >= 10 ? 'Medium' : 'Unknown';
-  const authority = linkCount >= 20 ? 'Strong' : linkCount >= 5 ? 'Medium' : 'Weak';
-  return MODELS.map((name, index) => {
-    const currentVisibility = index === 0 ? visibility : index === 1 && visibility === 'High' ? 'Medium' : index > 1 && visibility === 'Low' ? 'Low' : visibility;
-    const currentSentiment = index === 0 ? sentiment : sentiment === 'Negative' && index > 1 ? 'Neutral' : sentiment;
-    const currentTrust = index > 1 && trust === 'Unknown' ? 'Unknown' : trust;
-    const currentAuthority = index > 1 && authority === 'Weak' ? 'Weak' : authority;
-    const recommendation = currentVisibility === 'Low' ? 'None' : currentSentiment === 'Positive' ? 'Soft' : 'Monitor';
-    return {
-      name,
-      visibility: currentVisibility,
-      sentiment: currentSentiment,
-      trust: currentTrust,
-      authority: currentAuthority,
-      recommendation,
-      visColor: colorFor(currentVisibility),
-      sentColor: colorFor(currentSentiment),
-      trustColor: colorFor(currentTrust),
-      authColor: colorFor(currentAuthority),
-      recColor: colorFor(recommendation),
-    };
-  });
-}
-
-function recommendations(platforms, brand) {
-  const items = [];
-  if (platforms.some((platform) => platform.visibility === 'Low')) items.push(`Increase ${brand}'s cross-platform presence with consistent, useful content on trusted industry channels.`);
-  if (platforms.some((platform) => platform.trust === 'Unknown')) items.push('Prioritize customer reviews, testimonials, and transparent author information to strengthen trust signals.');
-  if (platforms.some((platform) => platform.authority === 'Weak')) items.push('Build authoritative backlinks and publish in-depth evidence or case studies to improve topical authority.');
-  items.push('Structure pages with clear headings, concise answers, FAQs, and schema markup so AI systems can understand and cite the content.');
-  items.push('Review sentiment periodically and address recurring negative language or unanswered user concerns in the source content.');
-  return items.slice(0, 5);
+export function buildBrandSentiment({ url, finalUrl, brand, parsed, words, now = new Date() }) {
+  return {
+    schema_version: 2,
+    method: 'Page-text wording signal (fixed positive/negative word lists, CALCULATED). No AI platform is queried.',
+    url: String(url),
+    finalUrl,
+    brand,
+    analyzedAt: now.toISOString(),
+    wording: analyzeWording(words),
+    platformSentiment: PLATFORM_SENTIMENT_UNAVAILABLE,
+    source: {
+      title: parsed?.audit?.titleText || '',
+      metaDescription: parsed?.audit?.metaDescriptionText || '',
+      canonicalUrl: parsed?.audit?.canonicalUrl || '',
+      wordCount: parsed?.audit?.wordCount || words.length,
+    },
+  };
 }
 
 async function scrape(url) {
@@ -160,25 +153,11 @@ export async function onRequest({ request, env }) {
     const contentText = String(parsed.contentText || '').replace(/\s+/g, ' ').trim();
     const words = textWords(contentText);
     const brand = brandFromPage(finalUrl, parsed.audit, parsed.headings);
-    const platforms = analyzePlatforms(words, contentText.length, parsed.headings?.length || 0, parsed.audit?.linksCount || 0);
-    const brandSentiment = {
-      url: url.toString(),
-      finalUrl,
-      brand,
-      analyzedAt: new Date().toISOString(),
-      platforms,
-      recommendations: recommendations(platforms, brand),
-      source: {
-        title: parsed.audit?.titleText || '',
-        metaDescription: parsed.audit?.metaDescriptionText || '',
-        canonicalUrl: parsed.audit?.canonicalUrl || '',
-        wordCount: parsed.audit?.wordCount || words.length,
-      },
-    };
+    const brandSentiment = buildBrandSentiment({ url, finalUrl, brand, parsed, words });
     return jsonResponse({
       success: true,
       status: 'success',
-      message: 'Brand sentiment analysis completed successfully.',
+      message: 'Page wording analysis completed successfully.',
       data: { url: url.toString(), brand_sentiment: brandSentiment },
     }, 200, headers);
   } catch (error) {

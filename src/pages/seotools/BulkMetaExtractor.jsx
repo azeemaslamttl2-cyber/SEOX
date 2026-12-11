@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Database } from "lucide-react";
 import ToolHeader from "../../components/seotools/ToolHeader.jsx";
 import { fetchUrlContent, getPageTitle, extractMainContent } from "../../utils/fetchAndParse.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const fields = [
   { key: "title", label: "Title", default: true },
@@ -17,6 +19,7 @@ export default function BulkMetaExtractor() {
   const [selected, setSelected] = useState(fields.reduce((a, f) => ({ ...a, [f.key]: f.default }), {}));
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
+  const { rows: pageRows, pagerProps } = usePagedList(results || [], { resetKey: results === null });
 
   async function extract() {
     const urls = text.split("\n").map((u) => u.trim()).filter(Boolean);
@@ -105,8 +108,8 @@ export default function BulkMetaExtractor() {
                 </tr>
               </thead>
               <tbody>
-                {results.map((r, i) => (
-                  <tr key={i} className={i < results.length - 1 ? "stool-tr" : ""}>
+                {pageRows.map((r, i) => (
+                  <tr key={i} className={i < pageRows.length - 1 ? "stool-tr" : ""}>
                     <td className="px-4 py-3 text-xs text-violet-300 font-mono truncate max-w-[200px]">{r.url}</td>
                     {selected.title && <td className="stool-td">{r.title}</td>}
                     {selected.desc && <td className="stool-td stool-td-muted truncate max-w-[300px]">{r.desc}</td>}
@@ -119,6 +122,7 @@ export default function BulkMetaExtractor() {
               </tbody>
             </table>
           </div>
+          <Pager {...pagerProps} className="border-t border-white/[0.06] px-4 py-3" />
         </div>
       )}
     </div>

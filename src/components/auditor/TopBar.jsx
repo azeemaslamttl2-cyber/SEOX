@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Calendar,
@@ -14,10 +14,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { project as fallbackProject } from "../../data/auditorData.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useCrawl } from "../../context/CrawlContext.jsx";
 import Avatar from "../Avatar.jsx";
+import SegmentModal from "./SegmentModal.jsx";
+import { useSegment, SEGMENT_ENABLED } from "../../hooks/useSegment.js";
+import { countMatching, describeSegment } from "../../lib/segmentFilter.js";
 
 export default function TopBar() {
   const { user } = useAuth();
@@ -35,10 +37,29 @@ export default function TopBar() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [issueQuery, setIssueQuery] = useState("");
   const [segmentOpen, setSegmentOpen] = useState(false);
+  const segment = useSegment(selectedProjectId);
+  const crawlRows = projectStates[selectedProjectId]?.stats?.latestUrls || [];
 
   const displayName = project?.name || "Add website";
   const isCrawling = status === "crawling";
-  const crawledDate = project?.crawledOn || fallbackProject.crawledOn;
+  const [crawlMenuOpen, setCrawlMenuOpen] = useState(false);
+  const crawlMenuRef = useRef(null);
+  const activeStats = projectStates[selectedProjectId]?.stats;
+  // The real date of the latest crawl (never a placeholder): when it finished, else when it started.
+  const lastCrawl = activeStats?.finishedAt || activeStats?.startedAt || null;
+  const lastCrawlDate = lastCrawl ? new Date(lastCrawl) : null;
+  const crawledUrls = activeStats?.crawledCount || 0;
+  const crawlErrors = (activeStats?.byStatus?.["4xx"] || 0) + (activeStats?.byStatus?.["5xx"] || 0);
+  const crawlHealth = crawledUrls ? Math.max(0, Math.round(((crawledUrls - crawlErrors) / crawledUrls) * 100)) : 0;
+
+  useEffect(() => {
+    if (!crawlMenuOpen) return undefined;
+    const onDown = (event) => { if (!crawlMenuRef.current?.contains(event.target)) setCrawlMenuOpen(false); };
+    const onKey = (event) => { if (event.key === "Escape") setCrawlMenuOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [crawlMenuOpen]);
 
   const submitIssueSearch = (event) => {
     event.preventDefault();
@@ -146,25 +167,82 @@ export default function TopBar() {
           )}
         </div>
 
-        <Link
-          to="/auditor/log"
-          className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 transition hover:bg-white/[0.08]"
-        >
-          <Calendar className="h-3.5 w-3.5 text-white/50" />
-          <span className="text-white/85">
-            {isCrawling ? "Now" : crawledDate.split(" ").slice(0, 2).join(" ")}
-          </span>
-          {isCrawling && (
-            <span className="ml-1 flex items-center gap-1 rounded-full bg-brand-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-200">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inset-0 animate-ping rounded-full bg-brand-400" />
-                <span className="relative h-1.5 w-1.5 rounded-full bg-brand-400" />
-              </span>
-              Crawling
+        <div className="relative" ref={crawlMenuRef}>
+          <button
+            type="button"
+            onClick={() => setCrawlMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={crawlMenuOpen}
+            title="Crawl snapshot: the crawl these reports show"
+            className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-sm transition hover:bg-white/[0.08]"
+          >
+            <Calendar className="h-3.5 w-3.5 text-white/50" />
+            <span className="text-white/85">
+              {isCrawling
+                ? "Now"
+                : lastCrawlDate
+                ? lastCrawlDate.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+                : crawledUrls
+                ? "Last crawl"
+                : "No crawl yet"}
             </span>
+            {isCrawling && (
+              <span className="ml-1 flex items-center gap-1 rounded-full bg-brand-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-200">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-brand-400" />
+                  <span className="relative h-1.5 w-1.5 rounded-full bg-brand-400" />
+                </span>
+                Crawling
+              </span>
+            )}
+            <ChevronDown className="h-3.5 w-3.5 text-white/40" />
+          </button>
+
+          {crawlMenuOpen && (
+            <div role="menu" className="site-menu animate-scale-in absolute left-0 top-10 z-30 w-80 overflow-hidden rounded-xl border border-white/10 bg-ink-800 shadow-2xl shadow-black/40">
+              <div className="site-menu-label border-b border-white/10 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white/40">
+                Crawl snapshot
+              </div>
+              {lastCrawlDate || isCrawling || crawledUrls ? (
+                <div className="site-menu-row is-active m-1.5 flex items-start gap-3 rounded-lg px-2 py-2">
+                  <span className="site-menu-icon flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg">
+                    <Calendar className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">
+                      {lastCrawlDate ? lastCrawlDate.toLocaleString() : isCrawling ? "Starting…" : "Date not recorded"}
+                    </span>
+                    <span className="site-menu-url block text-xs">
+                      {crawledUrls.toLocaleString()} URLs crawled
+                      {!isCrawling && crawledUrls ? ` · health ${crawlHealth}%` : ""}
+                    </span>
+                  </span>
+                  <span className="flex flex-col items-end gap-1">
+                    <Check className="h-4 w-4 text-brand-300" />
+                    <span className="site-menu-count text-[10px] uppercase tracking-wide">
+                      {isCrawling ? "Live" : "Latest"}
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <div className="px-3 py-5 text-center text-xs text-white/45">
+                  This project has not been crawled yet.
+                </div>
+              )}
+              <p className="px-3 pb-2 text-[11px] leading-snug text-white/40">
+                Reports show the latest crawl. Each new crawl replaces it, so there is only one snapshot at a time.
+              </p>
+              <div className="flex border-t border-white/10">
+                <Link to="/auditor/log" onClick={() => setCrawlMenuOpen(false)} className="site-menu-add flex flex-1 items-center justify-center gap-2 px-3 py-2 text-xs font-semibold transition">
+                  Crawl log
+                </Link>
+                <Link to="/auditor/history" onClick={() => setCrawlMenuOpen(false)} className="site-menu-add flex flex-1 items-center justify-center gap-2 border-l border-white/10 px-3 py-2 text-xs font-semibold transition">
+                  Project history
+                </Link>
+              </div>
+            </div>
           )}
-          <ChevronDown className="h-3.5 w-3.5 text-white/40" />
-        </Link>
+        </div>
 
       </div>
 
@@ -188,17 +266,38 @@ export default function TopBar() {
           </kbd>
         </form>
 
-        <button
-          type="button"
-          onClick={() => setSegmentOpen(true)}
-          className="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/[0.08] xl:flex"
-        >
-          <Layers className="h-3.5 w-3.5" /> Segment <ChevronDown className="h-3 w-3" />
-        </button>
+        {SEGMENT_ENABLED && (
+        <div className={`segment-trigger${segment.applied ? " is-active" : ""}`}>
+          <button
+            type="button"
+            onClick={() => setSegmentOpen(true)}
+            title={segment.applied ? describeSegment(segment.applied) : "Filter every crawl view by rules"}
+            aria-haspopup="dialog"
+            className={`segment-trigger-main hidden items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition xl:flex ${
+              segment.applied ? "is-on" : "border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/[0.08]"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" /> Segment
+            {segment.applied ? (
+              <span className="segment-trigger-count">{countMatching(crawlRows, segment.applied).toLocaleString()}</span>
+            ) : (
+              <ChevronDown className="h-3 w-3" />
+            )}
+          </button>
+          {segment.applied && (
+            <button type="button" className="segment-trigger-clear" aria-label="Clear segment" title="Clear segment" onClick={segment.clear}>
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        )}
 
         {isCrawling ? (
-          <button onClick={stopCrawl} className="crawl-stop">
-            <Square className="fill-current" /> Stop crawl
+          <button
+            onClick={stopCrawl}
+            className="group inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" /> Stop crawl
           </button>
         ) : (
           <button
@@ -226,125 +325,16 @@ export default function TopBar() {
       </div>
       {segmentOpen && (
         <SegmentModal
-          resultCount={projectStates[selectedProjectId]?.stats?.crawledCount || 0}
+          rows={crawlRows}
+          applied={segment.applied}
+          saved={segment.saved}
+          onApply={segment.apply}
+          onClear={segment.clear}
+          onSave={segment.save}
+          onDeleteSaved={segment.remove}
           onClose={() => setSegmentOpen(false)}
         />
       )}
     </header>
-  );
-}
-
-/**
- * The segment builder, opened from the top bar.
- *
- * Presentation only, as it was before: nothing here is wired up yet. Every
- * control is a placeholder for the rule engine, so this is a layout of the
- * form the engine will eventually fill, not a form that does anything.
- *
- * It was the last dark-theme screen left in the auditor. The panel carried a
- * hard-coded `bg-[#2f3032]`, which the light-theme compatibility layer has no
- * way to rewrite, and none of its buttons declared a recognised variant class
- * - so the application-wide button hierarchy painted every one of them solid
- * brand red. A filter builder where AND, OR, Previous, Current, + Rule,
- * + Group and the remove button are all the same red pill says nothing about
- * which of them is selected. Styling now lives in the `.segment-*` rules in
- * index.css, on the same tokens as the rest of the product.
- */
-function SegmentModal({ resultCount, onClose }) {
-  return (
-    <div className="segment-backdrop">
-      <div
-        className="segment-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Segment filter"
-      >
-        <header className="segment-head">
-          <span className="segment-head-icon" aria-hidden="true">
-            <Layers />
-          </span>
-          <div className="segment-head-copy">
-            <h2>Segment filter</h2>
-            <p>Narrow the crawl to the pages that match these rules.</p>
-          </div>
-          <button onClick={onClose} className="segment-close" aria-label="Close">
-            <X />
-          </button>
-        </header>
-
-        <div className="segment-body">
-          {/* How the rules combine. A segmented control, so the chosen one is
-              the only filled pill on the row. */}
-          <div className="segment-seg" role="group" aria-label="Combine rules with">
-            <button type="button" className="segment-seg-btn is-active" aria-pressed="true">
-              AND
-            </button>
-            <button type="button" className="segment-seg-btn" aria-pressed="false">
-              OR
-            </button>
-          </div>
-
-          <div className="segment-rule">
-            <div className="segment-seg" role="group" aria-label="Crawl to compare">
-              <button type="button" className="segment-seg-btn" aria-pressed="false">
-                Previous
-              </button>
-              <button type="button" className="segment-seg-btn is-active" aria-pressed="true">
-                Current
-              </button>
-            </div>
-
-            <label className="segment-field">
-              <span className="segment-field-label">Field</span>
-              <select className="segment-select" aria-label="Field">
-                <option>URL</option>
-                <option>Status code</option>
-                <option>Content type</option>
-              </select>
-            </label>
-
-            <label className="segment-field">
-              <span className="segment-field-label">Condition</span>
-              <select className="segment-select" aria-label="Condition">
-                <option>Exists</option>
-                <option>Contains</option>
-                <option>Does not contain</option>
-              </select>
-            </label>
-
-            <button type="button" className="segment-rule-remove" aria-label="Remove this rule">
-              <Trash2 />
-            </button>
-          </div>
-
-          <div className="segment-add">
-            <button type="button" className="segment-btn">
-              <Plus />
-              Rule
-            </button>
-            <button type="button" className="segment-btn">
-              <Plus />
-              Group
-            </button>
-          </div>
-        </div>
-
-        <footer className="segment-foot">
-          <button type="button" disabled className="segment-btn is-primary">
-            Apply
-          </button>
-          <span className="segment-count">
-            <strong>{resultCount.toLocaleString()}</strong> results matching
-          </span>
-          <button type="button" className="segment-link">
-            Reset
-          </button>
-          <button type="button" className="segment-link is-end">
-            <Plus />
-            Save segment
-          </button>
-        </footer>
-      </div>
-    </div>
   );
 }

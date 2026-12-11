@@ -5,6 +5,8 @@ import { useAuditData } from "../../../hooks/useAuditData.js";
 import { useCrawlProgress } from "../../../context/CrawlContext.jsx";
 import { issueGroupsForCategory, issueRowsForGroups, TrackedIssuesPanel } from "../../../lib/auditor/reports/ReportInsights.jsx";
 import { duplicateClusters, duplicateSummary } from "../../../lib/auditor/reports/liveReportData.js";
+import { usePagedList } from "../../../hooks/usePagedList.js";
+import Pager from "../../../components/Pager.jsx";
 
 export default function DuplicatesReport() {
   const [tab, setTab] = useState("near");
@@ -16,9 +18,8 @@ export default function DuplicatesReport() {
   const duplicateData = useMemo(() => {
     const summary = duplicateSummary(latestUrls);
     const nearClusters = ["title", "description", "h1"]
-      .flatMap((field) => duplicateClusters(latestUrls, field))
-      .slice(0, 20);
-    const exactClusters = duplicateClusters(latestUrls, "content").slice(0, 20);
+      .flatMap((field) => duplicateClusters(latestUrls, field));
+    const exactClusters = duplicateClusters(latestUrls, "content");
     return {
       distribution: summary
         .filter((item) => item.field !== "content")
@@ -32,6 +33,7 @@ export default function DuplicatesReport() {
     };
   }, [latestUrls]);
   const visibleClusters = tab === "near" ? duplicateData.nearClusters : duplicateData.exactClusters;
+  const { rows: pageClusters, pagerProps } = usePagedList(visibleClusters, { resetKey: tab });
 
   return (
     <ReportShell title="Duplicates">
@@ -87,7 +89,7 @@ export default function DuplicatesReport() {
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleClusters.map((cluster) => (
+                      {pageClusters.map((cluster) => (
                         <tr key={`${cluster.field}-${cluster.key}`} className="border-b border-white/[0.05] align-top">
                           <td className="px-4 py-3 text-xs font-semibold uppercase text-white/45">
                             {cluster.field === "description" ? "Meta description" : cluster.field === "h1" ? "H1" : cluster.field === "content" ? "Body copy" : "Title"}
@@ -120,6 +122,7 @@ export default function DuplicatesReport() {
                       ))}
                     </tbody>
                   </table>
+                  <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3" />
                 </div>
               ) : (
                 <div className="flex h-44 items-center justify-center">

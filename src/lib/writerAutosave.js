@@ -7,7 +7,7 @@
 export const STATE_KEYS = [
   'currentStep', 'mainKeyword', 'competitors', 'extractedOutlines', 'combinedOutline', 'competitorContent',
   'keywordData', 'excludedItems', 'selectedRules', 'aiInstructions', 'articleTitle', 'content', 'contentScore',
-  'autoSuggestKeywords', 'aiPickedKeywords', 'checkedKeywords', 'grammarResults', 'skippedSteps', 'masterPrompt',
+  'autoSuggestKeywords', 'aiPickedKeywords', 'checkedKeywords', 'aiGeneratedKeywords', 'keywordAiReview', 'grammarResults', 'skippedSteps', 'masterPrompt',
   'writerMode', 'headingWordCounts', 'kd', 'questionSuggestions',
 ];
 

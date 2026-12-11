@@ -1,4 +1,5 @@
 import { speedMetricStatus } from "./speedMetrics.js";
+import { parsePsiFieldData } from "./cruxMetrics.js";
 
 const CDN_PATTERNS = [
   "cloudflare",
@@ -46,8 +47,17 @@ function coreWebVital(lhr, [metric, key, full], fallback) {
   return { ...entry, status, good: status ? status === "good" : null };
 }
 
-function scoreFromCategory(data) {
-  return Math.round((data?.lighthouseResult?.categories?.performance?.score || 0) * 100);
+// The Lighthouse performance score (0-100) exactly as PageSpeed returned it, or null when it returned none.
+// No score is ever derived from load time and mobile is never copied into desktop.
+export function scoreFromCategory(data) {
+  const raw = data?.lighthouseResult?.categories?.performance?.score;
+  return Number.isFinite(raw) ? Math.round(raw * 100) : null;
+}
+
+// `score` is omitted (not 0, not null) when PageSpeed gave none, so stored JSON has no score key and
+// "has a real score" checks (Number.isFinite) stay false.
+function scoreBlock(label, score) {
+  return Number.isFinite(score) ? { score, label } : { label, available: false, reason: "PageSpeed returned no performance score for this device" };
 }
 
 function sectionFromChecks(id, title, checks) {
@@ -233,8 +243,18 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
   const resources = Array.isArray(crawlData?.resources) ? crawlData.resources : [];
   const problems = addMissingAltResources(findProblemResources([mobileLhr, desktopLhr]), audit.missingImageAltUrls);
   const cdnHits = collectCdnHits(resources);
-  const mobileScore = scoreFromCategory(mobileData) || Math.max(0, Math.min(100, 100 - Math.round((crawlData?.loadTime || 0) / 100)));
-  const desktopScore = scoreFromCategory(desktopData) || mobileScore;
+  const mobileScore = scoreFromCategory(mobileData);
+  const desktopScore = scoreFromCategory(desktopData);
+
+  // Real-user (field) data that PageSpeed Insights surfaces from CrUX. Kept apart from the lab values above: it is a
+  // separate measurement and is only recorded when Google returned it.
+  const psiField = {};
+  for (const [device, data] of [["mobile", mobileData], ["desktop", desktopData]]) {
+    const page = data?.loadingExperience?.metrics ? parsePsiFieldData(data.loadingExperience) : null;
+    const origin = data?.originLoadingExperience?.metrics ? parsePsiFieldData(data.originLoadingExperience) : null;
+    if (page && Object.keys(page.metrics).length) psiField[device] = { level: page.isOriginFallback ? "origin" : "url", metrics: page.metrics, source: "PageSpeed Insights field data (CrUX)" };
+    else if (origin && Object.keys(origin.metrics).length) psiField[device] = { level: "origin", metrics: origin.metrics, source: "PageSpeed Insights field data (CrUX)" };
+  }
 
   const cwv = CWV_AUDITS.map((item) =>
     coreWebVital(mobileLhr, item, item[0] === "TTFB" ? `${crawlData?.loadTime || 0} ms` : undefined)
@@ -275,9 +295,10 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
   const result = {
     url: targetUrl,
     analyzedAt: new Date().toISOString(),
-    mobile: { score: mobileScore, label: "Mobile Score" },
-    desktop: { score: desktopScore, label: "Desktop Score" },
+    mobile: scoreBlock("Mobile Score", mobileScore),
+    desktop: scoreBlock("Desktop Score", desktopScore),
     cwv,
+    ...(Object.keys(psiField).length ? { psiField } : {}),
     sections,
     opportunities: Object.values(audits)
       .filter((item) => item?.details?.overallSavingsMs || item?.details?.overallSavingsBytes)
@@ -302,4 +323,4 @@ export function buildSpeedResult(targetUrl, mobileData, desktopData, crawlData, 
   }
 
   return result;
-}
+}

@@ -6,7 +6,6 @@ import {
   TrendingUp,
   Search,
   LayoutGrid,
-  RefreshCw,
   ArrowUpRight,
   Percent,
   Filter,
@@ -129,7 +128,7 @@ function SignupCard({ name, email, plan, color }) {
    Main Admin Dashboard
    ================================================================ */
 export default function AdminDashboard() {
-  const { users, stats, loading, error, refresh } = useAdminData();
+  const { users, stats, loading, error } = useAdminData();
 
   const months = Array.from({ length: 6 }, (_, index) => {
     const date = new Date();
@@ -171,13 +170,6 @@ export default function AdminDashboard() {
           </h1>
           <p className="mt-1 text-sm text-white/45">Metrics from the local database</p>
         </div>
-        <button
-          onClick={refresh}
-          className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-white/60 transition hover:bg-white/[0.06] hover:text-white"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
       </div>
 
       {error && <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}

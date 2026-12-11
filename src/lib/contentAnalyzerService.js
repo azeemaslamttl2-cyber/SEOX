@@ -4,8 +4,8 @@
  *
  * The page fetches each competitor URL, extracts the page text and headings,
  * joins them into one truncated corpus, then runs three AI extractions against
- * /api/ai-tools. That backend route does not exist in this repository, so the
- * prompts live here; the section shapes are the page's own SECTIONS config, so
+ * the AI provider (the old /api/ai-tools route never existed in this repository, so the
+ * prompts live here and src/lib/aiToolsClient.js reuses them); the section shapes are the page's own SECTIONS config, so
  * the result is exactly what the UI renders.
  */
 import { callDeepSeekJson } from "./deepseekContent.js";
@@ -21,7 +21,7 @@ export const MAX_COMBINED_CHARS = 12_000;
 
 export const ANALYZER_SECTIONS = ["entities", "ngrams", "skipGrams"];
 
-const SECTION_PROMPTS = {
+export const SECTION_PROMPTS = {
   entities: (content) => `Extract the semantic entities competitors use in this content.
 
 Content:
@@ -120,7 +120,7 @@ function normalizeSkipGrams(value) {
   };
 }
 
-const SECTION_NORMALIZERS = {
+export const SECTION_NORMALIZERS = {
   entities: (value) => normalizeGroups(value, ENTITY_GROUPS),
   ngrams: (value) => normalizeGroups(value, NGRAM_GROUPS),
   skipGrams: normalizeSkipGrams,

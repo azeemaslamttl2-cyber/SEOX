@@ -2,15 +2,26 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSelectedProjectDomain } from '../../hooks/useSelectedProjectDomain.js';
+import TextChecker from '../../components/writing/TextChecker.jsx';
+import { applyToDom, domText } from '../../lib/writingQuality.js';
 import { loadContentWriterProfile, updateContentWriterProfile } from '../../lib/contentWriterProfile.js';
 import { createArticleSaveQueue, extraStateFields } from '../../lib/writerAutosave.js';
 import { useActiveAi } from '../../lib/useActiveAi.js';
+import { generateGrammarRelationships } from '../../lib/grammarService.js';
 import { readAiError } from '../../lib/aiRequest.js';
 import { articlePlainText, canFinishArticle, deriveTitleFromContent, titleForFinish } from '../../lib/articleTitle.js';
 import { localKeywordScore } from '../../lib/articleScore.js';
 import NlpResearchPanel from '../../components/content/NlpResearchPanel.jsx';
 import KdPanel from '../../components/content/KdPanel.jsx';
 import QuestionKeywordsPanel from '../../components/content/QuestionKeywordsPanel.jsx';
+import KeywordCollectionBar, { KeywordRow } from '../../components/content/KeywordCollectionBar.jsx';
+import {
+    DEFAULT_FILTER, SOURCE, acceptAiKeywords, approvedKeywords, buildKeywordCollection, checkedKeySet, dedupeKey,
+    matchesFilter, parseAiReview, selectableRecords, setCheckedMany, toggleChecked
+} from '../../lib/writerKeywordEngine.js';
+import { regionForCountry } from '../../lib/writerQuestionKeywords.js';
+import { createKdQueue, fetchKeywordKd, lookupCachedKd } from '../../lib/keywordKdQueue.js';
+import { getBrandStem } from '../../lib/keywordTools.js';
 import { defaultCountry } from '../../lib/writerKd.js';
 import {
     applyBulk, fetchNlpResults, fingerprint as nlpFingerprint, needsExtraction, shouldApplyStored, keywordDataFromResults, splitCompetitorSources, startNlpExtraction, waitForNlp,
@@ -19,13 +30,17 @@ import { pullFromEditor, fetchStudioArticle } from '../../lib/studioApi.js';
 import ContentScoreDrawer from '../../components/studio/ContentScoreDrawer.jsx';
 import { competitorBenchmarks, gaugeValue, resolveStudioLink } from '../../lib/studioScoreExplain.js';
 import StudioPublishPanel from '../../components/studio/StudioPublishPanel.jsx';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 import {
     Search, FileText, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, X, Trash2, ExternalLink, List, Target, Hash, Brain, Type, Zap, Star, SkipForward,
     GripVertical, ChevronRight, ChevronLeft, Settings, Eye, Edit3, Save,
     RefreshCw, Download, AlertCircle, CheckCircle, Globe, Layers,
     AlignLeft, AlignCenter, ListOrdered, Link2, Image as ImageIcon, Undo, Redo,
-    ArrowLeft, Clock, FolderOpen, FileEdit, Gauge
+    ArrowLeft, Clock, FolderOpen, FileEdit, Gauge,
+    CornerDownRight, Ban, Scissors, Undo2, ShieldCheck, Bold, GitBranch, Heading,
+    ListChecks, SpellCheck, Crosshair, Eraser, BadgeCheck, CircleHelp, Ruler, ToggleRight,
+    MessageCircle, Bot
 } from 'lucide-react';
 
 // Step definitions
@@ -261,6 +276,18 @@ const ContentWriter = () => {
         const saved = loadFromStorage('checkedKeywords', []);
         return new Set(saved);
     });
+
+    // Keywords the AI suggested as genuinely new, and the AI's relevance review of "needs review" keywords. Both are saved
+    // with the article; the keyword collection itself is rebuilt from these and the other sources, so it is never stale.
+    const [aiGeneratedKeywords, setAiGeneratedKeywords] = useState(() => loadFromStorage('aiGeneratedKeywords', []));
+    const [keywordAiReview, setKeywordAiReview] = useState(() => loadFromStorage('keywordAiReview', {}));
+    const [kwFilter, setKwFilter] = useState(DEFAULT_FILTER);
+    const [isValidatingKeywords, setIsValidatingKeywords] = useState(false);
+    // Per-keyword KD of the ticked keywords (state of the lookup queue; the saved results live in the database).
+    const [kdMap, setKdMap] = useState({});
+    const [kdPrompt, setKdPrompt] = useState(false);
+    const kdQueueRef = useRef(null);
+    const kdKnownRef = useRef(new Set());
 
     // Writer mode: null = landing, 'quick' = quick mode, 'express' = full mode
     const [writerMode, setWriterMode] = useState(() => loadFromStorage('writerMode', null));
@@ -530,6 +557,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             autoSuggestKeywords,
             aiPickedKeywords,
             checkedKeywords: Array.from(checkedKeywords),
+            aiGeneratedKeywords,
+            keywordAiReview,
             grammarResults,
             skippedSteps,
             masterPrompt,
@@ -545,7 +574,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         } catch (e) {
             console.error('Error saving to sessionStorage:', e);
         }
-    }, [currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions, currentArticleId]);
+    }, [currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, aiGeneratedKeywords, keywordAiReview, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions, currentArticleId]);
 
     // Auto-save current article to articles list
     useEffect(() => {
@@ -626,6 +655,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 setAutoSuggestKeywords(state.autoSuggestKeywords || {});
                 setAiPickedKeywords(state.aiPickedKeywords || []);
                 setCheckedKeywords(new Set(state.checkedKeywords || []));
+                setAiGeneratedKeywords(state.aiGeneratedKeywords || []);
+                setKeywordAiReview(state.keywordAiReview || {});
                 setGrammarResults(state.grammarResults || null);
                 setSkippedSteps(state.skippedSteps || []);
                 setMasterPrompt(state.masterPrompt || '');
@@ -649,6 +680,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         excludedItems: Object.fromEntries(Object.entries(excludedItems).map(([k, v]) => [k, Array.from(v)])),
         selectedRules, aiInstructions, articleTitle, content, contentScore,
         autoSuggestKeywords, aiPickedKeywords, checkedKeywords: Array.from(checkedKeywords),
+        aiGeneratedKeywords, keywordAiReview,
         grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions,
         ...overrides
     });
@@ -684,7 +716,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             return;
         }
         saveArticleState(currentArticleId);
-    }, [currentArticleId, currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions]);
+    }, [currentArticleId, currentStep, mainKeyword, competitors, extractedOutlines, combinedOutline, competitorContent, keywordData, excludedItems, selectedRules, aiInstructions, articleTitle, content, contentScore, autoSuggestKeywords, aiPickedKeywords, checkedKeywords, aiGeneratedKeywords, keywordAiReview, grammarResults, skippedSteps, masterPrompt, writerMode, headingWordCounts, kd, questionSuggestions]);
 
     // Prefill sensible per-heading word targets when the Word Count step opens with none set
     // (H1 = 0/skipped, H2 = 300, deeper = 200). Existing user values are never overwritten.
@@ -735,6 +767,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         setAutoSuggestKeywords({});
         setAiPickedKeywords([]);
         setCheckedKeywords(new Set());
+        setAiGeneratedKeywords([]);
+        setKeywordAiReview({});
         setGrammarResults(null);
         setSkippedSteps([]);
         setMasterPrompt('');
@@ -845,6 +879,8 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         setAutoSuggestKeywords({});
         setAiPickedKeywords([]);
         setCheckedKeywords(new Set());
+        setAiGeneratedKeywords([]);
+        setKeywordAiReview({});
         setGrammarResults(null);
         setSkippedSteps([]);
         setMasterPrompt('');
@@ -915,7 +951,11 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
     };
 
     // Skip step (mark as done and advance)
+    // Leaving the keyword step while KD lookups are still running asks first; nothing is discarded either way.
+    const kdBlocksLeaving = () => currentStep === 8 && !showWordCount && kdStats.active > 0;
+    const guardedNext = () => { if (kdBlocksLeaving()) setKdPrompt(true); else nextStep(); };
     const skipStep = () => {
+        if (kdBlocksLeaving()) { setKdPrompt(true); return; }
         if (!skippedSteps.includes(currentStep)) {
             setSkippedSteps(prev => [...prev, currentStep]);
         }
@@ -1284,6 +1324,20 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         );
     };
 
+    // A function, not a value: it reads kdStats, which is defined further down this component.
+    const renderKdPrompt = () => (kdPrompt ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation">
+            <div className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 text-slate-800 shadow-xl" role="dialog" aria-label="Keyword Difficulty is still running">
+                <h3 className="text-base font-bold">Keyword Difficulty is still running</h3>
+                <p className="text-sm">Keyword Difficulty analysis is still running for selected keywords ({kdStats.finished} / {kdStats.total} completed). Please wait until processing is complete or choose to continue without waiting. Nothing is discarded: unfinished lookups keep running and their results are kept.</p>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" className="ui-button ui-button-secondary" onClick={() => setKdPrompt(false)}>Wait for KD Analysis</button>
+                    <button type="button" className="ui-button ui-button-primary" onClick={() => { setKdPrompt(false); nextStep(); }}>Continue Without Waiting</button>
+                </div>
+            </div>
+        </div>
+    ) : null);
+
     // Render step content - returning JSX directly to prevent input focus issues
     const renderStepContent = () => {
         switch (currentStep) {
@@ -1296,14 +1350,31 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             case 7: return Step7SkipGrams();
             case 8: return (
                 <div className="space-y-6">
+                    {keywordCollection.records.length > 0 && (
+                        <KeywordCollectionBar
+                            collection={keywordCollection}
+                            filter={kwFilter}
+                            onFilter={setKwFilter}
+                            selected={approvedKeywordList.length}
+                            onValidate={validateKeywordsWithAi}
+                            validating={isValidatingKeywords}
+                            reviewCount={Math.min(60, keywordCollection.usable.filter((r) => r.relevance.status === 'review' && r.relevance.by === 'rule').length)}
+                            validateBlocked={!mainKeyword.trim() ? 'Enter the main keyword first.' : null}
+                            kd={{ stats: kdStats, paused: kdQueueRef.current?.paused || null, onResume: () => kdQueueRef.current?.resume() }}
+                        />
+                    )}
                     <QuestionKeywordsPanel
                         keyword={mainKeyword}
-                        country={kd.country || defaultCountry(projectDomain)}
+                        country={keywordCountry}
                         projectId={selectedProject?.id || selectedProject?.project_id || ''}
                         value={questionSuggestions}
                         onChange={setQuestionSuggestions}
-                        checked={checkedKeywords}
+                        collection={keywordCollection}
+                        filter={kwFilter}
+                        isChecked={isKeywordChecked}
                         onToggle={toggleKeywordCheck}
+                        kdFor={kdFor}
+                        onRetryKd={retryKd}
                     />
                     {Step8AutoSuggest()}
                 </div>
@@ -1704,7 +1775,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             />
 
             {/* SERP Checker - Full Implementation */}
-            <div className="ctool-card scw-serp">
+            <div className="ctool-card scw-serp" style={{ display: 'none' }} aria-hidden="true">
                 <button
                     onClick={() => setSerpExpanded(!serpExpanded)}
                     className="scw-serp-head"
@@ -1955,30 +2026,11 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         setOutlineError('');
 
         try {
-            const cacheBuster = `_cb=${Date.now()}`;
-            const urlWithCb = url.includes('?') ? `${url}&${cacheBuster}` : `${url}?${cacheBuster}`;
-            const proxyUrls = [
-                `/api/proxy?url=${encodeURIComponent(urlWithCb)}`,
-                `https://api.allorigins.win/raw?url=${encodeURIComponent(urlWithCb)}`
-            ];
-
-            let html = '';
-            for (const proxyUrl of proxyUrls) {
-                try {
-                    const response = await fetch(
-                        proxyUrl,
-                        proxyUrl.startsWith('/api/proxy')
-                            ? { headers: { 'Cache-Control': 'no-cache' } }
-                            : undefined
-                    );
-                    if (response.ok) {
-                        html = await response.text();
-                        if (html.includes('<html') && !html.includes('SEOX</title>')) break;
-                    }
-                } catch (e) { continue; }
-            }
-
-            if (!html) throw new Error('Failed to fetch page');
+            const html = await fetchPageViaOwnProxy(url, {
+                cacheBust: true,
+                headers: { 'Cache-Control': 'no-cache' },
+                isValid: (body) => body.includes('<html') && !body.includes('SEOX</title>')
+            });
 
             const parser = new DOMParser();
             const doc = parser.parseFromString(html, 'text/html');
@@ -2182,22 +2234,22 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         return (
             <div className="space-y-6">
                 {/* Extract from competitors */}
-                <div className="ctool-card">
-                    <h3 className="text-lg font-semibold text-white flex items-center gap-2 mb-4">
+                <div className="ctool-card scw-extract-card">
+                    <h3 className="scw-extract-title text-lg font-semibold text-white flex items-center gap-2 mb-4">
                         <List className="w-5 h-5 text-emerald-600" />
                         Extract Outlines from Competitors
                     </h3>
                     <div className="space-y-3">
                         {validUrls.map((url, index) => (
-                            <div key={index} className="flex items-center gap-3">
-                                <span className="flex-1 text-sm text-white/60 truncate">{url}</span>
-                                <span className={`px-2 py-1 rounded text-xs ${extractedOutlines[url] ? 'bg-emerald-500/15 text-emerald-300' : 'bg-gray-100 text-white/50'}`}>
+                            <div key={index} className="scw-extract-row flex items-center gap-3">
+                                <span className="scw-extract-url flex-1 text-sm text-white/60 truncate">{url}</span>
+                                <span className={`scw-extract-count px-2 py-1 rounded text-xs ${extractedOutlines[url] ? 'bg-emerald-500/15 text-emerald-300' : 'bg-gray-100 text-white/50'}`}>
                                     {extractedOutlines[url] ? `${extractedOutlines[url].headings.length} headings` : 'Not extracted'}
                                 </span>
                                 <button
                                     onClick={() => extractOutline(url, index)}
                                     disabled={isExtracting[index]}
-                                    className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+                                    className="scw-extract-btn px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
                                 >
                                     {isExtracting[index] ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                                     Extract
@@ -2212,7 +2264,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                         <button
                             onClick={extractAllOutlines}
                             disabled={isExtractingAll}
-                            className="ui-button ui-button-primary mt-4 w-full"
+                            className="ui-button ui-button-secondary scw-extract-all mt-4"
                         >
                             {isExtractingAll ? <Loader2 className="w-5 h-5 animate-spin" /> : <RefreshCw className="w-5 h-5" />}
                             Extract All Outlines
@@ -2228,7 +2280,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                             const outline = outlinesList[0];
                             setCombinedOutline(outline.headings.map((h, i) => ({ ...h, id: `single-${i}` })));
                         }}
-                        className="w-full py-4 bg-gradient-to-r from-brand-500 to-brand-500 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2"
+                        className="ui-button ui-button-primary scw-combine-btn"
                     >
                         <Sparkles className="w-5 h-5" />
                         Use This Outline
@@ -2238,7 +2290,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                     <button
                         onClick={combineOutlinesWithAI}
                         disabled={isCombining}
-                        className="w-full py-4 bg-gradient-to-r from-brand-500 to-brand-500 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2"
+                        className="ui-button ui-button-primary scw-combine-btn"
                     >
                         {isCombining ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
                         Combine Outlines with AI
@@ -2394,7 +2446,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                                                 const indents = { 1: 0, 2: 24, 3: 48, 4: 72, 5: 96, 6: 120 };
                                                 return (
                                                     <div key={hIdx} className="flex items-start gap-3" style={{ marginLeft: `${indents[heading.level] || 0}px` }}>
-                                                        <span className={`px-2 py-0.5 rounded text-xs font-bold shrink-0 ${levelColors[heading.level] || levelColors[6]}`}>
+                                                        <span className={`scw-hbadge scw-hbadge-${heading.level} px-2 py-0.5 rounded text-xs font-bold shrink-0 ${levelColors[heading.level] || levelColors[6]}`}>
                                                             H{heading.level}
                                                         </span>
                                                         <span className={levelStyles[heading.level] || levelStyles[6]}>
@@ -2591,20 +2643,20 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                 </div>
 
                 {/* Extract from Competitor URLs */}
-                <div className="ctool-card">
-                    <h4 className="font-semibold text-white flex items-center gap-2 mb-4">
+                <div className="ctool-card scw-extract-card">
+                    <h4 className="scw-extract-title font-semibold text-white flex items-center gap-2 mb-4">
                         <Globe className="w-4 h-4 text-brand-400" />
                         Extract Content from Competitors
                     </h4>
                     {competitors.filter(u => u.trim()).length > 0 ? (
                         <div className="space-y-3">
                             {competitors.filter(u => u.trim()).map((url, index) => (
-                                <div key={index} className="flex items-center gap-3">
-                                    <span className="flex-1 text-sm text-white/60 truncate">{url}</span>
+                                <div key={index} className="scw-extract-row flex items-center gap-3">
+                                    <span className="scw-extract-url flex-1 text-sm text-white/60 truncate">{url}</span>
                                     <button
                                         onClick={() => extractContentFromUrl(url)}
                                         disabled={isExtractingContent}
-                                        className="px-4 py-2 bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-lg text-sm font-medium hover:shadow-lg transition disabled:opacity-50 flex items-center gap-2"
+                                        className="scw-extract-btn px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-2"
                                     >
                                         {isExtractingContent && extractUrl === url ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                                         Extract
@@ -2622,7 +2674,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                                         }
                                     }}
                                     disabled={isExtractingContent}
-                                    className="w-full mt-3 py-3 bg-gradient-to-r from-red-500 to-orange-500 text-white rounded-xl font-semibold hover:shadow-lg transition disabled:opacity-50 flex items-center justify-center gap-2"
+                                    className="ui-button ui-button-secondary scw-extract-all mt-3"
                                 >
                                     <RefreshCw className="w-5 h-5" />
                                     Re-extract All (Clear & Refresh)
@@ -2653,21 +2705,21 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                         <button
                             onClick={() => applyManualCompetitorContent('append')}
                             disabled={!manualCompetitorContent.trim()}
-                            className="px-4 py-2 bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-lg text-sm font-medium hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="scw-manual-add px-4 py-2 bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-lg text-sm font-medium hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {competitorContent ? 'Add to Competitor Content' : 'Use as Competitor Content'}
                         </button>
                         <button
                             onClick={() => applyManualCompetitorContent('replace')}
                             disabled={!manualCompetitorContent.trim()}
-                            className="px-4 py-2 border border-orange-200 text-orange-700 bg-orange-50 rounded-lg text-sm font-medium hover:bg-orange-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="scw-manual-replace px-4 py-2 border border-orange-200 text-orange-700 bg-orange-50 rounded-lg text-sm font-medium hover:bg-orange-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Replace Existing Content
                         </button>
                         {manualCompetitorContent && (
                             <button
                                 onClick={() => setManualCompetitorContent('')}
-                                className="text-sm text-white/50 hover:text-white/75"
+                                className="scw-clear-draft text-sm text-white/50 hover:text-white/75"
                             >
                                 Clear Draft
                             </button>
@@ -2690,7 +2742,7 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
                             {competitorContent && (
                                 <button
                                     onClick={() => setCompetitorContent('')}
-                                    className="text-sm text-red-600 hover:text-red-700 flex items-center gap-1"
+                                    className="scw-clear text-sm text-red-600 hover:text-red-700 flex items-center gap-1"
                                 >
                                     <Trash2 className="w-3 h-3" /> Clear
                                 </button>
@@ -2890,6 +2942,77 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
         : !nlpSources.length ? 'Extract or paste competitor content first (Competitor Content step).' : null;
 
 
+    // ONE canonical keyword collection feeds every list on the Auto-Suggest step and the article prompt.
+    const keywordCountry = kd.country || defaultCountry(projectDomain);
+    const keywordCollection = useMemo(() => buildKeywordCollection({
+        seed: mainKeyword,
+        country: keywordCountry,
+        brandTerms: [projectDomain ? getBrandStem(projectDomain) : '', ...(competitors || []).map((url) => getBrandStem(String(url || '')))],
+        questionResults: questionSuggestions?.keyword && questionSuggestions.keyword.trim().toLowerCase() === String(mainKeyword || '').trim().toLowerCase() ? questionSuggestions.results : null,
+        autoSuggest: autoSuggestKeywords,
+        competitor: nlp.results?.suggestions || [],
+        aiGenerated: aiGeneratedKeywords,
+        aiPicked: aiPickedKeywords,
+        aiReview: keywordAiReview,
+    }), [mainKeyword, keywordCountry, projectDomain, competitors, questionSuggestions, autoSuggestKeywords, nlp.results, aiGeneratedKeywords, aiPickedKeywords, keywordAiReview]);
+    const checkedKeys = useMemo(() => checkedKeySet(checkedKeywords), [checkedKeywords]);
+    const isKeywordChecked = (keyword) => checkedKeys.has(dedupeKey(keyword));
+    // What the next steps receive: ticked, unique, validated and not irrelevant.
+    const approvedKeywordList = useMemo(() => approvedKeywords(keywordCollection, checkedKeywords), [keywordCollection, checkedKeywords]);
+    const visibleRecords = (records) => records.filter((record) => matchesFilter(record, kwFilter));
+
+    // ---- automatic KD for ticked keywords: one lookup per keyword, 5 at a time, results saved by the server.
+    const kdProjectId = selectedProject?.id || selectedProject?.project_id || '';
+    const kdCountryRef = useRef(keywordCountry);
+    const kdProjectRef = useRef(kdProjectId);
+    kdCountryRef.current = keywordCountry;
+    kdProjectRef.current = kdProjectId;
+    useEffect(() => {
+        // A different country is a different KD: start over.
+        kdQueueRef.current = createKdQueue({
+            fetcher: (keyword) => fetchKeywordKd({ keyword, country: kdCountryRef.current, projectId: kdProjectRef.current }),
+            onUpdate: (key, entry) => setKdMap((prev) => {
+                if (entry === null) { const { [key]: _gone, ...rest } = prev; return rest; }
+                return { ...prev, [key]: { ...entry, country: entry.country || kdCountryRef.current } };
+            }),
+        });
+        kdKnownRef.current = new Set();
+        setKdMap({});
+    }, [keywordCountry]);
+    useEffect(() => {
+        const queue = kdQueueRef.current;
+        if (!queue || !mainKeyword.trim()) return undefined;
+        const wanted = new Map(approvedKeywordList.map((keyword) => [dedupeKey(keyword), keyword]));
+        // deselected: a request that has not started is dropped (one in flight finishes and stays saved)
+        for (const key of [...kdKnownRef.current]) if (!wanted.has(key)) { kdKnownRef.current.delete(key); queue.cancel(key); }
+        const fresh = [...wanted].filter(([key]) => !kdKnownRef.current.has(key));
+        if (!fresh.length) return undefined;
+        fresh.forEach(([key]) => kdKnownRef.current.add(key));
+        let cancelled = false;
+        (async () => {
+            let saved = {};
+            try { saved = await lookupCachedKd({ keywords: fresh.map(([, keyword]) => keyword), country: keywordCountry }); } catch { saved = {}; }
+            if (cancelled) { fresh.forEach(([key]) => kdKnownRef.current.delete(key)); return; }
+            const toAsk = [];
+            for (const [key, keyword] of fresh) {
+                if (saved[keyword]) queue.seed(key, keyword, saved[keyword]);
+                else toAsk.push([key, keyword]);
+            }
+            // Many new keywords at once (Select all) would spend that many Ubersuggest searches: ask first.
+            if (toAsk.length > 40 && !window.confirm(`Fetching KD for ${toAsk.length} keywords uses ${toAsk.length} Ubersuggest searches from your plan. Continue?`)) {
+                toAsk.forEach(([key]) => kdKnownRef.current.delete(key));
+                return;
+            }
+            toAsk.forEach(([key, keyword]) => queue.request(key, keyword));
+        })();
+        return () => { cancelled = true; };
+    }, [approvedKeywordList, keywordCountry, mainKeyword]); // eslint-disable-line react-hooks/exhaustive-deps
+    const kdKeys = approvedKeywordList.map((keyword) => dedupeKey(keyword));
+    const kdStats = useMemo(() => kdQueueRef.current?.stats(kdKeys) || { total: 0, done: 0, failed: 0, pending: 0, loading: 0, finished: 0, active: 0 },
+        [kdMap, approvedKeywordList]); // eslint-disable-line react-hooks/exhaustive-deps
+    const kdFor = (keyword) => kdMap[dedupeKey(keyword)] || null;
+    const retryKd = (keyword) => kdQueueRef.current?.retry(dedupeKey(keyword));
+
     const renderNlpPanel = (kind) => (
         <NlpResearchPanel
             kind={kind}
@@ -2899,11 +3022,20 @@ Return a clean structured JSON list of competitor URLs starting with https://.`;
             onRun={runNlp}
             isExcluded={(category, item) => excludedItems[category]?.has(item)}
             onToggleExclude={toggleExclusion}
-            checked={checkedKeywords}
+            checked={{ has: isKeywordChecked }}
             onToggleChecked={(kw) => toggleKeywordCheck(kw)}
+            rowFilter={kind === 'suggestions' ? (row) => {
+                const record = keywordCollection.byKey.get(dedupeKey(row.keyword));
+                return Boolean(record) && record.placement === 'competitor' && matchesFilter(record, kwFilter);
+            } : undefined}
+            kdFor={kind === 'suggestions' ? kdFor : undefined}
+            onRetryKd={retryKd}
+            hiddenNote={kind === 'suggestions' ? (n) => `${n} more competitor suggestions are not listed: they are duplicates already shown above, irrelevant, or filtered out.` : undefined}
             onBulk={(panelKind, items, on) => {
                 if (panelKind === 'suggestions') {
-                    setCheckedKeywords((prev) => applyBulk(prev, items, on, 'select'));
+                    // Only relevant keywords can be ticked in bulk.
+                    const ok = items.filter((kw) => { const r = keywordCollection.byKey.get(dedupeKey(kw)); return r && !r.rejected && r.relevance.status === 'relevant' && !r.outdated; });
+                    setCheckedKeywords((prev) => setCheckedMany(prev, on ? ok : items, on));
                     return;
                 }
                 const category = { entities: 'competitorEntities', ngrams: 'competitorNgrams', keywords: 'nlpKeywords', skipGrams: 'skipGrams' }[panelKind];
@@ -3215,7 +3347,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     <button
                         onClick={fetchCompetitorEntities}
                         disabled={(!competitorContent && Object.keys(extractedOutlines).length === 0) || isLoadingKeywords.entities}
-                        className="flex-1 min-w-[200px] py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                        className="scw-entity-action flex-1 min-w-[200px] py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         {isLoadingKeywords.entities ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
                         Extract from Competitors
@@ -3223,7 +3355,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     <button
                         onClick={fetchAIEntities}
                         disabled={!mainKeyword || isLoadingKeywords.aiEntities}
-                        className="flex-1 min-w-[200px] py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                        className="scw-entity-action flex-1 min-w-[200px] py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         {isLoadingKeywords.aiEntities ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                         Generate AI Entities
@@ -3259,7 +3391,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.competitorEntities?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, competitorEntities: new Set(keywordData.competitorEntities) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                     title="Ignore all competitor entities"
                                 >
                                     Ignore All
@@ -3290,7 +3422,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.aiEntities?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, aiEntities: new Set(keywordData.aiEntities) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                     title="Ignore all AI entities"
                                 >
                                     Ignore All
@@ -3341,7 +3473,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     <button
                         onClick={fetchCompetitorNgrams}
                         disabled={(!competitorContent && Object.keys(extractedOutlines).length === 0) || isLoadingKeywords.competitorNgrams}
-                        className="py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+                        className="scw-entity-action py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
                     >
                         {isLoadingKeywords.competitorNgrams ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
                         Extract Competitor
@@ -3355,7 +3487,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             }
                         }}
                         disabled={keywordData.competitorNgrams?.length === 0 || isLoadingKeywords.aiPickedNgrams}
-                        className="py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+                        className="scw-entity-action py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
                     >
                         {isLoadingKeywords.aiPickedNgrams ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
                         AI Pick Best
@@ -3363,7 +3495,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     <button
                         onClick={fetchAIGeneratedNgrams}
                         disabled={!mainKeyword || isLoadingKeywords.aiGeneratedNgrams}
-                        className="py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+                        className="scw-entity-action py-3 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
                     >
                         {isLoadingKeywords.aiGeneratedNgrams ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                         AI Generate
@@ -3371,7 +3503,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                     <button
                         onClick={fetchUniqueNgrams}
                         disabled={!mainKeyword || isLoadingKeywords.uniqueNgrams}
-                        className="ui-button ui-button-primary"
+                        className="scw-entity-action ui-button ui-button-primary"
                     >
                         {isLoadingKeywords.uniqueNgrams ? <Loader2 className="w-4 h-4 animate-spin" /> : <Star className="w-4 h-4" />}
                         Unique N-Grams
@@ -3397,7 +3529,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.competitorNgrams?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, competitorNgrams: new Set(keywordData.competitorNgrams) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                 >
                                     Ignore All
                                 </button>
@@ -3428,7 +3560,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.aiPickedNgrams?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, aiPickedNgrams: new Set(keywordData.aiPickedNgrams) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                 >
                                     Ignore All
                                 </button>
@@ -3459,7 +3591,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.aiGeneratedNgrams?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, aiGeneratedNgrams: new Set(keywordData.aiGeneratedNgrams) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                 >
                                     Ignore All
                                 </button>
@@ -3490,7 +3622,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                             {keywordData.uniqueNgrams?.length > 0 && (
                                 <button
                                     onClick={() => setExcludedItems(prev => ({ ...prev, uniqueNgrams: new Set(keywordData.uniqueNgrams) }))}
-                                    className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                    className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                 >
                                     Ignore All
                                 </button>
@@ -3547,7 +3679,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                 <button
                     onClick={fetchNLPKeywords}
                     disabled={!mainKeyword || isLoadingKeywords.nlpKeywords}
-                    className="w-full py-4 bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="scw-entity-action w-full py-4 bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.nlpKeywords ? <Loader2 className="w-5 h-5 animate-spin" /> : <Brain className="w-5 h-5" />}
                     Extract NLP Keywords (spaCy + NLTK)
@@ -3569,7 +3701,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         {keywordData.nlpKeywords?.length > 0 && (
                             <button
                                 onClick={() => setExcludedItems(prev => ({ ...prev, nlpKeywords: new Set(keywordData.nlpKeywords) }))}
-                                className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                className="scw-ignore-all px-2 py-1 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                             >
                                 Ignore All
                             </button>
@@ -3612,7 +3744,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                 <button
                     onClick={fetchSkipGrams}
                     disabled={!mainKeyword || isLoadingKeywords.skipGrams}
-                    className="w-full py-4 bg-gradient-to-r from-rose-600 to-amber-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="scw-entity-action w-full py-4 bg-gradient-to-r from-rose-600 to-amber-600 text-white rounded-xl font-semibold hover:shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                     {isLoadingKeywords.skipGrams ? <Loader2 className="w-5 h-5 animate-spin" /> : <Type className="w-5 h-5" />}
                     Extract Skip-Gram Words (NLTK)
@@ -3675,7 +3807,9 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
             };
             const script = document.createElement('script');
             script.setAttribute('data-callback', callbackName);
-            script.src = `https://www.google.com/complete/search?q=${encodeURIComponent(query)}&hl=${serpHl}&gl=${serpGl}&client=chrome&callback=${callbackName}`;
+            // The article's own country (as the question suggestions use), not the SERP checker's region.
+            const acRegion = regionForCountry(keywordCountry);
+            script.src = `https://www.google.com/complete/search?q=${encodeURIComponent(query)}&hl=${acRegion.hl}&gl=${acRegion.gl}&client=chrome&callback=${callbackName}`;
             script.onerror = () => { cleanup(); resolve([]); };
             document.head.appendChild(script);
         });
@@ -3727,7 +3861,10 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
     }, [currentStep, showWordCount, mainKeyword, autoSuggestKeywords, isAutoSuggestLoading]);
 
     // Get all keywords as flat list
-    const allAutoSuggestKeywords = Object.values(autoSuggestKeywords).flat().filter((kw, i, arr) => arr.indexOf(kw) === i).sort();
+    // Unique, usable Google suggestions only (duplicates across A-Z / 0-9 / base are one keyword; irrelevant ones are out).
+    const allAutoSuggestKeywords = keywordCollection.usable
+        .filter((r) => r.origins.some((o) => ['suggested', 'alphabet', 'number'].includes(o)) && r.relevance.status !== 'irrelevant')
+        .map((r) => r.keyword).sort();
 
     // Generation is what normally sets the score, so an article written outside the app and pasted in would stay at 0.
     // Score it once, the same way generation does, as soon as it has enough text. Articles that already have a score (and
@@ -3741,80 +3878,97 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         return () => clearTimeout(timer);
     }, [content, contentScore, studioArticleId]);
 
-    // AI Pick relevant keywords
+    // Runs one request against the application's active AI provider (chosen in Settings > AI Integrations) and returns parsed JSON.
+    const askAiForJson = async (prompt, systemInstruction) => {
+        const response = await aiFetch('/api/connect-deepseek', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt, systemInstruction, responseMimeType: 'application/json', temperature: 0.3 })
+        });
+        const data = await response.json();
+        return data.text ? JSON.parse(data.text) : null;
+    };
+    const keywordContext = () => [
+        `Primary keyword: "${mainKeyword}"`,
+        articleTitle ? `Article title: "${articleTitle}"` : '',
+        `Target country: ${keywordCountry}`,
+        projectDomain ? `Website: ${projectDomain}` : '',
+        nlp.results?.meta?.intent?.label ? `Search intent: ${nlp.results.meta.intent.label}` : '',
+    ].filter(Boolean).join('\n');
+
+    // AI Pick: choose the best of the keywords already collected (they stay in their own sections, ticked there) and
+    // suggest a few genuinely NEW opportunities, which are validated like every other keyword before they are shown.
     const pickAIKeywords = async () => {
-        if (allAutoSuggestKeywords.length === 0) return;
+        const pool = keywordCollection.usable.filter((r) => r.relevance.status !== 'irrelevant');
+        if (pool.length === 0) return;
         setIsAutoSuggestLoading(true);
         try {
-            const response = await aiFetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `You are an SEO expert. Given this base keyword "${mainKeyword}" and the following Google autocomplete suggestions, select the 20-30 most relevant keywords for creating comprehensive content.
+            const existing = pool.slice(0, 150).map((r) => r.keyword);
+            const competitorKeywords = pool.filter((r) => r.sources.includes(SOURCE.competitor)).slice(0, 40).map((r) => r.keyword);
+            const parsed = await askAiForJson(`You are an SEO expert helping plan an article.
+${keywordContext()}
 
-                Keywords list:
-                ${allAutoSuggestKeywords.join('\n')}
-
-                Select keywords that:
-                1. Are directly related to the main topic
-                2. Have good search intent
-                3. Would work well as subtopics or sections
-                4. Cover different aspects of the topic
-
-                Return ONLY a JSON array of selected keywords.`,
-                    systemInstruction: 'You are an SEO keyword research expert. Return only valid JSON arrays.',
-                    responseMimeType: 'application/json',
-                    temperature: 0.3
-                })
-            });
-            const data = await response.json();
-            if (data.text) {
-                const parsed = JSON.parse(data.text);
-                if (Array.isArray(parsed)) {
-                    setAiPickedKeywords(parsed);
-                    // Auto-check AI picked keywords
-                    setCheckedKeywords(prev => {
-                        const newSet = new Set(prev);
-                        parsed.forEach(kw => newSet.add(kw));
-                        return newSet;
-                    });
-                }
+Existing keywords already collected (Google Autocomplete, competitors, earlier AI):
+${existing.join('\n')}
+${competitorKeywords.length ? `
+Keywords seen on competitor pages:
+${competitorKeywords.join('\n')}
+` : ''}
+Do two things:
+1. "picked": choose the 20-30 most useful keywords FROM THE LIST ABOVE for this article. Copy them exactly.
+2. "new": suggest up to 12 genuinely NEW, relevant keyword opportunities that are NOT in the list and are not mere letter/number variations of it. Give each a short "reason". Do not state search volume, CPC or difficulty.
+Return ONLY JSON: {"picked": ["..."], "new": [{"keyword": "...", "reason": "..."}]}`,
+                'You are an SEO keyword research expert. Return only valid JSON.');
+            const pickedList = Array.isArray(parsed) ? parsed : parsed?.picked;
+            if (Array.isArray(pickedList)) {
+                // Only keywords that are in the collection and relevant count; they are ticked where they already live.
+                const keep = pickedList.map((kw) => keywordCollection.byKey.get(dedupeKey(kw))).filter((r) => r && !r.rejected && r.relevance.status === 'relevant');
+                setAiPickedKeywords(keep.map((r) => r.keyword));
+                setCheckedKeywords((prev) => setCheckedMany(prev, keep.filter((r) => !r.outdated).map((r) => r.keyword), true));
             }
+            const fresh = acceptAiKeywords(keywordCollection, parsed?.new);
+            if (fresh.length) setAiGeneratedKeywords((prev) => [...prev, ...fresh.filter((f) => !prev.some((p) => dedupeKey(p.keyword) === dedupeKey(f.keyword)))]);
         } catch (e) { console.error('AI keyword picking error:', e); }
         setIsAutoSuggestLoading(false);
     };
 
-    // Toggle keyword check
-    const toggleKeywordCheck = (keyword) => {
-        setCheckedKeywords(prev => {
-            const newSet = new Set(prev);
-            if (newSet.has(keyword)) {
-                newSet.delete(keyword);
-            } else {
-                newSet.add(keyword);
-            }
-            return newSet;
-        });
+    // The AI reviews the keywords the rules could not decide ("needs review") and gives each a status, score and reason.
+    const validateKeywordsWithAi = async () => {
+        const pending = keywordCollection.usable.filter((r) => r.relevance.status === 'review' && r.relevance.by === 'rule').slice(0, 60);
+        if (!pending.length) return;
+        setIsValidatingKeywords(true);
+        try {
+            const parsed = await askAiForJson(`You are an SEO expert. Decide whether each keyword is relevant to this article.
+${keywordContext()}
+
+Keywords:
+${pending.map((r) => r.keyword).join('\n')}
+
+Mark each "relevant" (supports the article topic and a real searcher need), "review" (loosely related) or "irrelevant" (a different topic, product or place). Give a score from 0 to 1 and a reason of at most 15 words.
+Return ONLY JSON: [{"keyword": "...", "status": "relevant|review|irrelevant", "score": 0.0, "reason": "..."}]`,
+                'You are an SEO keyword relevance reviewer. Return only valid JSON.');
+            const review = parseAiReview(Array.isArray(parsed) ? parsed : parsed?.results, keywordCollection);
+            if (Object.keys(review).length) setKeywordAiReview((prev) => ({ ...prev, ...review }));
+        } catch (e) { console.error('AI keyword validation error:', e); }
+        setIsValidatingKeywords(false);
     };
 
-    // Check/uncheck all keywords in a column
-    const toggleColumnCheck = (keywords) => {
-        setCheckedKeywords(prev => {
-            const newSet = new Set(prev);
-            const allChecked = keywords.every(kw => newSet.has(kw));
-            if (allChecked) {
-                keywords.forEach(kw => newSet.delete(kw));
-            } else {
-                keywords.forEach(kw => newSet.add(kw));
-            }
-            return newSet;
+    // Ticking works on the canonical keyword, so the same keyword ticked from two lists is one selection.
+    const toggleKeywordCheck = (keyword) => setCheckedKeywords((prev) => toggleChecked(prev, keyword));
+
+    // Check/uncheck all keywords of a column; only relevant, current keywords are ever ticked in bulk.
+    const toggleColumnCheck = (records) => {
+        setCheckedKeywords((prev) => {
+            const eligible = records.filter((r) => r.relevance.status === 'relevant' && !r.outdated).map((r) => r.keyword);
+            const keys = checkedKeySet(prev);
+            const allOn = eligible.length > 0 && eligible.every((kw) => keys.has(dedupeKey(kw)));
+            return setCheckedMany(prev, allOn ? records.map((r) => r.keyword) : eligible, !allOn);
         });
     };
 
     const Step8AutoSuggest = () => {
         const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
         const NUMBERS = '0123456789'.split('');
-        const baseKeywords = autoSuggestKeywords.base || [];
 
         return (
             <div className="space-y-6">
@@ -3843,15 +3997,15 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         </div>
                     )}
 
-                    {/* Stats when we have results */}
-                    {allAutoSuggestKeywords.length > 0 && (
+                    {/* Stats when we have results (unique, validated keywords; selected = ticked and relevant) */}
+                    {keywordCollection.usable.length > 0 && (
                         <div className="mt-4 grid grid-cols-3 gap-4 pt-4 border-t border-gray-100">
                             <div className="text-center">
                                 <div className="text-2xl font-bold text-emerald-400">{allAutoSuggestKeywords.length}</div>
-                                <div className="text-xs text-white/50">Total Keywords</div>
+                                <div className="text-xs text-white/50">Unique Google Keywords</div>
                             </div>
                             <div className="text-center">
-                                <div className="text-2xl font-bold text-emerald-600">{checkedKeywords.size}</div>
+                                <div className="text-2xl font-bold text-emerald-600">{approvedKeywordList.length}</div>
                                 <div className="text-xs text-white/50">Selected</div>
                             </div>
                             <div className="text-center">
@@ -3861,42 +4015,46 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                         </div>
                     )}
 
-                    {/* Bulk selection for every keyword in the list above (the AI and the Mega Prompt use the selected ones) */}
-                    {allAutoSuggestKeywords.length > 0 && (
-                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-gray-100 pt-4">
-                            <button
-                                type="button"
-                                onClick={() => setCheckedKeywords((prev) => new Set([...prev, ...allAutoSuggestKeywords]))}
-                                disabled={checkedKeywords.size >= allAutoSuggestKeywords.length && allAutoSuggestKeywords.every((kw) => checkedKeywords.has(kw))}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <Check className="h-3.5 w-3.5" />
-                                Select all {allAutoSuggestKeywords.length} keywords
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setCheckedKeywords(new Set())}
-                                disabled={checkedKeywords.size === 0}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                                Clear selection
-                            </button>
-                        </div>
-                    )}
+                    {/* Bulk selection: only unique, relevant, current keywords are ticked; review and irrelevant ones never are */}
+                    {keywordCollection.usable.length > 0 && (() => {
+                        const selectable = selectableRecords(keywordCollection, kwFilter);
+                        const allOn = selectable.length > 0 && selectable.every((r) => isKeywordChecked(r.keyword));
+                        return (
+                            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-gray-100 pt-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setCheckedKeywords((prev) => setCheckedMany(prev, selectable.map((r) => r.keyword), true))}
+                                    disabled={selectable.length === 0 || allOn}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Check className="h-3.5 w-3.5" />
+                                    Select all {selectable.length} relevant keywords
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setCheckedKeywords(new Set())}
+                                    disabled={checkedKeywords.size === 0}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                    Clear selection
+                                </button>
+                            </div>
+                        );
+                    })()}
                 </div>
 
                 {/* Suggestions derived from the competitor content by NLP (live Google suggestions are merged in by the server) */}
                 {renderNlpPanel('suggestions')}
 
-                {/* AI Features Section */}
-                {allAutoSuggestKeywords.length > 0 && (
+                {/* AI Features Section: AI picks are ticked inside their own sections; only genuinely new AI keywords are listed here */}
+                {keywordCollection.usable.length > 0 && (
                     <div className="scw-accent-frame">
                         <div className="scw-accent-body">
                             <div className="flex items-center justify-between mb-4">
                                 <h3 className="scw-serp-title flex items-center gap-2">
                                     <Brain className="w-5 h-5" />
-                                    AI Suggested Keywords ({aiPickedKeywords.length})
+                                    AI Suggested Keywords ({visibleRecords(keywordCollection.byPlacement.ai).length})
                                 </h3>
                                 <button
                                     onClick={pickAIKeywords}
@@ -3907,181 +4065,144 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                                     Pick with AI
                                 </button>
                             </div>
-                            {aiPickedKeywords.length > 0 ? (
+                            {aiPickedKeywords.length > 0 && (
+                                <p className="mb-3 text-sm text-white/60">AI selected {aiPickedKeywords.length} keywords from the lists on this page; they are ticked in the section they belong to.</p>
+                            )}
+                            {visibleRecords(keywordCollection.byPlacement.ai).length > 0 ? (
                                 <div className="flex flex-wrap gap-2">
-                                    {aiPickedKeywords.map((kw, i) => (
-                                        <label key={i} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border cursor-pointer transition ${checkedKeywords.has(kw)
-                                            ? 'bg-brand-500/15 text-brand-300 border-brand-300'
-                                            : 'bg-white/[0.04] text-white/60 border-white/10'
-                                            }`}>
-                                            <input
-                                                type="checkbox"
-                                                checked={checkedKeywords.has(kw)}
-                                                onChange={() => toggleKeywordCheck(kw)}
-                                                className="w-4 h-4 text-brand-500 rounded"
-                                            />
-                                            {kw}
-                                        </label>
+                                    {visibleRecords(keywordCollection.byPlacement.ai).map((record) => (
+                                        <KeywordRow key={record.id} record={record} isChecked={isKeywordChecked(record.keyword)} onToggle={toggleKeywordCheck} kd={kdFor(record.keyword)} onRetryKd={() => retryKd(record.keyword)}
+                                            className={`px-3 py-1.5 rounded-lg text-sm border transition ${isKeywordChecked(record.keyword) ? 'bg-brand-500/15 text-brand-300 border-brand-300' : 'bg-white/[0.04] text-white/60 border-white/10'}`} />
                                     ))}
                                 </div>
                             ) : (
-                                <p className="text-brand-600 text-sm">Click "Pick with AI" to have AI select the most relevant keywords. They will be auto-checked for inclusion in the mega prompt.</p>
+                                <p className="text-brand-600 text-sm">Click "Pick with AI" to have AI select the most relevant keywords and suggest new ones. New suggestions are checked for duplicates and relevance first; they carry no search-volume data.</p>
                             )}
                         </div>
                     </div>
                 )}
 
                 {/* Base Suggestions Section */}
-                {baseKeywords.length > 0 && (
+                {visibleRecords(keywordCollection.byPlacement.suggested).length > 0 && (
                     <div className="scw-editor">
-                        <div className="px-4 py-3 bg-green-500 text-white font-bold flex items-center justify-between">
+                        <div className="scw-kw-head px-4 py-3 bg-green-500 text-white font-bold flex items-center justify-between">
                             <span className="flex items-center gap-2">
                                 <Search className="w-5 h-5" />
-                                Suggested Keywords ({baseKeywords.length})
+                                Suggested Keywords ({visibleRecords(keywordCollection.byPlacement.suggested).length})
                             </span>
                             <button
-                                onClick={() => navigator.clipboard.writeText(baseKeywords.join('\n'))}
+                                onClick={() => navigator.clipboard.writeText(visibleRecords(keywordCollection.byPlacement.suggested).map((r) => r.keyword).join('\n'))}
                                 className="scw-tool scw-tool-sm"
                                 title="Copy all"
                             >
                                 <Copy className="w-4 h-4" />
                             </button>
                         </div>
-                        <div className="p-3 space-y-1 max-h-72 overflow-y-auto bg-gradient-to-br from-green-50 to-emerald-50">
-                            {baseKeywords.map((kw, idx) => (
-                                <label key={idx} className="flex items-center gap-2 px-2 py-1.5 hover:bg-green-100 rounded cursor-pointer transition">
-                                    <input
-                                        type="checkbox"
-                                        checked={checkedKeywords.has(kw)}
-                                        onChange={() => toggleKeywordCheck(kw)}
-                                        className="w-4 h-4 text-emerald-400 rounded"
-                                    />
-                                    <span className="text-sm text-white/75">{kw}</span>
-                                </label>
+                        <div className="scw-kw-body p-3 space-y-1 max-h-72 overflow-y-auto bg-gradient-to-br from-green-50 to-emerald-50">
+                            {visibleRecords(keywordCollection.byPlacement.suggested).map((record) => (
+                                <KeywordRow key={record.id} record={record} isChecked={isKeywordChecked(record.keyword)} onToggle={toggleKeywordCheck} kd={kdFor(record.keyword)} onRetryKd={() => retryKd(record.keyword)} className="px-2 py-1.5 hover:bg-green-100 rounded text-sm text-white/75 transition" />
                             ))}
                         </div>
                     </div>
                 )}
 
-                {/* A-Z Letter Variations */}
-                {Object.keys(autoSuggestKeywords).some(k => ALPHABET.includes(k.toLowerCase()) && autoSuggestKeywords[k]?.length > 0) && (
+                {/* A-Z Letter Variations: only real, relevant Google discoveries; a letter with none is simply empty */}
+                {Object.keys(autoSuggestKeywords).some((k) => ALPHABET.includes(k.toLowerCase())) && (() => {
+                    const letterRecords = visibleRecords(keywordCollection.byPlacement.alphabet);
+                    return (
                     <div className="scw-editor">
                         <div
                             onClick={() => setExpandedSuggestSections(prev => ({ ...prev, letters: !prev.letters }))}
-                            className="p-4 bg-gradient-to-r from-green-500 to-emerald-500 text-white cursor-pointer flex items-center justify-between"
+                            className="scw-kw-head p-4 bg-gradient-to-r from-green-500 to-emerald-500 text-white cursor-pointer flex items-center justify-between"
                         >
                             <h3 className="text-lg font-bold flex items-center gap-2">
                                 <span className="text-2xl">A-Z</span>
-                                Letter Variations
+                                Letter Variations ({letterRecords.length})
                             </h3>
                             {expandedSuggestSections.letters ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                         </div>
-                        {expandedSuggestSections.letters && (
+                        {expandedSuggestSections.letters && (letterRecords.length === 0 ? (
+                            <p className="p-4 text-sm text-white/50">No relevant letter variations: Google's suggestions for the letters were duplicates of keywords above, malformed, or not about this topic. Nothing was generated to fill the gaps.</p>
+                        ) : (
                             <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                                 {ALPHABET.map(letter => {
-                                    const keywords = autoSuggestKeywords[letter.toUpperCase()] || [];
-                                    if (keywords.length === 0) return null;
+                                    const records = letterRecords.filter((r) => r.group === letter.toUpperCase());
+                                    if (records.length === 0) return null;
                                     return (
-                                        <div key={letter} className="rounded-lg border-2 bg-white/[0.03] border-green-300 overflow-hidden ">
-                                            <div className="px-3 py-2 bg-green-500 text-white font-bold flex items-center justify-between">
+                                        <div key={letter} className="scw-kw-col rounded-lg border-2 bg-white/[0.03] border-green-300 overflow-hidden ">
+                                            <div className="scw-kw-col-head px-3 py-2 bg-green-500 text-white font-bold flex items-center justify-between">
                                                 <span>+{letter.toUpperCase()}</span>
                                                 <div className="flex items-center gap-1">
-                                                    <button
-                                                        onClick={() => toggleColumnCheck(keywords)}
-                                                        className="scw-tool scw-tool-sm"
-                                                        title="Toggle all"
-                                                    >
+                                                    <button onClick={() => toggleColumnCheck(records)} className="scw-tool scw-tool-sm" title="Toggle all relevant">
                                                         <Check className="w-3 h-3" />
                                                     </button>
-                                                    <button
-                                                        onClick={() => navigator.clipboard.writeText(keywords.join('\n'))}
-                                                        className="scw-tool scw-tool-sm"
-                                                        title="Copy column"
-                                                    >
+                                                    <button onClick={() => navigator.clipboard.writeText(records.map((r) => r.keyword).join('\n'))} className="scw-tool scw-tool-sm" title="Copy column">
                                                         <Copy className="w-3 h-3" />
                                                     </button>
                                                 </div>
                                             </div>
-                                            <div className="divide-y divide-green-100">
-                                                {keywords.map((kw, idx) => (
-                                                    <label key={idx} className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-white/75 hover:bg-green-50 cursor-pointer" title={kw}>
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={checkedKeywords.has(kw)}
-                                                            onChange={() => toggleKeywordCheck(kw)}
-                                                            className="w-3.5 h-3.5 text-emerald-400 rounded flex-shrink-0"
-                                                        />
-                                                        <span className="truncate">{kw}</span>
-                                                    </label>
+                                            <div className="scw-kw-col-list divide-y divide-green-100">
+                                                {records.map((record) => (
+                                                    <KeywordRow key={record.id} record={record} isChecked={isKeywordChecked(record.keyword)} onToggle={toggleKeywordCheck} kd={kdFor(record.keyword)} onRetryKd={() => retryKd(record.keyword)} className="px-2 py-1.5 text-sm text-white/75 hover:bg-green-50" />
                                                 ))}
                                             </div>
                                         </div>
                                     );
                                 })}
                             </div>
-                        )}
+                        ))}
                     </div>
-                )}
+                    );
+                })()}
 
-                {/* 0-9 Number Variations */}
-                {Object.keys(autoSuggestKeywords).some(k => NUMBERS.includes(k) && autoSuggestKeywords[k]?.length > 0) && (
+                {/* 0-9 Number Variations: only numbers with meaning (capacities, units, years); no arbitrary digits */}
+                {Object.keys(autoSuggestKeywords).some((k) => NUMBERS.includes(k)) && (() => {
+                    const numberRecords = visibleRecords(keywordCollection.byPlacement.number);
+                    return (
                     <div className="scw-editor">
                         <div
                             onClick={() => setExpandedSuggestSections(prev => ({ ...prev, numbers: !prev.numbers }))}
-                            className="p-4 bg-gradient-to-r from-blue-500 to-cyan-500 text-white cursor-pointer flex items-center justify-between"
+                            className="scw-kw-head p-4 bg-gradient-to-r from-blue-500 to-cyan-500 text-white cursor-pointer flex items-center justify-between"
                         >
                             <h3 className="text-lg font-bold flex items-center gap-2">
                                 <span className="text-2xl">0-9</span>
-                                Number Variations
+                                Number Variations ({numberRecords.length})
                             </h3>
                             {expandedSuggestSections.numbers ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                         </div>
-                        {expandedSuggestSections.numbers && (
+                        {expandedSuggestSections.numbers && (numberRecords.length === 0 ? (
+                            <p className="p-4 text-sm text-white/50">No meaningful number variations: numbers without a unit or year, duplicates and off-topic results were removed. Nothing was generated to fill the gaps.</p>
+                        ) : (
                             <div className="p-4 grid grid-cols-5 gap-3">
                                 {NUMBERS.map(num => {
-                                    const keywords = autoSuggestKeywords[num] || [];
-                                    if (keywords.length === 0) return null;
+                                    const records = numberRecords.filter((r) => r.group === num.toUpperCase());
+                                    if (records.length === 0) return null;
                                     return (
-                                        <div key={num} className="rounded-lg border-2 bg-white/[0.03] border-blue-300 overflow-hidden ">
-                                            <div className="px-3 py-2 bg-blue-500 text-white font-bold flex items-center justify-between">
+                                        <div key={num} className="scw-kw-col rounded-lg border-2 bg-white/[0.03] border-blue-300 overflow-hidden ">
+                                            <div className="scw-kw-col-head px-3 py-2 bg-blue-500 text-white font-bold flex items-center justify-between">
                                                 <span>+{num}</span>
                                                 <div className="flex items-center gap-1">
-                                                    <button
-                                                        onClick={() => toggleColumnCheck(keywords)}
-                                                        className="scw-tool scw-tool-sm"
-                                                        title="Toggle all"
-                                                    >
+                                                    <button onClick={() => toggleColumnCheck(records)} className="scw-tool scw-tool-sm" title="Toggle all relevant">
                                                         <Check className="w-3 h-3" />
                                                     </button>
-                                                    <button
-                                                        onClick={() => navigator.clipboard.writeText(keywords.join('\n'))}
-                                                        className="scw-tool scw-tool-sm"
-                                                        title="Copy column"
-                                                    >
+                                                    <button onClick={() => navigator.clipboard.writeText(records.map((r) => r.keyword).join('\n'))} className="scw-tool scw-tool-sm" title="Copy column">
                                                         <Copy className="w-3 h-3" />
                                                     </button>
                                                 </div>
                                             </div>
-                                            <div className="divide-y divide-blue-100">
-                                                {keywords.map((kw, idx) => (
-                                                    <label key={idx} className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-white/75 hover:bg-blue-50 cursor-pointer" title={kw}>
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={checkedKeywords.has(kw)}
-                                                            onChange={() => toggleKeywordCheck(kw)}
-                                                            className="w-3.5 h-3.5 text-blue-400 rounded flex-shrink-0"
-                                                        />
-                                                        <span className="truncate">{kw}</span>
-                                                    </label>
+                                            <div className="scw-kw-col-list divide-y divide-blue-100">
+                                                {records.map((record) => (
+                                                    <KeywordRow key={record.id} record={record} isChecked={isKeywordChecked(record.keyword)} onToggle={toggleKeywordCheck} kd={kdFor(record.keyword)} onRetryKd={() => retryKd(record.keyword)} className="px-2 py-1.5 text-sm text-white/75 hover:bg-blue-50" />
                                                 ))}
                                             </div>
                                         </div>
                                     );
                                 })}
                             </div>
-                        )}
+                        ))}
                     </div>
-                )}
+                    );
+                })()}
 
                 {/* Info when no keywords */}
                 {allAutoSuggestKeywords.length === 0 && !isAutoSuggestLoading && (
@@ -4121,38 +4242,24 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
         setIsGrammarLoading(true);
         setGrammarResults(null);
         try {
-            const response = await aiFetch('/api/connect-deepseek', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt: `Generate comprehensive grammatical and semantic relationships for: "${mainKeyword}"
-
-                Include proper nouns (brands, products), common nouns, synonyms, antonyms, hyponyms (more specific), hypernyms (more general), homonyms, meronyms (parts), and holonyms (wholes).`,
-                    systemInstruction: `You are an expert linguist. Generate semantic word relationships. Return JSON:
-                {
-                    "term": "the term",
-                "proper_nouns": ["Brand1", "Product1"],
-                "common_nouns": ["noun1", "noun2"],
-                "synonyms": ["syn1", "syn2"],
-                "antonyms": ["ant1", "ant2"],
-                "hyponyms": ["specific1", "specific2"],
-                "hypernyms": ["general1", "general2"],
-                "homonyms": ["homonym1"],
-                "meronyms": ["part1", "part2"],
-                "holonyms": ["whole1", "whole2"]
-}`,
-                    responseMimeType: 'application/json',
-                    temperature: 0.4
-                })
-            });
-            const data = await response.json();
-            if (data.text) {
-                const parsed = JSON.parse(data.text);
-                setGrammarResults(parsed);
-                const expanded = {};
-                Object.keys(GRAMMAR_CATEGORIES).forEach(k => { expanded[k] = true; });
-                setExpandedGrammarCats(expanded);
-            }
+            // Same service as /content/grammar: the AI answer when a provider works, the local generator when it does not.
+            const { relations } = await generateGrammarRelationships({ topic: mainKeyword.trim() });
+            const parsed = {
+                term: mainKeyword.trim(),
+                proper_nouns: relations.properNouns,
+                common_nouns: relations.commonNouns,
+                synonyms: relations.synonyms,
+                antonyms: relations.antonyms,
+                hyponyms: relations.hyponyms,
+                hypernyms: relations.hypernyms,
+                homonyms: relations.homonyms || [],
+                meronyms: relations.meronyms,
+                holonyms: relations.holonyms,
+            };
+            setGrammarResults(parsed);
+            const expanded = {};
+            Object.keys(GRAMMAR_CATEGORIES).forEach(k => { expanded[k] = true; });
+            setExpandedGrammarCats(expanded);
         } catch (e) { console.error('Grammar generation error:', e); }
         setIsGrammarLoading(false);
     };
@@ -4236,7 +4343,7 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                                                             grammar: new Set([...(prev.grammar || []), ...items])
                                                         }));
                                                     }}
-                                                    className="px-2 py-0.5 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
+                                                    className="scw-ignore-all px-2 py-0.5 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200 transition"
                                                 >
                                                     Ignore All
                                                 </button>
@@ -4256,6 +4363,15 @@ Return JSON: {"ngrams": ["unique phrase 1", "unique phrase 2", ...]}`,
                 )}
             </div>
         );
+    };
+
+    // Icon per SEO rule for the rule cards (display only; rule names and prompts are unchanged)
+    const SEO_RULE_ICONS = {
+        answer_first: CornerDownRight, no_analogies: Ban, coreference: Link2, no_extra_sentences: Scissors,
+        abbreviations: Type, no_back_reference: Undo2, safe_answers: ShieldCheck, bold_answer: Bold,
+        if_statements: GitBranch, subordinate_text: Heading, examples_after_plural: ListChecks, verb_context: SpellCheck,
+        be_specific: Crosshair, numeric_values: Hash, no_fluff: Eraser, be_certain: BadgeCheck,
+        consistent_pos: List, prioritize_context: CircleHelp, measurement_units: Ruler, boolean_answers: ToggleRight,
     };
 
     // Step 6: SEO Rules - Koray SEO Guidelines (summary for UI, fullPrompt for AI)
@@ -4530,11 +4646,12 @@ Start with a clear Yes or No, then elaborate with supporting details.`
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {SEO_RULES.map(rule => (
-                        <label key={rule.id} className={`flex items-start gap-3 p-3 rounded-xl cursor-pointer transition ${selectedRules.includes(rule.id) ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-white/[0.03] border border-white/10'}`}>
+                        <label key={rule.id} className={`scw-rule-card ${selectedRules.includes(rule.id) ? 'is-selected ' : ''}flex items-start gap-3 p-3 rounded-xl cursor-pointer transition ${selectedRules.includes(rule.id) ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-white/[0.03] border border-white/10'}`}>
                             <input type="checkbox" checked={selectedRules.includes(rule.id)} onChange={() => toggleRule(rule.id)} className="mt-1 w-4 h-4 text-amber-400 rounded" />
-                            <div>
-                                <p className="font-medium text-white">{rule.name}</p>
-                                <p className="text-xs text-white/50">{rule.summary}</p>
+                            <span className="scw-rule-icon" aria-hidden="true">{React.createElement(SEO_RULE_ICONS[rule.id] || CheckCircle, { className: 'w-4 h-4' })}</span>
+                            <div className="min-w-0">
+                                <p className="scw-rule-title font-medium text-white">{rule.name.replace(/^[^\p{L}\p{N}]+/u, '')}</p>
+                                <p className="scw-rule-summary text-xs text-white/50">{rule.summary}</p>
                             </div>
                         </label>
                     ))}
@@ -4602,15 +4719,19 @@ Example: "Please send the file by Monday."`
         }
     };
 
+    // Icon per AI writing instruction for the instruction cards (display only)
+    const AI_INSTRUCTION_ICONS = { conciseWriting: Scissors, naturalLanguage: MessageCircle, avoidAIPatterns: Bot };
+
     const Step11AIInstructions = () => (
-        <div className="space-y-4">
+        <div className="scw-instr-grid space-y-4">
             {Object.entries(AI_INSTRUCTIONS).map(([key, instr]) => (
-                <div key={key} className={`rounded-2xl border p-5 transition ${aiInstructions[key] ? 'bg-brand-500/100/10 border-brand-500/20' : 'bg-white/[0.04] border-white/10'}`}>
+                <div key={key} className={`scw-instr-card ${aiInstructions[key] ? 'is-selected ' : ''}rounded-2xl border p-5 transition ${aiInstructions[key] ? 'bg-brand-500/100/10 border-brand-500/20' : 'bg-white/[0.04] border-white/10'}`}>
                     <label className="flex items-start gap-3 cursor-pointer">
                         <input type="checkbox" checked={aiInstructions[key]} onChange={() => setAiInstructions(prev => ({ ...prev, [key]: !prev[key] }))} className="mt-1 w-5 h-5 text-brand-500 rounded" />
-                        <div>
-                            <h4 className="font-semibold text-white flex items-center gap-2"><Brain className="w-4 h-4 text-brand-500" />{instr.title}</h4>
-                            <p className="text-sm text-white/60 mt-1">{instr.summary}</p>
+                        <span className="scw-instr-icon" aria-hidden="true">{React.createElement(AI_INSTRUCTION_ICONS[key] || Brain, { className: 'w-4 h-4' })}</span>
+                        <div className="min-w-0">
+                            <h4 className="scw-instr-title font-semibold text-white flex items-center gap-2">{instr.title}</h4>
+                            <p className="scw-instr-summary text-sm text-white/60 mt-1">{instr.summary}</p>
                         </div>
                     </label>
                 </div>
@@ -4651,7 +4772,7 @@ Example: "Please send the file by Monday."`
         const skipGrams = filterExcluded(keywordData.skipGrams, 'skipGrams');
 
         // 6. Auto-Suggest Keywords (User-selected via checkboxes)
-        const autoSuggestKws = checkedKeywords.size > 0 ? Array.from(checkedKeywords) : allAutoSuggestKeywords.slice(0, 30);
+        const autoSuggestKws = approvedKeywordList; // ticked, unique and relevant only
 
         // 7. Grammar Elements (ALL elements, not filtered)
         const grammarElements = grammarResults ? {
@@ -4898,7 +5019,7 @@ Example: "Please send the file by Monday."`
         const skipGrams = filterExcluded(keywordData.skipGrams, 'skipGrams');
 
         // 6. Auto-Suggest Keywords (User-selected via checkboxes)
-        const autoSuggestKws = checkedKeywords.size > 0 ? Array.from(checkedKeywords) : allAutoSuggestKeywords.slice(0, 30);
+        const autoSuggestKws = approvedKeywordList; // ticked, unique and relevant only
 
         // 7. Grammar Elements (filtered)
         const grammarElements = grammarResults ? {
@@ -5557,14 +5678,14 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             <button
                                 onClick={generateContent}
                                 disabled={isGenerating || !mainKeyword}
-                                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-amber-500 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-brand-500/20 transition hover:shadow-brand-500/40 disabled:opacity-40"
+                                className="scw-ab-primary flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-amber-500 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-brand-500/20 transition hover:shadow-brand-500/40 disabled:opacity-40"
                             >
                                 {isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                                 Generate with AI
                             </button>
                             <button
                                 onClick={() => { setMegaPrompt(masterPrompt || buildMegaPrompt()); setShowPromptModal(true); }}
-                                className="ui-button eeat-secondary-button"
+                                className="scw-ab-secondary ui-button eeat-secondary-button"
                             >
                                 <FileText className="w-3.5 h-3.5" />
                                 View Prompt
@@ -5572,7 +5693,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             <button
                                 onClick={insertWriterOutline}
                                 disabled={!mainKeyword}
-                                className="ui-button eeat-secondary-button"
+                                className="scw-ab-secondary ui-button eeat-secondary-button"
                                 title="Fill editor with collected data (entities, keywords, SEO rules, etc.)"
                             >
                                 <List className="w-3.5 h-3.5" />
@@ -5585,7 +5706,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             {/* Right: Show Process + Start Fresh */}
                             <button
                                 onClick={() => setShowProcessOnStep12(!showProcessOnStep12)}
-                                className="ui-button eeat-secondary-button"
+                                className="scw-ab-secondary ui-button eeat-secondary-button"
                                 title="Toggle 12-step process visibility"
                             >
                                 <Layers className="w-3.5 h-3.5" />
@@ -5593,7 +5714,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             </button>
                             <button
                                 onClick={resetAllState}
-                                className="ui-button eeat-secondary-button"
+                                className="scw-ab-danger ui-button eeat-secondary-button"
                                 title="Reset all progress and start fresh"
                             >
                                 <RefreshCw className="w-3.5 h-3.5" />
@@ -5671,6 +5792,19 @@ BEGIN WRITING THE ARTICLE NOW:`;
                             className="scw-canvas prose max-w-none"
                             style={{ lineHeight: '1.8' }}
                         />
+
+                        <div className="px-6 pb-4">
+                            <TextChecker
+                                projectId={String(selectedProject?.id || selectedProject?.project_id || '')}
+                                getText={() => (editorRef.current ? domText(editorRef.current).text : '')}
+                                onApply={(issue, replacement) => {
+                                    if (!editorRef.current || !applyToDom(editorRef.current, issue, replacement)) return false;
+                                    isUserInputRef.current = true;
+                                    setContent(editorRef.current.innerHTML);
+                                    return true;
+                                }}
+                            />
+                        </div>
 
                         {/* Footer */}
                         <div className="scw-editor-foot">
@@ -5935,6 +6069,8 @@ BEGIN WRITING THE ARTICLE NOW:`;
             setAutoSuggestKeywords({});
             setAiPickedKeywords([]);
             setCheckedKeywords(new Set());
+            setAiGeneratedKeywords([]);
+            setKeywordAiReview({});
             setGrammarResults(null);
             setSkippedSteps([]);
             setMasterPrompt('');
@@ -6103,7 +6239,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
             {/* API Status Banner: names the AI provider chosen once in global settings (no per-article choice) */}
             {currentStep !== 13 && !showWordCount && (
                 activeAi.configured ? (
-                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
+                    <div className="scw-ai-ok p-4 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center gap-3 shadow-sm">
                         <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                         <div className="flex-1">
                             <p className="text-sm font-bold text-emerald-800">
@@ -6129,7 +6265,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
 
             {/* A refused AI request: the real reason, not a silently dead button */}
             {aiError && (
-                <div role="alert" className="p-4 bg-red-500/10 border border-red-500/25 rounded-2xl flex items-start gap-3 shadow-sm">
+                <div role="alert" className="scw-ai-error p-4 bg-red-500/10 border border-red-500/25 rounded-2xl flex items-start gap-3 shadow-sm">
                     <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-red-800">The AI request to {activeAi.label} failed</p>
@@ -6137,7 +6273,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                         <p className="text-xs text-red-700/80 mt-1">Nothing was changed. Check the provider's account or API key, or activate another provider in Settings &gt; AI Integrations.</p>
                     </div>
                     <a href="/settings/general?tab=ai-provider" className="text-xs font-bold text-red-700 hover:underline whitespace-nowrap">AI settings</a>
-                    <button type="button" onClick={() => setAiError(null)} className="text-xs font-semibold text-red-700 hover:underline">Dismiss</button>
+                    <button type="button" onClick={() => setAiError(null)} className="scw-dismiss text-xs font-semibold text-red-700 hover:underline">Dismiss</button>
                 </div>
             )}
 
@@ -6213,7 +6349,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                                         className={`${tabBase} ${currentStep === step.id && !showWordCount
                                             ? 'step-tab-active'
                                             : skippedSteps.includes(step.id)
-                                                ? 'bg-amber-100 border border-amber-300 text-amber-800 font-bold'
+                                                ? 'step-tab-skipped'
                                                 : currentStep > step.id || (step.id === 2 && showWordCount)
                                                     ? 'step-tab-complete'
                                                     : 'step-tab-inactive'
@@ -6254,6 +6390,8 @@ BEGIN WRITING THE ARTICLE NOW:`;
                 <StudioPublishPanel projectId={studioLinkRef.current.projectId} articleId={studioLinkRef.current.articleId} />
             )}
 
+            {renderKdPrompt()}
+
             {/* Navigation Footer */}
             <div className="scw-navigation">
                 <button
@@ -6275,7 +6413,7 @@ BEGIN WRITING THE ARTICLE NOW:`;
                     </button>
                 )}
                 <button
-                    onClick={currentStep === 13 && !showWordCount ? finishArticle : nextStep}
+                    onClick={currentStep === 13 && !showWordCount ? finishArticle : guardedNext}
                     disabled={(currentStep === 13 && !showWordCount && !canFinishArticle({ articleTitle, content, mainKeyword })) || (!showWordCount && currentStep !== 13 && !isStepComplete(currentStep))}
                     className="ui-button ui-button-primary scw-nav-btn"
                 >

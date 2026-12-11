@@ -54,7 +54,7 @@ const tools = [
   },
   {
     to: "/seo-tools/da-pa-checker",
-    label: "Bulk DA/PA Checker",
+    label: "Domain Authority Checker",
     category: "Analysis & Metrics",
     desc: "Verify Domain Authority, Page Authority, and spam scores across bulk domain lists for link prospecting.",
     Icon: ArrowUpDown,

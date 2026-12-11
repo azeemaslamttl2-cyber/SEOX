@@ -12,6 +12,7 @@ import { scanSitemapLocs } from '../_handlers/crawler-fetch.js';
 import { tuneOutboundNetworking } from './google-fetch.js';
 import * as defaultStore from './sync-crawl-store.js';
 import { fetchPage as defaultFetchPage, matchesPatterns, parseRobots, isAllowedByRobots, SEOX_UA, MAX_URL_LENGTH } from './sync-crawl-fetch.js';
+import { enqueueFromSavedCrawl, defaultDb as renderDb } from './render-store.js';
 
 const MAX_CONCURRENCY = 5;
 const MAX_FRONTIER = 5000;
@@ -365,5 +366,17 @@ export async function crawlProject({ env, project, settings = {}, mode = 'increm
 export const crawlSource = {
   key: 'crawl',
   enabled: (settings) => Boolean(settings?.crawlEnabled),
-  run: (args) => crawlProject(args)
+  run: async (args) => {
+    const result = await crawlProject(args);
+    // Once the whole crawl is finished, queue pages for the JavaScript rendering check. It must never fail the crawl.
+    if (result.status === 'completed' && result.summary?.hasMore === false && !args.options?.store) {
+      try {
+        const project = args.project || {};
+        await enqueueFromSavedCrawl(renderDb, { userId: project.user_id, projectId: project.project_id, siteUrl: project.full_url });
+      } catch (error) {
+        console.warn('Could not queue pages for rendering:', error?.code || error?.message);
+      }
+    }
+    return result;
+  }
 };

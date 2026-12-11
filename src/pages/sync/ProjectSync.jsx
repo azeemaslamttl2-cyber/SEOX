@@ -4,6 +4,7 @@ import { AlertCircle, AlertTriangle, Loader2, Play, RefreshCw } from "lucide-rea
 import { fetchCrawlPages, fetchProjectSync, runProjectSync, saveProjectSync, setProjectPaused } from "../../lib/syncApi.js";
 import { DEFAULT_TIMEZONE, deriveRowState, describeModuleFrequencies, describeSourceSummary, formatNextRun, isQueueWatchOver, isRunStale, pickLatestSource, pollIntervalMs, statusInfo } from "./syncStatus.js";
 import SyncSettingsForm from "./SyncSettingsForm.jsx";
+import RenderPanel from "../../components/render/RenderPanel.jsx";
 import Pager from "../../components/Pager.jsx";
 import { DEFAULT_PAGE_SIZE } from "../../lib/pagination.js";
 
@@ -28,7 +29,7 @@ const TABS = [
   { id: "settings", label: "Settings" },
 ];
 const PAGE_STATES = ["", "new", "updated", "unchanged", "removed", "blocked", "error"];
-const SOURCE_LABELS = { gsc: "Search Console", keywords: "Keywords", crawl: "Website crawl", pagespeed: "PageSpeed", eeat: "EEAT Audit", semantic: "Semantic Audit", crawlOptimization: "Crawl Optimization", w3c: "W3C Validation", gtmetrix: "GTmetrix" };
+const SOURCE_LABELS = { gsc: "Search Console", keywords: "Keywords", crawl: "Website crawl", pagespeed: "PageSpeed", eeat: "EEAT Audit", semantic: "Semantic Audit", crawlOptimization: "Crawl Optimization", w3c: "W3C Validation", gtmetrix: "GTmetrix", malware: "Malware & Virus Scanner" };
 const STATE_TONE = { new: "info", updated: "info", unchanged: "muted", removed: "warning", blocked: "warning", error: "error" };
 
 const panelClass = "rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-5";
@@ -371,7 +372,7 @@ export default function ProjectSync() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "settings" ? "settings" : "overview"));
   const [runMsg, setRunMsg] = useState(null);
   const [runningLabel, setRunningLabel] = useState("");
   const [queued, setQueued] = useState(null); // { baselineRunId, at }
@@ -642,11 +643,13 @@ export default function ProjectSync() {
           </div>
         )}
         {tab === "crawl" && <CrawlTab projectId={projectId} tz={tz} stats={data.crawlStats} />}
+        {tab === "crawl" && <RenderPanel projectId={projectId} />}
         {tab === "gsc" && <GscTab latestSources={latestSources} tz={tz} />}
         {tab === "other" && <OtherTab latestSources={latestSources} settings={settings} tz={tz} />}
         {tab === "history" && <HistoryTab runs={runs} sources={sources} tz={tz} />}
         {tab === "settings" && (
           <SyncSettingsForm
+            projectId={projectId}
             settings={settings}
             saving={saving}
             error={saveError}

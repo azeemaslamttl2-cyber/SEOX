@@ -61,20 +61,37 @@ export function extractNgramsFromText(text) {
   };
 }
 
+export const RELEVANCE_BASIS =
+  "Frequency share (0-100): entities use salience (mentions divided by the mentions of the most-mentioned entity); phrases use their count divided by the count of the most frequent phrase. Not a ranking or search-demand score.";
+export const WORDING_SIGNAL_BASIS =
+  "Word-list signal only: Positive/Negative when the phrase contains a word from a short fixed list (for example best, growth, risk, penalty); otherwise Neutral. This is not a sentiment model.";
+
+export function unavailableResult(reason) {
+  return { available: false, reason: String(reason || "no analysis engine produced a result") };
+}
+
+export function unavailableMessage(reason) {
+  return `Analysis unavailable: ${String(reason || "no analysis engine produced a result").replace(/[.\s]+$/, "")}. No placeholder results are shown.`;
+}
+
 // `entities` may be supplied by a smarter engine (spaCy + BERT on the server); otherwise the regex extractor runs.
 export function extractNlpKeywords(text, entities = null) {
   entities = Array.isArray(entities) && entities.length ? entities : extractEntitiesFromText(text, 20);
   const ngrams = extractNgramsFromText(text);
+  // relevance (0-100) is a documented frequency share, see RELEVANCE_BASIS: entities use salience
+  // (mentions / mentions of the most-mentioned candidate), phrases use count / count of the most frequent bigram.
+  // `sentiment` is only a word-list wording signal (inferSentiment), not a sentiment model.
+  const topBigram = Math.max(1, ...ngrams.bigrams.slice(0, 15).map((item) => item.count));
   const merged = [
     ...entities.map((item) => ({
       keyword: item.entity,
       relevance: Math.min(100, Math.round(item.salience * 100)),
       type: item.type,
-      sentiment: "Neutral",
+      sentiment: inferSentiment(item.entity),
     })),
     ...ngrams.bigrams.slice(0, 15).map((item) => ({
       keyword: item.ngram,
-      relevance: Math.min(95, 45 + item.count * 7),
+      relevance: Math.min(100, Math.round((item.count / topBigram) * 100)),
       type: "Concept",
       sentiment: inferSentiment(item.ngram),
     })),
@@ -110,52 +127,25 @@ export async function extractOutlineFromUrls(urls, { fetchHtml } = {}) {
   return pages.flat();
 }
 
-export function generateEntitiesForKeywords(input) {
-  return splitInput(input).map((keyword) => {
-    const base = keyword.toLowerCase();
-    const roots = base.split(/\s+/).filter((word) => !STOP_WORDS.has(word));
-    const modifiers = ["guide", "tools", "strategy", "examples", "benefits", "risks", "workflow", "checklist"];
-    return {
-      keyword,
-      entities: unique([
-        keyword,
-        ...roots,
-        ...roots.map((word) => `${word} optimization`),
-        ...roots.map((word) => `${word} metrics`),
-        ...modifiers.map((word) => `${keyword} ${word}`),
-      ]).slice(0, 24),
-    };
-  });
+// The generators below used to emit template phrases (for example "<topic> for neglected intents") when no
+// NLP service or AI provider answered. Template text is not analysis, so they now return an explicit
+// UNAVAILABLE result and callers must show it as such.
+const NO_GENERATOR = "no NLP service or AI provider produced a result";
+
+export function generateEntitiesForKeywords() {
+  return unavailableResult(NO_GENERATOR);
 }
 
-export function generateGrammarRelations(topic) {
-  const base = topic.trim();
-  const lower = base.toLowerCase();
-  return {
-    properNouns: [base, `${base} Research`, `${base} Institute`, `${base} Framework`, `${base} Platform`],
-    commonNouns: [`${lower} tool`, `${lower} method`, `${lower} system`, `${lower} process`, `${lower} metric`],
-    synonyms: [`${lower} strategy`, `${lower} approach`, `${lower} model`, `${lower} practice`, `${lower} technique`],
-    antonyms: [`non-${lower}`, `manual ${lower}`, `legacy ${lower}`, `generic approach`],
-    hyponyms: [`technical ${lower}`, `local ${lower}`, `semantic ${lower}`, `automated ${lower}`],
-    hypernyms: ["marketing", "optimization", "analysis", "strategy", "research"],
-    meronyms: ["workflow", "checklist", "dataset", "signal", "report"],
-    holonyms: ["content system", "SEO campaign", "growth program", "audit framework"],
-  };
+export function generateGrammarRelations() {
+  return unavailableResult(NO_GENERATOR);
 }
 
-export function generateUniqueNgrams(topic) {
-  const base = topic.trim().toLowerCase();
-  const angles = ["for neglected intents", "with measurable proof", "before competitor mapping", "after content decay", "for entity gaps", "with source corroboration", "inside topical clusters", "without keyword stuffing"];
-  return angles.map((angle) => `${base} ${angle}`);
+export function generateUniqueNgrams() {
+  return unavailableResult(NO_GENERATOR);
 }
 
-export function generateSkipGramWords(word) {
-  const base = word.trim().toLowerCase();
-  return unique([
-    `${base} context`, `${base} meaning`, `${base} intent`, `${base} examples`, `${base} signals`,
-    `${base} pattern`, `${base} model`, `${base} source`, `${base} cluster`, `${base} relevance`,
-    "definition", "attribute", "entity", "topic", "query", "document", "ranking", "semantic",
-  ]);
+export function generateSkipGramWords() {
+  return unavailableResult(NO_GENERATOR);
 }
 
 export function analyzeContentOptimization(content) {

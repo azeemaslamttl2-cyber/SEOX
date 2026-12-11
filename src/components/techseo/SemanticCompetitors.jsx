@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { getSessionToken } from "../../lib/authSession.js";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 import {
   COUNTRIES, MAX_COMPETITORS, collectCompetitors, defaultCountry, keywordCoverage, measureTerms, serpErrorMessage,
 } from "../../lib/semanticCompetitors.js";
@@ -118,6 +120,8 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
     ? [{ ...data.own, isOwn: true }, ...data.rows].sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || (a.isOwn ? -1 : b.isOwn ? 1 : 0))
     : [];
   const coverage = data ? keywordCoverage(data.terms, data.own.perTerm, data.rows) : [];
+  const { rows: tableRows, pagerProps: tablePager } = usePagedList(table, { resetKey: String(table.length) });
+  const { rows: coverageRows, pagerProps: coveragePager } = usePagedList(coverage, { resetKey: String(coverage.length) });
 
   return (
     <div className="space-y-5">
@@ -187,7 +191,7 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
                   </tr>
                 </thead>
                 <tbody>
-                  {table.map((row) => (
+                  {tableRows.map((row) => (
                     <tr key={row.url} className={`border-b border-white/[0.04] ${row.isOwn ? "bg-blue-500/10" : "hover:bg-white/[0.02]"}`}>
                       <td className="py-2.5 pr-3 font-semibold text-white/70">{row.position ?? "—"}</td>
                       <td className="max-w-[320px] py-2.5 pr-3">
@@ -218,6 +222,7 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
                   ))}
                 </tbody>
               </table>
+              <Pager {...tablePager} className="mt-2" />
             </div>
           </div>
 
@@ -234,7 +239,7 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
                   </tr>
                 </thead>
                 <tbody>
-                  {coverage.map((row) => (
+                  {coverageRows.map((row) => (
                     <tr key={row.term} className="border-b border-white/[0.04] hover:bg-white/[0.02]">
                       <td className="py-2 pr-3 font-semibold text-white/80">{row.term}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-white/70">{row.yours}</td>
@@ -244,6 +249,7 @@ export default function SemanticCompetitors({ project, projectUrl, audit, measur
                   ))}
                 </tbody>
               </table>
+              <Pager {...coveragePager} className="mt-2" />
             </div>
             <p className="mt-2 text-[11px] text-white/40">Numbers are how many times each keyword appears in a page's visible text. "Relevant words" above is their total.</p>
           </div>

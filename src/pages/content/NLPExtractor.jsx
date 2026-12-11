@@ -1,9 +1,17 @@
 import { useState } from "react";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
+import EngineNote from "../../components/content/EngineNote.jsx";
+import { fetchNlpTool } from "../../lib/entityIntelligenceClient.js";
 import { Brain, Globe, Type, Zap, Loader2 } from "lucide-react";
 import { nlpData } from "../../data/contentData.js";
 import { extractContentNlpKeywords } from "../../lib/nlpService.js";
 import { fetchServerNlp } from "../../lib/serverNlp.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { RELEVANCE_BASIS, WORDING_SIGNAL_BASIS } from "../../lib/contentTools.js";
 
 // Server engine first (spaCy + BERT entity types); the in-browser extractor is the fallback.
 async function extractKeywords({ mode, text, url }) {
@@ -19,13 +27,18 @@ export default function NLPExtractor() {
   const [text, setText] = useState("");
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [engineNote, setEngineNote] = useState("");
+  const persist = useContentModule({ module: "nlp", data: { mode, url, text, results, engineNote }, restore: (saved) => { setEngineNote(saved?.engineNote ?? ""); setMode(saved?.mode ?? "url"); setUrl(saved?.url ?? ""); setText(saved?.text ?? ""); setResults(saved?.results ?? null); }, generating: loading });
 
   async function handleExtract() {
     if (loading) return;
     setLoading(true);
     try {
+      const nlp = await fetchNlpTool("nlp", { mode, text, url });
+      if (nlp) { setResults(nlp.data); setEngineNote(`Extracted with ${[nlp.libraries.spacy && "spaCy", nlp.libraries.nltk && "NLTK", nlp.libraries.huggingface && "Hugging Face NER"].filter(Boolean).join(" + ")} on the NLP service${nlp.corpus ? ` over ${nlp.corpus.suggestions} Google Autocomplete suggestions` : ""}`); return; }
       const result = await extractKeywords({ mode, text, url });
       setResults(result.keywords);
+      setEngineNote("Extracted with the earlier engine (the NLP service was unavailable)");
     } catch {
       setResults([]);
     } finally {
@@ -33,8 +46,12 @@ export default function NLPExtractor() {
     }
   }
 
+  const { rows: pageRows, pagerProps } = usePagedList(results || [], { resetKey: String(results?.length ?? 0) });
+
   return (
     <div className="ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
+      <EngineNote text={engineNote} />
       <div className="ctool-hero">
         <div className="ctool-hero-row">
           <div className="ctool-hero-icon">
@@ -45,7 +62,7 @@ export default function NLPExtractor() {
               NLP Extractor
             </h1>
             <p className="ctool-subtitle">
-              Extract SEO-optimizing NLP keywords from content and rank them by relevance, type, and sentiment.
+              Extract SEO-optimizing NLP keywords from content and show each one's frequency share, type and a word-list wording signal (not a sentiment model).
             </p>
           </div>
         </div>
@@ -136,16 +153,16 @@ export default function NLPExtractor() {
             <div className="min-w-full">
               <div className="grid grid-cols-[2fr_0.9fr_0.8fr_0.8fr] gap-3 bg-slate-50 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <span>Keyword</span>
-                <span>Relevance</span>
+                <span title={RELEVANCE_BASIS}>Frequency share</span>
                 <span>Type</span>
-                <span>Sentiment</span>
+                <span title={WORDING_SIGNAL_BASIS} className="inline-flex flex-wrap items-center gap-1">Wording signal (word list) <ProvenanceBadge status="CALCULATED" title={WORDING_SIGNAL_BASIS} /></span>
               </div>
 
-              {results.map((r, i) => (
+              {pageRows.map((r, i) => (
                 <div
                   key={i}
                   className={`grid grid-cols-[2fr_0.9fr_0.8fr_0.8fr] gap-3 px-4 py-3 text-sm ${
-                    i < results.length - 1 ? "border-b border-slate-100" : ""
+                    i < pageRows.length - 1 ? "border-b border-slate-100" : ""
                   }`}
                 >
                   <span className="text-slate-700">{r.keyword}</span>
@@ -153,7 +170,7 @@ export default function NLPExtractor() {
                     <div className="h-1.5 w-full max-w-[65px] rounded-full bg-slate-100">
                       <div className="h-full rounded-full bg-brand-500" style={{ width: `${r.relevance}%` }} />
                     </div>
-                    <span className="font-mono text-[10px] text-slate-500">{r.relevance}%</span>
+                    <span className="font-mono text-[10px] text-slate-500" title={RELEVANCE_BASIS}>{r.relevance}%</span>
                   </div>
                   <span className="app-badge app-badge-brand">
                     {r.type}
@@ -165,6 +182,7 @@ export default function NLPExtractor() {
               ))}
             </div>
           </div>
+          <Pager {...pagerProps} className="border-t border-slate-100 px-4 py-3" />
         </div>
       )}
     </div>

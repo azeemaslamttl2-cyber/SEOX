@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Loader2, RefreshCw, Search } from "lucide-react";
 import { NLP_STATUS, filterRows, toCsv } from "../../lib/writerNlp.js";
+import { KdBadge } from "./KeywordCollectionBar.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 /**
  * The real NLP results behind one Content Writer step (Entities, N-Grams, NLP Keywords, Skip-Grams, Auto-Suggest).
@@ -69,7 +72,7 @@ function formatWhen(value) {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleString();
 }
 
-export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded, onToggleExclude, checked, onToggleChecked, onBulk, blockedReason, notice }) {
+export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded, onToggleExclude, checked, onToggleChecked, onBulk, blockedReason, notice, rowFilter, hiddenNote, kdFor, onRetryKd }) {
   const config = KINDS[kind];
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
@@ -79,10 +82,13 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
   const status = nlp.status || "idle";
   const meta = NLP_STATUS[status] || NLP_STATUS.idle;
   const results = nlp.results;
-  const rows = results?.[kind] || [];
+  const rows = (results?.[kind] || []).filter((row) => (rowFilter ? rowFilter(row) : true));
+  const hiddenCount = (results?.[kind] || []).length - rows.length;
   const total = results?.meta?.pagesAnalysed || 0;
   const types = useMemo(() => (config.typeKey ? [...new Set(rows.map((r) => r[config.typeKey]).filter(Boolean))] : []), [rows, config.typeKey]);
   const shown = useMemo(() => filterRows(rows, { query, type, sort, textKey: config.textKey, typeKey: config.typeKey }), [rows, query, type, sort, config.textKey, config.typeKey]);
+  // Only the table page is cut: "select all" and the CSV keep working on every filtered row (`shown`).
+  const { rows: pageRows, pagerProps } = usePagedList(shown, { resetKey: `${kind}|${query}|${type}|${sort}|${rows.length}` });
   const busy = status === "processing";
   const libs = results?.meta?.libraries;
   const updated = formatWhen(nlp.completedAt);
@@ -116,7 +122,7 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
   return (
     <section className="rounded-xl border border-white/10 bg-white/[0.03]" aria-label={config.title}>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <button type="button" onClick={() => setOpen((v) => !v)} className="text-left" aria-expanded={open}>
+        <button type="button" onClick={() => setOpen((v) => !v)} className="nlp-panel-toggle text-left" aria-expanded={open}>
           <span className="text-sm font-bold text-white">{config.title}</span>
         </button>
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${PILL[meta.tone]}`}>
@@ -210,7 +216,7 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
                       </tr>
                     </thead>
                     <tbody>
-                      {shown.map((row) => {
+                      {pageRows.map((row) => {
                         const on = included(row);
                         return (
                           <tr key={`${row[config.textKey]}|${row.type || row.pos || ""}`} className={`border-t border-white/5 ${on === false && kind !== "suggestions" ? "opacity-50" : ""}`} title={row.context || undefined}>
@@ -222,6 +228,7 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
                             {config.columns.map((c) => (
                               <td key={c.key} className={`px-3 py-1.5 ${c.num ? "text-right tabular-nums" : ""} ${c.key === config.textKey ? "font-medium text-white/90" : "text-white/65"}`}>
                                 {c.value ? c.value(row, total) : (row[c.key] ?? "-")}
+                                {kind === "suggestions" && c.key === config.textKey && on && kdFor && <KdBadge entry={kdFor(row[config.textKey])} onRetry={() => onRetryKd?.(row[config.textKey])} />}
                               </td>
                             ))}
                           </tr>
@@ -231,6 +238,8 @@ export default function NlpResearchPanel({ kind, nlp, canRun, onRun, isExcluded,
                   </table>
                 </div>
               )}
+              <Pager {...pagerProps} />
+              {hiddenNote && hiddenCount > 0 && <p className="text-[11px] text-white/50">{hiddenNote(hiddenCount)}</p>}
               {kind === "suggestions" && results.questions?.length > 0 && (
                 <p className="text-[11px] text-white/50">Questions found in the competitor content: {results.questions.slice(0, 5).map((q) => q.question).join(" | ")}</p>
               )}

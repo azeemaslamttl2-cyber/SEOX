@@ -1,6 +1,10 @@
 import { requireAuthenticatedUser } from "../_lib/request-auth.js";
+import { consumeRateLimit } from "../_lib/rate-limit.js";
 import { fetchPublicHttpUrl } from "../_lib/url-security.js";
 import { getAdminSettings } from "../_lib/app-settings.js";
+import { collect, captureResponse } from "../_lib/brand-radar-collector.js";
+import * as brandRadarStore from "../_lib/brand-radar-store.js";
+import { notConfiguredError } from "../_lib/brand-radar-provider.js";
 
 const MAX_PROXY_BODY_BYTES = 5_000_000;
 const DATAFORSEO_API_BASE = 'https://api.dataforseo.com/v3';
@@ -211,7 +215,7 @@ export default async function handler(req, res) {
 
     if (!req.internalAdminAuthorized) {
         try {
-            await requireAuthenticatedUser(req);
+            req.authUser = await requireAuthenticatedUser(req);
         } catch (error) {
             return res.status(error?.status || 401).json({ error: error?.message || 'Unauthorized' });
         }
@@ -226,12 +230,39 @@ export default async function handler(req, res) {
     return handleProxy(req, res);
 }
 
+// Every DataForSEO call spends one shared account, so each user is capped per hour (see LIMITS in rate-limit.js).
+// A database problem here must never take the feature down: only a real 'limit reached' blocks the request.
+async function enforceDataForSeoBudget(req, res) {
+    const action = String(req.body?.action || '');
+    const bucket = action.startsWith('brand_radar_') ? 'dataforseo:brand-radar'
+        : action === 'google_maps_serp' ? 'dataforseo:maps'
+        : ['serp_organic', 'plagiarism_serp_search'].includes(action) ? 'dataforseo:serp'
+        : null;
+    const userId = req.authUser?.id ?? req.authUser?.uid;
+    if (!bucket || !userId || req.internalAdminAuthorized) return false;
+    try {
+        await consumeRateLimit(userId, bucket);
+    } catch (error) {
+        if (error?.code === 'RATE_LIMITED') {
+            res.status(429).json({ error: 'Rate limit reached', message: error.message });
+            return true;
+        }
+        console.error('DataForSEO budget check failed, continuing without it:', error?.message || error);
+    }
+    return false;
+}
+
 // DataforSEO API Handler
 async function handleDataForSEO(req, res) {
+    if (await enforceDataForSeoBudget(req, res)) return;
     const {
         login: DATAFORSEO_LOGIN,
         password: DATAFORSEO_PASSWORD
     } = await resolveDataForSeoCredentials(req.body, req?.env);
+
+    if ((!DATAFORSEO_LOGIN || !DATAFORSEO_PASSWORD) && String(req.body?.action || '').startsWith('brand_radar_')) {
+        return handleBrandRadarWithProvider(req, res, '');
+    }
 
     if (!DATAFORSEO_LOGIN || !DATAFORSEO_PASSWORD) {
         return res.status(500).json({
@@ -250,66 +281,19 @@ async function handleDataForSEO(req, res) {
 
     try {
         if (action.startsWith('brand_radar_')) {
-            return handleBrandRadarDataForSEO(req, res, authHeader);
+            return handleBrandRadarWithProvider(req, res, authHeader);
         }
 
         let endpoint = '';
         let postData = [];
 
         switch (action) {
+            // Retired: no screen calls these any more, and each one spends money. Kept as a clear answer instead of a silent removal.
             case 'keywords_for_site':
-                if (!domain) {
-                    return res.status(400).json({ error: 'Domain is required for keywords_for_site' });
-                }
-                endpoint = 'https://api.dataforseo.com/v3/keywords_data/google_ads/keywords_for_site/live';
-                postData = [{
-                    target: domain.replace(/^https?:\/\//, '').replace(/\/$/, ''),
-                    location_code: location_code || 2840,
-                    language_code: language_code || 'en',
-                    include_adult_keywords: false,
-                    sort_by: 'search_volume'
-                }];
-                break;
-
             case 'search_volume':
-                if (!keywords || !Array.isArray(keywords) || keywords.length === 0) {
-                    return res.status(400).json({ error: 'Keywords array is required for search_volume' });
-                }
-                endpoint = 'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live';
-                postData = [{
-                    keywords: keywords.slice(0, 1000),
-                    location_code: location_code || 2840,
-                    language_code: language_code || 'en'
-                }];
-                break;
-
             case 'keyword_suggestions':
-                if (!keyword) {
-                    return res.status(400).json({ error: 'Keyword is required for keyword_suggestions' });
-                }
-                endpoint = 'https://api.dataforseo.com/v3/dataforseo_labs/google/keyword_suggestions/live';
-                postData = [{
-                    keyword: keyword,
-                    location_code: location_code || 2840,
-                    language_code: language_code || 'en',
-                    include_seed_keyword: true,
-                    limit: 100
-                }];
-                break;
-
             case 'related_keywords':
-                if (!keyword) {
-                    return res.status(400).json({ error: 'Keyword is required for related_keywords' });
-                }
-                endpoint = 'https://api.dataforseo.com/v3/dataforseo_labs/google/related_keywords/live';
-                postData = [{
-                    keyword: keyword,
-                    location_code: location_code || 2840,
-                    language_code: language_code || 'en',
-                    limit: 100,
-                    include_seed_keyword: true
-                }];
-                break;
+                return res.status(410).json({ error: 'This DataForSEO action has been retired', message: `The "${action}" action is no longer available through the proxy.` });
 
             case 'google_maps_serp': {
                 const { lat, lng, keyword: searchKeyword, zoom } = req.body;
@@ -504,6 +488,75 @@ async function handleDataForSEO(req, res) {
             error: 'Failed to call DataforSEO API',
             message: error.message
         });
+    }
+}
+
+// What identifies one Brand Radar question; used for the saved-answer key and stored with the answer.
+function brandRadarRequestOf(body) {
+    const pick = ['brand', 'domain', 'competitors', 'targets', 'keywords', 'keyword', 'platform', 'platforms', 'scope', 'location_code', 'language_code', 'limit', 'offset', 'filters', 'order_by'];
+    return Object.fromEntries(pick.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+}
+
+// Brand Radar's provider layer: saved answers, error classification, credit suspension. The DataForSEO calls themselves
+// are unchanged (handleBrandRadarDataForSEO); this only decides when to make them and what to keep.
+async function handleBrandRadarWithProvider(req, res, authHeader) {
+    const action = req.body.action;
+    if (action === 'brand_radar_provider_status') return handleBrandRadarStatus(req, res, authHeader);
+
+    if (!authHeader) {
+        const failure = notConfiguredError();
+        return res.status(400).json({
+            error: 'DataForSEO credentials not configured',
+            message: failure.message,
+            provider_error: { kind: failure.kind, code: failure.code, message: failure.message }
+        });
+    }
+
+    const db = brandRadarStore.defaultDb;
+    const run = async () => {
+        const { res: captured, out } = captureResponse();
+        await handleBrandRadarDataForSEO(req, captured, authHeader);
+        return out;
+    };
+    try {
+        if (req.body.retry === true) await brandRadarStore.clearSuspension(db);
+        const { status, body } = await collect({ db, action, request: brandRadarRequestOf(req.body), run, force: req.body.retry === true, projectId: req.body.project_id || null });
+        return res.status(status).json(body);
+    } catch (error) {
+        // The database layer failing must not take Brand Radar down: fall back to the plain, unsaved call.
+        console.error('Brand Radar provider layer failed, calling DataForSEO directly:', error?.message || error);
+        return handleBrandRadarDataForSEO(req, res, authHeader);
+    }
+}
+
+async function handleBrandRadarStatus(req, res, authHeader) {
+    const db = brandRadarStore.defaultDb;
+    try {
+        if (req.body.check_credits === true && authHeader) {
+            // A free call: it reads the account balance and costs nothing.
+            try {
+                const response = await fetch(`${DATAFORSEO_API_BASE}/appendix/user_data`, { headers: { Authorization: authHeader }, signal: AbortSignal.timeout(15000) });
+                const data = await response.json().catch(() => ({}));
+                const balance = data?.tasks?.[0]?.result?.[0]?.money?.balance;
+                if (Number.isFinite(Number(balance))) await brandRadarStore.recordBalance(db, Number(balance));
+            } catch (error) {
+                console.warn('DataForSEO balance check failed:', error?.message || error);
+            }
+        }
+        const [state, log] = await Promise.all([brandRadarStore.getState(db), brandRadarStore.recentLog(db, 12)]);
+        const credit = state.errorKind === 'credits' || (state.balance !== null && state.balance <= 0)
+            ? 'insufficient'
+            : state.balance !== null ? 'available' : 'unknown';
+        return res.status(200).json({
+            success: true,
+            action: 'brand_radar_provider_status',
+            configured: Boolean(authHeader),
+            state,
+            credit,
+            log
+        });
+    } catch (error) {
+        return res.status(500).json({ error: 'Could not read the Brand Radar provider status', message: error?.message || '' });
     }
 }
 

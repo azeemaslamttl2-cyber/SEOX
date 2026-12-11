@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Mail, RefreshCw, Send } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { clearSession, getSessionToken } from "../../lib/authSession.js";
+import PagedItems from "../../components/PagedItems.jsx";
 
 async function api(method, { query, body } = {}) {
   const url = new URL("/api/email-settings", window.location.origin);
@@ -146,10 +147,10 @@ export default function AdminEmailSettings() {
           <div className="text-sm font-semibold text-white">Recent sends</div>
           <button type="button" className="ui-button" onClick={load}><RefreshCw className="h-4 w-4" /> Refresh</button>
         </div>
-        <table className="admin-table w-full min-w-[640px]">
+        <PagedItems items={log.items}>{(logRows) => (        <table className="admin-table w-full min-w-[640px]">
           <thead><tr><th>When</th><th>To</th><th>Subject</th><th>Type</th><th>Status</th></tr></thead>
           <tbody>
-            {log.items.map((r) => (
+            {logRows.map((r) => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap text-xs text-white/45">{fmt(r.createdAt)}</td>
                 <td>{r.to}</td>
@@ -160,7 +161,7 @@ export default function AdminEmailSettings() {
             ))}
             {!log.items.length && <tr><td colSpan={5} className="py-6 text-center text-white/45">No emails sent yet.</td></tr>}
           </tbody>
-        </table>
+        </table>)}</PagedItems>
       </div>
     </div>
   );

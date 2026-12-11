@@ -204,9 +204,12 @@ async function handleHistory(body, userId) {
       LIMIT ${limit} OFFSET ${offset}`,
     [String(userId)]
   );
+  // Additive: the total lets the page show real page numbers instead of only the newest rows.
+  const counted = await query("SELECT COUNT(*) AS total FROM indexing_submissions WHERE user_id = ?", [String(userId)]);
   return json({
     success: true,
     data: {
+      total: Number(counted?.[0]?.total) || 0,
       items: rows.map((row) => ({
         id: Number(row.id),
         url: row.url,

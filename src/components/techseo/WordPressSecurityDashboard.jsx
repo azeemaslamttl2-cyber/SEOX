@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PagedItems from '../PagedItems.jsx';
 import {
   AlertCircle,
   AlertTriangle,
@@ -353,8 +354,9 @@ function TopIssues({ issues }) {
           The site reported no priority issues.
         </p>
       ) : (
+        <PagedItems items={issues}>{(pageIssues) => (
         <ul className="mt-4 space-y-2.5">
-          {issues.map((issue) => {
+          {pageIssues.map((issue) => {
             const severity = SEVERITY_META[issue.severity] || SEVERITY_META.info;
             const Icon = severity.Icon;
             return (
@@ -398,6 +400,7 @@ function TopIssues({ issues }) {
             );
           })}
         </ul>
+        )}</PagedItems>
       )}
     </div>
   );
@@ -516,8 +519,9 @@ function Plugins({ plugins }) {
 
       {plugins.items.length ? (
         <>
+          <PagedItems items={plugins.items}>{(pagePlugins) => (
           <ul className="mt-4 divide-y divide-white/[0.06]">
-            {plugins.items.map((plugin) => (
+            {pagePlugins.map((plugin) => (
               <li key={plugin.file || plugin.slug} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="text-sm text-white/80">{plugin.name}</span>
                 {plugin.version ? <span className="text-xs text-white/40">{plugin.version}</span> : null}
@@ -536,6 +540,7 @@ function Plugins({ plugins }) {
               </li>
             ))}
           </ul>
+          )}</PagedItems>
 
           {inactive.length ? (
             <p className="mt-3 text-xs leading-relaxed text-amber-200/70">
@@ -566,8 +571,9 @@ function Themes({ themes }) {
       )}
 
       {themes.items.length > 1 ? (
+        <PagedItems items={themes.items}>{(pageThemes) => (
         <ul className="mt-4 divide-y divide-white/[0.06]">
-          {themes.items.map((theme) => (
+          {pageThemes.map((theme) => (
             <li key={theme.slug} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="text-sm text-white/80">{theme.name}</span>
               {theme.version ? <span className="text-xs text-white/40">{theme.version}</span> : null}
@@ -576,6 +582,7 @@ function Themes({ themes }) {
             </li>
           ))}
         </ul>
+        )}</PagedItems>
       ) : null}
     </CategoryCard>
   );

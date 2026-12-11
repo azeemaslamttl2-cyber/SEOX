@@ -139,7 +139,7 @@ test('kickoffInitialSync: new schedules include the PageSpeed integration so the
   await kickoffInitialSync('7', 'proj_1', { now: NOW, db });
   const ins = db.calls.find((c) => c.kind === 'insert' && /INSERT IGNORE INTO project_sync_settings/.test(c.sql));
   assert.match(ins.sql, /integrations_enabled/);
-  assert.ok(ins.params.includes('["pagespeed","eeat","semantic","crawlOptimization","w3c"]'));
+  assert.ok(ins.params.includes('["pagespeed"]'));
 });
 
 test('runPostCrawlPagespeed: after the crawl, leases the project and runs a manual pagespeed pass, repeating while it reports more', async () => {

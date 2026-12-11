@@ -6,16 +6,17 @@ const MAX_TOKEN_LENGTH = 512;
 
 function apiError(error, headers) {
   const status = Number.isInteger(error?.status) ? error.status : 500;
-  const message = status >= 500 ? 'Bot viewer analysis failed.' : error.message;
-  if (status >= 500) console.error(error);
+  const upstream = status === 502 && error?.provenance === 'UNAVAILABLE'; // fetch failure: safe, sanitised message
+  const message = status >= 500 && !upstream ? 'Bot viewer analysis failed.' : error.message;
+  if (status >= 500 && !upstream) console.error(error);
   return jsonResponse({
     success: false,
     status: status === 401 ? 'unauthorized' : status === 400 ? 'validation_error' : 'error',
     message,
     data: null,
     error: {
-      code: status === 401 ? 'UNAUTHORIZED' : status === 400 ? 'INVALID_REQUEST' : 'BOT_VIEWER_ERROR',
-      details: status >= 500 ? undefined : error.message,
+      code: status === 401 ? 'UNAUTHORIZED' : status === 400 ? 'INVALID_REQUEST' : upstream ? 'UNAVAILABLE' : 'BOT_VIEWER_ERROR',
+      details: status >= 500 && !upstream ? undefined : error.message,
     },
   }, status, headers);
 }
@@ -47,7 +48,7 @@ export async function onRequest({ request, env }) {
     );
     if (!admin) return apiError(Object.assign(new Error('Invalid admin token.'), { status: 401 }), headers);
 
-    const data = viewAsBot(input);
+    const data = await viewAsBot(input);
     return jsonResponse({
       success: true,
       status: 'success',

@@ -4,6 +4,7 @@
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { configureMysqlConnection } from '../../_lib/mysql.js';
 import { runSyncTick as realRunSyncTick } from '../../_lib/sync-runner.js';
+import * as realSchedule from '../../_lib/service-schedule.js';
 
 function timingSafeEqual(a, b) {
   const left = String(a || '');
@@ -33,7 +34,13 @@ export async function handleSyncJobsRequest({ request, env }, deps = {}) {
     const limit = 1;
     (deps.configureDb || configureMysqlConnection)(env);
     const run = deps.runSyncTick || realRunSyncTick;
+    const schedule = deps.schedule || realSchedule;
+    // Central schedule: an administrator can pause or slow this job on the Schedule page.
+    const gate = await schedule.gate('sync-jobs');
+    if (!gate.run) return jsonResponse({ success: true, skipped: gate.reason }, 200, headers);
+    const started = Date.now();
     const result = await run(env, { limit });
+    await schedule.markRan('sync-jobs', { durationMs: Date.now() - started });
     return jsonResponse({ success: true, ...result }, 200, headers);
   } catch (error) {
     console.error('[sync-jobs] tick failed:', String(error?.message || '').split(expected).join('[redacted]').slice(0, 300));

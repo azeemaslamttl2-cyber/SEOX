@@ -1,0 +1,18 @@
+[Unit]
+Description=SEOX grammar scan worker
+After=network.target mysql.service seo-languagetool.service
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP@
+ExecStart=@NODE@ grammar-service/worker.js
+Restart=always
+RestartSec=10
+MemoryMax=1000M
+CPUQuota=150%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

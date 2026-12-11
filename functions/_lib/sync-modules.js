@@ -4,12 +4,13 @@
  */
 import { FREQUENCIES, backoffMinutes, nextRunAt, validateSyncSettings } from './sync-schedule.js';
 
-export const MODULE_KEYS = Object.freeze(['crawl', 'gsc', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix']);
+export const MODULE_KEYS = Object.freeze(['crawl', 'gsc', 'pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix', 'malware']);
 /** These retry with backoff after a failure; the others wait for their next slot (public validators, paid credits). */
 export const RETRYING = Object.freeze(['crawl', 'gsc', 'pagespeed']);
-/** Each GTmetrix test spends account credits. */
-export const MIN_INTERVAL_MINUTES = Object.freeze({ gtmetrix: 1440 });
-const LABELS = { crawl: 'Website crawling', gsc: 'Search Console', pagespeed: 'PageSpeed', eeat: 'EEAT Audit', semantic: 'Semantic Audit', crawlOptimization: 'Crawl Optimization', w3c: 'W3C Validation', gtmetrix: 'GTmetrix' };
+/** Each GTmetrix test spends account credits; a malware scan downloads the site's files (the scanner's own minimum is 6 hours). */
+export const MIN_INTERVAL_MINUTES = Object.freeze({ gtmetrix: 1440, malware: 360 });
+const MIN_REASON = { gtmetrix: 'can run at most once a day (each test uses credits).', malware: 'can run at most every 6 hours (a scan downloads the site files).' };
+const LABELS = { crawl: 'Website crawling', gsc: 'Search Console', pagespeed: 'PageSpeed', eeat: 'EEAT Audit', semantic: 'Semantic Audit', crawlOptimization: 'Crawl Optimization', w3c: 'W3C Validation', gtmetrix: 'GTmetrix', malware: 'Malware & Virus Scanner' };
 // 4.5 min (not 5): work released at tick start + 4:30 is always due by the next */5 cron tick.
 export const RESUME_DELAY_MS = 4.5 * 60000;
 
@@ -77,7 +78,7 @@ export function validateModules(input) {
     }
     const { frequency, customIntervalMinutes, startAt } = checked.value;
     if (intervalOf(frequency, customIntervalMinutes) < (MIN_INTERVAL_MINUTES[key] || 0)) {
-      errors.push(`${LABELS[key]} can run at most once a day (each test uses credits).`);
+      errors.push(`${LABELS[key]} ${MIN_REASON[key] || 'cannot run that often.'}`);
       continue;
     }
     value[key] = { enabled: asBool(entry?.enabled), frequency, customIntervalMinutes, startAt };

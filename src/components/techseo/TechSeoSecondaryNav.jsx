@@ -15,6 +15,7 @@ import {
   FileStack,
   Sparkles,
   Activity,
+  ShieldAlert,
 } from "lucide-react";
 
 const nav = [
@@ -28,6 +29,8 @@ const nav = [
       { label: "Speed Optimization", to: "/tech-seo/speed", icon: Gauge },
       { label: "W3C Validation", to: "/tech-seo/w3c", icon: ShieldCheck },
       { label: "GTmetrix", to: "/tech-seo/gtmetrix", icon: Activity },
+      { label: "Website Monitoring", to: "/tech-seo/monitoring", icon: Activity },
+      { label: "Malware & Virus Scanner", to: "/tech-seo/malware-scan", icon: ShieldAlert },
       { label: "AI Suggestions", to: "/tech-seo/ai-suggestions/technical", icon: Sparkles },
     ],
   },

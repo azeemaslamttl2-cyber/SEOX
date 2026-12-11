@@ -16,6 +16,8 @@ import { getIssueGuidance } from "../../lib/issueGuidance.js";
 import { downloadTableCsv } from "../../lib/auditorExport.js";
 import { AdvancedFilterForm, AdvancedFilterToggle, ColumnsMenu, HiddenColumns, LostNotice, ResultTabs, useAdvancedFilter } from "../../components/auditor/TableControls.jsx";
 import { matchesRules } from "../../lib/auditorAdvancedFilter.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 // Fields and headers of the affected-URL table.
 const FIELDS = [
@@ -60,6 +62,8 @@ export default function AuditorIssueDetail() {
   const urls = searched.filter((u) => matchesRules(u, advanced.applied.rules, advanced.applied.logic, fieldValue));
   const previewCount = advanced.open ? searched.filter((u) => matchesRules(u, advanced.rules, advanced.logic, fieldValue)).length : 0;
   const filtered = urls.length !== data.urls.length;
+  // Search, advanced filters and the export all work on the whole list; only the display is paged.
+  const { rows: pageUrls, pagerProps } = usePagedList(urls, { resetKey: `${data.slug}|${search}|${JSON.stringify(advanced.applied)}` });
   const titleIssue = isTitleIssue(data.slug);
   const missingAltIssue = data.slug === "missing-alt-text";
 
@@ -162,9 +166,9 @@ export default function AuditorIssueDetail() {
         {resultTab !== "all" ? (
           <LostNotice />
         ) : missingAltIssue ? (
-          <MissingAltResults data={{ ...data, urls }} />
+          <MissingAltResults data={{ ...data, urls: pageUrls }} />
         ) : titleIssue ? (
-          <TitleIssueResults data={{ ...data, urls }} />
+          <TitleIssueResults data={{ ...data, urls: pageUrls }} />
         ) : (
         <div className="overflow-x-auto">
           <HiddenColumns table="id-results" hidden={hiddenColumns} />
@@ -188,7 +192,7 @@ export default function AuditorIssueDetail() {
               </tr>
             </thead>
             <tbody>
-              {urls.map((u, i) => (
+              {pageUrls.map((u, i) => (
                 <tr
                   key={i}
                   className="group border-b border-white/[0.05] transition-colors hover:bg-white/[0.025]"
@@ -198,7 +202,7 @@ export default function AuditorIssueDetail() {
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex items-start gap-2">
-                      <span className="type-badge is-html mt-0.5">
+                      <span className="type-badge is-html mt-0.5 id-type-badge">
                         HTML
                       </span>
                       <div className="min-w-0">
@@ -247,9 +251,11 @@ export default function AuditorIssueDetail() {
         </div>
         )}
 
-        <div className="flex items-center justify-center border-t border-white/10 px-4 py-3 text-xs text-white/50">
-          Showing {urls.length.toLocaleString()} of {data.total.toLocaleString()}
-        </div>
+        {resultTab === "all" && (
+          <Pager {...pagerProps} className="border-t border-white/10 px-4 py-3">
+            {filtered && <span>filtered from {data.total.toLocaleString()} affected URLs</span>}
+          </Pager>
+        )}
       </div>
     </div>
   );
@@ -291,7 +297,7 @@ function MissingAltResults({ data }) {
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex items-start gap-2">
-                    <span className="type-badge is-html mt-0.5">
+                    <span className="type-badge is-html mt-0.5 id-type-badge">
                       HTML
                     </span>
                     <div className="min-w-0">
@@ -386,7 +392,7 @@ function TitleIssueResults({ data }) {
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex items-start gap-2">
-                    <span className="type-badge is-html mt-0.5">
+                    <span className="type-badge is-html mt-0.5 id-type-badge">
                       HTML
                     </span>
                     <div className="min-w-0">
@@ -473,7 +479,7 @@ function WhyFixTooltip({ data }) {
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-0 top-full z-10 mt-2 w-[340px] rounded-lg border border-white/10 bg-ink-950/95 p-3 text-left text-xs leading-relaxed text-white/70 opacity-0 shadow-2xl shadow-black/40 backdrop-blur transition group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none absolute left-0 top-full z-30 mt-2 w-[340px] rounded-lg border border-white/10 bg-ink-950/95 p-3 text-left text-xs leading-relaxed text-white/70 opacity-0 shadow-2xl shadow-black/40 backdrop-blur transition group-hover:opacity-100 group-focus-within:opacity-100"
       >
         <span className="block text-[11px] font-semibold uppercase tracking-wide text-brand-200">
           Why it matters

@@ -2,10 +2,6 @@ import { markSafeAiError } from "./contentInput.js";
 import { callAi, normalizeAiCredentials, PROVIDER_LABELS } from "../../functions/_lib/ai-client.js";
 import {
   analyzeContentOptimization,
-  generateEntitiesForKeywords,
-  generateGrammarRelations,
-  generateSkipGramWords,
-  generateUniqueNgrams,
 } from "./contentTools.js";
 
 const CONTENT_SYSTEM = [
@@ -106,7 +102,6 @@ export async function generateEntityGroupsDeepSeek(input, { apiKey } = {}) {
   const keywords = splitInput(input);
   if (!keywords.length) return [];
 
-  const fallback = generateEntitiesForKeywords(input);
   const payload = await callDeepSeekJson({
     action: "generateSeoEntities",
     temperature: 0.35,
@@ -130,20 +125,18 @@ Rules:
 
   const groups = Array.isArray(payload) ? payload : payload.groups;
   return keywords.map((keyword, index) => {
-    const local = fallback[index] || { keyword, entities: [] };
     const match = Array.isArray(groups)
       ? groups.find((group) => sameText(group?.keyword, keyword)) || groups[index]
       : null;
     const entities = unique(toStringArray(match?.entities)).slice(0, 32);
     return {
       keyword,
-      entities: entities.length ? entities : local.entities,
+      entities,
     };
   });
 }
 
 export async function generateGrammarRelationsDeepSeek(topic, { apiKey } = {}) {
-  const fallback = generateGrammarRelations(topic);
   const payload = await callDeepSeekJson({
     action: "generateGrammarRelations",
     temperature: 0.35,
@@ -171,13 +164,12 @@ Rules:
 
   return RELATION_KEYS.reduce((acc, key) => {
     const values = unique(toStringArray(payload[key])).slice(0, 12);
-    acc[key] = values.length ? values : fallback[key];
+    acc[key] = values;
     return acc;
   }, {});
 }
 
 export async function generateUniqueNgramsDeepSeek(topic, { apiKey } = {}) {
-  const fallback = generateUniqueNgrams(topic);
   const payload = await callDeepSeekJson({
     action: "generateUniqueNgrams",
     temperature: 0.55,
@@ -195,11 +187,10 @@ Rules:
   });
 
   const ngrams = unique(toStringArray(payload.ngrams || payload.phrases || payload.items)).slice(0, 30);
-  return ngrams.length ? ngrams : fallback;
+  return ngrams;
 }
 
 export async function generateSkipGramWordsDeepSeek(word, { apiKey } = {}) {
-  const fallback = generateSkipGramWords(word);
   const payload = await callDeepSeekJson({
     action: "generateSkipGramWords",
     temperature: 0.4,
@@ -217,7 +208,7 @@ Rules:
   });
 
   const words = unique(toStringArray(payload.words || payload.terms || payload.items)).slice(0, 36);
-  return words.length ? words : fallback;
+  return words;
 }
 
 export async function improveOutlineWithDeepSeek({ urls = [], outline = [], apiKey }) {

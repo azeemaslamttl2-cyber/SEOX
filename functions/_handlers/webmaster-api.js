@@ -19,6 +19,8 @@ async function getBingApiKey(req) {
   // A per-request override still wins (used by the admin connection test);
   // otherwise the key comes from admin_settings via the settings service.
   return (
+    // Preferred: a header, so the key never lands in a URL, access log or browser history. The query/body forms remain for older clients.
+    req?.headers?.['x-bing-api-key'] ||
     req?.query?.apikey ||
     req?.body?.apikey ||
     (await getAdminSetting("bing_webmaster_api_key", env)) ||

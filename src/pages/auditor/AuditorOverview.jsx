@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, Gauge, HelpCircle, Sparkles, Eye, BarChart3, Play, Loader2, Plus, AlertCircle, Square } from "lucide-react";
+import { Download, Gauge, HelpCircle, Sparkles, Eye, BarChart3, Play, Loader2, Plus, AlertCircle } from "lucide-react";
 import Card from "../../components/auditor/Card.jsx";
 import DonutChart from "../../components/auditor/DonutChart.jsx";
 import HealthGauge from "../../components/auditor/HealthGauge.jsx";
@@ -8,7 +8,9 @@ import HorizontalBars from "../../components/auditor/HorizontalBars.jsx";
 import MiniBars from "../../components/auditor/MiniBars.jsx";
 import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { useAuditData } from "../../hooks/useAuditData.js";
-import { formatDuration, useCrawlProgress } from "../../context/CrawlContext.jsx";
+import { formatDuration, useCrawlProgress, useProjectSelection } from "../../context/CrawlContext.jsx";
+import RenderPanel from "../../components/render/RenderPanel.jsx";
+import { crawlPagesForRender } from "../../lib/renderApi.js";
 import { downloadAllIssues, downloadTextFile, issueExportRows, rowsToCsv, slugForFilename } from "../../lib/auditorExport.js";
 
 /* Stacked bar chart for HTTP status by depth */
@@ -56,6 +58,7 @@ export default function AuditorOverview() {
   const [tab, setTab] = useState("whatsnew");
   const navigate = useNavigate();
   const { stats, status, startCrawl, stopCrawl } = useCrawlProgress();
+  const renderProjectId = String(useProjectSelection().project?.id || "");
   const {
     crawledUrls,
     crawlStatus,
@@ -189,8 +192,12 @@ export default function AuditorOverview() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={stopCrawl} className="crawl-stop">
-              <Square className="fill-current" /> Stop crawl
+            <button
+              type="button"
+              onClick={stopCrawl}
+              className="rounded-xl border border-rose-500/40 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/30"
+            >
+              Stop Crawl
             </button>
           </div>
         </div>
@@ -223,7 +230,13 @@ export default function AuditorOverview() {
       {/* Top row: 3 columns (Crawled URLs · Health Score · Issues distribution) */}
       <div className="grid gap-4 xl:grid-cols-[1fr_1.1fr_1fr]">
         <Card title="Crawled URLs distribution" hint total={crawledUrls.total}>
-          <DonutChart segments={crawledUrls.segments} center={crawledUrls.total} />
+          <DonutChart
+            segments={crawledUrls.segments}
+            center={crawledUrls.total}
+            message={crawledUrls.hiddenShortLinks > 0
+              ? { tone: "neutral", text: `${crawledUrls.hiddenShortLinks.toLocaleString()} WordPress short-link redirects (?p=) are not counted here. They were crawled: ${crawledUrls.crawledTotal.toLocaleString()} URLs in total.` }
+              : undefined}
+          />
         </Card>
 
         <Card title="Health Score" hint>
@@ -234,7 +247,13 @@ export default function AuditorOverview() {
               don't have errors.
             </p>
             <div className="mt-4 w-full">
-              <MiniBars values={healthScore.trend} labels={healthScore.dates} />
+              {(healthScore.trend || []).length >= 2 ? (
+                <MiniBars values={healthScore.trend} labels={healthScore.dates?.length ? healthScore.dates : undefined} />
+              ) : (
+                <p className="text-center text-[11px] text-white/45">
+                  {(healthScore.trend || []).length === 1 ? `Current crawl: ${healthScore.trend[0]}. ` : ""}History starts with your next crawls.
+                </p>
+              )}
             </div>
           </div>
         </Card>
@@ -295,7 +314,8 @@ export default function AuditorOverview() {
                 <span className="mb-2 rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/50">
                   Disabled
                 </span>
-                <span className="text-sm font-semibold text-white/30">NO DATA</span>
+                <span className="text-sm font-semibold text-white/30">NOT MEASURED</span>
+                <span className="mt-1 text-[10px] text-white/30">No AI-content detection is run on crawled pages.</span>
               </>
             )}
           </div>
@@ -361,6 +381,8 @@ export default function AuditorOverview() {
           </li>
         </ul>
       </div>
+
+      <RenderPanel projectId={renderProjectId} pages={crawlPagesForRender(stats)} />
 
       {/* Footer hint */}
       <div className="flex items-center gap-2 px-1 text-xs text-white/40">

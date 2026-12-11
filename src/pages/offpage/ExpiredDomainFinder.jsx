@@ -18,39 +18,91 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { expiredDomainData } from "../../data/offPageData.js";
-import { checkExpiredDomains } from "../../lib/expiredDomainChecker.js";
+import { prepareExpiredDomainInput } from "../../lib/expiredDomainChecker.js";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { getJiraAdminToken, setJiraAdminToken } from "../../lib/jiraAdminToken.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+
+const STATUS_LABEL = {
+  not_registered: "Not registered (likely available)",
+  registered: "Registered",
+  expiring_soon: "Pending delete",
+  redemption: "Redemption period",
+  unknown: "Unknown",
+};
 
 export default function ExpiredDomainFinder() {
   const d = expiredDomainData;
   const [domains, setDomains] = useState("");
   const [results, setResults] = useState([]);
+  const { rows: pageRows, pagerProps } = usePagedList(results, { resetKey: results.length === 0 });
   const [checking, setChecking] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(true);
   const [removedCount, setRemovedCount] = useState(0);
+  const [error, setError] = useState("");
+  const [meta, setMeta] = useState(null);
+  const [token, setToken] = useState(() => getJiraAdminToken());
 
   const domainList = domains.split(/[\n, ]+/).filter((d) => d.trim());
   const domainCount = domainList.length;
 
-  function handleCheck() {
+  async function handleCheck() {
     if (domainCount === 0) return;
-    const checked = checkExpiredDomains(domains);
-    setRemovedCount(checked.rejected.length);
-    setDomains(checked.normalized.join("\n"));
+    const prepared = prepareExpiredDomainInput(domains);
+    setRemovedCount(prepared.rejected.length);
+    setDomains(prepared.normalized.join("\n"));
+    setError("");
+    setMeta(null);
 
-    if (!checked.normalized.length) {
+    if (!prepared.normalized.length) {
       setResults([]);
+      return;
+    }
+    if (!token.trim()) {
+      setError("An admin token is required to run checks.");
       return;
     }
 
     setChecking(true);
-    setTimeout(() => {
-      setResults(checked.results);
+    try {
+      setJiraAdminToken(token);
+      const response = await fetch("/api/off-page/expired-domains/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ admin_token: token.trim(), domains: prepared.normalized }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.success) throw new Error(body?.error || `Request failed (HTTP ${response.status}).`);
+      setResults(body.data);
+      setMeta({ truncated: body.truncated, maxDomains: body.maxDomains, method: body.method });
+    } catch (e) {
+      setResults([]);
+      setError(e.message || "The RDAP check failed.");
+    } finally {
       setChecking(false);
-    }, 1500);
+    }
   }
 
-  const available = results.filter((r) => r.available).length;
-  const taken = results.filter((r) => !r.available).length;
+  function exportCsv() {
+    const esc = (v) => {
+      const t = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const head = ["domain", "status", "expires_at", "registered_at", "registrar", "source", "checked_at", "reason"];
+    const lines = results.map((r) => [r.domain, r.status, r.expires_at, r.registered_at, r.registrar, r.source, r.checked_at, r.reason].map(esc).join(","));
+    const url = URL.createObjectURL(new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "rdap-domain-status.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const notRegistered = results.filter((r) => r.status === "not_registered").length;
+  const registered = results.filter((r) => r.status === "registered").length;
+  const expiring = results.filter((r) => r.status === "expiring_soon" || r.status === "redemption").length;
+  const unknown = results.filter((r) => r.status === "unknown").length;
 
   return (
     <div className="expired-domain-finder space-y-4">
@@ -67,10 +119,7 @@ export default function ExpiredDomainFinder() {
                 <h1 className="edf-title font-display">EDF - Expired Domain Finder</h1>
                 <HelpCircle className="h-3.5 w-3.5 text-white/20 cursor-help" />
               </div>
-              <p className="edf-description">Bulk check domain availability using RDAP protocol</p>
-              <p className="edf-promo">
-                <Zap className="h-2.5 w-2.5" /> Desktop App available — 10x faster · 90,000+ domains · No rate limiting
-              </p>
+              <p className="edf-description">Bulk check domain registration status using the RDAP protocol (up to 50 domains per run)</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -156,6 +205,14 @@ export default function ExpiredDomainFinder() {
               className="edf-textarea"
               placeholder={`Enter domains (one per line, or comma/space separated)\n\nexample.com\nmydomain.net\ntest.org\ncoolstartup.io`}
             />
+            <input
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              autoComplete="off"
+              className="ctool-input mt-3 w-full"
+              placeholder="Admin token"
+            />
             {domainCount === 0 && (
               <div className="edf-dropzone">
                 <Upload className="h-4 w-4" />
@@ -179,14 +236,19 @@ export default function ExpiredDomainFinder() {
               </div>
               {results.length > 0 && (
                 <div className="flex items-center gap-2">
-                  <span className="admin-badge badge-professional">{available} available</span>
-                  <span className="admin-badge badge-error">{taken} taken</span>
-                  <button className="ui-button edf-export-button">
+                  <span className="admin-badge badge-professional">{notRegistered} not registered</span>
+                  <span className="admin-badge badge-error">{registered} registered</span>
+                  {expiring > 0 && <span className="admin-badge badge-error">{expiring} expiring</span>}
+                  <span className="admin-badge">{unknown} unknown</span>
+                  <button className="ui-button edf-export-button" onClick={exportCsv} type="button">
                     <Download className="h-3 w-3" /> Export
                   </button>
                 </div>
               )}
             </div>
+
+            {error && <div className="app-alert app-alert-error mb-3" role="alert">{error}</div>}
+            {meta?.truncated && <div className="app-alert app-alert-warning mb-3">Only the first {meta.maxDomains} domains were checked.</div>}
 
             {/* Results area */}
             <div className="edf-results">
@@ -197,7 +259,7 @@ export default function ExpiredDomainFinder() {
                     <div className="absolute inset-0 h-12 w-12 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
                   </div>
                   <p className="edf-empty-title">Checking {domainCount} domains…</p>
-                  <p className="edf-empty-body">Using RDAP protocol for accurate results</p>
+                  <p className="edf-empty-body">Querying registry RDAP servers; this can take up to a minute for large lists</p>
                 </div>
               ) : results.length === 0 ? (
                 <div className="app-empty-state edf-empty">
@@ -209,39 +271,35 @@ export default function ExpiredDomainFinder() {
                 </div>
               ) : (
                 <div className="divide-y divide-white/[0.04]">
-                  {results.map((r, i) => (
-                    <div key={i} className="group flex items-center justify-between px-4 py-2.5 transition hover:bg-white/[0.02]">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full ${
-                          r.available ? "bg-emerald-500/15" : "bg-white/[0.04]"
-                        }`}>
-                          {r.available ? (
-                            <CheckCircle className="h-3.5 w-3.5 text-emerald-400" />
-                          ) : (
-                            <XCircle className="h-3.5 w-3.5 text-white/20" />
-                          )}
+                  {pageRows.map((r) => {
+                    const free = r.status === "not_registered";
+                    const unk = r.status === "unknown";
+                    return (
+                      <div key={r.domain} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 transition hover:bg-white/[0.02]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full ${free ? "bg-emerald-500/15" : "bg-white/[0.04]"}`}>
+                            {free ? <CheckCircle className="h-3.5 w-3.5 text-emerald-400" /> : unk ? <HelpCircle className="h-3.5 w-3.5 text-amber-300" /> : <XCircle className="h-3.5 w-3.5 text-white/20" />}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-sm text-white/70 truncate block">{r.domain}</span>
+                            <span className="text-[10px] text-white/30 block">
+                              {r.expires_at ? `Expires ${new Date(r.expires_at).toLocaleDateString()}` : ""}
+                              {r.registrar ? ` - Registrar: ${r.registrar}` : ""}
+                              {unk || free ? r.reason : ""}
+                            </span>
+                            <span className="text-[10px] text-white/20 block">Checked {new Date(r.checked_at).toLocaleString()}</span>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <span className="text-sm text-white/70 truncate block">{r.domain}</span>
-                          <span className="text-[10px] text-white/20">.{r.tld}</span>
+                        <div className="flex items-center gap-2">
+                          <ProvenanceBadge status={unk ? "UNAVAILABLE" : "VERIFIED_API"} label={unk ? "Unknown" : "RDAP"} title={r.rdap_url || "RDAP"} />
+                          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${free ? "bg-emerald-500/15 text-emerald-300" : unk ? "bg-amber-500/15 text-amber-300" : "bg-white/[0.04] text-white/40"}`}>
+                            {STATUS_LABEL[r.status] || r.status}
+                          </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          r.available
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-white/[0.04] text-white/30"
-                        }`}>
-                          {r.available ? "Available" : "Taken"}
-                        </span>
-                        {r.available && (
-                          <button className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[9px] font-bold text-emerald-300 opacity-0 group-hover:opacity-100 transition hover:bg-emerald-500/20">
-                            Register →
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
+                  <Pager {...pagerProps} className="px-4 py-3" />
                 </div>
               )}
             </div>

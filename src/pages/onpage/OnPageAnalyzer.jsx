@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import OnPageRealUserVitals from "../../components/onpage/OnPageRealUserVitals.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -25,7 +26,7 @@ import {
   History,
   Loader2,
 } from "lucide-react";
-import { onPageResult } from "../../data/onPageSeoData.js";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
 import { fetchFinalCrawlTarget } from "../../lib/siteCrawler.js";
 import { fetchPageHtml } from "../../lib/techSeoTools.js";
 import { getSessionToken } from "../../lib/authSession.js";
@@ -295,10 +296,10 @@ function buildAnalyzedResult(result, keyword, html = "") {
 export default function OnPageAnalyzer() {
   const { user } = useAuth();
   const { project, projectUrl } = useSelectedProjectDomain();
-  const [d, setResult] = useState(onPageResult);
+  const [d, setResult] = useState(null); // never the bundled sample: empty until a real analysis (saved or fresh) exists
   const [url, setUrl] = useState("");
-  const [pagePath, setPagePath] = useState(d.pagePath);
-  const [keyword, setKeyword] = useState(d.keyword);
+  const [pagePath, setPagePath] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
   // "pages" = website page list, "report" = the analyzer / a single page's report.
@@ -319,7 +320,7 @@ export default function OnPageAnalyzer() {
     if (summary) tabTouched.current = true;
   }, []);
   const [openSections, setOpenSections] = useState(
-    Object.fromEntries(d.sections.map((s) => [s.id, true]))
+    {}
   );
   const [openDetails, setOpenDetails] = useState({});
   // From the project list, or fetched on its own when the list omitted it for size.
@@ -625,7 +626,7 @@ export default function OnPageAnalyzer() {
             {/* View source link */}
             <div className="analyzer-source-row">
               <button className="analyzer-source-button flex items-center gap-1.5 text-xs text-brand-300 hover:underline">
-                <Code2 className="h-3.5 w-3.5" /> View Page Source ({d.pageSource})
+                <Code2 className="h-3.5 w-3.5" /> View Page Source{d?.pageSource ? ` (${d.pageSource})` : ""}
               </button>
             </div>
 
@@ -637,7 +638,7 @@ export default function OnPageAnalyzer() {
               >
                 {isAnalyzing ? <RefreshIcon /> : <Search className="h-4 w-4" />} {isAnalyzing ? "Analyzing..." : "Analyze On-Page SEO"}
               </button>
-              <button className="ui-button analyzer-secondary-button">
+              <button className="ui-button analyzer-secondary-button" disabled={!d}>
                 <Download className="h-4 w-4" /> Download Report
               </button>
             </div>
@@ -651,7 +652,15 @@ export default function OnPageAnalyzer() {
           <Loader2 className="h-4 w-4 animate-spin" /> Loading report for this page…
         </div>
       )}
-      {!pageLoading && (<>
+      {!pageLoading && !d && (
+        <div className="mt-6 rounded-3xl border border-white/[0.06] bg-white/[0.02] p-10 text-center">
+          <ProvenanceBadge status="UNAVAILABLE" label="Not analysed yet" title="No saved analysis exists for this project and nothing has been analysed in this session. No sample data is shown." />
+          <h2 className="mt-3 font-display text-lg font-bold text-white/90">No on-page analysis yet</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-white/50">Enter a URL and a primary keyword above, then choose Analyze On-Page SEO. Results are measured from the page's live HTML and saved to this project.</p>
+        </div>
+      )}
+      {!pageLoading && d && (<>
+      <OnPageRealUserVitals projectId={project?.id} url={d.finalUrl || d.url} />
       {/* ─── Score + Summary ─── */}
       <div className="mt-6 rounded-3xl border border-white/[0.06] bg-white/[0.02] p-6">
         <div className="flex items-center justify-between mb-4">

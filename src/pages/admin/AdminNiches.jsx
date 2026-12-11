@@ -12,6 +12,8 @@ import {
   Star,
 } from "lucide-react";
 import { useAdminData } from "../../hooks/useAdminData.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const avatarColors = ["#2d2b6f", "#4197cb", "#6abf4b", "#c76c61", "#df3c27", "#ffc600"];
 
@@ -52,6 +54,9 @@ export default function AdminNiches() {
     const matchesTab = activeTab === "all" || n.status === activeTab;
     return matchesSearch && matchesTab;
   });
+
+
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: `${search}|${activeTab}` });
 
   const totalSubmissions = niches.length;
   const pendingCount = niches.filter((n) => n.status === "pending").length;
@@ -132,7 +137,7 @@ export default function AdminNiches() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((niche, i) => (
+              {pageRows.map((niche, i) => (
                 <tr key={niche.id || `${niche.email}-${niche.niche}`}>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -182,6 +187,7 @@ export default function AdminNiches() {
               ))}
             </tbody>
           </table>
+<Pager {...pagerProps} className="px-5 py-3 border-t border-white/[0.06]" />
         </div>
       ) : (
         <div

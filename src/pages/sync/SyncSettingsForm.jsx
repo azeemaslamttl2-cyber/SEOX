@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { LIMITS, MODE_OPTIONS, formToSettings, settingsToForm, validateForm } from "./syncForm.js";
 import ModuleScheduleTable from "./ModuleScheduleTable.jsx";
+import MalwareScanOptions from "./MalwareScanOptions.jsx";
+import MonitoringOptions from "./MonitoringOptions.jsx";
 
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/80 outline-none transition focus:border-brand-500/40";
@@ -39,7 +41,7 @@ function Section({ title, children }) {
   );
 }
 
-export default function SyncSettingsForm({ settings, saving, error, saved, onSave, latestSources, busy, onRun }) {
+export default function SyncSettingsForm({ projectId, settings, saving, error, saved, onSave, latestSources, busy, onRun }) {
   const [form, setForm] = useState(() => settingsToForm(settings));
   const [dirty, setDirty] = useState(false);
 
@@ -108,6 +110,9 @@ export default function SyncSettingsForm({ settings, saving, error, saved, onSav
         onRun={onRun}
         onChange={changeForm}
       />
+
+      {projectId && <MalwareScanOptions projectId={projectId} />}
+      {projectId && <MonitoringOptions projectId={projectId} />}
 
       <Section title="Crawl limits">
         <div className="sm:col-span-2">

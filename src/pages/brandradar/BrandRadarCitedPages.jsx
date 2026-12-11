@@ -1,19 +1,28 @@
+import { useState } from "react";
 import { ChevronDown, FileText, Search } from "lucide-react";
-import BrandRadarDataForSeoStatus from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarDataForSeoStatus, { AiEmptyState } from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import { SearchPagesTable, SearchQueriesTable } from "../../components/brandradar/BrandRadarSearchTables.jsx";
 import {
   formatCompactNumber,
   useBrandRadarConfig,
   useBrandRadarTopPages,
 } from "../../lib/brandRadarDataforseo.js";
+import Pager from "../../components/Pager.jsx";
 
 export default function BrandRadarCitedPages() {
   const config = useBrandRadarConfig();
-  const pagesState = useBrandRadarTopPages(config, "google", 50);
-  const pages = pagesState.data?.results || [];
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const pagesState = useBrandRadarTopPages(config, "google", pageSize, (page - 1) * pageSize);
+  const [filter, setFilter] = useState("");
+  const allPages = pagesState.data?.results || [];
+  const pages = filter.trim()
+    ? allPages.filter((item) => `${item.title || ""} ${item.url || ""} ${item.domain || ""}`.toLowerCase().includes(filter.trim().toLowerCase()))
+    : allPages;
 
   return (
     <section className="space-y-5 pb-16">
-      <BrandRadarDataForSeoStatus loading={pagesState.loading} error={pagesState.error} data={pagesState.data} />
+      <BrandRadarDataForSeoStatus state={pagesState} />
 
       <div className="radar-page-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -34,17 +43,16 @@ export default function BrandRadarCitedPages() {
       <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
         <Search className="h-3.5 w-3.5 text-white/30" />
         <input
-          placeholder="Filter pages"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          aria-label="Filter AI cited pages"
+          placeholder="Filter cited pages on this page"
           className="w-full bg-transparent text-xs text-white placeholder:text-white/30 focus:outline-none"
         />
       </div>
 
-      {!pages.length && !pagesState.loading ? (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
-          <FileText className="mx-auto h-8 w-8 text-white/25" />
-          <h3 className="mt-3 text-sm font-semibold text-white/70">No live cited pages returned</h3>
-          <p className="mt-1 text-xs text-white/35">Try another brand, platform, or location.</p>
-        </div>
+      {!allPages.length && !pagesState.loading ? (
+        <AiEmptyState state={pagesState} title="No cited pages returned" hint="Try another brand, platform, or location." />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
           <table className="w-full text-left text-xs">
@@ -76,8 +84,15 @@ export default function BrandRadarCitedPages() {
               ))}
             </tbody>
           </table>
+          <Pager
+            page={page} pageSize={pageSize} total={Number(pagesState.data?.total_count) || pages.length}
+            onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }}
+            disabled={pagesState.loading} className="border-t border-white/10 px-4 py-3"
+          />
         </div>
       )}
+
+      <SearchPagesTable />
     </section>
   );
 }

@@ -8,6 +8,7 @@ import {
   setProjectsCache,
 } from '../lib/projectsCache.js';
 import { evictProject } from '../lib/projectDataStore.js';
+import { clearProjectCache as clearBrandRadarProjectCache } from '../lib/brandRadarCache.js';
 import { useAuth } from './AuthContext.jsx';
 
 const ProjectsContext = createContext(null);
@@ -293,6 +294,7 @@ export function ProjectsProvider({ children }) {
       // Drop everything cached against this project - a later project reusing
       // the id must never inherit the deleted one's data.
       evictProject(String(projectId));
+      clearBrandRadarProjectCache(String(projectId));
       const next = applyProjectRemoval(projectId);
       await saveProjectMeta(currentUid, {
         selectedProjectId: next?.selectedProjectId || null,

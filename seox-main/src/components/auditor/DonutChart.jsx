@@ -22,7 +22,7 @@ export default function DonutChart({ segments, size = 150, thickness = 18, cente
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="#e2e5ee"
+            stroke="rgba(255,255,255,0.05)"
             strokeWidth={thickness}
           />
           {/* Segments */}

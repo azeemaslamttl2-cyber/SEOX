@@ -34,6 +34,7 @@ import SemanticCompetitors from "../../components/techseo/SemanticCompetitors.js
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import ModuleRunSchedule from "../../components/techseo/ModuleRunSchedule.jsx";
 import Pager from "../../components/Pager.jsx";
+import TextChecker from "../../components/writing/TextChecker.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 
 const EMPTY_SEMANTIC_RESULT = {
@@ -462,6 +463,8 @@ export default function SemanticAudit() {
       </div>
 
       <ModuleRunSchedule projectId={project?.id} module="semantic" label="Semantic Audit" result={result} hasRun={savedStatus === "saved"} onNewer={reload} />
+
+      {(d?.url || projectUrl) && <div className="mt-4"><TextChecker url={d?.url || projectUrl} projectId={String(project?.id || "")} /></div>}
 
       {/* ─────────── Section Navigation (horizontal tabs) ─────────── */}
       <div className="mt-4">

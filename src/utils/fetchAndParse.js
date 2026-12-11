@@ -5,48 +5,65 @@
  */
 
 /**
- * Fetch URL content through proxy with fallback chain.
- * Tries the internal /api/proxy first, then external CORS proxies.
+ * Fetch a page through this application's own server-side fetcher (/api/proxy:
+ * authenticated, SSRF-checked). No third-party proxy is ever used, so customer and
+ * competitor URLs are not disclosed to anyone else. The session token is added to
+ * same-origin /api requests by the global fetch wrapper (src/lib/authenticatedApiFetch.js).
+ * @param {string} url - The URL to fetch
+ * @param {object} [options]
+ * @param {object} [options.headers] - Extra request headers
+ * @param {(html:string)=>boolean} [options.isValid] - Reject bodies that are not the wanted page
+ * @param {boolean} [options.cacheBust=false] - Append a _cb=timestamp query parameter
+ * @param {Function} [options.fetchImpl] - Injected fetch (tests)
+ * @returns {Promise<string>} Raw HTML string
+ * @throws {Error} 'Could not fetch this page: <reason>'
+ */
+export async function fetchPageViaOwnProxy(url, { headers, isValid, cacheBust = false, fetchImpl } = {}) {
+    const doFetch = fetchImpl || ((...args) => fetch(...args));
+    let target = String(url || '');
+    if (cacheBust) {
+        const cacheBuster = `_cb=${Date.now()}`;
+        target = target.includes('?') ? `${target}&${cacheBuster}` : `${target}?${cacheBuster}`;
+    }
+    let reason;
+    try {
+        const response = await doFetch(`/api/proxy?url=${encodeURIComponent(target)}`, {
+            headers: {
+                'Cache-Control': 'no-cache, no-store, must-revalidate',
+                'Pragma': 'no-cache',
+                ...(headers || {})
+            }
+        });
+        if (!response.ok) {
+            let detail = '';
+            try {
+                const data = await response.json();
+                detail = data?.message || data?.error || '';
+            } catch { /* body was not JSON */ }
+            reason = detail ? `${detail} (HTTP ${response.status})` : `HTTP ${response.status}`;
+        } else {
+            const html = await response.text();
+            if (!html) reason = 'the page returned no content';
+            else if (isValid && !isValid(html)) reason = 'the response was not the expected page';
+            else return html;
+        }
+    } catch (error) {
+        reason = error?.message || 'network error';
+    }
+    throw new Error(`Could not fetch this page: ${reason}`);
+}
+
+/**
+ * Fetch URL content through the app's own server-side fetcher.
  * @param {string} url - The URL to fetch
  * @returns {Promise<string>} Raw HTML string
  */
 export async function fetchUrlContent(url) {
-    const cacheBuster = `_cb=${Date.now()}`;
-    const urlWithCacheBust = url.includes('?') ? `${url}&${cacheBuster}` : `${url}?${cacheBuster}`;
-
-    const proxyUrls = [
-        `/api/proxy?url=${encodeURIComponent(urlWithCacheBust)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(urlWithCacheBust)}`,
-        `https://corsproxy.io/?${encodeURIComponent(urlWithCacheBust)}`
-    ];
-
-    for (const proxyUrl of proxyUrls) {
-        try {
-            const response = await fetch(
-                proxyUrl,
-                proxyUrl.startsWith('/api/proxy')
-                    ? {
-                        headers: {
-                            'Cache-Control': 'no-cache, no-store, must-revalidate',
-                            'Pragma': 'no-cache'
-                        }
-                    }
-                    : undefined
-            );
-
-            if (!response.ok) continue;
-
-            const html = await response.text();
-
-            if ((html.includes('<!DOCTYPE') || html.includes('<html')) &&
-                !html.includes('SEOX</title>') && !html.includes('seox')) {
-                return html;
-            }
-        } catch {
-            continue;
-        }
-    }
-    throw new Error('Failed to fetch page content — website may be blocking requests');
+    return fetchPageViaOwnProxy(url, {
+        cacheBust: true,
+        isValid: (html) => (html.includes('<!DOCTYPE') || html.includes('<html')) &&
+            !html.includes('SEOX</title>') && !html.includes('seox')
+    });
 }
 
 /**

@@ -13,6 +13,8 @@ import {
   regionForCountry,
   selectViews,
 } from "../../lib/keywordAiResearch.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const TABS = [
   { id: "best", label: "Best Opportunities" },
@@ -212,6 +214,8 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
   );
 
   const tabKeywords = views && ["best", "longTail", "questions", "all"].includes(tab) ? views[tab] : [];
+  // The 200-row cut-off is gone: the whole tab is paged. Ticks are kept per keyword, so they survive page changes.
+  const { rows: pageKeywords, pagerProps } = usePagedList(tabKeywords, { resetKey: tab });
   const toggle = (keyword) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -355,7 +359,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
                       </tr>
                     </thead>
                     <tbody>
-                      {tabKeywords.slice(0, 200).map((k) => (
+                      {pageKeywords.map((k) => (
                         <tr key={k.keyword} className={detail === k.keyword ? "is-active" : ""}>
                           <td className="kai-col-check">
                             <input type="checkbox" checked={selected.has(k.keyword)} onChange={() => toggle(k.keyword)} aria-label={`Select ${k.keyword}`} />
@@ -399,7 +403,7 @@ export default function AiKeywordInsights({ seed, mode, countryName, projectId, 
                   </table>
                 </div>
               )}
-              {tabKeywords.length > 200 && <div className="kai-muted kai-pad">Showing the first 200. Use Export Keywords for the full list.</div>}
+              {tabKeywords.length > 0 && <Pager {...pagerProps} className="kai-pad" />}
             </div>
           )}
 

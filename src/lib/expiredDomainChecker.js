@@ -50,16 +50,3 @@ export function prepareExpiredDomainInput(domains) {
 
   return { domainList, normalized, rejected };
 }
-
-export function checkExpiredDomains(domains, random = Math.random, checkedAt = () => new Date().toLocaleTimeString()) {
-  const prepared = prepareExpiredDomainInput(domains);
-  return {
-    ...prepared,
-    results: prepared.normalized.map((domain) => ({
-      domain: domain.trim(),
-      available: random() > 0.6,
-      tld: domain.trim().split(".").pop(),
-      checkedAt: checkedAt(),
-    })),
-  };
-}

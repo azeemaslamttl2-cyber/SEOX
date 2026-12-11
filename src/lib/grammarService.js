@@ -1,9 +1,8 @@
 /**
  * Shared Grammar Generator business logic
  * (/content/grammar and POST /api/content/grammar).
- * DeepSeek semantic grammar relations with the page's local generator as fallback.
+ * AI-generated grammar relationships (not a grammar checker). When the AI fails the result is unavailable: no template fallback.
  */
-import { generateGrammarRelations } from "./contentTools.js";
 import { generateGrammarRelationsDeepSeek } from "./deepseekContent.js";
 import { normalizeRequiredText, runWithAiFallback } from "./contentInput.js";
 
@@ -41,7 +40,6 @@ export async function generateGrammarRelationships({ topic, apiKey } = {}) {
 
   const { result, ai } = await runWithAiFallback({
     run: () => generateGrammarRelationsDeepSeek(normalizedTopic, { apiKey }),
-    fallback: () => generateGrammarRelations(normalizedTopic),
     isUsable: (value) => Object.values(normalizeRelations(value)).some((list) => list.length > 0),
     emptyReason: "The AI returned no usable grammar relationships.",
   });
@@ -53,6 +51,10 @@ export async function generateGrammarRelationships({ topic, apiKey } = {}) {
     categories: GRAMMAR_CATEGORIES,
     relations,
     totalTerms: Object.values(relations).reduce((sum, list) => sum + list.length, 0),
+    available: ai.applied,
+    reason: ai.applied ? "" : ai.reason,
+    engine: ai.applied ? "ai" : null,
+    provenance: "AI_GENERATED",
     ai,
   };
 }

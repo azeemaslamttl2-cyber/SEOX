@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { getSessionToken } from "../../lib/authSession.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const mockCrawl = {
   url: "https://learnwirepro.com",
@@ -84,6 +86,7 @@ export default function InternalLinksCrawl() {
   }
 
   const displayedCrawl = result || mockCrawl;
+  const { rows: pagePages, pagerProps } = usePagedList(displayedCrawl.pages, { resetKey: displayedCrawl.url });
 
   return (
     <div className="ctool-page space-y-5">
@@ -187,7 +190,7 @@ export default function InternalLinksCrawl() {
             </div>
 
             <div className="space-y-3">
-              {displayedCrawl.pages.map((page, i) => (
+              {pagePages.map((page, i) => (
                 <div key={i} className="geo-well">
                   <div className="flex items-center justify-between mb-2">
                     <div className="geo-page-url truncate">{page.url}</div>
@@ -208,6 +211,7 @@ export default function InternalLinksCrawl() {
                 </div>
               ))}
             </div>
+            <Pager {...pagerProps} className="mt-3" />
           </div>
         </>
       )}

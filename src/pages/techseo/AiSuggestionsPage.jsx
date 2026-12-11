@@ -9,6 +9,7 @@ import { generateSuggestions } from "../../lib/aiSuggestionsApi.js";
 import { filterRecommendations, groupRecommendations, summarize, statusOf, panelState } from "../../lib/aiSuggestionsView.js";
 import RecommendationCard, { SEVERITY_CLASS } from "../../components/aiSuggestions/RecommendationCard.jsx";
 import SuggestionsOverview from "../../components/aiSuggestions/SuggestionsOverview.jsx";
+import PagedItems from "../../components/PagedItems.jsx";
 
 const STOP_STATUSES = ["no_key", "rate_limited"];
 const FILTER_LABEL = { critical: "Critical (open)", high: "High (open)", resolved: "Resolved" };
@@ -114,9 +115,9 @@ function ModulePanel({ moduleId }) {
               {filtered.length === 0 ? (
                 <div className="ais-empty"><p>{FILTER_EMPTY[filter]}</p></div>
               ) : (
-                filtered.map((rec) => (
+                <PagedItems items={filtered} resetKey={filter}>{(rows) => rows.map((rec) => (
                   <RecommendationCard key={rec.id} rec={rec} status={statusOf(statuses, rec.id)} onSetStatus={setStatus} />
-                ))
+                ))}</PagedItems>
               )}
             </section>
           )}
@@ -126,9 +127,9 @@ function ModulePanel({ moduleId }) {
                 <span className={`ais-chip ${SEVERITY_CLASS[g.severity] || ""}`}>{g.severity}</span>
                 <span className="ais-group-count">{g.items.length} {g.items.length === 1 ? "recommendation" : "recommendations"}</span>
               </h4>
-              {g.items.map((rec) => (
+              <PagedItems items={g.items} resetKey={g.severity}>{(rows) => rows.map((rec) => (
                 <RecommendationCard key={rec.id} rec={rec} status={statusOf(statuses, rec.id)} onSetStatus={setStatus} />
-              ))}
+              ))}</PagedItems>
             </section>
           ))}
           {filter === "all" && ignored.length > 0 && (

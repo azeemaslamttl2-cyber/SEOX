@@ -2,7 +2,7 @@ import {
   assertAdmin,
   listAuthUsers,
   readFirstCollection,
-} from "../_lib/mysql-storage.js";
+} from "../_lib/firebase-rest.js";
 import {
   corsHeaders,
   emptyResponse,

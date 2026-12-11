@@ -17,6 +17,7 @@ const titles = {
   "/content/unique-ngrams": "Unique N-Grams",
   "/content/skip-gram": "Skip Gram Words",
   "/content/optimization": "Content Optimization",
+  "/content/writing-quality": "Grammar & Writing Quality",
   "/content/watermark-remover": "ChatGPT Watermark Remover",
   "/content/semantic-generator": "Semantic Generator",
   "/content/content-analyzer": "Content Analyzer",

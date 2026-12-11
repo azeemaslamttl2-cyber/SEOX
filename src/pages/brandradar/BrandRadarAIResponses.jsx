@@ -1,29 +1,26 @@
-import { ChevronDown, MessageSquare, Search } from "lucide-react";
-import BrandRadarDataForSeoStatus from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import { useState } from "react";
+import { ChevronDown, MessageSquare } from "lucide-react";
+import BrandRadarDataForSeoStatus, { AiEmptyState } from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarWebSection from "../../components/brandradar/BrandRadarWebSection.jsx";
+import { SearchPagesTable, SearchQueriesTable } from "../../components/brandradar/BrandRadarSearchTables.jsx";
 import {
   formatCompactNumber,
   useBrandRadarConfig,
   useBrandRadarSearchMentions,
 } from "../../lib/brandRadarDataforseo.js";
-
-function EmptyState() {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
-      <Search className="mx-auto h-8 w-8 text-white/25" />
-      <h3 className="mt-3 text-sm font-semibold text-white/70">No live AI responses returned</h3>
-      <p className="mt-1 text-xs text-white/35">Try another brand, platform, location, or competitor set.</p>
-    </div>
-  );
-}
+import Pager from "../../components/Pager.jsx";
 
 export default function BrandRadarAIResponses() {
   const config = useBrandRadarConfig();
-  const mentionsState = useBrandRadarSearchMentions(config, "google", 25);
+  // Server-side paging: each page is its own request (limit/offset), the total comes from DataForSEO's total_count.
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const mentionsState = useBrandRadarSearchMentions(config, "google", pageSize, (page - 1) * pageSize);
   const responses = mentionsState.data?.results || [];
 
   return (
     <section className="space-y-5 pb-16">
-      <BrandRadarDataForSeoStatus loading={mentionsState.loading} error={mentionsState.error} data={mentionsState.data} />
+      <BrandRadarDataForSeoStatus state={mentionsState} />
 
       <div className="radar-page-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -44,7 +41,7 @@ export default function BrandRadarAIResponses() {
       </div>
 
       {!responses.length && !mentionsState.loading ? (
-        <EmptyState />
+        <AiEmptyState state={mentionsState} title="No AI responses returned" hint="Try another brand, platform, location, or competitor set." />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
           <table className="w-full text-left text-xs">
@@ -100,8 +97,17 @@ export default function BrandRadarAIResponses() {
               })}
             </tbody>
           </table>
+          <Pager
+            page={page} pageSize={pageSize} total={Number(mentionsState.data?.total_count) || responses.length}
+            onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }}
+            disabled={mentionsState.loading} className="border-t border-white/10 px-4 py-3"
+          />
         </div>
       )}
+
+      <SearchQueriesTable />
+
+      <BrandRadarWebSection show="mentions" />
     </section>
   );
 }

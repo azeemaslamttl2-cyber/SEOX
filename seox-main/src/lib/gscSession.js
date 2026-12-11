@@ -1,4 +1,4 @@
-import { clearSession, getSessionToken } from './authSession.js';
+import { auth } from "./firebase.js";
 
 const GSC_ACCESS_TOKEN_KEY = "seox_gsc_access_token";
 const GSC_TOKEN_EXPIRY_KEY = "seox_gsc_token_expiry";
@@ -13,9 +13,9 @@ function parseExpiry(value) {
 
 export function readStoredGscSession({ minValidityMs = GSC_EXPIRY_SKEW_MS } = {}) {
   try {
-    const accessToken = sessionStorage.getItem(GSC_ACCESS_TOKEN_KEY);
-    const rawExpiry = sessionStorage.getItem(GSC_TOKEN_EXPIRY_KEY);
-    const googleEmail = sessionStorage.getItem(GSC_EMAIL_KEY);
+    const accessToken = localStorage.getItem(GSC_ACCESS_TOKEN_KEY);
+    const rawExpiry = localStorage.getItem(GSC_TOKEN_EXPIRY_KEY);
+    const googleEmail = localStorage.getItem(GSC_EMAIL_KEY);
     const expiresAt = parseExpiry(rawExpiry);
 
     if (!accessToken || !expiresAt) return null;
@@ -35,30 +35,32 @@ export function readStoredGscSession({ minValidityMs = GSC_EXPIRY_SKEW_MS } = {}
 export function writeStoredGscSession({ accessToken, expiresAt, googleEmail }) {
   if (!accessToken || !expiresAt) return;
 
-  sessionStorage.setItem(GSC_ACCESS_TOKEN_KEY, accessToken);
-  sessionStorage.setItem(GSC_TOKEN_EXPIRY_KEY, new Date(expiresAt).toISOString());
+  localStorage.setItem(GSC_ACCESS_TOKEN_KEY, accessToken);
+  localStorage.setItem(GSC_TOKEN_EXPIRY_KEY, new Date(expiresAt).toISOString());
 
-  if (googleEmail) sessionStorage.setItem(GSC_EMAIL_KEY, googleEmail);
-  else sessionStorage.removeItem(GSC_EMAIL_KEY);
+  if (googleEmail) localStorage.setItem(GSC_EMAIL_KEY, googleEmail);
+  else localStorage.removeItem(GSC_EMAIL_KEY);
 }
 
 export function clearStoredGscSession() {
-  sessionStorage.removeItem(GSC_ACCESS_TOKEN_KEY);
-  sessionStorage.removeItem(GSC_TOKEN_EXPIRY_KEY);
-  sessionStorage.removeItem(GSC_EMAIL_KEY);
+  localStorage.removeItem(GSC_ACCESS_TOKEN_KEY);
+  localStorage.removeItem(GSC_TOKEN_EXPIRY_KEY);
+  localStorage.removeItem(GSC_EMAIL_KEY);
 }
 
-export async function fetchServerGscSession(userId, projectId = "") {
+export async function fetchServerGscSession(userId) {
   if (!userId) return null;
 
   const headers = new Headers({ "Content-Type": "application/json" });
-  const token = getSessionToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    headers.set("Authorization", `Bearer ${await currentUser.getIdToken()}`);
+  }
 
   const response = await fetch("/api/gsc-token", {
     method: "POST",
     headers,
-    body: JSON.stringify({ action: "get", userId, projectId: projectId || null }),
+    body: JSON.stringify({ action: "get", userId }),
   });
   const data = await response.json().catch(() => ({}));
 
@@ -78,14 +80,14 @@ export async function fetchServerGscSession(userId, projectId = "") {
   return session;
 }
 
-export async function restoreGscSession({ userId, projectId = "", preferServer = true } = {}) {
+export async function restoreGscSession({ userId, preferServer = true } = {}) {
   const localSession = readStoredGscSession();
 
   if (!preferServer && localSession) return localSession;
 
   if (userId) {
     try {
-      const serverSession = await fetchServerGscSession(userId, projectId);
+      const serverSession = await fetchServerGscSession(userId);
       if (serverSession?.connected) return serverSession;
     } catch (error) {
       if (!localSession) throw error;
@@ -95,11 +97,11 @@ export async function restoreGscSession({ userId, projectId = "", preferServer =
   return localSession || { connected: false };
 }
 
-export async function ensureValidGscSession({ userId, projectId = "" } = {}) {
+export async function ensureValidGscSession({ userId } = {}) {
   const localSession = readStoredGscSession();
   if (localSession) return localSession;
   if (!userId) return null;
 
-  const serverSession = await fetchServerGscSession(userId, projectId);
+  const serverSession = await fetchServerGscSession(userId);
   return serverSession?.connected ? serverSession : null;
 }

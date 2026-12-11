@@ -4,7 +4,7 @@ import ProjectSelector from "../ProjectSelector.jsx";
 import UserMenu from "../UserMenu.jsx";
 
 const titles = {
-  "/geo/prompt-tracking": "Prompt Tracking",
+  "/geo/prompt-tracking": "Prompt Generator",
   "/geo/brand-sentiment": "Brand Sentiment Analysis",
   "/geo/citation-flow": "AI Citation Flow",
   "/geo/competitor-research": "Competitor Research",

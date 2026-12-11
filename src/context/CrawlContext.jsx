@@ -38,6 +38,7 @@ import { useProjects } from "./ProjectsContext.jsx";
 import { LIGHT_FLAG, isKeyOmitted, needsFullLoad } from "../lib/projectDataKeys.js";
 import { shouldFlushCrawlState } from "../lib/crawlFlushPolicy.js";
 import { syncAuditPages } from "../lib/pageUrlsApi.js";
+import { renderApi, crawlPagesForRender } from "../lib/renderApi.js";
 import {
   loadCrawlStorage,
   saveCrawlProjectStates,
@@ -733,6 +734,13 @@ export function CrawlProvider({ children }) {
               syncAuditPages(project.id, activeState.stats).catch(() => {
                 pageSyncKeyRef.current = "";
               });
+              // Then check, in a browser on the server, the pages JavaScript sites leave empty.
+              const renderable = crawlPagesForRender(activeState.stats);
+              const finishedKey = `render:${syncKey}`;
+              if (renderable.length && window.localStorage.getItem(finishedKey) === null) {
+                window.localStorage.setItem(finishedKey, "1");
+                renderApi.queue(project.id, renderable).catch(() => {});
+              }
             }
           }
         }, STATE_FLUSH_MS);

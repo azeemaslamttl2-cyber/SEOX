@@ -1,0 +1,82 @@
+# Node
+node_modules
+npm-debug.log
+package-lock.json
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.production
+.env.example
+.dev.vars
+
+# Build outputs
+dist
+build
+.next
+_worker.bundle
+functions
+public
+
+# Logs
+*.log
+vite-dev.*.log
+
+# Temp files
+temp-*.mjs
+temp-*.js
+*.timestamp-*.mjs
+
+# Large files - IMPORTANT: Exclude these to reduce context size
+*.zip
+*.sql
+!mysql_tables.sql
+*.ps1
+*.md
+!README.md
+*.json
+!package.json
+!package-lock.json
+!wrangler.jsonc
+service-account.json
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Other
+uploads
+logs
+scripts
+migration
+CLOUDFLARE.md
+fix_*.ps1
+_worker.bundle
+wrangler.jsonc
+code-step-mysql
+mysql_tables_with_data.sql
+code-step-mysql.zip
+server
+
+# Keep only source and config
+!src
+!index.html
+!vite.config.js
+!postcss.config.js
+!tailwind.config.js
+!next.config.mjs
+!package.json
+!package-lock.json

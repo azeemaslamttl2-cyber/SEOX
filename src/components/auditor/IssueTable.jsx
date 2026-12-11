@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import SeverityIcon from "./SeverityIcon.jsx";
 import Sparkline from "./Sparkline.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 function ChangeCell({ value }) {
   if (value === undefined || value === null || value === 0)
@@ -28,7 +30,9 @@ function ColoredCell({ value, color = "white" }) {
 }
 
 export default function IssueTable({ rows, sparkColor }) {
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: String(rows.length) });
   return (
+    <div>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[760px] text-sm">
         <thead>
@@ -44,7 +48,7 @@ export default function IssueTable({ rows, sparkColor }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => {
+          {pageRows.map((r, i) => {
             const inner = (
               <span className="flex items-center gap-2">
                 <SeverityIcon severity={r.severity} fixable={r.fixable} />
@@ -111,6 +115,8 @@ export default function IssueTable({ rows, sparkColor }) {
           })}
         </tbody>
       </table>
+    </div>
+    <Pager {...pagerProps} className="border-t border-white/[0.06] px-4 py-3" />
     </div>
   );
 }

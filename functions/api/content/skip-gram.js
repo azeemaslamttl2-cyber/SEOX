@@ -8,7 +8,7 @@ export const onRequest = createContentEndpoint({
   message: (result) =>
     result.ai.applied
       ? 'Skip-gram words generated successfully.'
-      : 'Skip-gram words generated using the local fallback generator.',
+      : 'Skip-gram words unavailable: the AI provider did not return a result. No placeholder results are shown.',
   run: async (body, { apiKey, notConfigured }) => {
     const result = await generateSkipGramDominantWords({
       word: body?.word,

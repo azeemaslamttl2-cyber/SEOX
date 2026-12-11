@@ -8,7 +8,7 @@ export const onRequest = createContentEndpoint({
   message: (result) =>
     result.ai.applied
       ? 'Unique n-grams generated successfully.'
-      : 'Unique n-grams generated using the local fallback generator.',
+      : 'Unique n-grams unavailable: the AI provider did not return a result. No placeholder results are shown.',
   run: async (body, { apiKey, notConfigured }) => {
     const result = await generateUniqueNgramPhrases({
       topic: body?.topic,

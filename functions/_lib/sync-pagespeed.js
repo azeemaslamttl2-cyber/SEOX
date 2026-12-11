@@ -158,10 +158,17 @@ async function run({ env, project, settings, options = {} }) {
       }
     }
 
+    // Real-user (CrUX) vitals for the homepage, refreshed here so the Speed page and dashboard have saved field data.
+    // Opt-in via options.crux, best-effort, and it reuses a snapshot younger than 24 h, so it adds no API calls on most runs.
+    let crux = null;
+    if (typeof options.crux === "function" && homepage) {
+      try { crux = await options.crux({ userId: project.user_id, projectId: project.project_id, url: homepage, env }); } catch { crux = null; }
+    }
+
     if (!pages.length) {
       return { status: "failed", ...empty, error: scrub(errors[0] || "PageSpeed analysis failed.", apiKey), summary: { pages: [], budgetMs, skippedPages: skipped } };
     }
-    const summary = { pages, budgetMs, skippedPages: skipped };
+    const summary = { pages, budgetMs, skippedPages: skipped, ...(crux ? { crux } : {}) };
     if (errors.length) summary.errors = errors.map((e) => scrub(e, apiKey));
     return { status: "completed", recordsProcessed: pages.length, recordsChanged: 0, summary };
   } catch (error) {

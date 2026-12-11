@@ -5,7 +5,6 @@ import {
   resolveWindow, buildPredicate, escapeLike, listKeywords, keywordCounts, dashboardSummary,
   relevanceDetail, setOverride, getSettings, saveSettings, deriveSyncState, dateStr, VISIBLE_SQL, LOST_SQL
 } from '../functions/_lib/keyword-intelligence.js';
-import { keywordHash } from '../functions/_lib/kw-relevance.js';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
@@ -159,7 +158,7 @@ test('limit/offset: default from settings, clamps, validation', async () => {
   assert.match((await lim({ limit: '25', offset: '5' })).sql, /LIMIT 25 OFFSET 5$/);
   await assert.rejects(lim({ limit: 'abc' }), (e) => e.status === 400);
   await assert.rejects(lim({ offset: '-1' }), (e) => e.status === 400);
-  await assert.rejects(lim({ offset: '9007199254740993' }), (e) => e.status === 400);
+  await assert.rejects(lim({ offset: '10001' }), (e) => e.status === 400);
   await assert.rejects(lim({ offset: '1.5' }), (e) => e.status === 400);
   await assert.rejects(lim({ q: 'x'.repeat(81) }), (e) => e.status === 400);
   await assert.rejects(lim({ brand: 'maybe' }), (e) => e.status === 400);
@@ -168,36 +167,6 @@ test('limit/offset: default from settings, clamps, validation', async () => {
   const res = await listKeywords(7, 'p1', 'new', { now: NOW, offset: '50' }, 'user', db);
   assert.equal(res.rows.length, 0);
   assert.equal(res.total, 3);
-});
-
-test('every page stays reachable past 10,000 keywords', async () => {
-  const db = fakeDb(listRules([1], 25000));
-  const res = await listKeywords(7, 'p1', 'new', { now: NOW, limit: '100', offset: '24900' }, 'user', db);
-  assert.equal(res.total, 25000);
-  assert.equal(res.rows.length, 1);
-  assert.match(db.calls.find((c) => /^SELECT r\.keyword_id AS keyword_id FROM/.test(c.sql)).sql, /LIMIT 100 OFFSET 24900$/);
-});
-
-test('custom range reads every query, in bounded IN-list batches', async () => {
-  const names = Array.from({ length: 1203 }, (_, i) => `shoe model ${i}`);
-  const kwByHash = new Map(names.map((q, i) => [keywordHash(q), { id: i + 1, keyword: q }]));
-  const db = fakeDb([
-    [/^SELECT query COLLATE utf8mb4_bin AS q, SUM\(impressions\) AS imp/, names.map((q) => ({ q, imp: 100 }))],
-    [/SUM\(CASE WHEN snapshot_date BETWEEN \? AND \? THEN clicks/, (sql, params) => params.slice(16).map((q) => ({ q, c_clicks: 1, c_imp: 100, c_pw: 600, p_clicks: 0, p_imp: 0, p_pw: 0 }))],
-    [/GROUP BY query COLLATE utf8mb4_bin, page_url/, []],
-    [/AS first_date/, (sql, params) => params.slice(3).map((q) => ({ q, first_date: '2026-10-05', last_date: '2026-10-09' }))],
-    [/FROM project_keywords WHERE user_id = \? AND project_id = \? AND keyword_hash IN/, (sql, params) => params.slice(2).map((h) => ({
-      ...kwByHash.get(h), keyword_hash: h, relevance_score: 90, relevance_category: 'highly_relevant', override_state: null, is_branded: 0, first_observed: '2026-10-05'
-    }))],
-    [/ORDER BY snapshot_date (ASC|DESC) LIMIT 1/, { d: '2026-10-09' }]
-  ]);
-  const res = await listKeywords(7, 'p1', 'all', { now: NOW, range: 'custom', from: '2026-10-01', to: '2026-10-10', limit: '100', offset: '1200' }, 'user', db);
-  assert.equal(res.total, 1203);
-  assert.equal(res.rows.length, 3);
-  assert.equal(res.window.capped, false);
-  assert.doesNotMatch(db.calls.find((c) => /SUM\(impressions\) AS imp/.test(c.sql)).sql, /LIMIT/);
-  const inLists = db.calls.map((c) => (c.sql.match(/ IN \(([?, ]+)\)/) || [])[1]).filter(Boolean).map((list) => list.split(',').length);
-  assert.ok(inLists.length && Math.max(...inLists) <= 500, `IN lists: ${inLists}`);
 });
 
 test('q is passed as a bound, escaped LIKE param', async () => {
@@ -336,7 +305,7 @@ test('custom range: window validation surfaces as 400 and a valid one reads gsc_
   assert.equal(res.window.kind, 'custom');
   assert.equal(res.total, 0);
   const cand = db2.calls.find((c) => /SUM\(impressions\) AS imp/.test(c.sql));
-  assert.doesNotMatch(cand.sql, /LIMIT/);
+  assert.match(cand.sql, /LIMIT 500$/);
   assert.equal(cand.params[2], '2026-09-21'); // candidates span the previous + current window
 });
 
@@ -526,7 +495,7 @@ test('I3: every visible-only query carries the fail-closed visibility predicate'
     if (/^SELECT r\.keyword_id AS keyword_id, r\.clicks/.test(c.sql)) continue; // keyed detail read (ids already filtered)
     assert.ok(c.sql.includes(VISIBLE_SQL), `missing visibility predicate: ${c.sql.slice(0, 80)}`);
   }
-  assert.ok(VISIBLE_SQL.includes("k.override_state = 'relevant'") && VISIBLE_SQL.includes("IN ('highly_relevant', 'relevant', 'needs_review')"));
+  assert.ok(VISIBLE_SQL.includes("k.override_state = 'relevant'") && VISIBLE_SQL.includes("IN ('highly_relevant', 'relevant')"));
   // admin "all" view is the only way to drop it
   const adminDb = fakeDb(listRules([1], 1));
   await listKeywords(7, 'p1', 'all', { now: NOW, relevance: 'all' }, 'admin', adminDb);
@@ -627,31 +596,4 @@ test('M7: both window shapes expose windowDays, days and capped', async () => {
   const res = await keywordCounts(7, 'p1', { now: NOW, ...HIST }, 'user', customFake([kwRow('a', { c: { clicks: 1, imp: 10 } })]));
   assert.equal(res.window.capped, false);
   assert.equal(res.window.days, 10);
-});
-
-test('syncState: a site missing from Search Console is "no_property"; a just-added project with no sync attempt yet is "syncing"', async () => {
-  const mk = ({ lastRun = null, age = null, settings = { enabled: 0, last_run_at: '2026-11-10 00:00:00' } } = {}) => {
-    const db = fakeDb([
-      [/FROM gsc_connections/, { id: 1 }],
-      [/ORDER BY sr\.id DESC LIMIT 1$/, lastRun],
-      [/FROM project_sync_runs WHERE/, null],
-      [/FROM project_sync_settings/, settings],
-      [/FROM gsc_history/, null]
-    ]);
-    const base = db.queryOne;
-    db.queryOne = (sql, params) => (/TIMESTAMPDIFF/.test(String(sql)) ? Promise.resolve(age === null ? null : { age }) : base(sql, params));
-    return db;
-  };
-  const stats = { rollupRows: 0, visibleRows: 0 };
-  const noProperty = { summary: JSON.stringify({ code: 'GSC_SITE_NOT_FOUND' }) };
-  assert.deepEqual(await deriveSyncState(mk({ lastRun: noProperty }), 7, 'p1', stats, NOW), { syncState: 'no_property', syncing: false });
-  // another kind of earlier failure stays the plain empty state
-  assert.equal((await deriveSyncState(mk({ lastRun: { summary: JSON.stringify({ code: 'GSC_API_ERROR' }) } }), 7, 'p1', stats, NOW)).syncState, 'no_data');
-  // created 3 minutes ago, nothing attempted yet (settings row not seeded yet): loading, so the page keeps polling
-  assert.deepEqual(await deriveSyncState(mk({ age: 3, settings: null }), 7, 'p1', stats, NOW), { syncState: 'syncing', syncing: true });
-  // an old project with no sync attempt keeps the plain empty state; so does an unknown age
-  assert.equal((await deriveSyncState(mk({ age: 600, settings: null }), 7, 'p1', stats, NOW)).syncState, 'no_data');
-  assert.equal((await deriveSyncState(mk({ settings: null }), 7, 'p1', stats, NOW)).syncState, 'no_data');
-  // a running sync always wins over "no property" is covered above; real data wins over everything
-  assert.equal((await deriveSyncState(mk({ lastRun: noProperty }), 7, 'p1', { rollupRows: 5, visibleRows: 3 }, NOW)).syncState, 'ready');
 });

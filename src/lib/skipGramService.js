@@ -2,7 +2,6 @@
  * Shared Skip-Gram business logic
  * (/content/skip-gram and POST /api/content/skip-gram).
  */
-import { generateSkipGramWords } from "./contentTools.js";
 import { generateSkipGramWordsDeepSeek } from "./deepseekContent.js";
 import { normalizeRequiredText, runWithAiFallback } from "./contentInput.js";
 
@@ -22,11 +21,10 @@ export async function generateSkipGramDominantWords({ word, apiKey } = {}) {
 
   const { result, ai } = await runWithAiFallback({
     run: () => generateSkipGramWordsDeepSeek(normalizedWord, { apiKey }),
-    fallback: () => generateSkipGramWords(normalizedWord),
     isUsable: (value) => normalizeList(value).length > 0,
     emptyReason: "The AI returned no usable skip-gram words.",
   });
 
   const words = normalizeList(result);
-  return { word: normalizedWord, words, wordCount: words.length, ai };
+  return { word: normalizedWord, words, wordCount: words.length, available: ai.applied, reason: ai.applied ? "" : ai.reason, engine: ai.applied ? "ai" : null, provenance: ai.applied ? "AI_GENERATED" : "UNAVAILABLE", ai };
 }

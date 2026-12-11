@@ -11,11 +11,7 @@ import {
     RefreshCw, MessageCircle, Heart, ThumbsUp, CheckCircle, AlertTriangle,
     Bug, Calendar, Image, LineChart, FileSpreadsheet, DollarSign,
     Link, Newspaper, Clock, List, ShieldCheck, PenTool, Calculator,
-    Zap, Package, Play, Eye, User, PlusCircle, XCircle,
-    // No icon appears twice on this page, and no agent wears the icon of a
-    // category header: a repeat reads as "these two are the same kind of
-    // thing", which is exactly what an icon is here to deny.
-    Crosshair, Eraser, GitCompare, ScanSearch, ScrollText, ShieldQuestion, Sigma
+    Zap, Package, Play, Eye, User, PlusCircle, XCircle
 } from 'lucide-react';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -52,7 +48,8 @@ const AI_AGENTS_DATA = [
                     "Metadata (titles, meta descriptions)",
                     "Content briefs or outlines"
                 ],
-                icon: Filter
+                icon: Filter,
+                emoji: "🔍"
             },
             {
                 name: "Tokenizer, Lemmatizer and Stemmer",
@@ -75,7 +72,8 @@ const AI_AGENTS_DATA = [
                     "English prose without HTML, code, or markdown tables",
                     "Content roughly between 5 and 300 words"
                 ],
-                icon: Scissors
+                icon: Scissors,
+                emoji: "✂️"
             },
             {
                 name: "Syntax Tree Creator",
@@ -98,7 +96,8 @@ const AI_AGENTS_DATA = [
                     "Blog posts, landing page copy, product descriptions",
                     "Metadata (titles, meta descriptions)"
                 ],
-                icon: TreePine
+                icon: TreePine,
+                emoji: "🌳"
             },
             {
                 name: "Contextless Word Remover",
@@ -120,7 +119,8 @@ const AI_AGENTS_DATA = [
                     "English prose without HTML, code, or markdown tables",
                     "Content roughly between 30 and 800 words"
                 ],
-                icon: Eraser
+                icon: Scissors,
+                emoji: "🧹"
             },
             {
                 name: "Vocabulary Richness Auditor",
@@ -143,7 +143,8 @@ const AI_AGENTS_DATA = [
                     "English prose without HTML, code, or markdown tables",
                     "Content roughly between 30 and 800 words for meaningful statistics"
                 ],
-                icon: Gauge
+                icon: Gauge,
+                emoji: "📊"
             },
             {
                 name: "Metadiscourse Markers Auditor",
@@ -167,7 +168,8 @@ const AI_AGENTS_DATA = [
                     "Content briefs or outlines",
                     "1-5 paragraphs at a time for best results"
                 ],
-                icon: BookMarked
+                icon: BookMarked,
+                emoji: "📑"
             },
             {
                 name: "Question Logic Analyzer",
@@ -189,7 +191,8 @@ const AI_AGENTS_DATA = [
                     "'What is the relationship between backlinks and domain authority?'",
                     "Optional: context, goal, language, or constraints"
                 ],
-                icon: HelpCircle
+                icon: HelpCircle,
+                emoji: "❓"
             },
             {
                 name: "Translator (Context-based)",
@@ -213,7 +216,8 @@ const AI_AGENTS_DATA = [
                     "Metadata (titles, meta descriptions)",
                     "Optional: primary keywords, target audience, tone of voice"
                 ],
-                icon: Globe
+                icon: Globe,
+                emoji: "🌍"
             }
         ]
     },
@@ -245,7 +249,8 @@ const AI_AGENTS_DATA = [
                     "Metadata (titles, meta descriptions, headings)",
                     "Optional: Target keyword(s), user intent, market/industry"
                 ],
-                icon: Layers
+                icon: Layers,
+                emoji: "🎯"
             },
             {
                 name: "Semantic Role Labeler",
@@ -269,7 +274,8 @@ const AI_AGENTS_DATA = [
                     "A meta title + meta description pair",
                     "Optional: target keyword or topic, page type"
                 ],
-                icon: Tags
+                icon: Tags,
+                emoji: "🏷️"
             },
             {
                 name: "Word Meaning Extractor",
@@ -292,7 +298,8 @@ const AI_AGENTS_DATA = [
                     "A sentence list for checking ambiguous words",
                     "Optional: list of focus words to emphasize"
                 ],
-                icon: Hash
+                icon: Hash,
+                emoji: "💬"
             },
             {
                 name: "Semantic Emphasizer",
@@ -317,7 +324,8 @@ const AI_AGENTS_DATA = [
                     "Service pages",
                     "Short snippets (1-2 paragraphs) or entire pages"
                 ],
-                icon: Lightbulb
+                icon: Lightbulb,
+                emoji: "💡"
             },
             {
                 name: "Lexical Path Analyzer",
@@ -341,7 +349,8 @@ const AI_AGENTS_DATA = [
                     "FAQ sections or question lists",
                     "Short text, list of concepts, or a mix of both"
                 ],
-                icon: GitBranch
+                icon: GitBranch,
+                emoji: "🔀"
             },
             {
                 name: "Triple Generator",
@@ -364,7 +373,8 @@ const AI_AGENTS_DATA = [
                     "Metadata (titles, meta descriptions)",
                     "Content briefs or outlines"
                 ],
-                icon: Database
+                icon: Database,
+                emoji: "🗃️"
             },
             {
                 name: "Microsemantics – Relevant Item Finder",
@@ -388,7 +398,8 @@ const AI_AGENTS_DATA = [
                     "Content briefs or outlines",
                     "One contextual phrase/concept/keyword to match"
                 ],
-                icon: ScanSearch
+                icon: Target,
+                emoji: "🎯"
             },
             {
                 name: "Knowledge Domain Terms Extractor",
@@ -412,7 +423,8 @@ const AI_AGENTS_DATA = [
                     "'E-commerce product page SEO'",
                     "Format: Topic: [your topic name]"
                 ],
-                icon: BookOpen
+                icon: BookOpen,
+                emoji: "📖"
             },
             {
                 name: "Entity Type Root, Rare, Unique Attribute Extractor",
@@ -435,7 +447,8 @@ const AI_AGENTS_DATA = [
                     "Optional: example entities if you have them",
                     "Optional: number of attributes you want (minimum >20)"
                 ],
-                icon: Boxes
+                icon: Boxes,
+                emoji: "📦"
             }
         ]
     },
@@ -466,7 +479,8 @@ const AI_AGENTS_DATA = [
                     "Optional: page type (blog, product page, category page)",
                     "Optional: constraints (e.g., 'no more than 2 added entities')"
                 ],
-                icon: PlusCircle
+                icon: PlusCircle,
+                emoji: "➕"
             },
             {
                 name: "Named Entity Suggester",
@@ -490,7 +504,8 @@ const AI_AGENTS_DATA = [
                     "Metadata (titles, meta descriptions)",
                     "Optional: main keyword/topic of the content"
                 ],
-                icon: Sparkles
+                icon: Sparkles,
+                emoji: "✨"
             },
             {
                 name: "Named Entity Suggester (Person Type)",
@@ -511,7 +526,8 @@ const AI_AGENTS_DATA = [
                     "Optional: focus area or industry context",
                     "Optional: target audience or content goal"
                 ],
-                icon: Users
+                icon: Users,
+                emoji: "👥"
             },
             {
                 name: "Which-Agent",
@@ -532,7 +548,8 @@ const AI_AGENTS_DATA = [
                     "Optional: criteria that matter most to you",
                     "Optional: constraints (budget, time, team size)"
                 ],
-                icon: GitCompare
+                icon: HelpCircle,
+                emoji: "❓"
             },
             {
                 name: "Who-Agent",
@@ -553,7 +570,8 @@ const AI_AGENTS_DATA = [
                     "Optional: time period or era of focus",
                     "Optional: connection to another person or topic"
                 ],
-                icon: User
+                icon: User,
+                emoji: "👤"
             },
             {
                 name: "What-Agent",
@@ -574,7 +592,8 @@ const AI_AGENTS_DATA = [
                     "Optional: target audience level (beginner, expert)",
                     "Optional: industry or domain context"
                 ],
-                icon: FileQuestion
+                icon: FileQuestion,
+                emoji: "❔"
             },
             {
                 name: "Information Graph Creator with Variables (Legal)",
@@ -596,7 +615,8 @@ const AI_AGENTS_DATA = [
                     "Compliance requirements",
                     "Any structured or semi-structured legal text"
                 ],
-                icon: Scale
+                icon: Scale,
+                emoji: "⚖️"
             },
             {
                 name: "Irrelevant Attribute Auditor",
@@ -617,7 +637,8 @@ const AI_AGENTS_DATA = [
                     "JSON-like or schema-like entity descriptions",
                     "Documentation listing fields collected"
                 ],
-                icon: XCircle
+                icon: XCircle,
+                emoji: "❌"
             }
         ]
     },
@@ -646,7 +667,8 @@ const AI_AGENTS_DATA = [
                     "Optional: target keyword or main topic",
                     "Optional: context about the page or site"
                 ],
-                icon: Crosshair
+                icon: Target,
+                emoji: "🎯"
             },
             {
                 name: "Bridge Topic Suggester",
@@ -667,7 +689,8 @@ const AI_AGENTS_DATA = [
                     "Optional: competitor title tags and URLs",
                     "Optional: target niche or industry"
                 ],
-                icon: Route
+                icon: Route,
+                emoji: "🌉"
             },
             {
                 name: "Topic Clusterer",
@@ -688,7 +711,8 @@ const AI_AGENTS_DATA = [
                     "Optional: target topic or main keyword",
                     "Optional: number of desired clusters"
                 ],
-                icon: ListTree
+                icon: ListTree,
+                emoji: "🌳"
             },
             {
                 name: "Query Term Weight Calculator",
@@ -709,7 +733,8 @@ const AI_AGENTS_DATA = [
                     "Optional: industry or niche context",
                     "Optional: specific analysis method preference"
                 ],
-                icon: Calculator
+                icon: Calculator,
+                emoji: "🧮"
             },
             {
                 name: "Title-Query Coverage Ratio Auditor",
@@ -730,7 +755,8 @@ const AI_AGENTS_DATA = [
                     "Optional: click/impression data for prioritization",
                     "Optional: target coverage threshold"
                 ],
-                icon: Ruler
+                icon: Ruler,
+                emoji: "📏"
             },
             {
                 name: "Contextual Vector Sharpener and Aligner",
@@ -751,7 +777,8 @@ const AI_AGENTS_DATA = [
                     "Optional: page type (blog, product, category)",
                     "Optional: existing entities to preserve"
                 ],
-                icon: Zap
+                icon: Zap,
+                emoji: "⚡"
             },
             {
                 name: "Context Paragraph Refresher",
@@ -772,7 +799,8 @@ const AI_AGENTS_DATA = [
                     "Optional: desired tone (professional, academic, casual)",
                     "Optional: specific entities or experts to include"
                 ],
-                icon: RefreshCw
+                icon: RefreshCw,
+                emoji: "🔄"
             }
         ]
     },
@@ -801,7 +829,8 @@ const AI_AGENTS_DATA = [
                     "Optional: specific aspects to analyze",
                     "Optional: comparison products"
                 ],
-                icon: MessageCircle
+                icon: MessageCircle,
+                emoji: "💬"
             },
             {
                 name: "Comment Sentiment Optimizer",
@@ -822,7 +851,8 @@ const AI_AGENTS_DATA = [
                     "Optional: specific issues to address",
                     "Optional: brand voice guidelines"
                 ],
-                icon: Heart
+                icon: Heart,
+                emoji: "❤️"
             }
         ]
     },
@@ -851,7 +881,8 @@ const AI_AGENTS_DATA = [
                     "Optional: comparison to competitor content",
                     "Optional: specific criteria to focus on"
                 ],
-                icon: ShieldCheck
+                icon: ShieldCheck,
+                emoji: "✅"
             },
             {
                 name: "Quality Update Auditor",
@@ -872,7 +903,8 @@ const AI_AGENTS_DATA = [
                     "Optional: specific updates to analyze",
                     "Optional: site sections or URL patterns"
                 ],
-                icon: TrendingUp
+                icon: TrendingUp,
+                emoji: "📈"
             },
             {
                 name: "Spam Hit Detector",
@@ -893,7 +925,8 @@ const AI_AGENTS_DATA = [
                     "Optional: GSC performance data",
                     "Optional: specific URL patterns to analyze"
                 ],
-                icon: Bug
+                icon: Bug,
+                emoji: "🐛"
             },
             {
                 name: "Publication Frequency Auditor",
@@ -913,7 +946,8 @@ const AI_AGENTS_DATA = [
                     "Optional: specific date range focus",
                     "Optional: content category filters"
                 ],
-                icon: Calendar
+                icon: Calendar,
+                emoji: "📅"
             },
             {
                 name: "Image Auditor",
@@ -934,7 +968,8 @@ const AI_AGENTS_DATA = [
                     "Optional: intended use (hero, thumbnail, product)",
                     "Optional: comparison images"
                 ],
-                icon: Image
+                icon: Image,
+                emoji: "🖼️"
             }
         ]
     },
@@ -962,7 +997,8 @@ const AI_AGENTS_DATA = [
                     "Optional: competitor keywords",
                     "Optional: specific patterns to look for"
                 ],
-                icon: LineChart
+                icon: LineChart,
+                emoji: "📉"
             },
             {
                 name: "Log File Analyzer",
@@ -982,7 +1018,8 @@ const AI_AGENTS_DATA = [
                     "Optional: date range for analysis",
                     "Optional: comparison to previous periods"
                 ],
-                icon: ScrollText
+                icon: FileText,
+                emoji: "📝"
             },
             {
                 name: "Outranking Cost Calculator",
@@ -1002,7 +1039,8 @@ const AI_AGENTS_DATA = [
                     "Optional: your current metrics for comparison",
                     "Optional: budget constraints"
                 ],
-                icon: DollarSign
+                icon: DollarSign,
+                emoji: "💰"
             },
             {
                 name: "Backlink Analyzer",
@@ -1022,7 +1060,8 @@ const AI_AGENTS_DATA = [
                     "Optional: specific metrics to focus on",
                     "Optional: historical data for trends"
                 ],
-                icon: Link
+                icon: Link,
+                emoji: "🔗"
             }
         ]
     },
@@ -1050,7 +1089,8 @@ const AI_AGENTS_DATA = [
                     "Optional: number of key facts to extract",
                     "Optional: output format preference"
                 ],
-                icon: ClipboardList
+                icon: ClipboardList,
+                emoji: "📋"
             },
             {
                 name: "Safe Answer Generator",
@@ -1070,7 +1110,8 @@ const AI_AGENTS_DATA = [
                     "Optional: target audience",
                     "Optional: constraints or guidelines"
                 ],
-                icon: ShieldQuestion
+                icon: Shield,
+                emoji: "🛡️"
             },
             {
                 name: "Footer Link Suggester",
@@ -1090,7 +1131,8 @@ const AI_AGENTS_DATA = [
                     "Optional: target keywords or topics",
                     "Optional: competitor footer examples"
                 ],
-                icon: Link2
+                icon: Link2,
+                emoji: "🔗"
             }
         ]
     },
@@ -1118,7 +1160,8 @@ const AI_AGENTS_DATA = [
                     "Optional: accessibility requirements",
                     "Optional: styling preferences"
                 ],
-                icon: Sigma
+                icon: Code,
+                emoji: "💻"
             },
             {
                 name: "Product Specs Generator",
@@ -1138,7 +1181,8 @@ const AI_AGENTS_DATA = [
                     "Optional: number of specs to generate",
                     "Optional: focus areas (technical, usability, etc.)"
                 ],
-                icon: Package
+                icon: Package,
+                emoji: "📦"
             }
         ]
     }
@@ -1304,15 +1348,10 @@ const AIAgentsPage = () => {
                             </button>
 
                             {expandedCategories[originalIndex] && (
-                                <div className="sres-section-body grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                                <div className="px-6 pb-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                                     {category.agents.map((agent, agentIdx) => {
                                         const agentKey = `${originalIndex}-${agentIdx}`;
                                         const isExpanded = expandedAgents[agentKey];
-                                        // Every agent already carries a lucide icon chosen for
-                                        // what it does; the card just never rendered it, because
-                                        // the emoji branch always won. Wand2 covers an agent
-                                        // added later without one.
-                                        const AgentIcon = agent.icon || Wand2;
 
                                         return (
                                             <div
@@ -1322,9 +1361,13 @@ const AIAgentsPage = () => {
                                                 {/* Card Header */}
                                                 <div className={colors.light}>
                                                     <div className="flex items-start justify-between mb-3">
-                                                        <span className="sres-agent-icon" aria-hidden="true">
-                                                            <AgentIcon />
-                                                        </span>
+                                                        {agent.emoji ? (
+                                                            <span className="sres-card-emoji">{agent.emoji}</span>
+                                                        ) : (
+                                                            <div className="sres-section-icon">
+                                                                <Wand2 className="w-5 h-5" />
+                                                            </div>
+                                                        )}
                                                         <a
                                                             href={agent.url}
                                                             target="_blank"

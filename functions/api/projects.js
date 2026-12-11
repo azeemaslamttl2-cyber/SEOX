@@ -10,6 +10,7 @@ import {
 import { processModulesSequentially, acquireProcessingLock, releaseProcessingLock } from "../_lib/module-processor.js";
 import { maybeStartStudioRun } from "../_lib/studio-kickoff.js";
 import { kickoffInitialSync } from "../_lib/sync-kickoff.js";
+import { queueInitialMalwareScan } from "../_lib/malware-kickoff.js";
 import { autoGenerateSuggestions } from "../_lib/ai-suggestions/autorun.js";
 import { runProjectAuditChecks } from "../_lib/project-audit-autorun.js";
 import { mergeW3CValidationReport } from "./tech-seo/w3c/validate.js";
@@ -47,6 +48,16 @@ const TOOL_RESULT_KEYS = new Set([
   "bing",
   "backlinks",
   "plagiarism",
+  "ai-content-helper",
+  "content-outline",
+  "content-entities-extractor",
+  "content-entities-generator",
+  "content-ngrams",
+  "content-nlp",
+  "content-grammar",
+  "content-unique-ngrams",
+  "content-skip-gram",
+  "content-optimization",
   "speed_test",
   "sitemap",
   "llmsTxt",
@@ -672,6 +683,8 @@ export async function saveProjectWithMeta(project, userId, { selectedProjectId, 
 
   // AI Content Studio kickoff: fire-and-forget, never throws, never delays the response.
   if (isNewProject) {
+    // Malware scan setup: best effort, never throws, never blocks registration.
+    void queueInitialMalwareScan({ userId, projectId: sanitized.project_id });
     void maybeStartStudioRun({ userId, projectId: sanitized.project_id });
     // First Search Console + keyword sync starts right now (fire-and-forget, never throws), so the dashboard bucket fills on its own.
     void kickoffInitialSync(userId, sanitized.project_id, { env });

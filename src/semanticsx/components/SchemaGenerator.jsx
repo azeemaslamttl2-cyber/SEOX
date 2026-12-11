@@ -3,6 +3,7 @@ import { useEntityExtractions } from '../../hooks/useEntityExtractions.js';
 import { askSchemaAi, parseAiJson, schemaErrorMessage } from '../../lib/schemaAi.js';
 import EntityExtractionPanel, { EntityExtractNotes } from '../../components/schema/EntityExtractionPanel.jsx';
 import { useNavigate, useParams } from 'react-router-dom';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 import {
     ChevronLeft, Copy, Check, Loader2, Sparkles, Building2, List,
     Navigation, HelpCircle, FileText, ShoppingBag, User, Building,
@@ -540,47 +541,22 @@ Key points about Dubai's alcohol regulations:
         const cacheBuster = `_cb=${Date.now()}`;
         const urlWithCacheBust = url.includes('?') ? `${url}&${cacheBuster}` : `${url}?${cacheBuster}`;
 
-        const proxies = [
-            (u) => `/api/proxy?url=${encodeURIComponent(u)}`,
-            (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
-        ];
-
-        for (const proxyFn of proxies) {
-            try {
-                const proxyUrl = proxyFn(urlWithCacheBust);
-                const response = await fetch(
-                    proxyUrl,
-                    proxyUrl.startsWith('/api/proxy')
-                        ? {
-                            headers: {
-                                'Accept': 'text/html',
-                                'Cache-Control': 'no-cache, no-store, must-revalidate',
-                                'Pragma': 'no-cache'
-                            }
-                        }
-                        : {
-                            headers: {
-                                'Accept': 'text/html'
-                            }
-                        }
-                );
-                if (!response.ok) continue;
-                const html = await response.text();
-                if (html && html.length > 500 && !html.includes('/@vite/client')) {
-                    // Extract text content from HTML
-                    const textContent = html
-                        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-                        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-                        .replace(/<[^>]+>/g, ' ')
-                        .replace(/\s+/g, ' ')
-                        .trim();
-                    return { html, textContent, success: true };
-                }
-            } catch (e) {
-                continue;
-            }
+        try {
+            const html = await fetchPageViaOwnProxy(urlWithCacheBust, {
+                headers: { 'Accept': 'text/html' },
+                isValid: (body) => body.length > 500 && !body.includes('/@vite/client')
+            });
+            // Extract text content from HTML
+            const textContent = html
+                .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+                .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            return { html, textContent, success: true };
+        } catch (e) {
+            return { html: '', textContent: '', success: false, error: e.message };
         }
-        return { html: '', textContent: '', success: false };
     };
 
     // Fill example data based on schema type

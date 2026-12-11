@@ -9,6 +9,8 @@ import {
 } from "../../lib/studioPublishedModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 import { ActionMessage, useArticleActions } from "../../components/studio/ArticleActions.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 const box = "rounded-2xl border border-white/10 bg-white/[0.02] p-8 text-center text-sm text-white/50";
@@ -114,6 +116,7 @@ export default function PublishedArticles() {
   const perfSeq = useRef(0);
 
   const [data, setData] = useState(null);
+  const { rows: pageRows, pagerProps } = usePagedList(data?.rows || [], { resetKey: projectId });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
@@ -217,7 +220,7 @@ export default function PublishedArticles() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
-              {data.rows.map((r) => {
+              {pageRows.map((r) => {
                 const live = safeHttpUrl(r.remoteUrl);
                 const chips = flagChips(r.flags, { hasMetrics: !!r.metrics });
                 return (
@@ -252,6 +255,7 @@ export default function PublishedArticles() {
               })}
             </tbody>
           </table>
+          <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
         </div>
       )}
     </div>

@@ -4,7 +4,6 @@ import {
   Search,
   Globe,
   Clock,
-  MapPin,
   ExternalLink,
   Hash,
   Layers,
@@ -13,63 +12,15 @@ import {
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import { getSessionToken } from "../../lib/authSession.js";
-
-const mockCitation = {
-  keyword: "learnwirepro.com",
-  analyzedAt: "3/28/2026, 8:08 AM",
-  country: "United States",
-  metrics: [
-    { label: "Overall Citations", value: "21", sub: "Total Results", icon: Hash },
-    { label: "Domain Diversity", value: "6", sub: "Unique Domains", icon: Layers },
-    { label: "Cross-Platform", value: "17%", sub: "Platform Overlap", icon: Target },
-    { label: "Citation Quality", value: "29%", sub: "Diversity Score", icon: Award },
-  ],
-  platforms: [
-    {
-      name: "OpenAI", color: "bg-emerald-500", count: 4,
-      results: [
-        { title: "Learn Wire Pro – Home", desc: "Official website of Learn Wire Pro, offering courses and...", url: "learnwirepro.com", rank: "#1" },
-        { title: "Learn Wire Pro – Course Library", desc: "Browse comprehensive AI and tech learning modules...", url: "learnwirepro.com/courses", rank: "#2" },
-      ],
-    },
-    {
-      name: "Gemini", color: "bg-blue-500", count: 4,
-      results: [
-        { title: "LearnWire Pro – LearnWire", desc: "LearnWire Pro provides tutorials, tools and resources...", url: "learnwirepro.com", rank: "#1" },
-        { title: "LearnWire Pro | Facebook", desc: "LearnWire Pro community page on Facebook with reviews...", url: "facebook.com/learnwirepro", rank: "#3" },
-      ],
-    },
-    {
-      name: "Claude", color: "bg-amber-500", count: 3,
-      results: [
-        { title: "LearnWirePro – Professional Wire...", desc: "Official website offering comprehensive online course...", url: "learnwirepro.com", rank: "#1" },
-      ],
-    },
-    {
-      name: "Perplexity", color: "bg-violet-500", count: 10,
-      results: [
-        { title: "Learnwire", desc: "Get in-depth software reviews of LearnWire to boost your SE...", url: "learnwirepro.com", rank: "#1" },
-        { title: "Explore LearnWire's Software Reviews", desc: "Comprehensive reviews of AI-powered software...", url: "learnwirepro.com/reviews", rank: "#2" },
-      ],
-    },
-    {
-      name: "Grok", color: "bg-rose-500", count: 0,
-      results: [],
-    },
-  ],
-  searchHistory: [
-    { url: "https://learnwirepro.com", date: "3/28/2026, 8:08 AM" },
-  ],
-};
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { UnavailablePanel, LegacyNote, isCurrentResult } from "../../components/geo/GeoNotices.jsx";
 
 export default function AiCitationFlow() {
   const { projectUrl } = useSelectedProjectDomain();
   const [keyword, setKeyword] = useState(projectUrl);
-  const [country, setCountry] = useState(mockCitation.country);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [hasResult, setHasResult] = useState(true);
 
   useEffect(() => {
     setKeyword(projectUrl);
@@ -97,7 +48,6 @@ export default function AiCitationFlow() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.success) throw new Error(payload.message || "Citation Flow analysis failed.");
       setResult(payload.data?.citation_flow || null);
-      setHasResult(true);
     } catch (requestError) {
       setError(requestError.message || "Citation Flow analysis failed.");
     } finally {
@@ -105,7 +55,7 @@ export default function AiCitationFlow() {
     }
   }
 
-  const displayedCitation = result || mockCitation;
+  const current = isCurrentResult(result);
 
   return (
     <div className="ctool-page space-y-5">
@@ -119,7 +69,7 @@ export default function AiCitationFlow() {
             </div>
             <div>
               <h1 className="ctool-title font-display">AI Citation Flow</h1>
-              <p className="ctool-help-text">Track how your content ranks across multiple search perspectives</p>
+              <p className="ctool-help-text">Outbound link facts read from your page. AI citations are not measured here.</p>
             </div>
           </div>
         </div>
@@ -131,9 +81,9 @@ export default function AiCitationFlow() {
           <div className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-2">
               <Quote className="h-4 w-4 ctool-accent" />
-              <h2 className="stool-title">Keyword Citation Analysis</h2>
+              <h2 className="stool-title">Page Link Analysis</h2>
             </div>
-            {hasResult && <span className="ctool-help-text flex items-center gap-1"><Clock className="h-3 w-3" /> Last analyzed: {displayedCitation.analyzedAt}</span>}
+            {current && <span className="ctool-help-text flex items-center gap-1"><Clock className="h-3 w-3" /> Last checked: {new Date(result.analyzedAt).toLocaleString()}</span>}
           </div>
 
           <div className="mt-3 flex items-center gap-2">
@@ -142,112 +92,89 @@ export default function AiCitationFlow() {
               <input
                 value={keyword} onChange={(e) => setKeyword(e.target.value)}
                 className="stool-bare-input flex-1"
-                placeholder="Enter keyword to analyze citation flow (e.g., artificial intelligence, machine learning)"
+                placeholder="https://example.com/page"
               />
             </div>
             <button onClick={runCitationFlow} disabled={loading} className="ui-button ui-button-primary">
-              <Search className="h-4 w-4" /> {loading ? "Analyzing..." : "Search Citation Flow"}
+              <Search className="h-4 w-4" /> {loading ? "Analyzing..." : "Analyze Page Links"}
             </button>
           </div>
           {error && <p className="mt-2 text-[11px] text-red-500">{error}</p>}
 
-          <div className="mt-3">
-            <div className="flex items-center gap-1.5 ctool-help-text">
-              <MapPin className="h-3 w-3" /> Location for ChatGPT Results (Optional)
-            </div>
-            <select
-              value={country} onChange={(e) => setCountry(e.target.value)}
-              className="schema-input schema-input-lg mt-1"
-            >
-              <option value="">Select a country (default: global results)</option>
-              <option value="United States">United States</option>
-              <option value="United Kingdom">United Kingdom</option>
-              <option value="Canada">Canada</option>
-              <option value="Australia">Australia</option>
-            </select>
-            <p className="mt-1 ctool-help-text">Choose a specific country to get location-based ChatGPT search results</p>
-          </div>
         </div>
 
-        {/* Search History Sidebar */}
         <div className="ctool-card geo-side">
           <div className="stool-label flex items-center gap-1.5 mb-3">
-            <Clock className="h-3.5 w-3.5" /> Search history
+            <ProvenanceBadge status="MEASURED" /> What is shown
           </div>
-          {displayedCitation.searchHistory.length > 0 ? (
-            <div className="space-y-2">
-              {displayedCitation.searchHistory.map((h, i) => (
-                <div key={i} className="geo-history-item">
-                  <div className="geo-history-url truncate">{h.url}</div>
-                  <div className="ctool-help-text">{h.date}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="ctool-help-text">No search history yet. Run a search to see past runs here.</p>
-          )}
+          <p className="ctool-help-text">Links found in the HTML of the page you enter: counts, linked domains and the outbound URLs. Nothing is estimated.</p>
         </div>
       </div>
 
-      {hasResult && (
+      {!result && !loading && !error && (
+        <div className="ctool-card"><p className="ctool-help-text">No analysis yet. Enter a page URL and run the analysis.</p></div>
+      )}
+      {result && !current && <LegacyNote />}
+      {current && (
         <>
-          {/* Metric Cards */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {displayedCitation.metrics.map((m, i) => {
-              const Icon = m.icon || [Hash, Layers, Target, Award][i];
+            {result.metrics.map((m, i) => {
+              const Icon = [Hash, Layers, Target, Award][i] || Hash;
               return (
                 <div key={i} className="geo-metric">
                   <div className="flex items-center gap-3">
-                    <span className="ctool-hero-icon geo-metric-icon">
-                      <Icon className="h-5 w-5" />
-                    </span>
+                    <span className="ctool-hero-icon geo-metric-icon"><Icon className="h-5 w-5" /></span>
                     <div className="min-w-0">
                       <div className="geo-metric-value">{m.value}</div>
                       <div className="ctool-help-text">{m.sub}</div>
                     </div>
                   </div>
-                  <div className="geo-metric-label">{m.label}</div>
+                  <div className="geo-metric-label flex flex-wrap items-center gap-2">{m.label} <ProvenanceBadge status="MEASURED" /></div>
                 </div>
               );
             })}
           </div>
 
-          {/* Search Results Comparison */}
           <div className="ctool-card">
-            <h2 className="geo-section-title font-display mb-4">Search Results Comparison</h2>
-            <div className="grid gap-4 lg:grid-cols-5">
-              {displayedCitation.platforms.map((plat, i) => (
-                <div key={i} className="geo-panel">
-                  {/* Platform header */}
-                  <div className="geo-plat-head">
-                    <div className="flex items-center gap-2">
-                      <span className={`h-3 w-3 rounded-full ${plat.color}`} />
-                      <span className="geo-plat-name">{plat.name}</span>
-                    </div>
-                    <span className="geo-plat-count">{plat.count} Results</span>
-                  </div>
-                  {/* Results */}
-                  <div className="p-2 space-y-2">
-                    {plat.results.length > 0 ? plat.results.map((r, ri) => (
-                      <div key={ri} className="geo-result">
-                        <div className="geo-result-title line-clamp-2">{r.title}</div>
-                        <p className="geo-result-desc line-clamp-2">{r.desc}</p>
-                        <div className="geo-result-url mt-1.5 flex items-center gap-1">
-                          <ExternalLink className="h-2.5 w-2.5" />
-                          <span className="truncate">{r.url}</span>
-                          <span className="geo-result-rank ml-auto">{r.rank}</span>
-                        </div>
-                      </div>
-                    )) : (
-                      <div className="py-4 text-center ctool-help-text">No results</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <h2 className="geo-section-title font-display mb-1">Linked domains</h2>
+            <p className="ctool-help-text mb-3">External domains this page links to, most links first.</p>
+            {result.domains?.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="geo-tr-head"><th className="stool-label pb-2 text-left">Domain</th><th className="stool-label pb-2 text-right">Links</th></tr></thead>
+                  <tbody>
+                    {result.domains.map((d) => (
+                      <tr key={d.domain} className="geo-tr"><td className="py-2 break-all">{d.domain}</td><td className="py-2 text-right">{d.count}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="ctool-help-text">This page has no external links.</p>}
           </div>
+
+          {result.outboundLinks?.length > 0 && (
+            <details className="ctool-card">
+              <summary className="cursor-pointer stool-title">Outbound URLs ({result.outboundLinks.length})</summary>
+              <ul className="mt-3 space-y-1.5">
+                {result.outboundLinks.map((l, i) => (
+                  <li key={i} className="geo-result-url flex items-center gap-1">
+                    <ExternalLink className="h-2.5 w-2.5 flex-shrink-0" />
+                    <span className="truncate">{l.url}</span>
+                    {l.nofollow && <span className="ctool-chip ml-auto">nofollow</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
       )}
+
+      <UnavailablePanel
+        title="AI citations"
+        reason="Which pages ChatGPT, Gemini, Claude, Perplexity and Grok cite is not measured by this tool."
+        linkTo="/brand-radar/cited-pages"
+        linkLabel="See measured AI citations in Brand Radar"
+      />
     </div>
   );
 }

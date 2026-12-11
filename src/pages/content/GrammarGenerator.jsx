@@ -1,8 +1,12 @@
 import { useState, useRef } from "react";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
 import { BookOpen, Sparkles, Copy, Check, Download, Tag, ArrowRight, Loader2 } from "lucide-react";
 import { grammarData } from "../../data/contentData.js";
 import { generateGrammarRelationships } from "../../lib/grammarService.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { unavailableMessage } from "../../lib/contentTools.js";
 
 /* Eight categories, previously eight hues driving a coloured dot, a tinted
    count badge and a blurred glow behind each card. The label already names
@@ -27,6 +31,7 @@ export default function GrammarGenerator() {
   const [copiedWord, setCopiedWord] = useState(null);
   const [copiedCategory, setCopiedCategory] = useState(null);
   const resultsRef = useRef(null);
+  const persist = useContentModule({ module: "grammar", data: { topic, results }, restore: (saved) => { setTopic(saved?.topic ?? ""); setResults(saved?.results ?? null); setError(""); }, generating: loading });
 
   async function handleGenerate() {
     if (loading || !topic.trim()) return;
@@ -34,11 +39,15 @@ export default function GrammarGenerator() {
     setError("");
     try {
       const result = await generateGrammarRelationships({ topic });
+      if (!result.available) {
+        setResults(null);
+        setError(unavailableMessage(result.reason));
+        return;
+      }
       setResults(result.relations);
-      if (!result.ai.applied) setError(result.ai.reason);
     } catch (err) {
       setResults(null);
-      setError(err.message || "AI could not generate relationships. Showing local fallback results.");
+      setError(unavailableMessage(err.message || "the AI provider could not generate relationships"));
     } finally {
       setLoading(false);
     }
@@ -78,6 +87,7 @@ export default function GrammarGenerator() {
 
   return (
     <div className="ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
       <div className="ctool-hero">
         <div className="ctool-hero-row">
           <div className="ctool-hero-icon">
@@ -85,10 +95,10 @@ export default function GrammarGenerator() {
           </div>
           <div className="min-w-0">
             <h1 className="ctool-title font-display">
-              Grammar Generator
+              Grammar Relationships Generator <ProvenanceBadge status="AI_GENERATED" />
             </h1>
             <p className="ctool-subtitle">
-              Generate semantic word relationships for SEO, content strategy, and topical depth analysis.
+              AI-generated semantic word relationships (nouns, synonyms, hypernyms and more) for a topic. This is not a grammar checker and does not check your text. Review the AI output before relying on it.
             </p>
           </div>
         </div>

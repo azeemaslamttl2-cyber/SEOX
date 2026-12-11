@@ -5,14 +5,12 @@
  * POST /api/content/entities-generator endpoint (server) so the two can never
  * drift.
  *
- * The page sends keywords to DeepSeek via generateEntityGroupsDeepSeek() and
- * falls back to the local generateEntitiesForKeywords() when that fails. This
- * service reproduces that exactly, reporting which path produced the result.
+ * Keywords go to the AI provider via generateEntityGroupsDeepSeek(). When that fails the result is
+ * unavailable (available:false + reason); no template entities are produced.
  *
  * Browser callers reach DeepSeek through /api/deepseek; server callers pass the
  * resolved `apiKey` explicitly.
  */
-import { generateEntitiesForKeywords } from "./contentTools.js";
 import { generateEntityGroupsDeepSeek } from "./deepseekContent.js";
 import { safeAiReason } from "./contentInput.js";
 
@@ -20,7 +18,7 @@ export const MAX_KEYWORDS = 50;
 export const MAX_KEYWORD_LENGTH = 200;
 export const MAX_KEYWORDS_INPUT_LENGTH = 10_000;
 export const AI_FALLBACK_MESSAGE =
-  "AI could not generate entities. Showing local fallback results.";
+  "AI could not generate entities.";
 
 function validationError(message, field = "keywords") {
   const error = new Error(message);
@@ -109,8 +107,7 @@ export function normalizeEntityGroups(groups) {
 /**
  * Run the full Entities Generator pipeline.
  *
- * Matches the page's degradation behaviour: if DeepSeek fails, the locally
- * generated entities are still returned, with the reason reported on `ai`.
+ * If the AI fails, groups is empty and available=false with the reason (no template entities).
  *
  * @param {object} options
  * @param {string|string[]} options.keywords
@@ -125,12 +122,12 @@ export async function generateEntityGroups({ keywords, apiKey } = {}) {
   try {
     const generated = await generateEntityGroupsDeepSeek(raw, { apiKey });
     groups = normalizeEntityGroups(generated);
-    if (!groups.length) {
-      groups = normalizeEntityGroups(generateEntitiesForKeywords(raw));
+    if (!groups.some((group) => group.entities.length)) {
+      groups = [];
       ai = { applied: false, reason: "The AI returned no usable entities." };
     }
   } catch (error) {
-    groups = normalizeEntityGroups(generateEntitiesForKeywords(raw));
+    groups = [];
     ai = { applied: false, reason: safeAiReason(error, AI_FALLBACK_MESSAGE) };
   }
 
@@ -139,6 +136,10 @@ export async function generateEntityGroups({ keywords, apiKey } = {}) {
     keywordCount: keywordList.length,
     groups,
     entityCount: groups.reduce((total, group) => total + group.entities.length, 0),
+    available: ai.applied,
+    reason: ai.applied ? "" : ai.reason,
+    engine: ai.applied ? "ai" : null,
+    provenance: "AI_GENERATED",
     ai,
   };
 }

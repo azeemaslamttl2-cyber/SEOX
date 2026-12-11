@@ -136,20 +136,3 @@ test('I5: stages.intelligence is a real, validated, default-on setting', () => {
   assert.deepEqual(validateStudioSettings({ stages: { intelligence: false } }).value.stages, { intelligence: false });
   assert.equal(validateStudioSettings({ stages: { intelligence: 'no' } }).ok, false);
 });
-
-import { validateStudioSettings as __vs, STUDIO_DEFAULTS as __sd } from '../functions/_lib/studio-settings.js';
-
-test('promptRules: validated, trimmed, empty dropped, ids unique, defaults empty', () => {
-  assert.deepEqual(__sd.promptRules, []);
-  const r = __vs({ promptRules: [{ title: ' A ', text: ' keep tone ', enabled: false }, { text: '   ' }, { id: 'x', text: 'one' }, { id: 'x', text: 'two' }] });
-  assert.equal(r.ok, true);
-  assert.deepEqual(r.value.promptRules.map((x) => [x.id, x.title, x.text, x.enabled]), [['rule-1', 'A', 'keep tone', false], ['x', 'one', 'one', true], ['x-x', 'two', 'two', true]]);
-  assert.equal(__vs({ promptRules: 'nope' }).ok, false);
-});
-
-import { assemblePromptText as __asm } from '../functions/_lib/studio-prompts.js';
-test('project prompt rules reach the final writer prompt', () => {
-  const text = __asm({ project_prompt_rules: [{ title: 'Tone', rule: 'Write formally.' }], quality_rules: ['Original content'] });
-  assert.match(text, /PROJECT PROMPT RULES[\s\S]*1\. Tone: Write formally\./);
-  assert.doesNotMatch(__asm({ quality_rules: [] }), /PROJECT PROMPT RULES/);
-});

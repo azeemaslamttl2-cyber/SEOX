@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ChevronDown, Eye, Globe2, Hash, LogIn, MousePointerClick, Percent, RefreshCw, Search } from "lucide-react";
 import { useGscInsights } from "../../context/GscInsightsContext.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 function formatNum(n) {
   const value = Number(n) || 0;
@@ -59,6 +61,7 @@ export default function GscDashboard() {
       )
       .sort((a, b) => b.totalClicks - a.totalClicks);
   }, [normalizedSites, query, siteSummaries]);
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: query });
 
   const totals = useMemo(() => {
     const totalClicks = rows.reduce((sum, site) => sum + site.totalClicks, 0);
@@ -200,9 +203,10 @@ export default function GscDashboard() {
           />
         )}
 
-        {rows.map((site) => (
+        {pageRows.map((site) => (
           <SiteRow key={site.id} site={site} />
         ))}
+<Pager {...pagerProps} className="px-1 py-3" />
 
         {normalizedSites.length > 0 && rows.length === 0 && !isLoadingSummaries && (
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-6 py-16 text-center">

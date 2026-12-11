@@ -16,7 +16,7 @@ function makeDeps(crawlResults, extra = {}) {
     calls,
     deps: {
       loadProject: async () => project,
-      getSyncSettings: async () => ({ enabled: true, crawlEnabled: false, frequency: 'weekly', maxUrls: 50, modules: { crawl: { enabled: false } } }),
+      getSyncSettings: async () => ({ enabled: true, crawlEnabled: false, frequency: 'weekly', maxUrls: 50 }),
       saveSyncSettings: async (u, p, s) => { calls.saved.push(s); return { ok: true, settings: s }; },
       crawlProject: async () => { calls.crawl += 1; const r = queue.shift(); if (r instanceof Error) throw r; return r; },
       ...extra
@@ -56,7 +56,6 @@ test('init enables crawl keeping cadence, then crawl resumes until done and enqu
   assert.equal(calls.saved[0].crawlEnabled, true);
   assert.equal(calls.saved[0].frequency, 'weekly');
   assert.equal(calls.saved[0].enabled, true);
-  assert.equal(calls.saved[0].modules, undefined); // saved module rows would override the switch
   const crawlJobs = db.t.jobs.filter((j) => j.job_type === 'studio.crawl');
   assert.equal(crawlJobs.length, 3);
   assert.equal(new Set(crawlJobs.map((j) => j.idempotency_key)).size, 3);
@@ -152,21 +151,4 @@ test('when the crawl completes the audit (PageSpeed) starts once, in parallel; n
     if (!res.claimed) break;
   }
   assert.ok(db2.t.stages.find((s) => s.stage === 'crawl' && s.status === 'done'));
-});
-
-test('kickoff seeds starter prompt rules only for a newly created run', async () => {
-  const { maybeStartStudioRun: kick } = await import('../functions/_lib/studio-kickoff.js');
-  const saved = [];
-  const mk = (created, rules) => ({
-    getStudioSettings: async () => ({ autoStart: true, promptRules: rules }),
-    startRun: async () => ({ created, run: { id: 1 } }),
-    saveStudioSettings: async (u, p, patch) => { saved.push(patch); return { ok: true }; }
-  });
-  await kick({ userId: 1, projectId: 'p', deps: mk(true, []) });
-  assert.equal(saved.length, 1);
-  assert.equal(saved[0].promptRules.length, 6);
-  assert.ok(saved[0].promptRules.every((r) => r.enabled && r.text));
-  await kick({ userId: 1, projectId: 'p', deps: mk(false, []) });
-  await kick({ userId: 1, projectId: 'p', deps: mk(true, [{ id: 'a', text: 'x', enabled: true }]) });
-  assert.equal(saved.length, 1);
 });

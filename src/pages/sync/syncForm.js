@@ -36,6 +36,7 @@ export const MODULE_ROWS = [
   { key: 'crawlOptimization', label: 'Crawl Optimization' },
   { key: 'w3c', label: 'W3C Validation' },
   { key: 'gtmetrix', label: 'GTmetrix', hint: 'Uses account credits: once a day at most.', minMinutes: 1440 },
+  { key: 'malware', label: 'Malware & Virus Scanner', hint: 'ClamAV scan of the site files: every 6 hours at most.', minMinutes: 360 },
 ];
 const FREQUENCY_MINUTES = { '1h': 60, '3h': 180, '6h': 360, '12h': 720, daily: 1440, '2d': 2880, weekly: 10080, monthly: 43200 };
 export const frequenciesFor = (row) => FREQUENCY_OPTIONS.filter((o) => o.value === 'custom' || FREQUENCY_MINUTES[o.value] >= (row.minMinutes || 0));

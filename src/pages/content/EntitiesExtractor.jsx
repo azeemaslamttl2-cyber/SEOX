@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
 import {
   Scan, Globe, Type, Plus, Sparkles, Trash2, Loader2,
   Search, Copy, Check, Filter, Layers, HelpCircle, ArrowRight,
@@ -7,6 +9,8 @@ import {
 import { entitiesExtractorData } from "../../data/contentData.js";
 import { extractContentEntities } from "../../lib/entitiesExtractorService.js";
 import { fetchServerNlp } from "../../lib/serverNlp.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 // Prefer the server engine (spaCy + BERT named-entity recognition); if it is unavailable for any reason the
 // page extracts in the browser exactly as it always has, so this can never make the tool fail.
@@ -25,6 +29,7 @@ export default function EntitiesExtractor() {
   const [filterQuery, setFilterQuery] = useState("");
   const [selectedType, setSelectedType] = useState("all");
   const [copied, setCopied] = useState(false);
+  const persist = useContentModule({ module: "entities-extractor", data: { mode, urls, text, results, filterQuery, selectedType }, restore: (saved) => { setMode(saved?.mode ?? "url"); setUrls(saved?.urls?.length ? saved.urls : [""]); setText(saved?.text ?? ""); setResults(saved?.results ?? null); setFilterQuery(saved?.filterQuery ?? ""); setSelectedType(saved?.selectedType ?? "all"); }, generating: loading });
 
   async function handleExtract() {
     setLoading(true);
@@ -58,6 +63,9 @@ export default function EntitiesExtractor() {
       return matchesQuery && matchesType;
     });
   }, [results, filterQuery, selectedType]);
+
+  // Display paging only: the filter, the stat cards and Export CSV all use every entity.
+  const { rows: pageEntities, pagerProps } = usePagedList(filteredResults, { resetKey: `${filterQuery}|${selectedType}|${results ? results.length : 0}` });
 
   // Distinct entity types
   const entityTypes = useMemo(() => {
@@ -96,6 +104,7 @@ export default function EntitiesExtractor() {
 
   return (
     <div className="entities-extractor-workspace ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
       {/* Hero Header */}
       <div className="extractor-hero ctool-hero">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -371,7 +380,7 @@ export default function EntitiesExtractor() {
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {filteredResults.map((r, i) => (
+                {pageEntities.map((r, i) => (
                   <div
                     key={i}
                     className="grid grid-cols-[2.5fr_1.2fr_1.5fr_1fr] items-center gap-3 px-4 py-3 hover:bg-slate-50/70 transition"
@@ -409,6 +418,7 @@ export default function EntitiesExtractor() {
                 ))}
               </div>
             )}
+            <Pager {...pagerProps} className="border-t border-slate-100 px-4 py-3" />
           </div>
         </div>
       )}

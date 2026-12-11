@@ -17,6 +17,8 @@ import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { downloadTextFile, formatNumber } from "../../lib/techSeoTools.js";
 import { analyzeBacklink, DEFAULT_CHECKS, parseBacklinkText } from "../../lib/backlinksAnalyzer.js";
 import { buildBacklinksToolResult } from "../../lib/backlinksPersistence.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const EMPTY_BACKLINKS_RESULT = buildBacklinksToolResult({});
 
@@ -55,6 +57,7 @@ export default function BacklinksAudit() {
     if (filter === "clean") return link.flags.length === 0;
     return link.flags.some((flag) => flag.type === filter || flag.severity === filter);
   });
+  const { rows: pageRows, pagerProps } = usePagedList(visibleBacklinks, { resetKey: filter });
   const stats = useMemo(() => ({
     total: analyzedBacklinks.length,
     spammy: analyzedBacklinks.filter((link) => link.flags.some((flag) => flag.type === "spammy_tld")).length,
@@ -231,7 +234,7 @@ export default function BacklinksAudit() {
           <TableHead label="Issues" />
           <TableHead label="Actions" align="right" />
         </div>
-        {visibleBacklinks.length ? visibleBacklinks.map((row, i) => (
+        {visibleBacklinks.length ? pageRows.map((row, i) => (
           <div key={`${row.domain}-${i}`} className={`grid grid-cols-[2fr_0.5fr_0.6fr_0.5fr_1.1fr_0.6fr] gap-3 px-5 py-3 transition hover:bg-white/[0.02] ${i < visibleBacklinks.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -263,6 +266,7 @@ export default function BacklinksAudit() {
         )) : (
           <div className="px-5 py-10 text-center text-sm text-white/30">Upload or paste a backlink export to begin.</div>
         )}
+        <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />
       </div>
     </div>
   );

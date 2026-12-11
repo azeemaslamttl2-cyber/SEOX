@@ -2,6 +2,8 @@ import { Fragment, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Card, Empty, SeverityChip } from "./ui.jsx";
 import { formatBytes, formatMs, shortUrl } from "../../lib/gtmetrixFormat.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const SEVERITIES = ["all", "high", "medium", "low", "info"];
 
@@ -26,6 +28,7 @@ export default function GtmetrixRecommendations({ recommendations, report }) {
       && (category === "all" || r.category === category)
       && (!needle || `${r.title} ${r.description} ${r.resourceUrl || ""} ${r.category}`.toLowerCase().includes(needle)));
   }, [recommendations, q, severity, category]);
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: `${q}|${severity}|${category}|${report?.id ?? ""}` });
 
   if (!recommendations.length) {
     const notes = report?.notes || {};
@@ -82,7 +85,7 @@ export default function GtmetrixRecommendations({ recommendations, report }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {pageRows.map((r) => {
                 const isOpen = open === r.id;
                 return (
                   <Fragment key={r.id}>
@@ -128,6 +131,7 @@ export default function GtmetrixRecommendations({ recommendations, report }) {
               })}
             </tbody>
           </table>
+          <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
         </div>
       )}
     </Card>

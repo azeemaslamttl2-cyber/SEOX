@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useCompetitorSchema } from '../../hooks/useCompetitorSchema.js';
 import { askSchemaAi, parseAiJson, schemaErrorMessage } from '../../lib/schemaAi.js';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 import {
     Globe, Search, Sparkles, Loader2, Copy, Check, ChevronDown, ChevronUp,
     Plus, Trash2, ExternalLink, Code, AlertCircle, Lightbulb, FileCode,
@@ -212,30 +213,9 @@ const CompetitorSchemaChecker = () => {
         setError('');
 
         try {
-            const proxyUrls = [
-                `/api/proxy?url=${encodeURIComponent(normalizedUrl)}`,
-                `https://corsproxy.io/?${encodeURIComponent(normalizedUrl)}`,
-                `https://api.allorigins.win/raw?url=${encodeURIComponent(normalizedUrl)}`
-            ];
-
-            let html = '';
-            let fetchSuccess = false;
-
-            for (const proxyUrl of proxyUrls) {
-                try {
-                    const response = await fetch(proxyUrl);
-                    if (!response.ok) continue;
-                    html = await response.text();
-                    if (html.includes('<') && html.length > 500) {
-                        fetchSuccess = true;
-                        break;
-                    }
-                } catch (e) {
-                    continue;
-                }
-            }
-
-            if (!fetchSuccess) throw new Error('Failed to fetch page');
+            const html = await fetchPageViaOwnProxy(normalizedUrl, {
+                isValid: (body) => body.includes('<') && body.length > 500
+            });
 
             const schemaScripts = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
             const rawSchemas = [];

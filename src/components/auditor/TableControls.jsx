@@ -115,7 +115,7 @@ export function ResultTabs({ view, onView, count }) {
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${active ? "bg-brand-500/15 text-brand-200 ring-1 ring-inset ring-brand-500/30" : "bg-white/[0.04] text-white/55 hover:bg-white/[0.08]"}`}
           >
             {tab.label}
-            <span className={`rounded px-1.5 py-0.5 text-[10px] ${active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{tab.count}</span>
+            <span className={`pe-result-count rounded px-1.5 py-0.5 text-[10px] ${active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{tab.count}</span>
           </button>
         );
       })}

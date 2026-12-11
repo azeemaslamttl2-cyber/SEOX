@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { BarChart3, Info, Radar } from "lucide-react";
-import BrandRadarDataForSeoStatus from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarDataForSeoStatus, { AiEmptyState } from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarOrganicSection from "../../components/brandradar/BrandRadarOrganicSection.jsx";
+import BrandRadarWebSection from "../../components/brandradar/BrandRadarWebSection.jsx";
 import {
   formatCompactNumber,
   formatPercent,
@@ -8,7 +10,7 @@ import {
   useBrandRadarMetrics,
 } from "../../lib/brandRadarDataforseo.js";
 
-const metricTabs = ["Mentions", "Citations", "Impressions", "AI Share of Voice"];
+const metricTabs = ["Mentions", "Cited sources", "Impressions", "Share of voice"];
 
 function TabPills({ tabs, active, onChange }) {
   return (
@@ -34,9 +36,9 @@ function citationsFor(platformMetrics) {
 
 function rawMetric(brand, platformKey, metricTab) {
   const platform = platformKey === "all" ? brand : brand.platforms?.[platformKey] || {};
-  if (metricTab === "AI Share of Voice") return platformKey === "all" ? Number(brand.share_of_voice || 0) : 0;
-  if (metricTab === "Impressions") return Number(platform.impressions || platform.ai_search_volume || 0);
-  if (metricTab === "Citations") {
+  if (metricTab === "Share of voice") return platformKey === "all" ? Number(brand.share_of_voice || 0) : 0;
+  if (metricTab === "Impressions") return Number(platform.impressions || 0);
+  if (metricTab === "Cited sources") {
     const platforms = platformKey === "all" ? Object.values(brand.platforms || {}) : [platform];
     return platforms.reduce((sum, item) => sum + citationsFor(item), 0);
   }
@@ -44,7 +46,7 @@ function rawMetric(brand, platformKey, metricTab) {
 }
 
 function displayMetric(value, metricTab) {
-  if (metricTab === "AI Share of Voice") return value ? formatPercent(value) : "-";
+  if (metricTab === "Share of voice") return value ? formatPercent(value) : "-";
   return formatCompactNumber(value);
 }
 
@@ -61,7 +63,7 @@ export default function BrandRadarAIVisibility() {
 
   return (
     <section className="space-y-5 pb-16">
-      <BrandRadarDataForSeoStatus loading={metricsState.loading} error={metricsState.error} data={metricsState.data} />
+      <BrandRadarDataForSeoStatus state={metricsState} />
 
       <div className="radar-page-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -81,11 +83,7 @@ export default function BrandRadarAIVisibility() {
       </div>
 
       {!brands.length && !metricsState.loading ? (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
-          <Radar className="mx-auto h-8 w-8 text-white/25" />
-          <h3 className="mt-3 text-sm font-semibold text-white/70">No live visibility data returned</h3>
-          <p className="mt-1 text-xs text-white/35">Adjust the Brand Radar setup and run the report again.</p>
-        </div>
+        <AiEmptyState state={metricsState} title="No AI visibility data returned" hint="Adjust the Brand Radar setup and run the report again." />
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -124,7 +122,7 @@ export default function BrandRadarAIVisibility() {
                       </td>
                       {platforms.map((platform) => {
                         const value = rawMetric(brand, platform, metricTab);
-                        const intensity = metricTab === "AI Share of Voice" ? Math.min(1, value / 100) : Math.min(1, value / maxValue);
+                        const intensity = metricTab === "Share of voice" ? Math.min(1, value / 100) : Math.min(1, value / maxValue);
                         return (
                           <td key={platform} className="px-4 py-3 text-center">
                             <span
@@ -149,6 +147,10 @@ export default function BrandRadarAIVisibility() {
           </div>
         </>
       )}
+
+      <BrandRadarOrganicSection />
+
+      <BrandRadarWebSection show="mentions" />
     </section>
   );
 }

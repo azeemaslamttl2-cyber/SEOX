@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { readToolCache, writeToolCache } from '../lib/toolCache';
 import { authenticatedFetch } from '../lib/authenticatedFetch.js';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 
 // ============================================================================
 // YOUTUBE SEO CHECK DEFINITIONS
@@ -221,52 +222,25 @@ const YoutubeSEOChecker = () => {
             const cacheBuster = `_cb=${Date.now()}`;
             const watchUrl = `https://www.youtube.com/watch?v=${videoId}&${cacheBuster}`;
 
-            const proxies = [
-                (url) => `/api/proxy?url=${encodeURIComponent(url)}`,
-                (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-                (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`
-            ];
-
-            for (const proxyFn of proxies) {
-                if (abortRef.current) break;
+            if (!abortRef.current) {
                 try {
-                    const proxyUrl = proxyFn(watchUrl);
-                    const request = proxyUrl.startsWith('/api/') ? authenticatedFetch : fetch;
-                    const response = await request(
-                        proxyUrl,
-                        proxyUrl.startsWith('/api/proxy')
-                            ? {
-                                headers: {
-                                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                                    'Cache-Control': 'no-cache, no-store, must-revalidate',
-                                    'Pragma': 'no-cache'
-                                }
-                            }
-                            : {
-                                headers: {
-                                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-                                }
-                            }
-                    );
-                    if (!response.ok) throw new Error(`Status: ${response.status}`);
-                    const html = await response.text();
-
-                    // Check for valid YouTube page content
-                    if (html && html.length > 1000 && (html.includes('ytInitialPlayerResponse') || html.includes('videoPrimaryInfoRenderer'))) {
-                        const parsed = parseVideoPage(html, videoId);
-                        // Merge parsed data, preferring more detailed info
-                        if (parsed.title) data.title = parsed.title;
-                        if (parsed.description) data.description = parsed.description;
-                        if (parsed.tags?.length) data.tags = parsed.tags;
-                        if (parsed.channelName) data.channelName = parsed.channelName;
-                        if (parsed.viewCount) data.viewCount = parsed.viewCount;
-                        data.hasSubtitles = parsed.hasSubtitles;
-                        data.hasEndScreen = parsed.hasEndScreen;
-                        break;
-                    }
+                    const html = await fetchPageViaOwnProxy(watchUrl, {
+                        fetchImpl: authenticatedFetch,
+                        headers: { 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+                        // Check for valid YouTube page content
+                        isValid: (body) => body.length > 1000 && (body.includes('ytInitialPlayerResponse') || body.includes('videoPrimaryInfoRenderer'))
+                    });
+                    const parsed = parseVideoPage(html, videoId);
+                    // Merge parsed data, preferring more detailed info
+                    if (parsed.title) data.title = parsed.title;
+                    if (parsed.description) data.description = parsed.description;
+                    if (parsed.tags?.length) data.tags = parsed.tags;
+                    if (parsed.channelName) data.channelName = parsed.channelName;
+                    if (parsed.viewCount) data.viewCount = parsed.viewCount;
+                    data.hasSubtitles = parsed.hasSubtitles;
+                    data.hasEndScreen = parsed.hasEndScreen;
                 } catch (err) {
-                    console.log(`Proxy failed: ${err.message}`);
-                    continue;
+                    console.log(`Page fetch failed: ${err.message}`);
                 }
             }
 

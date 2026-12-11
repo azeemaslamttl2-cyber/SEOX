@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, createContext, useContext } from "react";
 import {
   Bold, Italic, Underline, Strikethrough, Code, Link2, AlignLeft,
   AlignCenter, AlignRight, List, ListOrdered, ChevronDown, ChevronUp, Send,
@@ -10,6 +10,24 @@ import {
   generateMetaDescriptionsDeepSeek,
   generateTitleIdeasDeepSeek,
 } from "../../lib/deepseekContent.js";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
+import { sanitizeHtml } from "../../lib/studioSanitizeHtml.js";
+import TextChecker from "../../components/writing/TextChecker.jsx";
+import { applyToDom, domText } from "../../lib/writingQuality.js";
+
+// The helper's work (draft, fields and every AI answer) is saved per project in the database (tool key below)
+// and restored on reload. Panels keep their state in this store instead of losing it when a tab is switched.
+const TOOL_KEY = "ai-content-helper";
+const EMPTY_RESULT = { keyword: "", html: "", urlSlug: "", pageTitle: "", metaDesc: "", activeTab: "Topics", panels: {} };
+const PanelStore = createContext({ data: {}, set: () => {} });
+
+function usePanelState(key, initial) {
+  const { data, set } = useContext(PanelStore);
+  const value = key in data ? data[key] : initial;
+  const setValue = useCallback((next) => set(key, next, initial), [set, key, initial]);
+  return [value, setValue];
+}
 
 /* ── mock data ── */
 const TOPICS = [
@@ -83,7 +101,7 @@ function ScoreRing({ score, max=100 }) {
 
 /* ── Tab content components ── */
 function TopicsPanel({ keyword, content }) {
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = usePanelState("topicAnswers", {});
   const [loadingTopic, setLoadingTopic] = useState("");
 
   async function askAboutTopic(topic) {
@@ -138,11 +156,13 @@ function TopicsPanel({ keyword, content }) {
   );
 }
 
+const CHAT_INTRO = [
+  { role:"assistant", text:"I'm your SEO content writing assistant. I can inspect your draft, compare it with top ranking competitors, and provide instant optimization suggestions.\n\nHow can I help you refine your content today?" }
+];
+
 function AIChatPanel({ keyword, content }) {
   const [msg, setMsg] = useState("");
-  const [messages, setMessages] = useState([
-    { role:"assistant", text:"I'm your SEO content writing assistant. I can inspect your draft, compare it with top ranking competitors, and provide instant optimization suggestions.\n\nHow can I help you refine your content today?" }
-  ]);
+  const [messages, setMessages] = usePanelState("chatMessages", CHAT_INTRO);
   const [loading, setLoading] = useState(false);
 
   async function sendMessage(text = msg) {
@@ -206,9 +226,9 @@ function AIChatPanel({ keyword, content }) {
 }
 
 function TitleTagPanel({ keyword, content }) {
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = usePanelState("titleTag", "");
   const [tab, setTab] = useState("Ideas");
-  const [ideas, setIdeas] = useState(TITLE_IDEAS);
+  const [ideas, setIdeas] = usePanelState("titleIdeas", TITLE_IDEAS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -272,9 +292,9 @@ function TitleTagPanel({ keyword, content }) {
 }
 
 function MetaDescPanel({ keyword, content }) {
-  const [desc, setDesc] = useState("");
+  const [desc, setDesc] = usePanelState("metaDesc", "");
   const [tab, setTab] = useState("Ideas");
-  const [ideas, setIdeas] = useState(META_IDEAS);
+  const [ideas, setIdeas] = usePanelState("metaIdeas", META_IDEAS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -386,6 +406,8 @@ function CompetitorsPanel() {
 
 /* ── Main Component ── */
 export default function AIContentHelper() {
+  const { project, projectUrl } = useSelectedProjectDomain();
+  const { result: saved, saveResult, savedStatus, persistenceError } = useTechSeoToolResult({ toolKey: TOOL_KEY, project, projectUrl, emptyResult: EMPTY_RESULT });
   const [activeTab, setActiveTab] = useState("Topics");
   const [keyword, setKeyword] = useState("duplicate word finder");
   const [wordCount, setWordCount] = useState(0);
@@ -394,16 +416,69 @@ export default function AIContentHelper() {
   const [urlSlug, setUrlSlug] = useState("duplicate-word-finder");
   const [pageTitle, setPageTitle] = useState("Duplicate Word Finder – Free Online Word Checker");
   const [metaDesc, setMetaDesc] = useState("Check and highlight repeated words instantly to enhance content quality.");
+  const [panels, setPanels] = useState({});
+  const [saveState, setSaveState] = useState("");
   const editorRef = useRef(null);
+  const hydratedFor = useRef("");
+  const touched = useRef(false);
+  const projectKey = `${project?.id || ""}|${projectUrl}`;
+
+  const store = useMemo(() => ({
+    data: panels,
+    set: (key, next, initial) => {
+      touched.current = true;
+      setPanels((prev) => ({ ...prev, [key]: typeof next === "function" ? next(key in prev ? prev[key] : initial) : next }));
+    },
+  }), [panels]);
+
+  const countWords = (text) => text.trim().split(/\s+/).filter(Boolean).length;
+
+  // Restore the last saved work once per project when the database copy arrives (never over something already typed).
+  useEffect(() => {
+    if (hydratedFor.current === projectKey) return;
+    if (savedStatus === "saved" && !touched.current) {
+      hydratedFor.current = projectKey;
+      if (saved.keyword) setKeyword(saved.keyword);
+      if (saved.urlSlug) setUrlSlug(saved.urlSlug);
+      if (saved.pageTitle) setPageTitle(saved.pageTitle);
+      if (saved.metaDesc) setMetaDesc(saved.metaDesc);
+      if (saved.activeTab) setActiveTab(saved.activeTab);
+      setPanels(saved.panels && typeof saved.panels === "object" ? saved.panels : {});
+      if (editorRef.current && saved.html) {
+        editorRef.current.innerHTML = sanitizeHtml(saved.html);
+        const text = editorRef.current.innerText || "";
+        setEditorText(text);
+        setWordCount(countWords(text));
+      }
+    } else if (savedStatus === "empty" || savedStatus === "saved") {
+      hydratedFor.current = projectKey;
+    }
+  }, [saved, savedStatus, projectKey]);
+
+  // Save the work (debounced) once the user has changed something.
+  const saveRef = useRef(saveResult);
+  saveRef.current = saveResult;
+  useEffect(() => {
+    if (!touched.current || hydratedFor.current !== projectKey) return undefined;
+    setSaveState("Saving...");
+    const timer = setTimeout(async () => {
+      const html = editorRef.current ? sanitizeHtml(editorRef.current.innerHTML) : "";
+      try {
+        await saveRef.current({ keyword, html, urlSlug, pageTitle, metaDesc, activeTab, panels });
+        setSaveState("Saved");
+      } catch { setSaveState("Not saved"); }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [keyword, editorText, urlSlug, pageTitle, metaDesc, activeTab, panels, projectKey]);
 
   const TAB_ICONS = { Topics:FileText, "AI chat":MessageSquare, "Title tag":Type, "Meta description":FileText, Headings:Heading, Competitors:Users };
 
   const handleInput = useCallback(()=>{
     if(!editorRef.current) return;
     const text = editorRef.current.innerText || "";
+    touched.current = true;
     setEditorText(text);
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    setWordCount(words.length);
+    setWordCount(countWords(text));
   },[]);
 
   const execCmd = (cmd)=>{ document.execCommand(cmd, false, null); editorRef.current?.focus(); };
@@ -453,7 +528,7 @@ export default function AIContentHelper() {
                 <input
                   type="text"
                   value={urlSlug}
-                  onChange={(e) => setUrlSlug(e.target.value)}
+                  onChange={(e) => { touched.current = true; setUrlSlug(e.target.value); }}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-brand-500"
                 />
               </div>
@@ -463,7 +538,7 @@ export default function AIContentHelper() {
                   <input
                     type="text"
                     value={pageTitle}
-                    onChange={(e) => setPageTitle(e.target.value)}
+                    onChange={(e) => { touched.current = true; setPageTitle(e.target.value); }}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-brand-500"
                   />
                 </div>
@@ -472,7 +547,7 @@ export default function AIContentHelper() {
                   <input
                     type="text"
                     value={metaDesc}
-                    onChange={(e) => setMetaDesc(e.target.value)}
+                    onChange={(e) => { touched.current = true; setMetaDesc(e.target.value); }}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-brand-500"
                   />
                 </div>
@@ -492,11 +567,23 @@ export default function AIContentHelper() {
               className="ach-canvas"
               data-placeholder="Start typing or pasting your content here..."
             />
+            <div className="mt-4">
+              <TextChecker
+                projectId={String(project?.id || "")}
+                getText={() => (editorRef.current ? domText(editorRef.current).text : "")}
+                onApply={(issue, replacement) => {
+                  const done = Boolean(editorRef.current) && applyToDom(editorRef.current, issue, replacement);
+                  if (done) handleInput();
+                  return done;
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
 
       {/* ── Right Sidebar ── */}
+      <PanelStore.Provider value={store}>
       <div className="flex w-[390px] flex-shrink-0 flex-col border-l border-slate-200 bg-white shadow-sm">
         {/* Tab selector + Content score */}
         <div className="border-b border-slate-100 p-4 space-y-4">
@@ -508,7 +595,7 @@ export default function AIContentHelper() {
               return (
                 <button
                   key={tab}
-                  onClick={()=>setActiveTab(tab)}
+                  onClick={()=>{ touched.current = true; setActiveTab(tab); }}
                   className={`helper-tab ${isActive ? "helper-tab-active" : "helper-tab-inactive"}`}
                 >
                   <Icon className="h-3.5 w-3.5 flex-shrink-0"/>
@@ -552,8 +639,10 @@ export default function AIContentHelper() {
             <MessageSquare className="h-3.5 w-3.5 text-slate-400"/>
             <span>Share Feedback</span>
           </button>
+          <span className="ml-3 text-[11px] text-slate-400" role="status">{persistenceError ? "Not saved to the database" : !project?.id ? "Select a project to save your work" : saveState}</span>
         </div>
       </div>
+      </PanelStore.Provider>
     </div>
   );
 }

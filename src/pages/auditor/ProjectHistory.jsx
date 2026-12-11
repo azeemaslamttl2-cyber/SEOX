@@ -1,5 +1,7 @@
 import { CheckCircle2, Clock3, History, Verified } from "lucide-react";
 import { useCrawl, formatDuration } from "../../context/CrawlContext.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 export default function ProjectHistory() {
   const { project, status, stats } = useCrawl();
@@ -30,6 +32,8 @@ export default function ProjectHistory() {
         },
       ]
     : [];
+
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: String(rows.length) });
 
   return (
     <div className="space-y-5">
@@ -81,7 +85,7 @@ export default function ProjectHistory() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.date} className="border-b border-white/[0.04] hover:bg-white/[0.025]">
                     <td className="px-4 py-3 font-medium text-white">{row.date}</td>
                     <td className="px-3 py-3 text-white/70">{row.duration}</td>
@@ -100,6 +104,7 @@ export default function ProjectHistory() {
                 ))}
               </tbody>
             </table>
+<Pager {...pagerProps} className="px-4 py-3 border-t border-white/[0.06]" />
           </div>
         )}
       </div>

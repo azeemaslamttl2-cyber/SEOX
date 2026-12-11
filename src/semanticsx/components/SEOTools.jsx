@@ -5,6 +5,8 @@ import SitemapGenerator from './SitemapGenerator';
 import RobotsTxtGenerator from './RobotsTxtGenerator';
 import { sanitizeRemoteHtml } from '../lib/sanitizeRemoteHtml';
 import { authenticatedFetch } from '../lib/authenticatedFetch.js';
+import PagedItems from '../../components/PagedItems.jsx';
+import { runAiTool } from '../../lib/aiToolsClient.js';
 
 // Comprehensive Google Sites list from valentin.app/loc.js
 const GOOGLE_SITES = [
@@ -1113,19 +1115,7 @@ const SEOTools = ({ defaultTab }) => {
             setAiEntityCurrentKw(keyword);
 
             try {
-                const response = await authenticatedFetch('/api/ai-tools', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        operation: 'entities.generate',
-                        inputs: { keyword }
-                    })
-                });
-
-                if (!response.ok) throw new Error('AI API error');
-
-                const data = await response.json();
-                const parsed = JSON.parse(data.text);
+                const parsed = await runAiTool('entities.generate', { keyword });
 
                 results.push({
                     keyword,
@@ -1179,7 +1169,7 @@ const SEOTools = ({ defaultTab }) => {
         { id: 'word', name: 'Word Counter', icon: <Hash className="w-8 h-8" />, gradient: 'from-emerald-500 to-teal-500', bg: 'bg-gradient-to-br from-emerald-50 to-teal-50' },
         { id: 'bot', name: 'Bot Viewer', icon: <Eye className="w-8 h-8" />, gradient: 'from-orange-500 to-red-500', bg: 'bg-gradient-to-br from-orange-50 to-red-50' },
         { id: 'serp', name: 'SERP Checker', icon: <Search className="w-8 h-8" />, gradient: 'from-green-500 to-emerald-500', bg: 'bg-gradient-to-br from-green-50 to-emerald-50', hidden: true },
-        { id: 'dapa', name: 'Bulk DA/PA Checker', icon: <ArrowUpDown className="w-8 h-8" />, gradient: 'from-amber-500 to-orange-500', bg: 'bg-gradient-to-br from-amber-50 to-orange-50' },
+        { id: 'dapa', name: 'Domain Authority Checker', icon: <ArrowUpDown className="w-8 h-8" />, gradient: 'from-amber-500 to-orange-500', bg: 'bg-gradient-to-br from-amber-50 to-orange-50' },
         { id: 'dr', name: 'Bulk DR Checker', icon: <Gauge className="w-8 h-8" />, gradient: 'from-sky-500 to-blue-500', bg: 'bg-gradient-to-br from-sky-50 to-blue-50' },
         { id: 'sitemap', name: 'Sitemap Generator', icon: <Map className="w-8 h-8" />, gradient: 'from-rose-500 to-pink-500', bg: 'bg-gradient-to-br from-rose-50 to-pink-50' },
         { id: 'robotstxt', name: 'Robots.txt Generator', icon: <FileCode className="w-8 h-8" />, gradient: 'from-purple-500 to-pink-500', bg: 'bg-gradient-to-br from-purple-50 to-pink-50' },
@@ -1872,7 +1862,7 @@ const SEOTools = ({ defaultTab }) => {
                                 </div>
 
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-sm border border-gray-200 rounded-xl overflow-hidden">
+                                    <PagedItems items={drResults}>{(drPageRows) => (<table className="w-full text-sm border border-gray-200 rounded-xl overflow-hidden">
                                         <thead className="bg-gray-50">
                                             <tr>
                                                 <th className="text-left p-3 font-semibold text-gray-700 border-b">Domain</th>
@@ -1881,7 +1871,7 @@ const SEOTools = ({ defaultTab }) => {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {drResults.map((r, i) => (
+                                            {drPageRows.map((r, i) => (
                                                 <tr key={`${r.target}-${i}`} className={`border-b hover:bg-gray-50 ${r.error ? 'bg-red-50' : ''}`}>
                                                     <td className="p-3 font-mono text-xs max-w-[280px] truncate" title={r.target}>{r.target}</td>
                                                     <td className="p-3">
@@ -1901,7 +1891,7 @@ const SEOTools = ({ defaultTab }) => {
                                                 </tr>
                                             ))}
                                         </tbody>
-                                    </table>
+                                    </table>)}</PagedItems>
                                 </div>
                             </>
                         )}
@@ -1961,9 +1951,9 @@ const SEOTools = ({ defaultTab }) => {
                                     </div>
                                 </div>
                                 <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 max-h-96 overflow-y-auto font-mono text-sm">
-                                    {xmlExtractedUrls.map((url, i) => (
+                                    <PagedItems items={xmlExtractedUrls}>{(urlRows) => urlRows.map((url, i) => (
                                         <div key={i} className="py-1 border-b border-gray-100 last:border-0 hover:bg-white px-2 rounded">{url}</div>
-                                    ))}
+                                    ))}</PagedItems>
                                 </div>
                             </>
                         )}

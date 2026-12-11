@@ -1,0 +1,21 @@
+[Unit]
+Description=Uptime Kuma for SEOX website monitoring (local only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP@/monitor-service/uptime-kuma
+Environment=UPTIME_KUMA_HOST=127.0.0.1
+Environment=UPTIME_KUMA_PORT=3001
+Environment=UPTIME_KUMA_DB_TYPE=sqlite
+Environment=DATA_DIR=@APP@/monitor-service/data/
+ExecStart=@NODE@ server/server.js
+Restart=always
+RestartSec=10
+MemoryMax=800M
+CPUQuota=100%
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

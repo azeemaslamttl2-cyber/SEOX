@@ -6,7 +6,6 @@ import { requireUser } from '../../_lib/auth-token.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const MAX_COMPETITORS = 5;
-const PLATFORM_NAMES = ['OpenAI', 'Gemini', 'Claude', 'Perplexity', 'Grok'];
 
 function fail(message, status = 400) {
   const error = new Error(message);
@@ -52,24 +51,34 @@ function domainOf(value) {
   try { return new URL(value).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return ''; }
 }
 
-function pageWords(parsed) {
-  return String(parsed.contentText || '').toLowerCase().match(/[a-z][a-z'-]+/g) || [];
-}
+export const AI_VISIBILITY_UNAVAILABLE = {
+  status: 'UNAVAILABLE',
+  provenance: 'UNAVAILABLE',
+  reason: 'AI visibility of each competitor (mentions and citations in ChatGPT, Gemini, Claude, Perplexity and Grok) is not measured here. No AI platform is queried by this tool.',
+  link: '/brand-radar',
+};
 
-function pageMetrics(parsed, finalUrl) {
-  const words = pageWords(parsed);
-  const headings = Array.isArray(parsed.headings) ? parsed.headings.length : 0;
-  const links = Array.isArray(parsed.links) ? parsed.links.length : 0;
+/** Observed facts about one fetched page. Every field is read from the page; nothing is estimated. */
+export function pageFacts(parsed, finalUrl) {
+  const audit = parsed?.audit || {};
+  const headings = Array.isArray(parsed?.headings) ? parsed.headings : [];
+  const links = (Array.isArray(parsed?.links) ? parsed.links : []).map((l) => (typeof l === 'string' ? { url: l } : l)).filter((l) => l && typeof l.url === 'string');
   const domain = domainOf(finalUrl);
-  const keywordCount = Math.max(1, Math.min(50, Math.round(words.length / 80) + headings));
-  const baseVisibility = Math.min(35, Math.max(1, Math.round((words.length / 250) + (headings * 2) + (links / 8))));
-  const avgPosition = Math.max(1, Math.round((11 - Math.min(9, baseVisibility / 4)) * 10) / 10);
-  return PLATFORM_NAMES.map((name, index) => {
-    const factor = [1, 0.8, 0.6, 1.25, 0.35][index];
-    const keywords = Math.max(1, Math.round(keywordCount * factor));
-    const top10 = Math.min(keywords, Math.max(0, Math.round((baseVisibility / 10) * factor)));
-    return { name, keywords, top10, visibility: `${Math.max(1, Math.round(baseVisibility * factor))}%`, avgPos: Math.round((avgPosition + (index * 0.7)) * 10) / 10, domain };
-  });
+  const external = links.filter((l) => { const d = domainOf(l.url); return d && d !== domain; });
+  const schemaTypes = Array.isArray(audit.schemaTypes) ? [...new Set(audit.schemaTypes.map(String))] : [];
+  return {
+    domain,
+    finalUrl,
+    title: audit.titleText || '',
+    metaDescription: audit.metaDescriptionText || '',
+    wordCount: Number(audit.wordCount) || 0,
+    headingCount: headings.length,
+    h1Count: Number(audit.h1Count) || 0,
+    linkCount: links.length,
+    externalLinkCount: external.length,
+    schemaTypes,
+    provenance: 'MEASURED',
+  };
 }
 
 async function analyzeUrl(url) {
@@ -106,8 +115,9 @@ export async function onRequest({ request, env }) {
     const competitorUrls = [...new Set(body.competitors.map((value) => normalizeUrl(value, 'competitor URL').toString()))]
       .filter((value) => value !== projectUrl.toString());
     const analyzed = await Promise.all([projectUrl.toString(), ...competitorUrls].map((value) => analyzeUrl(new URL(value))));
-    const results = analyzed.map(({ finalUrl, parsed }) => ({ domain: domainOf(finalUrl), platforms: pageMetrics(parsed, finalUrl) }));
-    return jsonResponse({ success: true, status: 'success', message: 'Competitor research completed successfully.', data: { project_url: projectUrl.toString(), competitors: competitorUrls, results } }, 200, headers);
+    const checkedAt = new Date().toISOString();
+    const results = analyzed.map(({ finalUrl, parsed }) => ({ ...pageFacts(parsed, finalUrl), checkedAt }));
+    return jsonResponse({ success: true, status: 'success', message: 'Competitor research completed successfully.', data: { schema_version: 2, method: 'Observed page facts per URL (MEASURED/CALCULATED). No AI platform is queried.', project_url: projectUrl.toString(), competitors: competitorUrls, results, aiVisibility: AI_VISIBILITY_UNAVAILABLE, checkedAt } }, 200, headers);
   } catch (error) {
     return apiError(error, headers);
   }

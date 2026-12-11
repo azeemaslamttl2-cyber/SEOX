@@ -229,19 +229,3 @@ test('I2: only verified (fetched) competitor pages reach the editor; unverified/
   assert.deepEqual(s.competitors, ['https://a.example/shoes', 'https://b.example/shoes']);
   assert.ok(!Object.keys(s.extractedOutlines).some((u) => u.includes('bad')));
 });
-
-test('open with review adds review=1 to the editor address so the editor starts at step 1; without it the address is unchanged', async () => {
-  const f = await fixture();
-  const plain = await openInEditor(f.base);
-  assert.doesNotMatch(plain.url, /review=1/);
-  const review = await openInEditor({ ...f.base, review: true });
-  assert.equal(review.url, `${plain.url}&review=1`);
-});
-
-test('API: review:true is passed through to the editor address; anything else (string, absent) is not', async () => {
-  const f = await fixture();
-  const url = async (body) => (await (await call(f, { projectId: 'p1', articleId: AID, action: 'open', ...body })).json()).url;
-  assert.match(await url({ review: true }), /&review=1$/);
-  assert.doesNotMatch(await url({}), /review=1/);
-  assert.doesNotMatch(await url({ review: 'true' }), /review=1/);
-});

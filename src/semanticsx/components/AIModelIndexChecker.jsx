@@ -148,7 +148,7 @@ const AIModelIndexChecker = () => {
                         httpCode = data.statusCode || 200;
                     }
                 } catch (e) {
-                    // Fallback: simulate analysis
+                    // Fetch failed: treated as 'no robots.txt' (existing behaviour); nothing is simulated.
                     robotsTxt = '';
                 }
 

@@ -10,6 +10,7 @@ import {
   WalletCards,
   Mail,
   Bell,
+  CalendarClock,
 } from "lucide-react";
 import RouteOutlet from "../components/RouteOutlet.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -21,6 +22,7 @@ const sideNavItems = [
   { label: "User Management", to: "/admin/access", icon: Shield },
   { label: "Email (SMTP)", to: "/admin/email", icon: Mail },
   { label: "Alerts", to: "/admin/alerts", icon: Bell },
+  { label: "Schedule", to: "/admin/schedule", icon: CalendarClock },
 ];
 
 export default function AdminLayout() {

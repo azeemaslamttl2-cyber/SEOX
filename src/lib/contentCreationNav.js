@@ -13,6 +13,7 @@ export const CONTENT_TOOLS = Object.freeze([
   { label: 'Unique N-Grams', to: '/content/unique-ngrams', icon: 'Fingerprint' },
   { label: 'Skip Gram Words', to: '/content/skip-gram', icon: 'Network' },
   { label: 'Content Optimization', to: '/content/optimization', icon: 'PenTool' },
+  { label: 'Grammar & Writing Quality', to: '/content/writing-quality', icon: 'BookOpen' },
   { label: 'ChatGPT Watermark Remover', to: '/content/watermark-remover', icon: 'ShieldCheck' },
   { label: 'Semantic Generator', to: '/content/semantic-generator', icon: 'Brain' },
   { label: 'Content Analyzer', to: '/content/content-analyzer', icon: 'Eye' },

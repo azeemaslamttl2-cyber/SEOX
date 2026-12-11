@@ -28,6 +28,8 @@ export const ALERT_MODULES = [
   { key: 'ai.providers', name: 'AI Providers & Credits', severity: 'high' },
   { key: 'auth', name: 'Authentication & Sessions', severity: 'high', security: true },
   { key: 'sync', name: 'Project Sync / Crawler', severity: 'medium' },
+  { key: 'monitoring', name: 'Website Monitoring', severity: 'high' },
+  { key: 'malware', name: 'Malware & Virus Scanning', severity: 'high', security: true },
   { key: 'seo.tools', name: 'Site Auditor / On-Page / Technical SEO', severity: 'medium' },
   { key: 'content', name: 'Content Writer / Studio / NLP', severity: 'medium' },
   { key: 'keywords', name: 'Keywords / Search Console', severity: 'medium' },
@@ -755,7 +757,15 @@ let timer = null;
 /** Starts the in-process scheduler (production preview server). Safe to call repeatedly; does nothing while the flag is off. */
 export function startAlertTicker({ intervalMs = 60000, env = process.env } = {}) {
   if (timer || env.ALERTS_DISABLED === '1' || env.NODE_TEST_CONTEXT) return false;
-  timer = setInterval(() => { runTick({ env }).catch(() => {}); }, intervalMs);
+  timer = setInterval(async () => {
+    try {
+      const schedule = await import('./service-schedule.js'); // central schedule: pausable on the Schedule page
+      if (!(await schedule.gate('alerts-ticker')).run) return;
+      const started = Date.now();
+      const result = await runTick({ env });
+      if (!result?.skipped) await schedule.markRan('alerts-ticker', { durationMs: Date.now() - started });
+    } catch { /* next tick retries */ }
+  }, intervalMs);
   timer.unref?.();
   return true;
 }

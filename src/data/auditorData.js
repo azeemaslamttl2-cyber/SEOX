@@ -1,4 +1,5 @@
 // Mock data shaped after a real site audit (inspired by the reference dashboard).
+import { isShortLinkRedirect } from "../lib/crawlRows.js";
 import { issueSlug } from "../lib/auditIssues.js";
 import { readProjectDataKey } from "../lib/projectDataKeys.js";
 
@@ -49,6 +50,8 @@ export const issuesDistribution = {
   ],
 };
 
+// SAMPLE ONLY (kept for compatibility, never shown as real data): the trend/dates below are not measured history.
+// Live and empty audit data override trend/dates with real values only (see liveAuditData/emptyLiveAuditData).
 export const healthScore = {
   score: 94,
   grade: "Excellent",
@@ -1003,7 +1006,8 @@ function emptyLiveAuditData() {
       ...healthScore,
       score: 0,
       grade: "No crawl",
-      trend: healthScore.trend.map(() => 0),
+      trend: [],
+      dates: [],
     },
     whatsNew: [],
     topIssues: [],
@@ -1074,15 +1078,21 @@ function liveAuditData(selectedProject, stats) {
   const realIssueData = realIssueTables(stats?.auditIssues || {});
   const issueTotal =
     realIssueData?.issuesDistribution.total || errors + warnings + notices;
-  const health = Math.max(35, Math.min(100, Math.round(100 - (errors / Math.max(crawled, 1)) * 100)));
+  // No artificial floor: a site with most URLs in error shows its real (low) score instead of a clamped 35.
+  const health = Math.max(0, Math.min(100, Math.round(100 - (errors / Math.max(crawled, 1)) * 100)));
   const factor = Math.max(0.15, Math.min(2.25, crawled / Math.max(project.totalUrls, 1)));
-  const htmlCount = latestRows.filter((row) => auditorContentType(row) === "html").length;
-  const resourceCount = Math.max(0, latestRows.length - htmlCount);
-  const rowTotal = latestRows.length || crawled;
+  // Same rows as Page Explorer, so the two totals agree; the card says how many short links were left out.
+  const countedRows = latestRows.filter((row) => !isShortLinkRedirect(row));
+  const hiddenShortLinks = latestRows.length - countedRows.length;
+  const htmlCount = countedRows.filter((row) => auditorContentType(row) === "html").length;
+  const resourceCount = Math.max(0, countedRows.length - htmlCount);
+  const rowTotal = countedRows.length || (latestRows.length ? 0 : crawled);
 
   return {
     crawledUrls: {
       total: rowTotal,
+      hiddenShortLinks,
+      crawledTotal: latestRows.length,
       segments: [
         { label: "Internal", value: htmlCount, color: "#df3c27" },
         { label: "Resources", value: resourceCount, color: "#60a5fa" },
@@ -1114,7 +1124,9 @@ function liveAuditData(selectedProject, stats) {
       ...healthScore,
       score: health,
       grade: health >= 90 ? "Excellent" : health >= 75 ? "Good" : "Needs work",
-      trend: [...healthScore.trend.slice(0, -1), health],
+      // Only this crawl's real value; history accumulates from future crawls (no invented bars or dates).
+      trend: [health],
+      dates: [],
     },
     whatsNew: realIssueData?.whatsNew || whatsNew.map((row) => scaleIssueRow(row, factor)),
     topIssues: realIssueData?.topIssues || topIssues.map((row) => scaleIssueRow(row, factor)),

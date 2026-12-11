@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 import { Globe, Search, Play, Square, Download, Copy, Check, Loader2, FileText, Map, AlertCircle, ChevronDown, ChevronUp, ExternalLink, RotateCcw, Code } from 'lucide-react';
 
 const SitemapGenerator = () => {
@@ -100,45 +101,11 @@ const SitemapGenerator = () => {
 
     // Fetch page via proxy
     const fetchPage = async (pageUrl) => {
-        const proxies = [
-            (url) => `/api/proxy?url=${encodeURIComponent(url)}`,
-            (url) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-            (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`
-        ];
-
-        for (const proxyFn of proxies) {
-            try {
-                const proxyUrl = proxyFn(pageUrl);
-                const response = await fetch(
-                    proxyUrl,
-                    proxyUrl.startsWith('/api/proxy')
-                        ? {
-                            headers: {
-                                'Accept': 'text/html,application/xhtml+xml,application/xml',
-                                'Cache-Control': 'no-cache'
-                            }
-                        }
-                        : {
-                            headers: {
-                                'Accept': 'text/html,application/xhtml+xml,application/xml'
-                            }
-                        }
-                );
-
-                if (!response.ok) throw new Error(`Status: ${response.status}`);
-
-                const html = await response.text();
-
-                // Validate it's real HTML
-                if (html && html.includes('<') && html.length > 200) {
-                    return html;
-                }
-            } catch (err) {
-                continue;
-            }
-        }
-
-        throw new Error('All proxies failed');
+        return fetchPageViaOwnProxy(pageUrl, {
+            headers: { 'Accept': 'text/html,application/xhtml+xml,application/xml' },
+            // Validate it's real HTML
+            isValid: (html) => html.includes('<') && html.length > 200
+        });
     };
 
     // Start timer

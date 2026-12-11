@@ -14,6 +14,8 @@ import { crawlSource } from './sync-crawl.js';
 import { keywordsSource } from './sync-keywords.js';
 import { pagespeedSource } from './sync-pagespeed.js';
 import { scheduledSpeedReport } from './speed-report-store.js';
+import { refreshProjectVitals } from './crux-service.js';
+import { CRUX_ENABLED } from '../../src/lib/cruxMetrics.js';
 import { auditSources, AUDIT_SOURCE_KEYS } from './sync-audits.js';
 import { reapStaleRuns as realReap, pruneOldRuns as realPrune } from './sync-maintenance.js';
 import { backoffMinutes } from './sync-schedule.js';
@@ -30,7 +32,7 @@ const gscSource = {
 // Project syncs also publish the homepage report to the Speed page and dashboard.
 const speedSource = {
   ...pagespeedSource,
-  run: (ctx) => pagespeedSource.run({ ...ctx, options: { report: scheduledSpeedReport, ...ctx.options } })
+  run: (ctx) => pagespeedSource.run({ ...ctx, options: { report: scheduledSpeedReport, ...(CRUX_ENABLED ? { crux: refreshProjectVitals } : {}), ...ctx.options } })
 };
 
 /** Source registry; sources run in this order. */
@@ -54,7 +56,7 @@ const GRACE_MS = 5000;
 export const TICK_DEADLINE_MS = 100000;
 const BUDGET_HEADROOM_MS = 10000;
 /** A source is not started unless this much budget remains (it would be wasted work). */
-export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, keywords: 20000, crawl: 20000, pagespeed: 35000, eeat: 20000, semantic: 30000, crawlOptimization: 15000, w3c: 20000, gtmetrix: 10000 };
+export const SOURCE_MIN_BUDGET_MS = { gsc: 20000, keywords: 20000, crawl: 20000, pagespeed: 35000, eeat: 20000, semantic: 30000, crawlOptimization: 15000, w3c: 20000, gtmetrix: 10000, malware: 10000 };
 /** Per-source ceiling. */
 export const SOURCE_MAX_BUDGET_MS = { gsc: 60000, keywords: 60000, crawl: 60000, pagespeed: 60000 };
 const DEFAULT_MAX_BUDGET_MS = 60000;

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
 import {
   Bold, Italic, Underline, Heading, List, ListOrdered, Image, Link2,
   Sparkles, Globe, ChevronDown, ChevronUp, CheckCircle2, Circle,
@@ -7,6 +9,9 @@ import {
 import { analyzeContentOptimization } from "../../lib/contentTools.js";
 import { generateOptimizationAdviceDeepSeek } from "../../lib/deepseekContent.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
+import TextChecker from "../../components/writing/TextChecker.jsx";
+import { locate } from "../../lib/writingQuality.js";
+import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 
 /* ── Circular Score Ring ── */
 function ScoreRing({ score }) {
@@ -51,7 +56,9 @@ export default function ContentOptimization() {
   const [urlSlug, setUrlSlug] = useState("");
   const [pageTitle, setPageTitle] = useState("");
   const [metaDesc, setMetaDesc] = useState("");
+  const persist = useContentModule({ module: "optimization", data: { content, activePanel, aiAdvice, urlSlug, pageTitle, metaDesc }, restore: (saved) => { setContent(saved?.content ?? ""); setActivePanel(saved?.activePanel ?? "overview"); setAiAdvice(saved?.aiAdvice ?? ""); setUrlSlug(saved?.urlSlug ?? ""); setPageTitle(saved?.pageTitle ?? ""); setMetaDesc(saved?.metaDesc ?? ""); setAiError(""); }, generating: aiLoading, keep: ["aiAdvice"] });
 
+  const { project } = useSelectedProjectDomain();
   const analysis = analyzeContentOptimization(content);
   const score = analysis.score;
   const wordCount = content.trim() ? content.trim().split(/\s+/).filter(Boolean).length : 0;
@@ -74,8 +81,16 @@ export default function ContentOptimization() {
     }
   }
 
+  const applyCorrection = (issue, replacement) => {
+    const at = locate(content, issue);
+    if (at < 0) return false;
+    setContent(content.slice(0, at) + replacement + content.slice(at + issue.original.length));
+    return true;
+  };
+
   return (
     <div className="content-optimization-workspace ctool-page space-y-5 pb-6">
+      <ContentSaveStatus persist={persist} />
       {/* Hero Header */}
       <div className="optimization-hero">
         <div className="pointer-events-none absolute inset-0">
@@ -404,6 +419,8 @@ export default function ContentOptimization() {
           </div>
         </div>
       </div>
+
+      <TextChecker projectId={String(project?.id || "")} getText={() => content} onApply={applyCorrection} />
     </div>
   );
 }

@@ -1,8 +1,16 @@
 import { useState } from "react";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
+import EngineNote from "../../components/content/EngineNote.jsx";
+import { fetchNlpTool } from "../../lib/entityIntelligenceClient.js";
 import { Network, Sparkles, BookOpen, FileText, Search, Loader2 } from "lucide-react";
 import { skipGramData } from "../../data/contentData.js";
 import { generateSkipGramDominantWords } from "../../lib/skipGramService.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { unavailableMessage } from "../../lib/contentTools.js";
 
 export default function SkipGramWords() {
   const d = skipGramData;
@@ -10,25 +18,44 @@ export default function SkipGramWords() {
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [engineNote, setEngineNote] = useState("");
+  const [source, setSource] = useState(null); // "nlp" | "ai"
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const persist = useContentModule({ module: "skip-gram", data: { word, results, engineNote }, restore: (saved) => { setEngineNote(saved?.engineNote ?? ""); setWord(saved?.word ?? ""); setResults(saved?.results ?? null); setError(""); }, generating: loading });
 
   async function handleGenerate() {
     if (loading || !word.trim()) return;
     setLoading(true);
     setError("");
     try {
+      const nlp = await fetchNlpTool("skip-gram", { word });
+      if (nlp) { setSource("nlp"); setUpdatedAt(new Date()); setResults({ word: nlp.data.word, words: nlp.data.words }); setEngineNote(`Extracted with ${[nlp.libraries.spacy && "spaCy", nlp.libraries.nltk && "NLTK", nlp.libraries.huggingface && "Hugging Face NER"].filter(Boolean).join(" + ")} on the NLP service${nlp.corpus ? ` over ${nlp.corpus.suggestions} Google Autocomplete suggestions` : ""}`); return; }
       const result = await generateSkipGramDominantWords({ word });
+      if (!result.available) {
+        setResults(null);
+        setSource(null);
+        setEngineNote("");
+        setError(unavailableMessage(result.reason));
+        return;
+      }
+      setSource("ai");
+      setUpdatedAt(new Date());
+      setEngineNote("Engine: active AI provider (the NLP service had no result)");
       setResults({ word: result.word, words: result.words });
-      if (!result.ai.applied) setError(result.ai.reason);
     } catch (err) {
       setResults(null);
-      setError(err.message || "DeepSeek could not generate skip-gram words. Showing local fallback results.");
+      setError(unavailableMessage(err.message || "the AI provider could not generate skip-gram words"));
     } finally {
       setLoading(false);
     }
   }
 
+  const { rows: pageRows, pagerProps } = usePagedList(results?.words || [], { resetKey: String(results?.words?.length ?? 0) });
+
   return (
     <div className="ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
+      <EngineNote text={engineNote} />
       <div className="ctool-hero">
         <div className="ctool-hero-row">
           <div className="ctool-hero-icon">
@@ -129,12 +156,14 @@ export default function SkipGramWords() {
               <h3 className="text-sm font-bold text-slate-800">
                 Dominant Words for "<span className="ctool-group-keyword">{results.word}</span>"
               </h3>
-              <p className="text-[11px] text-slate-500">{results.words.length} related terms</p>
+              <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">{results.words.length} related terms
+                {source === "nlp" ? <ProvenanceBadge status="MEASURED" title="Co-occurring words counted on the NLP service from Google Autocomplete suggestions." /> : source === "ai" ? <ProvenanceBadge status="AI_GENERATED" /> : null}
+                {updatedAt && <span>Updated {updatedAt.toLocaleString()}</span>}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {results.words.map((w, i) => (
+            {pageRows.map((w, i) => (
               <button
                 key={i}
                 className="ctool-chip ctool-chip-btn"
@@ -143,6 +172,7 @@ export default function SkipGramWords() {
               </button>
             ))}
           </div>
+          <Pager {...pagerProps} className="mt-3 border-t border-slate-100 pt-3" />
         </div>
       )}
     </div>

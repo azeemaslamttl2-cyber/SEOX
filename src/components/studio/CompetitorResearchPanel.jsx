@@ -5,6 +5,8 @@ import {
   pageStatusChip, safeHttpUrl, researchState, normalizeSummary, groupPages, isCurrentResponse,
 } from "../../lib/studioCompetitorsModel.js";
 import StudioChip from "./StudioChip.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const STATE_TONE = { awaiting: "warning", failed: "danger", error: "danger", ready: "success", running: "info", none: "neutral" };
 
@@ -83,6 +85,7 @@ export default function CompetitorResearchPanel({ projectId, topicId, stageStatu
   const research = data?.research || null;
   const { pages, counts } = groupPages(data?.pages);
   const st = researchState({ stageStatus, research, pages, loadError: fresh ? state.error : null });
+  const { rows: pageRows, pagerProps } = usePagedList(pages, { resetKey: String(pages.length) });
   const summary = normalizeSummary(research?.summary);
   const gaps = Array.isArray(research?.gaps) ? research.gaps.filter((g) => typeof g === "string" && g.trim()) : [];
 
@@ -101,9 +104,10 @@ export default function CompetitorResearchPanel({ projectId, topicId, stageStatu
           <div className="mt-2 overflow-x-auto rounded-xl border border-white/10">
             <table className="w-full text-left text-xs">
               <thead className="text-white/40"><tr>{["Rank", "Domain", "URL", "Title", "Words", "Status", "Headings"].map((h) => <th key={h} className="px-2 py-2 font-medium">{h}</th>)}</tr></thead>
-              <tbody>{pages.map((p) => <PageRow key={p.id} p={p} />)}</tbody>
+              <tbody>{pageRows.map((p) => <PageRow key={p.id} p={p} />)}</tbody>
             </table>
           </div>
+          <Pager {...pagerProps} className="mt-2" />
         </section>
       )}
 

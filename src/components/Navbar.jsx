@@ -6,6 +6,7 @@ import {
   LogOut,
   Sparkles,
   LayoutDashboard,
+  Share2,
   Settings,
   ChevronDown,
   ShieldCheck,
@@ -21,6 +22,7 @@ const links = [
   { label: "Pricing", to: "/#pricing" },
   { label: "Help", to: "/#faq" },
   { label: "Desktop App", to: "/#cta" },
+  { label: "Social Media", to: "/social" },
   { label: "Free SEO Audit", to: "/tech-seo/eeat" },
 ];
 

@@ -1,0 +1,22 @@
+[Unit]
+Description=SEOX grammar service (self-hosted LanguageTool, localhost only)
+After=network.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP@/grammar-service/dist/LanguageTool-6.6
+# Without --public the server accepts connections from this machine only.
+ExecStart=/usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xms256m -Xmx1536m -cp languagetool-server.jar org.languagetool.server.HTTPServer --config @APP@/grammar-service/server.properties --port 8081
+Restart=always
+RestartSec=10
+MemoryMax=2500M
+CPUQuota=300%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
