@@ -6,6 +6,8 @@ import {
   panelNotice, summarizeResult, isCurrentResponse, NO_KEY_TEXT,
 } from "../../lib/studioSemanticModel.js";
 import StudioChip from "./StudioChip.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const NOTICE_CLASS = { error: "text-rose-300", blocked: "text-white/60", awaiting: "text-amber-300" };
 const LABELS = Object.fromEntries(SEMANTIC_TOOLS.map((t) => [t.tool, t.label]));
@@ -26,12 +28,16 @@ function Tags({ items }) {
 }
 
 function Table({ head, rows }) {
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: String(rows.length) });
   return (
-    <div className="max-h-72 overflow-auto rounded-xl border border-white/10">
-      <table className="w-full text-left text-xs">
-        <thead className="sticky top-0 bg-[#10131a] text-white/40"><tr>{head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-white/5">{r.map((c, j) => <td key={j} className="px-2 py-1.5 text-white/75">{c ?? "—"}</td>)}</tr>)}</tbody>
-      </table>
+    <div>
+      <div className="max-h-72 overflow-auto rounded-xl border border-white/10">
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 bg-[#10131a] text-white/40"><tr>{head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <tbody>{pageRows.map((r, i) => <tr key={i} className="border-t border-white/5">{r.map((c, j) => <td key={j} className="px-2 py-1.5 text-white/75">{c ?? "—"}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+      <Pager {...pagerProps} className="mt-2" />
     </div>
   );
 }

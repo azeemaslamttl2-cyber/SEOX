@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
 import {
   FileText,
   Globe,
@@ -83,6 +87,7 @@ export default function OutlineCreator() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const persist = useContentModule({ module: "outline", data: { urls, results }, restore: (saved) => { setUrls(saved?.urls?.length ? saved.urls : [""]); setResults(saved?.results ?? null); setError(""); }, generating: loading });
 
   function addUrl() {
     setUrls([...urls, ""]);
@@ -147,8 +152,11 @@ export default function OutlineCreator() {
   const h1Count = results ? results.filter((r) => r.tag === "h1").length : 0;
   const subHeadingsCount = results ? results.filter((r) => r.tag !== "h1").length : 0;
 
+  const { rows: pageRows, pagerProps } = usePagedList(results || [], { resetKey: String(results?.length ?? 0) });
+
   return (
     <div className="space-y-6">
+      <ContentSaveStatus persist={persist} />
       {/* ─────────── HERO: Split layout matching EeatAudit ─────────── */}
       <div className="eeat-hero relative overflow-hidden rounded-3xl border border-brand-600 bg-brand-500">
         {/* Background texture */}
@@ -384,7 +392,7 @@ export default function OutlineCreator() {
 
           {/* List items */}
           <div className="divide-y divide-white/[0.03]">
-            {results.map((item, i) => {
+            {pageRows.map((item, i) => {
               const isH1 = item.tag === "h1";
               const isH2 = item.tag === "h2";
               const isH3 = item.tag === "h3";
@@ -433,6 +441,7 @@ export default function OutlineCreator() {
               );
             })}
           </div>
+          <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.05] bg-white/[0.01] py-16 text-center px-4">

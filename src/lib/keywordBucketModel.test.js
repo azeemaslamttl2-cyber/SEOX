@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GSC_TAB_KINDS, isGscTab, cardsFromCounts, bucketSummary, shouldShowModuleLinks, customRangeStatus, rangeSelection,
-  columnsForTab, rowDisplay, emptyTabTitle, rangeFromSearch, searchWithRange, cacheKey, bucketPaging, bucketListKey
+  columnsForTab, rowDisplay, emptyTabTitle, rangeFromSearch, searchWithRange, cacheKey
 } from './keywordBucketModel.js';
 
 const counts = { new: 41, lowHanging: 1, lost: 2, declining: 3, lostTotal: 5, totalRelevant: 120, highlyRelevant: 30, branded: 10, nonBranded: 110 };
@@ -160,22 +160,3 @@ test('tabCountText: never shows a misleading 0 while the first sync is still run
   assert.equal(tabCountText({ syncState: 'no_gsc', counts }, 'new'), '--');
   assert.equal(tabCountText(null, 'new'), '--');
 });
-
-test('each bucket tab keeps its own page and page size; a new project or range starts at page 1', () => {
-  const state = { pages: { 'p1|28d||': { new: 3, lost: 2 } }, sizes: { new: 50 } };
-  const at = (scope, tab, defaultLimit) => bucketPaging(state, scope, tab, defaultLimit);
-  assert.deepEqual(at('p1|28d||', 'new'), { page: 3, pageSize: 50 });
-  assert.deepEqual(at('p1|28d||', 'lost'), { page: 2, pageSize: 10 });
-  assert.deepEqual(at('p1|28d||', 'low-hanging', 25), { page: 1, pageSize: 25 });
-  assert.deepEqual(at('p1|7d||', 'new'), { page: 1, pageSize: 50 });
-});
-
-test('bucket list cache key changes with page, page size, count and sync time', () => {
-  const base = { scope: 'p1|28d||', tab: 'new', page: 1, pageSize: 10, count: 41, lastSyncedAt: 't1' };
-  const key = bucketListKey(base);
-  for (const over of [{ page: 2 }, { pageSize: 25 }, { count: 42 }, { lastSyncedAt: 't2' }, { tab: 'lost' }]) {
-    assert.notEqual(bucketListKey({ ...base, ...over }), key);
-  }
-  assert.equal(bucketListKey({ ...base }), key);
-});
-

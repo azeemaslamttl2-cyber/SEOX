@@ -8,7 +8,6 @@ import {
 } from "../lib/gscSession.js";
 import { getGoogleRedirectUri, getGscAuthUrl } from "../lib/googleOAuthConfig.js";
 import { formatDateISO } from "../lib/keywordTools.js";
-import { getSessionToken } from "../lib/authSession.js";
 
 const DATE_PRESETS = [
   { id: "7", label: "7 day", days: 7 },
@@ -30,10 +29,9 @@ function dateFromInput(value, fallback) {
   return Number.isNaN(date.getTime()) ? fallback : date;
 }
 
-export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess, autoFetch = true } = {}) {
+export function useGscKeywordData(source = "keyword-tools") {
   const { user, loading: authLoading } = useAuth();
   const userId = getUserId(user);
-  const onAutoFetchSuccessRef = useRef(onAutoFetchSuccess);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [isCheckingConnection, setIsCheckingConnection] = useState(true);
   const [accessToken, setAccessToken] = useState(null);
@@ -93,10 +91,6 @@ export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess
     setIsSignedIn(true);
     setGscEmail(session.googleEmail || null);
   }, []);
-
-  useEffect(() => {
-    onAutoFetchSuccessRef.current = onAutoFetchSuccess;
-  }, [onAutoFetchSuccess]);
 
   const clearGscState = useCallback(() => {
     clearStoredGscSession();
@@ -195,8 +189,7 @@ export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess
   const handleSignOut = useCallback(async () => {
     if (userId) {
       try {
-        const token = getSessionToken();
-        if (!token) throw new Error("Your login session is missing.");
+        const token = await user.getIdToken();
         await fetch("/api/gsc-token", {
           method: "POST",
           headers: {
@@ -272,7 +265,7 @@ export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess
     [selectedSite]
   );
 
-  const fetchAllData = useCallback(async ({ onSuccess } = {}) => {
+  const fetchAllData = useCallback(async () => {
     if (!selectedSite || !accessToken) return;
     setIsLoading(true);
     setError("");
@@ -285,19 +278,6 @@ export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess
       ]);
       setCurrentRows(current);
       setPreviousRows(previous);
-
-      if (typeof onSuccess === "function") {
-        await onSuccess({
-          current,
-          previous,
-          selectedSite,
-          currentStart,
-          currentEnd,
-          previousStart,
-          previousEnd,
-          source,
-        });
-      }
     } catch (err) {
       setError(err?.message || "Failed to fetch Search Console data.");
       if (String(err?.message || "").includes("connect")) clearGscState();
@@ -314,14 +294,11 @@ export function useGscKeywordData(source = "keyword-tools", { onAutoFetchSuccess
     previousEnd,
     previousStart,
     selectedSite,
-    source,
   ]);
 
   useEffect(() => {
-    if (autoFetch && selectedSite && accessToken) {
-      fetchAllData({ onSuccess: onAutoFetchSuccessRef.current });
-    }
-  }, [accessToken, autoFetch, fetchAllData, selectedSite]);
+    if (selectedSite && accessToken) fetchAllData();
+  }, [selectedSite, accessToken, fetchAllData]);
 
   return {
     accessToken,

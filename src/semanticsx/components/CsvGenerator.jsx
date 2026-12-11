@@ -1,7 +1,7 @@
 // src/components/CsvGenerator.jsx
 import React, { useState } from "react";
 import { Bot, Check, Command, Download, FileSpreadsheet, LayoutTemplate, Link as LinkIcon, RefreshCw, Settings, ToggleLeft, ToggleRight, UserPlus, Wand2 } from "lucide-react";
-import { authenticatedFetch } from '../lib/authenticatedFetch.js';
+import { runAiTool } from '../../lib/aiToolsClient.js';
 
 // --- 1. SCHEMAS & CONSTANTS ---
 
@@ -100,39 +100,14 @@ const generateStrongPassword = () => {
 
 const generateWithDeepSeek = async (type, topic, count, command = "", extraContext = []) => {
     try {
-        const response = await authenticatedFetch('/api/ai-tools', {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                operation: 'csv.generate',
-                inputs: { type, topic, count, command, extraContext }
-            })
-        });
-
-        if (!response.ok) {
-            // Improved error parsing to debug API issues
-            let errorMsg = response.statusText;
-            try {
-                const errorBody = await response.json();
-                errorMsg = JSON.stringify(errorBody);
-            } catch (e) {
-                // Ignore parsing error
-            }
-            throw new Error(`DeepSeek API Error: ${response.status} - ${errorMsg}`);
-        }
-
-        const data = await response.json();
-        const text = data.text;
-
-        if (!text) throw new Error("No text returned from DeepSeek");
-
-        const parsed = JSON.parse(text);
-        return parsed.results || [];
+        const parsed = await runAiTool('csv.generate', { type, topic, count, command, extraContext });
+        if (!parsed.results.length) throw new Error("The AI returned no text");
+        return parsed.results;
 
     } catch (error) {
-        console.error("DeepSeek Generation Failed:", error);
-        // Return fallback data so the app doesn't crash
-        return Array.from({ length: count }, (_, i) => `[Fallback] ${type} for ${topic} #${i + 1}`);
+        console.error("AI generation failed:", error);
+        // No placeholder text: the caller shows the failure and leaves these cells empty.
+        throw error;
     }
 };
 
@@ -244,11 +219,14 @@ export default function CsvGenerator() {
                 tasks.push(generateWithDeepSeek("domain-refine", "", countToGenerate, customPrompt, domainList).then(res => refinedNames = res));
             }
 
-            await Promise.all(tasks);
+            // allSettled so every task finishes before rows are built; any failure is reported below.
+            const settled = await Promise.allSettled(tasks);
+            const failed = settled.find((item) => item.status === "rejected");
+            if (failed) throw failed.reason;
 
         } catch (e) {
             console.error("AI Generation failed", e);
-            showNotification("AI Generation failed. Using fallbacks.");
+            showNotification("AI generation failed. The AI-written columns are left empty (no placeholder text is added).");
         }
 
         // 2. Build Rows
@@ -263,10 +241,10 @@ export default function CsvGenerator() {
 
                 // --- CONTENT FIELDS ---
                 if (header === "Comment") {
-                    const rawComment = comments[i] || (aiTopic ? `[Pending AI] ${aiTopic}` : "Great post!");
+                    const rawComment = comments[i] || (aiTopic ? "" : "Great post!");
                     row[header] = sanitize(rawComment);
                 } else if (header === "Bio") {
-                    const rawBio = bios[i] || (aiTopic ? `[Pending AI] ${aiTopic} enthusiast.` : "Content Creator.");
+                    const rawBio = bios[i] || (aiTopic ? "" : "Content Creator.");
                     row[header] = sanitize(rawBio);
 
                     // --- IDENTITY FIELDS ---

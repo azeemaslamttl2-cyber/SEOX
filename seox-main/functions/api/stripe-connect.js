@@ -1,9 +1,9 @@
 import {
-  sqlTimestamp,
-  getStoredDocument,
-  upsertStoredDocument,
-  verifyAccessToken,
-} from "../_lib/mysql-storage.js";
+  firestoreTimestamp,
+  getFirestoreDocument,
+  patchFirestoreDocument,
+  verifyFirebaseIdToken,
+} from "../_lib/firebase-rest.js";
 import {
   corsHeaders,
   emptyResponse,
@@ -66,7 +66,7 @@ async function getStripeAccount(stripe, accountId) {
 }
 
 async function getConnection(env, uid) {
-  return getStoredDocument(env, CONNECTIONS_COLLECTION, uid);
+  return getFirestoreDocument(env, CONNECTIONS_COLLECTION, uid);
 }
 
 async function handleStatus(env, stripe, decoded) {
@@ -87,13 +87,13 @@ async function handleConnect(request, env, stripe, decoded) {
       type: "express",
       email: decoded.email,
       metadata: {
-        userId: decoded.uid,
-        email: decoded.email || "",
+        firebaseUid: decoded.uid,
+        firebaseEmail: decoded.email || "",
       },
     });
 
-    const now = sqlTimestamp();
-    await upsertStoredDocument(env, CONNECTIONS_COLLECTION, decoded.uid, {
+    const now = firestoreTimestamp();
+    await patchFirestoreDocument(env, CONNECTIONS_COLLECTION, decoded.uid, {
       stripeAccountId: account.id,
       email: decoded.email || "",
       createdAt: now,
@@ -108,10 +108,10 @@ async function handleConnect(request, env, stripe, decoded) {
     type: "account_onboarding",
   });
 
-  await upsertStoredDocument(env, CONNECTIONS_COLLECTION, decoded.uid, {
+  await patchFirestoreDocument(env, CONNECTIONS_COLLECTION, decoded.uid, {
     email: decoded.email || "",
-    lastOnboardingLinkAt: sqlTimestamp(),
-    updatedAt: sqlTimestamp(),
+    lastOnboardingLinkAt: firestoreTimestamp(),
+    updatedAt: firestoreTimestamp(),
   });
 
   return { url: accountLink.url };
@@ -143,7 +143,7 @@ export async function onRequest({ request, env }) {
   }
 
   try {
-    const decoded = await verifyAccessToken(request, env);
+    const decoded = await verifyFirebaseIdToken(request, env);
     const stripe = getStripe(env);
 
     if (request.method === "GET") {

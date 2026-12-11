@@ -4,6 +4,8 @@ import { fetchPublicHttpUrl, parsePublicHttpUrl } from '../../_lib/url-security.
 import { requireUser } from '../../_lib/auth-token.js';
 import { AiProviderError, callAi } from '../../_lib/ai-client.js';
 import { aiNotConfiguredMessage, resolveAiCredentials } from '../../_lib/ai-provider.js';
+import { parseRobots, isAllowedByRobots } from '../../_lib/sync-crawl-fetch.js';
+import { runDeterministicChecks } from '../../_lib/ai-page-checks.js';
 
 const MAX_TOKEN_LENGTH = 512;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -162,44 +164,35 @@ async function scrapePage(targetUrl) {
         accept: 'text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5',
       },
     });
-    if (!response.ok) return { pageContent: '', statusCode: response.status };
+    if (!response.ok) return { pageContent: '', html: '', statusCode: response.status };
     const html = (await response.text()).slice(0, 2000000);
-    return { pageContent: extractTextContent(html), statusCode: response.status };
+    return { pageContent: extractTextContent(html), html, statusCode: response.status };
   } catch (err) {
     if (err?.status === 400 && /private|local|metadata/i.test(err?.message)) {
       throw err;
     }
-    return { pageContent: '', statusCode: 500 };
+    return { pageContent: '', html: '', statusCode: 500 };
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
-export function generateFallbackResults(seedText = '') {
-  const models = {};
-  const hash = Array.from(seedText).reduce((acc, char) => (acc * 31 + char.charCodeAt(0)) % 10000, 7);
-
-  AI_MODELS.forEach((model, mIdx) => {
-    const checks = {};
-    const categories = CHECK_CATEGORIES[model.id] || [];
-    let passed = 0;
-
-    categories.forEach((cat, cIdx) => {
-      const isPassed = ((hash + mIdx * 7 + cIdx * 13) % 10) >= 3;
-      if (isPassed) passed++;
-      checks[cat.id] = {
-        passed: isPassed,
-        reason: isPassed
-          ? `The content meets ${cat.name.toLowerCase()} requirements.`
-          : `The content lacks sufficient ${cat.name.toLowerCase()} optimization.`,
-      };
+/** Small text fetch of an origin-level file (llms.txt, robots.txt) through the SSRF-safe fetcher. Returns null on failure. */
+export async function fetchSiteFile(targetUrl, path, fetchImpl = fetchPublicHttpUrl) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetchImpl(new URL(path, targetUrl.origin).toString(), {
+      signal: controller.signal,
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; SEOX/1.0)', accept: 'text/plain,*/*;q=0.5' },
     });
-
-    const score = Math.round((passed / categories.length) * 100);
-    models[model.id] = { score, checks };
-  });
-
-  return models;
+    const text = (await response.text()).slice(0, 500000);
+    return { status: response.status, contentType: response.headers?.get?.('content-type') || '', text };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 function buildPrompt(targetUrl, pageContent) {
@@ -265,13 +258,14 @@ Return JSON format:
 }`;
 }
 
-async function analyzeWithAi(targetUrl, pageContent, creds) {
+/** LLM judgement only. Never invents values: returns { models: null, reason } when the provider call is not usable. */
+export async function analyzeWithAi(targetUrl, pageContent, creds, call = callAi) {
   if (!creds?.apiKey) {
-    return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
+    return { models: null, reason: aiNotConfiguredMessage(creds?.provider) };
   }
 
   try {
-    const { text } = await callAi({
+    const { text } = await call({
       module: 'geo-ai-compatibility',
       provider: creds.provider,
       apiKey: creds.apiKey,
@@ -282,17 +276,18 @@ async function analyzeWithAi(targetUrl, pageContent, creds) {
       json: true,
       timeoutMs: 60000,
     });
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    const jsonMatch = String(text || '').match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
       if (parsed?.models && typeof parsed.models === 'object') {
-        return { models: parsed.models, fallback: false };
+        return { models: parsed.models, reason: '' };
       }
     }
-    return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
+    return { models: null, reason: 'the AI provider returned a response that could not be read as results' };
   } catch (err) {
     console.warn('AI analysis failed or timed out:', err?.message);
-    return { models: generateFallbackResults(targetUrl.toString()), fallback: true };
+    const reason = err instanceof AiProviderError ? (err.code === 'timeout' ? 'the AI provider timed out' : `the AI provider call failed (${err.kind || err.code})`) : 'the AI response could not be processed';
+    return { models: null, reason };
   }
 }
 
@@ -418,18 +413,31 @@ export async function onRequest({ request, env }) {
     const user = await authenticate(request, body, env);
     const target = normalizeUrl(body?.url || body?.project_url || body?.domain || body?.website);
 
-    const { pageContent } = await scrapePage(target);
-    const creds = await loadApiKey(user?.id, env);
-    const { models, fallback } = await analyzeWithAi(target, pageContent, creds);
-    const summary = summarizeModels(models);
+    const { pageContent, html, statusCode } = await scrapePage(target);
+    const [llms, robots] = await Promise.all([fetchSiteFile(target, '/llms.txt'), fetchSiteFile(target, '/robots.txt')]);
+    const deterministic = runDeterministicChecks(
+      { url: target.toString(), html, llms, robots },
+      { parseRobots, isAllowedByRobots }
+    );
+    const pageFetched = statusCode >= 200 && statusCode < 300 && !!html;
+
+    let creds = null;
+    let credsReason = '';
+    try { creds = await loadApiKey(user?.id, env); } catch (error) { credsReason = error?.message || 'AI provider credentials could not be loaded'; }
+    const ai = credsReason ? { models: null, reason: credsReason } : await analyzeWithAi(target, pageContent, creds);
+    const summary = ai.models ? summarizeModels(ai.models) : null;
 
     const result = {
+      schema_version: 2,
+      method: 'Deterministic page checks (MEASURED/CALCULATED) plus an optional LLM judgement (AI_GENERATED) when the active AI provider call succeeds. No fallback or random values.',
       url: target.toString(),
-      overallScore: summary.overallScore,
-      overallBadge: summary.overallBadge,
-      models: summary.models,
-      fallback,
-      analyzedAt: new Date().toISOString(),
+      pageFetched,
+      pageStatus: statusCode,
+      deterministic: { ...deterministic, provenance: 'CALCULATED' },
+      ai: summary
+        ? { status: 'AI_GENERATED', overallScore: summary.overallScore, overallBadge: summary.overallBadge, models: summary.models }
+        : { status: 'UNAVAILABLE', reason: `AI analysis unavailable: ${ai.reason}`, models: null },
+      checkedAt: new Date().toISOString(),
     };
 
     const persisted = await persist(user?.id, body?.project_id, target.toString(), result);

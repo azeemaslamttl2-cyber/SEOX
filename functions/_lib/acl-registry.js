@@ -27,15 +27,16 @@ export const MODULES = [
   { key: 'projects', name: 'Project Management', group: 'General', routes: ['/projects', '/sync'], api: ['/api/projects', '/api/project-info', '/api/project-details', '/api/add-project-detail', '/api/sync'], actions: ALL, write: 'crud', legacy: true },
   { key: 'settings', name: 'Personal Settings & Integrations', group: 'General', routes: ['/settings'], api: ['/api/settings', '/api/deepseek-settings', '/api/stripe-connect'], actions: ['view', 'edit', 'manage'], write: 'crud', legacy: true },
 
-  { key: 'seo.auditor', name: 'Site Auditor / Website Crawler', group: 'SEO Tools', routes: ['/auditor'], api: ['/api/auditor', '/api/crawler', '/api/check-redirects', '/api/fetch-url-meta'], actions: ['view', 'execute', 'export', 'manage'], write: 'execute', legacy: true },
+  { key: 'seo.auditor', name: 'Site Auditor / Website Crawler', group: 'SEO Tools', routes: ['/auditor'], api: ['/api/auditor', '/api/render', '/api/crawler', '/api/check-redirects', '/api/fetch-url-meta'], actions: ['view', 'execute', 'export', 'manage'], write: 'execute', legacy: true },
   { key: 'seo.on_page', name: 'On-Page Analyzer', group: 'SEO Tools', routes: ['/on-page'], api: ['/api/page-urls', '/api/ai-suggestions'], actions: ['view', 'execute', 'export', 'edit'], write: 'execute', legacy: true },
   { key: 'seo.tech.speed', name: 'Technical SEO: Speed / PageSpeed', group: 'SEO Tools', routes: ['/tech-seo/speed'], api: ['/api/pagespeed', '/api/tech-seo/speed'], actions: TOOL, write: 'execute', legacy: true },
+  { key: 'seo.moz', name: 'Moz Authority, Links & Keywords', group: 'SEO Tools', routes: [], api: ['/api/moz', '/api/integrations/moz'], actions: [...TOOL, 'manage'], write: 'execute', legacy: true },
   { key: 'seo.tech.gtmetrix', name: 'Technical SEO: GTmetrix', group: 'SEO Tools', routes: ['/tech-seo/gtmetrix'], api: ['/api/gtmetrix'], actions: [...TOOL, 'manage'], write: 'execute', legacy: true },
   { key: 'seo.tech.w3c', name: 'Technical SEO: W3C Validator', group: 'SEO Tools', routes: ['/tech-seo/w3c'], api: ['/api/tech-seo/w3c'], actions: TOOL, write: 'execute', legacy: true },
   { key: 'seo.tech.security', name: 'Technical SEO: WordPress Security', group: 'SEO Tools', routes: ['/tech-seo/wordpress-security'], api: ['/api/tech-seo/wordpress-security'], actions: TOOL, write: 'execute', legacy: true },
   { key: 'seo.tech.screaming_frog', name: 'Technical SEO: Screaming Frog Reports', group: 'SEO Tools', routes: ['/tech-seo/screaming-frog'], api: ['/api/tech-seo/screaming-frog'], actions: [...TOOL, 'import'], write: 'execute', legacy: true },
   { key: 'seo.tech.backlinks', name: 'Technical SEO: Backlink Analysis', group: 'SEO Tools', routes: ['/tech-seo/backlinks'], api: ['/api/tech-seo/backlinks'], actions: TOOL, write: 'execute', legacy: true },
-  { key: 'seo.tech', name: 'Technical SEO (other tools)', group: 'SEO Tools', routes: ['/tech-seo'], api: ['/api/tech-seo'], actions: TOOL, write: 'execute', legacy: true },
+  { key: 'seo.tech', name: 'Technical SEO (other tools)', group: 'SEO Tools', routes: ['/tech-seo'], api: ['/api/tech-seo', '/api/seo/minhash'], actions: TOOL, write: 'execute', legacy: true },
   { key: 'seo.keywords', name: 'Keyword Research & Optimization', group: 'SEO Tools', routes: ['/keywords'], api: ['/api/keywords', '/api/autocomplete'], actions: ALL, write: 'execute', legacy: true },
   { key: 'seo.gsc', name: 'Google Search Console / Webmaster Tools', group: 'SEO Tools', routes: ['/gsc'], api: ['/api/gsc-token', '/api/webmaster-api'], actions: ['view', 'execute', 'export', 'manage'], write: 'execute', legacy: true },
   { key: 'seo.off_page', name: 'Off-Page SEO', group: 'SEO Tools', routes: ['/off-page'], api: ['/api/off-page'], actions: [...TOOL, 'import'], write: 'execute', legacy: true },
@@ -59,6 +60,7 @@ export const MODULES = [
   { key: 'admin.roles', name: 'Role & Permission Management', group: 'Administration', routes: [], api: [], actions: ['view', 'create', 'edit', 'delete', 'manage'], write: 'crud', legacy: false, superOnly: true },
   { key: 'admin.audit', name: 'ACL Audit Log', group: 'Administration', routes: [], api: [], actions: ['view', 'export'], write: 'crud', legacy: false, superOnly: true },
   { key: 'admin.alerts', name: 'Alert Management', group: 'Administration', routes: ['/admin/alerts'], api: ['/api/alerts'], actions: ['view', 'edit', 'manage'], write: 'crud', legacy: false },
+  { key: 'admin.schedule', name: 'Service Schedule', group: 'Administration', routes: ['/admin/schedule'], api: ['/api/schedule'], actions: ['view', 'manage'], write: 'crud', legacy: false, superOnly: true },
 ];
 
 const BY_KEY = new Map(MODULES.map((m) => [m.key, m]));

@@ -1,4 +1,4 @@
-import { CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
+import { CalendarClock, Link2, BrainCircuit, CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, Sparkles } from "lucide-react";
 
 /**
  * Catalog for the central Settings page (`/settings/general`).
@@ -7,8 +7,7 @@ import { CreditCard, Gauge, Globe, KeyRound, Search, ShieldCheck, SquareKanban, 
  * only place that describes how they are presented:
  *
  *   admin_settings        -> /api/settings/general  (application-wide credentials)
- *   deepseek_api_settings -> /api/deepseek-settings (per-user DeepSeek key)
- *   admin_settings        -> ai_provider / claude_api_key / claude_model (which AI provider is active, and Claude's key)
+ *   deepseek_api_settings -> /api/deepseek-settings (per-user AI provider key)
  *   stripe_connections    -> /api/stripe-connect    (per-user payouts account)
  *   jira_connections      -> /api/jira/*            (per-user, per-project)
  *
@@ -27,7 +26,7 @@ export const CREDENTIAL_SECTIONS = [
     title: "PageSpeed",
     description: "Google PageSpeed Insights key used by the speed and project audits.",
     icon: Gauge,
-    tone: "warning",
+    accent: "bg-amber-500/15 text-amber-300",
     keys: ["pagespeed_api_key"],
   },
   {
@@ -35,7 +34,7 @@ export const CREDENTIAL_SECTIONS = [
     title: "Bing Webmaster",
     description: "Key used by the Bing Webmaster Tools integration.",
     icon: Search,
-    tone: "info",
+    accent: "bg-sky-500/15 text-sky-300",
     keys: ["bing_webmaster_api_key"],
   },
   {
@@ -44,7 +43,7 @@ export const CREDENTIAL_SECTIONS = [
     description:
       "Credentials for keyword research, Brand Radar, plagiarism and the other DataForSEO-backed tools.",
     icon: KeyRound,
-    tone: "navy",
+    accent: "bg-violet-500/15 text-violet-300",
     keys: ["dataforseo_login", "dataforseo_password"],
   },
   {
@@ -53,7 +52,7 @@ export const CREDENTIAL_SECTIONS = [
     description:
       "Free key for domain strength in Content Writer keyword difficulty, used when DataForSEO is unavailable.",
     icon: KeyRound,
-    tone: "navy",
+    accent: "bg-violet-500/15 text-violet-300",
     keys: ["openpagerank_api_key"],
   },
   {
@@ -62,7 +61,7 @@ export const CREDENTIAL_SECTIONS = [
     description:
       "One Google OAuth client serves Search Console, Google sign-in and Business Profile. Each flow uses its own redirect URI below.",
     icon: ShieldCheck,
-    tone: "success",
+    accent: "bg-emerald-500/15 text-emerald-300",
     keys: ["google_client_id", "google_client_secret", "google_gsc_redirect_uri"],
   },
   {
@@ -71,7 +70,7 @@ export const CREDENTIAL_SECTIONS = [
     description:
       "Redirect URIs for the remaining Google flows. Each must match a redirect registered on the OAuth client.",
     icon: Globe,
-    tone: "error",
+    accent: "bg-rose-500/15 text-rose-300",
     keys: ["google_auth_redirect_uri", "google_gbp_redirect_uri"],
   },
   {
@@ -89,7 +88,7 @@ export const CREDENTIAL_SECTIONS = [
     description:
       "Configure OpenAI, Gemini, Meta Llama, Grok, DeepSeek and Claude, test each one, and choose the single provider that powers every AI feature.",
     icon: Sparkles,
-    tone: "info",
+    accent: "bg-sky-500/15 text-sky-300",
     keys: ["ai_provider", "claude_api_key", "claude_model", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "grok_api_key", "grok_model", "llama_api_key", "llama_model", "llama_host", "ai_provider_state"],
   },
 ];
@@ -166,6 +165,22 @@ export const SETTINGS_TABS = [
     panel: "jira",
   },
   {
+    id: "ubersuggest",
+    label: "Ubersuggest",
+    icon: KeyRound,
+    description:
+      "Connect your Ubersuggest account (official MCP server, OAuth) so Keyword Difficulty Analysis can show a real External KD, search volume, CPC and paid difficulty.",
+    panel: "ubersuggest",
+  },
+  {
+    id: "moz",
+    label: "Moz API",
+    icon: Link2,
+    description:
+      "Connect the Moz API for Domain Authority, backlinks and keyword data. Tokens are stored encrypted on the server and never shown again.",
+    panel: "moz",
+  },
+  {
     id: "gtmetrix",
     label: "GTmetrix",
     icon: Gauge,
@@ -174,11 +189,11 @@ export const SETTINGS_TABS = [
     panel: "gtmetrix",
   },
   {
-    id: "security",
-    label: "Security",
-    icon: ShieldCheck,
-    description: "Add a passkey so you can sign in with your fingerprint, face or device PIN.",
-    panel: "security",
+    id: "schedule",
+    label: "Schedule",
+    icon: CalendarClock,
+    description: "When each recurring service runs next. Administrators can change the timing.",
+    panel: "schedule",
   },
 ];
 

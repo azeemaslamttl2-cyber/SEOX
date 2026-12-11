@@ -34,8 +34,7 @@ import {
     Maximize2,
     Star,
     Target
-,
-    Clock} from 'lucide-react';
+} from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line, ComposedChart, ReferenceLine } from 'recharts';
 import BulkAnalysisToggle from './BulkAnalysisToggle';
 import {
@@ -51,7 +50,7 @@ import { getGscAuthUrl } from '../../lib/googleOAuthConfig.js';
 const GOOGLE_CLIENT_ID = '678600675636-ep3h78scknmtu4d4fk1idjpsp54oncvh.apps.googleusercontent.com';
 const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 
-// Session storage keys for persisting user preferences
+// LocalStorage keys for persisting user preferences
 const LS_KEYS = {
     ACTIVE_METRICS: 'bulkAnalysis_activeMetrics',
     DATE_RANGE: 'bulkAnalysis_dateRange',
@@ -441,19 +440,19 @@ const GSCConnectScreen = ({ onConnect, isLoading }) => {
     }, []);
 
     return (
-        <div className="gsc-connect-wrap">
-            <div className="gsc-state">
-                <span className="gsc-state-tile">
-                    <BarChart3 className="h-5 w-5" />
-                </span>
-                <h1 className="gsc-state-title font-display">Connect Google Search Console</h1>
-                <p className="gsc-state-body">
+        <div className="min-h-screen bg-stone-950 flex items-center justify-center p-6">
+            <div className="bg-[#0d1117] rounded-2xl shadow-xl border border-white/[0.08] max-w-md w-full p-8 text-center">
+                <div className="w-20 h-20 mx-auto mb-6 bg-gradient-to-br from-brand-500 to-amber-600 rounded-2xl flex items-center justify-center">
+                    <BarChart3 className="w-10 h-10 text-white" />
+                </div>
+                <h1 className="text-2xl font-bold text-white mb-3">Connect Google Search Console</h1>
+                <p className="text-stone-400 mb-8">
                     Link your Google Search Console account to view analytics, impressions, clicks, and rankings for all your websites in one place.
                 </p>
                 <button
                     onClick={onConnect}
                     disabled={isLoading}
-                    className="ui-button ui-button-primary gsc-connect-button"
+                    className="w-full py-4 px-6 bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl font-semibold hover:from-brand-700 hover:to-brand-600 transition-all shadow-lg shadow-brand-500/20 flex items-center justify-center gap-3 disabled:opacity-50"
                 >
                     {isLoading ? (
                         <Loader2 className="w-5 h-5 animate-spin" />
@@ -470,10 +469,9 @@ const GSCConnectScreen = ({ onConnect, isLoading }) => {
                     )}
                 </button>
                 {showTip && (
-                    <div className="app-alert app-alert-warning gsc-state-alert">
-                        <Clock className="h-4 w-4 flex-shrink-0" />
-                        <span>Please wait up to 5 seconds before clicking Connect</span>
-                    </div>
+                    <p className="mt-4 text-sm text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-2 animate-pulse">
+                        ⏳ Please wait up to 5 seconds before clicking Connect
+                    </p>
                 )}
             </div>
         </div>
@@ -485,7 +483,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
     const [activeTab, setActiveTab] = useState('dashboard');
     const [dateRange, setDateRange] = useState(() => {
         try {
-            return sessionStorage.getItem(LS_KEYS.DETAIL_DATE_RANGE) || '90';
+            return localStorage.getItem(LS_KEYS.DETAIL_DATE_RANGE) || '90';
         } catch { return '90'; }
     });
     const [dateTab, setDateTab] = useState('day');
@@ -502,7 +500,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
     // Enhanced states for metrics and filters - now supports multi-metric selection
     const [activeDetailMetrics, setActiveDetailMetrics] = useState(() => {
         try {
-            const saved = sessionStorage.getItem(LS_KEYS.DETAIL_ACTIVE_METRICS);
+            const saved = localStorage.getItem(LS_KEYS.DETAIL_ACTIVE_METRICS);
             return saved ? JSON.parse(saved) : ['impressions']; // Default to impressions only
         } catch { return ['impressions']; }
     });
@@ -516,16 +514,16 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
     const [expandedSection, setExpandedSection] = useState(null);
     const datePickerRef = useRef(null);
 
-    // Persist detail view state to sessionStorage
+    // Persist detail view state to localStorage
     useEffect(() => {
         try {
-            sessionStorage.setItem(LS_KEYS.DETAIL_DATE_RANGE, dateRange);
+            localStorage.setItem(LS_KEYS.DETAIL_DATE_RANGE, dateRange);
         } catch { }
     }, [dateRange]);
 
     useEffect(() => {
         try {
-            sessionStorage.setItem(LS_KEYS.DETAIL_ACTIVE_METRICS, JSON.stringify(activeDetailMetrics));
+            localStorage.setItem(LS_KEYS.DETAIL_ACTIVE_METRICS, JSON.stringify(activeDetailMetrics));
         } catch { }
     }, [activeDetailMetrics]);
 
@@ -845,7 +843,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center gap-4">
-                <button onClick={onBack} className="ui-button ctool-tool-btn bulk-icon-btn">
+                <button onClick={onBack} className="p-2 hover:bg-white/[0.06] rounded-lg transition-colors">
                     <ArrowLeft className="w-5 h-5 text-stone-400" />
                 </button>
                 <div className="flex items-center gap-3">
@@ -1055,7 +1053,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
                     )}
                 </div>
 
-                <button onClick={fetchDetailData} className="ui-button ctool-tool-btn bulk-icon-btn">
+                <button onClick={fetchDetailData} className="p-2 hover:bg-white/[0.06] rounded-lg transition-colors">
                     <RefreshCw className={`w-5 h-5 text-stone-400 ${isLoading ? 'animate-spin' : ''}`} />
                 </button>
             </div>
@@ -1127,7 +1125,7 @@ const SiteDetailView = ({ site, getValidAccessToken, onBack }) => {
                                                         <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
                                                     </linearGradient>
                                                 </defs>
-                                                <CartesianGrid strokeDasharray="3 3" stroke="#eef0f5" />
+                                                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                                                 <XAxis
                                                     dataKey="date"
                                                     tick={{ fontSize: 12 }}
@@ -1558,45 +1556,45 @@ const BulkAnalysisPage = () => {
     const [isLoadingSites, setIsLoadingSites] = useState(false);
     const [sitesDataLoading, setSitesDataLoading] = useState({});
 
-    // UI State - Initialize from sessionStorage with fallback defaults
+    // UI State - Initialize from localStorage with fallback defaults
     const [searchQuery, setSearchQuery] = useState('');
     const [sortBy, setSortBy] = useState('impressions');
     const [sortDirection, setSortDirection] = useState('desc');
     const [viewMode, setViewMode] = useState(() => {
         try {
-            return sessionStorage.getItem(LS_KEYS.VIEW_MODE) || 'grid';
+            return localStorage.getItem(LS_KEYS.VIEW_MODE) || 'grid';
         } catch { return 'grid'; }
     });
     const [selectedSite, setSelectedSite] = useState(null);
     const [error, setError] = useState('');
     const [activeMetrics, setActiveMetrics] = useState(() => {
         try {
-            const saved = sessionStorage.getItem(LS_KEYS.ACTIVE_METRICS);
+            const saved = localStorage.getItem(LS_KEYS.ACTIVE_METRICS);
             return saved ? JSON.parse(saved) : ['impressions']; // Default to impressions only
         } catch { return ['impressions']; }
     });
     const [mainDateRange, setMainDateRange] = useState(() => {
         try {
-            return sessionStorage.getItem(LS_KEYS.DATE_RANGE) || '90';
+            return localStorage.getItem(LS_KEYS.DATE_RANGE) || '90';
         } catch { return '90'; }
     });
 
-    // Persist UI state to sessionStorage
+    // Persist UI state to localStorage
     useEffect(() => {
         try {
-            sessionStorage.setItem(LS_KEYS.ACTIVE_METRICS, JSON.stringify(activeMetrics));
+            localStorage.setItem(LS_KEYS.ACTIVE_METRICS, JSON.stringify(activeMetrics));
         } catch { }
     }, [activeMetrics]);
 
     useEffect(() => {
         try {
-            sessionStorage.setItem(LS_KEYS.DATE_RANGE, mainDateRange);
+            localStorage.setItem(LS_KEYS.DATE_RANGE, mainDateRange);
         } catch { }
     }, [mainDateRange]);
 
     useEffect(() => {
         try {
-            sessionStorage.setItem(LS_KEYS.VIEW_MODE, viewMode);
+            localStorage.setItem(LS_KEYS.VIEW_MODE, viewMode);
         } catch { }
     }, [viewMode]);
 
@@ -2069,9 +2067,8 @@ const BulkAnalysisPage = () => {
     // Loading state
     if (isCheckingAuth) {
         return (
-            <div className="bulk-loading">
-                <Loader2 className="h-7 w-7 animate-spin" />
-                <span>Loading Search Console data…</span>
+            <div className="min-h-screen bg-stone-950 flex items-center justify-center">
+                <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
             </div>
         );
     }
@@ -2084,8 +2081,8 @@ const BulkAnalysisPage = () => {
     // Show detail view if a site is selected
     if (selectedSite) {
         return (
-            <div className="bulk-page">
-                <div className="">
+            <div className="min-h-screen bg-stone-950 p-6">
+                <div className="max-w-7xl mx-auto">
                     <SiteDetailView site={selectedSite} getValidAccessToken={getValidAccessToken} onBack={handleBack} />
                 </div>
             </div>
@@ -2093,10 +2090,10 @@ const BulkAnalysisPage = () => {
     }
 
     return (
-        <div className="bulk-page">
+        <div className="min-h-screen bg-stone-950">
             {/* Header */}
-            <div className="bulk-topbar sticky top-0 z-40">
-                <div className="py-4">
+            <div className="bg-[#0d1117] border-b border-white/[0.08] sticky top-0 z-40">
+                <div className="max-w-7xl mx-auto px-6 py-4">
                     <div className="flex items-center justify-between relative">
                         <div className="flex items-center gap-4 min-w-[140px]" />
 
@@ -2110,7 +2107,7 @@ const BulkAnalysisPage = () => {
                             <select
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
-                                className="schema-input bulk-sort"
+                                className="px-4 py-2 border border-white/[0.1] rounded-lg text-sm font-medium bg-white/[0.04] text-stone-300"
                             >
                                 <option value="impressions">Sort by Impressions</option>
                                 <option value="clicks">Sort by Clicks</option>
@@ -2118,16 +2115,16 @@ const BulkAnalysisPage = () => {
                             </select>
 
                             {/* View Toggle */}
-                            <div className="ctool-seg bulk-viewswitch">
+                            <div className="flex items-center bg-white/[0.06] rounded-lg p-1">
                                 <button
                                     onClick={() => setViewMode('grid')}
-                                    className={`ui-button ctool-seg-btn bulk-icon-btn ${viewMode === 'grid' ? 'active' : ''}`}
+                                    className={`p-2 rounded-md transition-colors ${viewMode === 'grid' ? 'bg-white/[0.1] shadow-sm text-white' : 'text-stone-500 hover:text-stone-300'}`}
                                 >
                                     <LayoutGrid className="w-4 h-4" />
                                 </button>
                                 <button
                                     onClick={() => setViewMode('list')}
-                                    className={`ui-button ctool-seg-btn bulk-icon-btn ${viewMode === 'list' ? 'active' : ''}`}
+                                    className={`p-2 rounded-md transition-colors ${viewMode === 'list' ? 'bg-white/[0.1] shadow-sm text-white' : 'text-stone-500 hover:text-stone-300'}`}
                                 >
                                     <List className="w-4 h-4" />
                                 </button>
@@ -2137,7 +2134,7 @@ const BulkAnalysisPage = () => {
                             <button
                                 onClick={fetchSites}
                                 disabled={isLoadingSites}
-                                className="ui-button ctool-tool-btn bulk-icon-btn"
+                                className="p-2 hover:bg-white/[0.06] rounded-lg transition-colors"
                             >
                                 <RefreshCw className={`w-5 h-5 text-stone-400 ${isLoadingSites ? 'animate-spin' : ''}`} />
                             </button>
@@ -2145,7 +2142,7 @@ const BulkAnalysisPage = () => {
                             {/* Sign Out */}
                             <button
                                 onClick={handleSignOut}
-                                className="ui-button schema-remove bulk-icon-btn"
+                                className="p-2 hover:bg-red-500/10 text-stone-400 hover:text-red-400 rounded-lg transition-colors"
                                 title="Disconnect GSC"
                             >
                                 <LogOut className="w-5 h-5" />
@@ -2157,19 +2154,19 @@ const BulkAnalysisPage = () => {
             </div>
 
             {/* Metric Toolbar */}
-            <div className="bulk-metricbar">
-                <div className="py-3">
+            <div className="bg-[#0d1117] border-b border-white/[0.06]">
+                <div className="max-w-7xl mx-auto px-6 py-3">
                     <div className="flex items-center gap-3">
                         {/* Search */}
                         <div className="relative flex-1 flex justify-center">
                             <div className="relative w-full max-w-md">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sres-search-icon" />
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
                                 <input
                                     type="text"
                                     placeholder="Search websites..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="schema-input pl-10"
+                                    className="w-full pl-10 pr-4 py-2 border border-white/[0.1] rounded-lg text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 bg-white/[0.04] text-stone-200 placeholder-stone-500"
                                 />
                             </div>
                         </div>
@@ -2191,11 +2188,14 @@ const BulkAnalysisPage = () => {
                                     <button
                                         key={metric.id}
                                         onClick={toggleMetric}
-                                        className={`ui-button bulk-metric-btn group relative ${isActive ? 'active' : ''}`}
+                                        className={`p-2 rounded-lg transition-all group relative ${isActive
+                                            ? 'bg-brand-500/15 text-brand-400'
+                                            : 'text-stone-500 hover:text-stone-300 hover:bg-white/[0.06]'
+                                            }`}
                                         title={metric.label}
                                     >
                                         <metric.icon className="w-4 h-4" />
-                                        <span className="app-tooltip bulk-tip">
+                                        <span className="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50">
                                             {metric.label}
                                         </span>
                                     </button>
@@ -2204,13 +2204,13 @@ const BulkAnalysisPage = () => {
                         </div>
 
                         {/* Divider */}
-                        <div className="scw-tool-sep" />
+                        <div className="w-px h-6 bg-white/[0.1]" />
 
                         {/* Advanced Date Range Picker */}
                         <div className="relative" ref={mainDatePickerRef}>
                             <button
                                 onClick={() => setShowMainDatePicker(!showMainDatePicker)}
-                                className="ui-button ctool-tool-btn bulk-date-btn"
+                                className="flex items-center gap-2 px-3 py-1.5 border border-white/[0.1] rounded-lg text-sm font-medium bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 transition-colors"
                             >
                                 <Calendar className="w-4 h-4 text-stone-500" />
                                 <span>{getMainDateRangeLabel}</span>
@@ -2219,7 +2219,7 @@ const BulkAnalysisPage = () => {
 
                             {/* Advanced Date Picker Dropdown */}
                             {showMainDatePicker && (
-                                <div className="scw-menu bulk-datemenu">
+                                <div className="absolute right-0 top-full mt-2 bg-stone-900 rounded-xl shadow-xl border border-white/[0.1] z-50 min-w-[320px]">
                                     {/* Tabs */}
                                     <div className="flex border-b border-white/[0.08]">
                                         {['day', 'week', 'month'].map((tab) => (
@@ -2358,7 +2358,7 @@ const BulkAnalysisPage = () => {
             </div>
 
             {/* Content */}
-            <div className="py-6">
+            <div className="max-w-7xl mx-auto px-6 py-8">
                 {error && (
                     <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400">
                         <AlertCircle className="w-5 h-5" />

@@ -2,7 +2,6 @@
  * Shared Unique N-Grams business logic
  * (/content/unique-ngrams and POST /api/content/unique-ngrams).
  */
-import { generateUniqueNgrams } from "./contentTools.js";
 import { generateUniqueNgramsDeepSeek } from "./deepseekContent.js";
 import { normalizeRequiredText, runWithAiFallback } from "./contentInput.js";
 
@@ -22,11 +21,10 @@ export async function generateUniqueNgramPhrases({ topic, apiKey } = {}) {
 
   const { result, ai } = await runWithAiFallback({
     run: () => generateUniqueNgramsDeepSeek(normalizedTopic, { apiKey }),
-    fallback: () => generateUniqueNgrams(normalizedTopic),
     isUsable: (value) => normalizeList(value).length > 0,
     emptyReason: "The AI returned no usable n-grams.",
   });
 
   const ngrams = normalizeList(result);
-  return { topic: normalizedTopic, ngrams, ngramCount: ngrams.length, ai };
+  return { topic: normalizedTopic, ngrams, ngramCount: ngrams.length, available: ai.applied, reason: ai.applied ? "" : ai.reason, engine: ai.applied ? "ai" : null, provenance: ai.applied ? "AI_GENERATED" : "UNAVAILABLE", ai };
 }

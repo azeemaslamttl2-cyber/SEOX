@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { ChevronDown, Tags } from "lucide-react";
-import BrandRadarDataForSeoStatus from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarDataForSeoStatus, { AiEmptyState } from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import { SearchPagesTable, SearchQueriesTable } from "../../components/brandradar/BrandRadarSearchTables.jsx";
+import BrandRadarWebSection from "../../components/brandradar/BrandRadarWebSection.jsx";
 import {
   formatCompactNumber,
   useBrandRadarConfig,
@@ -77,7 +79,7 @@ export default function BrandRadarTopics() {
 
   return (
     <section className="space-y-5 pb-16">
-      <BrandRadarDataForSeoStatus loading={mentionsState.loading} error={mentionsState.error} data={mentionsState.data} />
+      <BrandRadarDataForSeoStatus state={mentionsState} />
 
       <div className="radar-page-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -96,11 +98,7 @@ export default function BrandRadarTopics() {
       </div>
 
       {!topics.length && !mentionsState.loading ? (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
-          <Tags className="mx-auto h-8 w-8 text-white/25" />
-          <h3 className="mt-3 text-sm font-semibold text-white/70">No live topics returned</h3>
-          <p className="mt-1 text-xs text-white/35">Try another brand or broaden the DataForSEO query.</p>
-        </div>
+        <AiEmptyState state={mentionsState} title="No AI topics returned" hint="Try another brand or broaden the DataForSEO query." />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.04] to-white/[0.01]">
           <table className="w-full text-left text-xs">
@@ -136,6 +134,10 @@ export default function BrandRadarTopics() {
           </table>
         </div>
       )}
+
+      <BrandRadarWebSection show="topics" />
+
+      <SearchQueriesTable />
     </section>
   );
 }

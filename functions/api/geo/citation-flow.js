@@ -68,37 +68,49 @@ function domainOf(value) {
   try { return new URL(value).hostname.replace(/^www\./i, ''); } catch { return value; }
 }
 
-function citationResults(finalUrl, parsed) {
-  const title = String(parsed.audit?.titleText || parsed.headings?.[0]?.text || domainOf(finalUrl)).trim();
-  const description = String(parsed.audit?.metaDescriptionText || parsed.contentText || '').replace(/\s+/g, ' ').trim().slice(0, 150) || `Information from ${domainOf(finalUrl)}.`;
-  const domain = domainOf(finalUrl);
-  const links = (Array.isArray(parsed.links) ? parsed.links : []).filter((link) => typeof link === 'string').slice(0, 20);
-  const results = [{ title, desc: description, url: domain, rank: '#1' }];
-  links.slice(0, 2).forEach((link, index) => results.push({ title: `${title} ${index + 2}`, desc: description, url: domainOf(link), rank: `#${index + 2}` }));
-  return results;
-}
+export const CITATIONS_UNAVAILABLE = {
+  status: 'UNAVAILABLE',
+  provenance: 'UNAVAILABLE',
+  reason: 'Which pages ChatGPT, Gemini, Claude, Perplexity and Grok cite is not measured here. No AI platform is queried by this tool.',
+  link: '/brand-radar/cited-pages',
+};
 
-function buildCitationFlow(url, finalUrl, parsed) {
-  const results = citationResults(finalUrl, parsed);
-  const links = Array.isArray(parsed.links) ? parsed.links : [];
-  const domainCount = new Set([domainOf(finalUrl), ...links.map(domainOf)]).size;
-  const total = results.length;
-  const platforms = [
-    { name: 'OpenAI', color: 'bg-emerald-500', count: total, results },
-    { name: 'Gemini', color: 'bg-blue-500', count: Math.max(0, total - 1), results: results.slice(0, 2) },
-    { name: 'Claude', color: 'bg-amber-500', count: Math.min(3, total), results: results.slice(0, 1) },
-    { name: 'Perplexity', color: 'bg-violet-500', count: Math.min(10, total + 1), results },
-    { name: 'Grok', color: 'bg-rose-500', count: 0, results: [] },
-  ];
+/**
+ * Observed facts about the fetched page's own outbound links (MEASURED). Nothing here describes AI citations.
+ */
+export function buildCitationFlow(url, finalUrl, parsed, now = new Date()) {
+  const home = domainOf(finalUrl);
+  const raw = Array.isArray(parsed?.links) ? parsed.links : [];
+  const links = raw
+    .map((link) => (typeof link === 'string' ? { url: link, anchor: '', nofollow: false } : link))
+    .filter((link) => link && typeof link.url === 'string' && /^https?:/i.test(link.url));
+  const seen = new Set();
+  const unique = links.filter((link) => (seen.has(link.url) ? false : seen.add(link.url)));
+  const external = unique.filter((link) => domainOf(link.url) !== home);
+  const internal = unique.length - external.length;
+  const byDomain = new Map();
+  for (const link of external) {
+    const d = domainOf(link.url);
+    byDomain.set(d, (byDomain.get(d) || 0) + 1);
+  }
+  const domains = [...byDomain.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 50).map(([domain, count]) => ({ domain, count }));
+  const nofollow = external.filter((link) => link.nofollow).length;
   return {
-    keyword: url.toString(), url: url.toString(), finalUrl, analyzedAt: new Date().toISOString(), country: 'Global',
+    schema_version: 2,
+    method: 'Outbound links read from the fetched page HTML (MEASURED). No AI platform is queried.',
+    keyword: url.toString(), url: url.toString(), finalUrl, analyzedAt: now.toISOString(),
+    provenance: 'MEASURED',
     metrics: [
-      { label: 'Overall Citations', value: String(platforms.reduce((sum, platform) => sum + platform.count, 0)), sub: 'Total Results' },
-      { label: 'Domain Diversity', value: String(domainCount), sub: 'Unique Domains' },
-      { label: 'Cross-Platform', value: `${Math.round((platforms.filter((platform) => platform.count > 0).length / platforms.length) * 100)}%`, sub: 'Platform Overlap' },
-      { label: 'Citation Quality', value: `${Math.min(100, Math.round((domainCount / Math.max(1, total)) * 100))}%`, sub: 'Diversity Score' },
+      { label: 'Outbound Links', value: String(external.length), sub: 'External, unique URLs' },
+      { label: 'Linked Domains', value: String(byDomain.size), sub: 'Unique external domains' },
+      { label: 'Internal Links', value: String(internal), sub: 'Same-domain, unique URLs' },
+      { label: 'Nofollow Outbound', value: String(nofollow), sub: 'External links marked nofollow' },
     ],
-    platforms, searchHistory: [], source: { title: parsed.audit?.titleText || '', wordCount: parsed.audit?.wordCount || 0 },
+    linksByType: { internal, external: external.length, nofollow, followed: external.length - nofollow },
+    domains,
+    outboundLinks: external.slice(0, 100).map((link) => ({ url: link.url, domain: domainOf(link.url), anchor: String(link.anchor || '').slice(0, 120), nofollow: !!link.nofollow })),
+    aiCitations: CITATIONS_UNAVAILABLE,
+    source: { title: parsed?.audit?.titleText || '', wordCount: parsed?.audit?.wordCount || 0 },
   };
 }
 

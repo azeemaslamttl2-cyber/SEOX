@@ -13,6 +13,7 @@ import { sanitizeHtml, safeUrl } from "../../lib/studioSanitizeHtml.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
 import SemanticAnalysisPanel from "../../components/studio/SemanticAnalysisPanel.jsx";
 import ArticleActions, { ActionMessage, useArticleActions } from "../../components/studio/ArticleActions.jsx";
+import PagedItems from "../../components/PagedItems.jsx";
 
 const POLL_MS = 10000;
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
@@ -176,10 +177,10 @@ function ResearchTab({ detail }) {
       <div className={card}>
         <h3 className="mb-2 text-sm font-semibold text-white">Competitor references ({r.competitors.length})</h3>
         {r.competitors.length === 0 ? <p className="text-sm text-white/40">No competitor pages recorded.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-white/40"><tr>{["Rank", "Domain", "Title", "Words", "Status"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
-            <tbody>{r.competitors.map((c, i) => <tr key={i} className="border-t border-white/5"><td className="px-2 py-1.5 text-white/70">{c.rank ?? "—"}</td><td className="px-2 py-1.5 text-white/80">{c.domain || "—"}</td>
+          <PagedItems items={r.competitors}>{(compRows) => (<div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-white/40"><tr>{["Rank", "Domain", "Title", "Words", "Status"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
+            <tbody>{compRows.map((c, i) => <tr key={i} className="border-t border-white/5"><td className="px-2 py-1.5 text-white/70">{c.rank ?? "—"}</td><td className="px-2 py-1.5 text-white/80">{c.domain || "—"}</td>
               <td className="px-2 py-1.5 text-white/70">{href(c.url) && /^https?:/i.test(href(c.url)) ? <a href={href(c.url)} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline">{c.title || c.url}</a> : (c.title || "—")}</td>
-              <td className="px-2 py-1.5 text-white/70">{c.wordCount || "—"}</td><td className="px-2 py-1.5 text-white/60">{c.status || "—"}{c.error ? ` (${c.error})` : ""}</td></tr>)}</tbody></table></div>
+              <td className="px-2 py-1.5 text-white/70">{c.wordCount || "—"}</td><td className="px-2 py-1.5 text-white/60">{c.status || "—"}{c.error ? ` (${c.error})` : ""}</td></tr>)}</tbody></table></div>)}</PagedItems>
         )}
       </div>
       <div className={card}>
@@ -187,8 +188,8 @@ function ResearchTab({ detail }) {
         {!r.gsc.available ? <p className="text-sm text-white/50">{r.gsc.reason}</p> : (
           <>
             <p className="mb-2 text-[11px] text-white/40">Source: {r.gsc.source || "GSC"} · built {r.gsc.builtAt}</p>
-            <table className="w-full text-left text-xs"><thead className="text-white/40"><tr>{["Keyword", "Clicks", "Impressions", "Position", "CTR"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
-              <tbody>{r.gsc.rows.map((k, i) => <tr key={i} className="border-t border-white/5"><td className="px-2 py-1.5 text-white/80">{k.keyword}</td><td className="px-2 py-1.5">{k.clicks ?? "—"}</td><td className="px-2 py-1.5">{k.impressions ?? "—"}</td><td className="px-2 py-1.5">{k.position != null ? Number(k.position).toFixed(1) : "—"}</td><td className="px-2 py-1.5">{k.ctr != null ? `${(Number(k.ctr) * (k.ctr <= 1 ? 100 : 1)).toFixed(1)}%` : "—"}</td></tr>)}</tbody></table>
+            <PagedItems items={r.gsc.rows}>{(gscRows) => (<table className="w-full text-left text-xs"><thead className="text-white/40"><tr>{["Keyword", "Clicks", "Impressions", "Position", "CTR"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
+              <tbody>{gscRows.map((k, i) => <tr key={i} className="border-t border-white/5"><td className="px-2 py-1.5 text-white/80">{k.keyword}</td><td className="px-2 py-1.5">{k.clicks ?? "—"}</td><td className="px-2 py-1.5">{k.impressions ?? "—"}</td><td className="px-2 py-1.5">{k.position != null ? Number(k.position).toFixed(1) : "—"}</td><td className="px-2 py-1.5">{k.ctr != null ? `${(Number(k.ctr) * (k.ctr <= 1 ? 100 : 1)).toFixed(1)}%` : "—"}</td></tr>)}</tbody></table>)}</PagedItems>
           </>
         )}
       </div>

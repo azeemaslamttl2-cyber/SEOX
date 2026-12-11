@@ -52,25 +52,18 @@ test("the settings categories are not collapsed back into three tabs", () => {
   // that the General page's own categories are separated too.
   assert.ok(SETTINGS_TABS.length >= 4);
   const ids = SETTINGS_TABS.map((tab) => tab.id);
-  // The first four are the original split and their order is load-bearing:
-  // "seo-apis" is the default tab every unknown value falls back to. Jira was
-  // appended as an optional integration panel; further integrations belong on
-  // the end too, not interleaved.
-  // DeepSeek AI used to be its own tab; it now lives inside AI Integrations with the other providers.
-  assert.deepEqual(ids.slice(0, 4), ["seo-apis", "google", "stripe", "ai-provider"]);
-  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "ai-provider", "jira", "gtmetrix", "security"]);
-  assert.ok(!ids.includes("deepseek"), "DeepSeek has no tab of its own any more");
+  assert.deepEqual(ids, ["seo-apis", "google", "stripe", "deepseek"]);
 });
 
 test("the integration tabs render their existing panels rather than new storage", () => {
   const stripe = getTab("stripe");
-  const jira = getTab("jira");
+  const deepseek = getTab("deepseek");
   assert.equal(stripe.panel, "stripe");
-  assert.equal(jira.panel, "jira");
+  assert.equal(deepseek.panel, "deepseek");
   // An integration tab owns no admin_settings keys, so it cannot create a
   // second copy of a credential that already lives in its own table.
   assert.deepEqual(keysForTab(stripe), []);
-  assert.deepEqual(keysForTab(jira), []);
+  assert.deepEqual(keysForTab(deepseek), []);
 });
 
 test("unknown, legacy and empty tab values resolve to a real tab", () => {
@@ -84,11 +77,7 @@ test("unknown, legacy and empty tab values resolve to a real tab", () => {
   assert.equal(resolveTabId("oauth"), "google");
   assert.equal(resolveTabId("gsc"), "google");
   assert.equal(resolveTabId("payments"), "stripe");
-  assert.equal(resolveTabId("ai"), "ai-provider");
-  assert.equal(resolveTabId("claude"), "ai-provider");
-  // Old DeepSeek links land on the AI Integrations tab, where the DeepSeek key form now lives.
-  assert.equal(resolveTabId("deepseek"), "ai-provider");
-  assert.equal(resolveTabId("deepseek-ai"), "ai-provider");
+  assert.equal(resolveTabId("ai"), "deepseek");
   assert.equal(resolveTabId("STRIPE"), "stripe");
 });
 
@@ -102,20 +91,10 @@ test("the old settings URLs redirect to their tab instead of 404ing", () => {
   );
 });
 
-test("the sidebar links one settings page, never per-category routes", () => {
-  // The rule being pinned is that per-category settings ROUTES stay gone -
-  // /settings/stripe, /settings/deepseek and the rest were collapsed into
-  // tabs, and LegacySettingsRedirect exists to keep their bookmarks working.
-  // A `?tab=` deep link is not a reintroduction of that: it is the same
-  // route and the same component, with a tab preselected.
+test("the sidebar offers one settings entry point", () => {
   const section = sidebarSource.slice(sidebarSource.indexOf('section: "Settings"'));
   const links = [...section.matchAll(/to: "(\/settings[^"]*)"/g)].map((match) => match[1]);
-
-  for (const link of links) {
-    const [path] = link.split("?");
-    assert.equal(path, "/settings/general", `${link} must not be a separate settings route`);
-  }
-  assert.ok(links.includes("/settings/general"), "the settings page itself must stay linked");
+  assert.deepEqual(links, ["/settings/general"]);
 });
 
 test("the selected tab stays visually distinct from the unselected ones", () => {
@@ -157,8 +136,8 @@ test("the settings page marks the active tab for assistive tech and CSS", () => 
   const page = fs.readFileSync(new URL("../src/pages/settings/SettingsPage.jsx", import.meta.url), "utf8");
   // The selected style keys off aria-selected, so the two cannot drift apart.
   assert.match(page, /aria-selected=\{isActive\}/);
-  assert.match(page, /className="settings-tabs"/);
-  assert.match(page, /className="settings-tab"/);
+  assert.match(page, /className="settings-tabs/);
+  assert.match(page, /className="settings-tab /);
 });
 
 test("an updated_at timestamp renders as a date, never as raw machine output", () => {
@@ -180,66 +159,32 @@ test("an updated_at timestamp renders as a date, never as raw machine output", (
   assert.equal(formatSettingDate("not a date"), "");
 });
 
-test("settings inputs carry a surface of their own, not an inherited one", () => {
-  // This used to pin the opposite arrangement: the fields wore `bg-white/*`
-  // utilities purely so the "FORM CONTROL SURFACES" compatibility rules would
-  // recognise and repaint them, and a field that drifted off that recipe (an
-  // earlier `bg-black/20`) rendered as an unstyled grey slab.
-  //
-  // `.settings-input` now states its own background, border and focus ring, so
-  // the rule to protect is the reverse: the panels name the class, and the
-  // class is a real control surface rather than a hook for something else.
-  const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-  const block = css.slice(css.indexOf("input.settings-input,"));
-  assert.ok(block.length, "settings input styles are missing from index.css");
-  assert.match(block, /background: var\(--surface\)/);
-  assert.match(block, /border: 1px solid var\(--border\)/);
-  assert.match(block, /input\.settings-input:focus/);
-
+test("settings inputs use the recipe the form-control styles actually cover", () => {
+  // "FORM CONTROL SURFACES" in index.css keys off bg-white/* and bg-ink-*.
+  // bg-black/20 matches neither, so the fields rendered as grey slabs.
   for (const file of [
     "../src/pages/settings/panels/AppCredentialsPanel.jsx",
-    "../src/pages/settings/panels/AiProviderPanel.jsx",
+    "../src/pages/settings/panels/DeepSeekPanel.jsx",
   ]) {
     const source = fs.readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /bg-black\//, `${file} uses an unstyled input surface`);
-    assert.match(source, /className="settings-input"/, `${file} input is off-recipe`);
+    assert.match(source, /settings-input[^"]*bg-white\//, `${file} input is off-recipe`);
   }
 });
 
 test("the quiet actions are not painted as primary buttons", () => {
   // Bucket 1 of the button colour hierarchy paints any button with no bg-*
-  // utility solid brand red, which made Reset look as loud as Save. The quiet
-  // variant now says so by name, and `.settings-btn` restates its own colours
-  // with !important - the only thing that beats that bucket.
+  // utility solid brand red, which made Reset look as loud as Save.
   const source = fs.readFileSync(
     new URL("../src/pages/settings/panels/AppCredentialsPanel.jsx", import.meta.url),
     "utf8"
   );
   const reset = /onClick=\{reload\}[\s\S]{0,400}?className="([^"]+)"/.exec(source);
   assert.ok(reset, "no reset button found");
-  assert.match(reset[1], /(^|\s)settings-btn(\s|$)/);
-  assert.doesNotMatch(reset[1], /is-primary/, "Reset must not be the primary action");
-  // Save is, so the two stay distinguishable.
-  assert.match(source, /type="submit"[\s\S]{0,200}?className="settings-btn is-primary"/);
-
-  const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-  const block = css.slice(css.indexOf(".settings-btn {"));
-  assert.match(block, /\.settings-btn \{[^}]*background: var\(--surface\) !important;/);
-  assert.match(block, /\.settings-btn\.is-primary \{[^}]*background: var\(--brand-red\) !important;/);
+  assert.match(reset[1], /bg-white\//);
 });
 
 test("Stripe onboarding returns to the Stripe tab of the settings page", () => {
   assert.match(stripeApiSource, /\/settings\/general\?tab=stripe&stripe=return/);
   assert.match(stripeApiSource, /\/settings\/general\?tab=stripe&stripe=refresh/);
-});
-
-test("the AI Integrations tab owns exactly the provider settings", () => {
-  const tab = getTab("ai-provider");
-  assert.equal(tab.panel, "ai-provider");
-  assert.deepEqual(keysForTab(tab), [
-    "ai_provider", "claude_api_key", "claude_model",
-    "openai_api_key", "openai_model", "gemini_api_key", "gemini_model",
-    "grok_api_key", "grok_model", "llama_api_key", "llama_model", "llama_host",
-    "ai_provider_state",
-  ]);
 });

@@ -3,6 +3,8 @@ import {
     Globe, Loader2, CheckCircle, XCircle, AlertCircle,
     ChevronDown, ChevronUp, BarChart3, Settings, Sparkles
 } from 'lucide-react';
+import ProvenanceBadge from '../../components/ProvenanceBadge.jsx';
+import { getSessionToken } from '../../lib/authSession.js';
 
 // AI Models configuration
 const AI_MODELS = [
@@ -77,10 +79,16 @@ const AIModelCompatibility = () => {
         return { text: 'Needs Work', color: 'app-badge-danger' };
     };
 
-    // Analyze URL
+    // Analyze URL: the server runs deterministic page checks and, only when the active AI provider call
+    // succeeds, an LLM judgement. Nothing is simulated if either part is unavailable.
     const handleAnalyze = async () => {
         if (!url.trim()) {
             setError('Please enter a URL to analyze');
+            return;
+        }
+        const adminToken = getSessionToken();
+        if (!adminToken) {
+            setError('Your session has expired. Please sign in again.');
             return;
         }
 
@@ -90,180 +98,27 @@ const AIModelCompatibility = () => {
 
         try {
             const targetUrl = url.startsWith('http') ? url : `https://${url}`;
-
-            // Fetch page content via proxy
-            let pageContent = '';
-            let rawHtml = '';
-            try {
-                const fetchResponse = await fetch('/api/proxy', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: targetUrl })
-                });
-                if (fetchResponse.ok) {
-                    const data = await fetchResponse.json();
-                    rawHtml = data.content || '';
-
-                    // Extract content with priority: <article> > <main> > <body>
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(rawHtml, 'text/html');
-
-                    // Try to find article tag first (highest priority for content)
-                    let contentElement = doc.querySelector('article');
-                    if (!contentElement) {
-                        contentElement = doc.querySelector('main');
-                    }
-                    if (!contentElement) {
-                        contentElement = doc.querySelector('body');
-                    }
-
-                    if (contentElement) {
-                        // Remove script and style tags
-                        contentElement.querySelectorAll('script, style, noscript, iframe').forEach(el => el.remove());
-
-                        // Get clean text content
-                        pageContent = contentElement.textContent
-                            .replace(/\s+/g, ' ')  // Normalize whitespace
-                            .replace(/\n\s*\n/g, '\n')  // Remove multiple newlines
-                            .trim();
-                    } else {
-                        pageContent = rawHtml;
-                    }
-                }
-            } catch (e) {
-                console.log('Fetch failed, using fallback analysis');
-            }
-
-            // Create prompt for AI compatibility analysis
-            const prompt = `Analyze this webpage for AI model compatibility. URL: ${targetUrl}
-${pageContent ? `Page content preview: ${pageContent.substring(0, 3000)}` : 'Unable to fetch page content, analyze based on URL structure.'}
-
-Evaluate compatibility with these AI models based on research-backed criteria:
-
-**ChatGPT (OpenAI GPT-4):**
-1. E-E-A-T Signals: Author credentials, expertise markers, citations, trustworthy information
-2. Content Structure & Hierarchy: H1-H6 headings, bullet points, FAQ sections
-3. Semantic Richness: Comprehensive topic coverage, related terms, contextual depth
-4. Clarity & Readability: Short paragraphs, active voice, error-free text
-5. Structured Data: Schema.org markup present
-
-**Gemini (Google):**
-1. E-E-A-T Compliance: Author bios, qualifications, original research, citations
-2. Conversational Query Optimization: Natural language, question-based content
-3. Content Freshness: Recent updates, current information, timestamps
-4. Technical SEO: Page speed, mobile-friendly, HTTPS, crawlability
-5. Multimodal Content: Images with alt tags, videos, diverse media
-
-**Mistral:**
-1. Factual Accuracy: Verifiable claims, proper citations, credible sources
-2. Content Moderation: Free from harmful/illegal content, misinformation
-3. Multilingual Proficiency: Multi-language support or clear structure
-4. Logical Structure: Step-by-step reasoning, clear arguments
-5. SEO Keywords: Strategic keyword incorporation
-
-**Cohere:**
-1. Embedding-Friendly: Clear sentences, well-structured paragraphs
-2. Document Chunking: Semantically coherent sections
-3. Semantic Clarity: Unambiguous meaning, clear concept relationships
-4. Retrieval Optimization: Topic-relevant keywords, high findability
-5. Content Quality: Rich, informative content for reranking
-
-**Claude (Anthropic):**
-1. Ethical Content: No bias, deception, or questionable claims
-2. Safety & Harm Prevention: Free from violence, illegal content
-3. Factual Claims: Evidence-backed, proper citations
-4. Professional Standards: Clear writing, proper grammar
-5. Long-Context Optimization: Clear sections, comprehensive coverage
-
-**Llama (Meta):**
-1. Training Data Quality: Original, well-written, valuable content
-2. Safety Filtering: No PII, adult content, or NSFW material
-3. Content Diversity: Knowledge, reasoning, technical documentation
-4. Processing Efficiency: Clean HTML, minimal complex scripts
-5. Multilingual Support: Multi-language or clear monolingual content
-
-For each check, evaluate PASS or FAIL with specific reasoning based on actual page content.
-
-Return JSON format:
-{
-  "models": {
-    "chatgpt": { "score": 0-100, "checks": { "eeat": { "passed": true/false, "reason": "specific explanation" }, "structure": {...}, "semantic": {...}, "readability": {...}, "schema": {...} } },
-    "gemini": { "score": 0-100, "checks": { "eeat": {...}, "conversational": {...}, "freshness": {...}, "technical": {...}, "multimodal": {...} } },
-    "mistral": { "score": 0-100, "checks": { "factual": {...}, "moderation": {...}, "multilingual": {...}, "reasoning": {...}, "seo": {...} } },
-    "cohere": { "score": 0-100, "checks": { "embedding": {...}, "chunking": {...}, "semantic": {...}, "retrieval": {...}, "quality": {...} } },
-    "claude": { "score": 0-100, "checks": { "ethical": {...}, "safety": {...}, "factual": {...}, "professional": {...}, "context": {...} } },
-    "llama": { "score": 0-100, "checks": { "quality": {...}, "safety": {...}, "diversity": {...}, "structure": {...}, "multilingual": {...} } }
-  }
-}`;
-
-            const response = await fetch('/api/deepseek', {
+            const response = await fetch('/api/geo/ai-compatibility', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    prompt,
-                    systemInstruction: 'You are an AI compatibility analyzer. Return valid JSON only.',
-                    temperature: 0.3
-                })
+                body: JSON.stringify({ admin_token: adminToken, url: targetUrl })
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                try {
-                    // Extract JSON from response
-                    const jsonMatch = data.text.match(/\{[\s\S]*\}/);
-                    if (jsonMatch) {
-                        const parsed = JSON.parse(jsonMatch[0]);
-                        setResults({
-                            url: targetUrl,
-                            models: parsed.models || generateFallbackResults()
-                        });
-                    } else {
-                        setResults({ url: targetUrl, models: generateFallbackResults() });
-                    }
-                } catch (e) {
-                    setResults({ url: targetUrl, models: generateFallbackResults() });
-                }
-            } else {
-                setResults({ url: targetUrl, models: generateFallbackResults() });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok || !payload?.success) {
+                throw new Error(payload?.message || `Analysis failed (HTTP ${response.status}).`);
             }
+            setResults(payload.data);
         } catch (err) {
             console.error('Analysis error:', err);
-            setResults({ url: url, models: generateFallbackResults() });
+            setError(err.message || 'Analysis failed.');
         } finally {
             setIsAnalyzing(false);
         }
     };
 
-    // Generate fallback results for demo
-    const generateFallbackResults = () => {
-        const models = {};
-        AI_MODELS.forEach(model => {
-            const checks = {};
-            const categories = CHECK_CATEGORIES[model.id] || [];
-            let passed = 0;
-
-            categories.forEach((cat, idx) => {
-                const isPassed = Math.random() > 0.5;
-                if (isPassed) passed++;
-                checks[cat.id] = {
-                    passed: isPassed,
-                    reason: isPassed
-                        ? `The content meets ${cat.name.toLowerCase()} requirements.`
-                        : `The content lacks sufficient ${cat.name.toLowerCase()} optimization.`
-                };
-            });
-
-            const score = Math.round((passed / categories.length) * 100);
-            models[model.id] = { score, checks };
-        });
-        return models;
-    };
-
     // Calculate overall score
     const getOverallScore = () => {
-        if (!results?.models) return 0;
-        const scores = Object.values(results.models).map(m => m.score || 0);
-        return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+        return Number.isFinite(results?.ai?.overallScore) ? results.ai.overallScore : 0;
     };
 
     // Toggle model expansion
@@ -273,7 +128,7 @@ Return JSON format:
 
     // Get filtered checks for a model
     const getFilteredChecks = (modelId) => {
-        const modelResults = results?.models?.[modelId];
+        const modelResults = results?.ai?.models?.[modelId];
         if (!modelResults?.checks) return [];
 
         const categories = CHECK_CATEGORIES[modelId] || [];
@@ -287,7 +142,7 @@ Return JSON format:
 
     // Get passed/failed counts for a model
     const getCheckCounts = (modelId) => {
-        const modelResults = results?.models?.[modelId];
+        const modelResults = results?.ai?.models?.[modelId];
         if (!modelResults?.checks) return { passed: 0, failed: 0 };
 
         let passed = 0, failed = 0;
@@ -463,6 +318,45 @@ Return JSON format:
             {/* Results Section */}
             {results && (
                 <div>
+                    <div className="ctool-card mb-6">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                            <h3 className="schema-card-title">Page readiness checks</h3>
+                            <ProvenanceBadge status="CALCULATED" />
+                            {results.deterministic?.score != null && (
+                                <span className="ctool-help-text">{results.deterministic.passed} of {results.deterministic.evaluated} evaluated checks passed ({results.deterministic.score}%)</span>
+                            )}
+                        </div>
+                        <p className="ctool-help-text mb-3">
+                            {results.url} - checked {results.checkedAt ? new Date(results.checkedAt).toLocaleString() : ''}. These checks look only at this page and its llms.txt / robots.txt; they are the same for every AI model.
+                        </p>
+                        {!results.pageFetched && (
+                            <div className="app-alert app-alert-error mb-3"><AlertCircle className="w-4 h-4" />The page could not be fetched (HTTP {results.pageStatus}); HTML-based checks are not reliable.</div>
+                        )}
+                        <div className="space-y-2">
+                            {(results.deterministic?.checks || []).map(c => (
+                                <div key={c.id} className={`amc-check ${c.passed === true ? 'is-pass' : 'is-fail'}`}>
+                                    <div className="flex items-start gap-3">
+                                        {c.passed === true ? <CheckCircle className="w-5 h-5 amc-icon-pass mt-0.5 flex-shrink-0" /> : c.passed === false ? <XCircle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" /> : <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />}
+                                        <div className="min-w-0">
+                                            <h5 className="amc-bot-name flex flex-wrap items-center gap-2">{c.name} <ProvenanceBadge status={c.passed === null ? 'UNAVAILABLE' : c.provenance} /></h5>
+                                            <p className="text-sm text-gray-600 mt-1 break-words">{c.detail}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {results.ai?.status !== 'AI_GENERATED' ? (
+                        <div className="ctool-card">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <ProvenanceBadge status="UNAVAILABLE" />
+                                <span className="text-sm">{results.ai?.reason || 'AI analysis unavailable: no reason reported.'}</span>
+                            </div>
+                            <p className="ctool-help-text mt-2">Per-model scores are not shown because they come only from the AI judgement. No substitute values are generated.</p>
+                        </div>
+                    ) : (<div>
+                    <div className="flex items-center gap-2 mb-3"><ProvenanceBadge status="AI_GENERATED" /><span className="ctool-help-text">LLM judgement by the active AI provider. Review before relying on it.</span></div>
                     {/* Overall Score Card */}
                     <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
                         <div className="flex items-center gap-6">
@@ -507,7 +401,7 @@ Return JSON format:
                         </h3>
                         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {AI_MODELS.map(model => {
-                                const modelResults = results.models?.[model.id];
+                                const modelResults = results.ai?.models?.[model.id];
                                 const score = modelResults?.score || 0;
                                 const status = getStatusBadge(score);
 
@@ -606,7 +500,7 @@ Return JSON format:
                                                 {/* Check Items */}
                                                 <div className="space-y-3">
                                                     {filteredChecks.map(cat => {
-                                                        const check = results.models?.[model.id]?.checks?.[cat.id];
+                                                        const check = results.ai?.models?.[model.id]?.checks?.[cat.id];
                                                         const isPassed = check?.passed;
 
                                                         return (
@@ -636,6 +530,7 @@ Return JSON format:
                             })}
                         </div>
                     </div>
+                    </div>)}
                 </div>
             )}
         </div>

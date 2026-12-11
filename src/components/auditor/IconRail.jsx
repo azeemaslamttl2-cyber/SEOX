@@ -18,6 +18,7 @@ import {
   Settings,
   Shield,
   UserCog,
+  Share2,
   Sparkles,
 } from "lucide-react";
 import Logo from "../Logo.jsx";
@@ -42,6 +43,7 @@ const tools = [
   { Icon: MapPin, label: "Local SEO", to: "/local-seo" },
   { Icon: Boxes, label: "SEO Tools", to: "/seo-tools" },
   { Icon: Globe2, label: "GEO", to: "/geo" },
+  { Icon: Share2, label: "Social Media", to: "/social" },
 ];
 
 export default function IconRail() {

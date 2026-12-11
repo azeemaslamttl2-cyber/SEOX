@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import CruxRealUserVitals from "../components/techseo/CruxRealUserVitals.jsx";
 import { Link } from "react-router-dom";
 import {
   Zap,
@@ -27,6 +28,8 @@ import { formatNumber } from "../lib/techSeoTools.js";
 import SecurityCard from "../components/dashboard/SecurityCard.jsx";
 import GbpCard from "../components/dashboard/GbpCard.jsx";
 import KeywordBucket from "../components/dashboard/KeywordBucket.jsx";
+import MozDashboardCard from "../components/moz/MozDashboardCard.jsx";
+import MonitoringCard from "../components/monitoring/MonitoringCard.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  SVG circular progress ring                                        */
@@ -338,6 +341,9 @@ export default function Dashboard() {
         />
       </div>
 
+      {/* Real-user Core Web Vitals (Chrome UX Report): saved field data, separate from the Speed lab score below */}
+      {project?.id ? <CruxRealUserVitals projectId={project.id} compact title="Real-user Core Web Vitals (Chrome UX Report)" /> : null}
+
       {/* Score cards grid */}
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <ScoreCard
@@ -590,6 +596,10 @@ export default function Dashboard() {
 
       {/* Keyword Bucket */}
       <KeywordBucket project={project} />
+
+      <MozDashboardCard project={project} />
+
+      <MonitoringCard projectId={project?.id} />
     </section>
   );
 }

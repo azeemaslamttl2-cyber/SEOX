@@ -18,6 +18,8 @@ import { buildBacklinkCleanerSnapshot } from "../../lib/offPageSnapshots.js";
 import { saveProjectData } from "../../lib/projectsApi.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 function downloadRows(filename, rows) {
   const escape = (value) => {
@@ -63,6 +65,7 @@ export default function BacklinkCleaner() {
       `${row.domain} ${row.url} ${row.title}`.toLowerCase().includes(searchTerm.toLowerCase()) &&
       (category === "All Categories" || row.issues === category)
   );
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: `${searchTerm}|${category}|${viewMode}` });
 
   async function handleFileUpload(event) {
     const file = event.target.files?.[0];
@@ -228,13 +231,13 @@ export default function BacklinkCleaner() {
           <TH label="Exclude" />
         </div>
 
-        {filtered.length ? filtered.map((row, i) => {
+        {filtered.length ? pageRows.map((row, i) => {
           const isClean = row.issues === "Clean";
           return (
             <div
               key={i}
               className={`grid grid-cols-[0.4fr_2fr_0.6fr_0.8fr_0.8fr_0.8fr_0.8fr_0.5fr] gap-2 px-5 py-3 transition hover:bg-white/[0.02] ${
-                i < filtered.length - 1 ? "border-b border-white/[0.03]" : ""
+                i < pageRows.length - 1 ? "border-b border-white/[0.03]" : ""
               }`}
             >
               <div className="flex items-center">
@@ -281,6 +284,7 @@ export default function BacklinkCleaner() {
             </p>
           </div>
         )}
+        <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />
       </div>
     </div>
   );

@@ -231,13 +231,13 @@ export default function Login() {
 
       <p className="auth-legal">
         By signing in you agree to our{" "}
-        <a href="#" className="auth-legal-link">
+        <Link to="/terms" target="_blank" rel="noopener" className="auth-legal-link">
           Terms
-        </a>{" "}
+        </Link>{" "}
         &amp;{" "}
-        <a href="#" className="auth-legal-link">
+        <Link to="/privacy" target="_blank" rel="noopener" className="auth-legal-link">
           Privacy Policy
-        </a>
+        </Link>
         .
       </p>
     </div>

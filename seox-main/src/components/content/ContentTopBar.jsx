@@ -1,7 +1,7 @@
 import { useLocation } from "react-router-dom";
-import { Search, Bell, Moon } from "lucide-react";
+import { Search } from "lucide-react";
+import NotificationButton from "../NotificationButton.jsx";
 import ProjectSelector from "../ProjectSelector.jsx";
-import UserMenu from "../UserMenu.jsx";
 
 const titles = {
   "/content/semantic-writer": "Content Writer",
@@ -17,6 +17,8 @@ const titles = {
   "/content/skip-gram": "Skip Gram Words",
   "/content/optimization": "Content Optimization",
   "/content/watermark-remover": "ChatGPT Watermark Remover",
+  "/content/semantic-generator": "Semantic Generator",
+  "/content/content-analyzer": "Content Analyzer",
 };
 
 export default function ContentTopBar() {
@@ -43,14 +45,8 @@ export default function ContentTopBar() {
             placeholder="Search check points..."
           />
         </div>
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-white/40 hover:bg-white/[0.04]">
-          <Moon className="h-4 w-4" />
-        </button>
-        <button className="relative flex h-8 w-8 items-center justify-center rounded-lg text-white/40 hover:bg-white/[0.04]">
-          <Bell className="h-4 w-4" />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />
-        </button>
-        <UserMenu />
+        <NotificationButton />
+        <div className="h-8 w-8 rounded-full bg-gradient-to-br from-teal-400 to-emerald-400" />
       </div>
     </header>
   );

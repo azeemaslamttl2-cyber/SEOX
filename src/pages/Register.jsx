@@ -194,13 +194,13 @@ export default function Register() {
           />
           <span>
             I agree to the{" "}
-            <a href="#" className="auth-link">
+            <Link to="/terms" target="_blank" rel="noopener" className="auth-link">
               Terms of Service
-            </a>{" "}
+            </Link>{" "}
             and{" "}
-            <a href="#" className="auth-link">
+            <Link to="/privacy" target="_blank" rel="noopener" className="auth-link">
               Privacy Policy
-            </a>
+            </Link>
             .
           </span>
         </label>

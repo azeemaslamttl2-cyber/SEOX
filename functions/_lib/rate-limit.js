@@ -47,6 +47,28 @@ export const LIMITS = {
   // Inbound, per connection rather than per human: a webhook storm is dropped
   // rather than queued, because the reconcile sweep will catch up anyway.
   'jira:webhook': { limit: 600, windowSeconds: 3600 },
+  // DataForSEO is one shared pay-as-you-go account for every user, so each user is capped per hour.
+  // Brand Radar answers mostly come from saved snapshots, hence the higher cap; Maps (one call per grid point) and SERP cost real money.
+  'dataforseo:serp': { limit: 120, windowSeconds: 3600 },
+  'dataforseo:maps': { limit: 600, windowSeconds: 3600 },
+  'dataforseo:brand-radar': { limit: 400, windowSeconds: 3600 },
+  // CrUX is free but capped at 150 queries/minute for the whole Google project; a refresh is up to 8 calls (URL, origin, history x2 devices).
+  'crux:refresh': { limit: 40, windowSeconds: 3600 },
+  // Moz is paid per row; these cap how fast one person can ask, on top of the monthly row limits.
+  'moz:request': { limit: 120, windowSeconds: 3600 },
+  'moz:test': { limit: 20, windowSeconds: 3600 },
+  // One scan can read up to 2,000 pages of the user's website.
+  'minhash:scan': { limit: 12, windowSeconds: 3600 },
+  'grammar:scan': { limit: 12, windowSeconds: 3600 },
+  'grammar:check': { limit: 120, windowSeconds: 3600 },
+  // Adding or changing monitors, and pulling fresh results from Uptime Kuma on demand.
+  'monitoring:manage': { limit: 60, windowSeconds: 3600 },
+  'monitoring:refresh': { limit: 30, windowSeconds: 3600 },
+  // A scan downloads files from the customer's website, so manual starts are limited.
+  'malware:scan': { limit: 12, windowSeconds: 3600 },
+  'malware:manage': { limit: 60, windowSeconds: 3600 },
+  // Each press queues up to 50 pages for the one rendering browser.
+  'render:enqueue': { limit: 20, windowSeconds: 3600 },
 };
 
 function windowStart(windowSeconds, at = Date.now()) {
@@ -60,7 +82,7 @@ function limitError(bucket, config, resetsAt) {
       config.windowSeconds >= 86400
         ? 'day'
         : `${Math.round(config.windowSeconds / 60)} minutes`
-    }). This protects the shared Google API quota. Try again after ${resetsAt}.`
+    }). This protects shared third-party API quota and spend. Try again after ${resetsAt}.`
   );
   error.status = 429;
   error.code = 'RATE_LIMITED';

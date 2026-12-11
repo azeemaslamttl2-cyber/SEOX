@@ -12,6 +12,8 @@ import {
   ArrowUpDown,
 } from "lucide-react";
 import { formatCurrency, formatNumber, useAdminData } from "../../hooks/useAdminData.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const avatarColors = ["#df3c27", "#2d2b6f", "#4197cb", "#6abf4b", "#c76c61", "#df3c27", "#ffc600", "#c72f1d"];
 
@@ -44,6 +46,9 @@ export default function AdminAnalytics() {
       u.name.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase())
   );
+
+
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: search });
 
   return (
     <section>
@@ -140,7 +145,7 @@ export default function AdminAnalytics() {
                   <td colSpan={5} className="px-5 py-10 text-center text-sm text-white/40">No enterprise users found</td>
                 </tr>
               )}
-              {!loading && filtered.map((user, i) => (
+              {!loading && pageRows.map((user, i) => (
                 <tr key={user.id || user.email} className="border-b border-white/[0.03] transition hover:bg-white/[0.02]">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-3">
@@ -175,6 +180,7 @@ export default function AdminAnalytics() {
               ))}
             </tbody>
           </table>
+<Pager {...pagerProps} className="px-5 py-3 border-t border-white/[0.06]" />
         </div>
       </div>
     </section>

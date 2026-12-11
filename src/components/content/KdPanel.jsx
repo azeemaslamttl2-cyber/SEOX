@@ -1,5 +1,6 @@
 // Content Writer step 1: Keyword Difficulty Analysis. Calculated on the server (no AI); results are saved per article.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertCircle, BarChart3, History, Loader2, RefreshCw, Table2, Upload } from "lucide-react";
 import { KD_COUNTRIES, defaultCountry, fetchKd, fetchKdHistory, isHomeUrl, parseBacklinkCsv, rankingUrls, startKd, waitForKd } from "../../lib/writerKd.js";
 
@@ -33,6 +34,7 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
   const [viewed, setViewed] = useState(null);
   const [breakdown, setBreakdown] = useState(false);
   const [csvNote, setCsvNote] = useState("");
+  const [updateDifficulty, setUpdateDifficulty] = useState(false);
   const abortRef = useRef(null);
   // An article id created by Analyze itself: its arrival must not cancel the analysis just started.
   const ownIdRef = useRef(null);
@@ -89,7 +91,7 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
       await startKd({
         projectId, articleId: id, keyword, country,
         competitorUrls: rankingUrls(competitors, kd.ranking),
-        external: kd.external, backlinks: kd.backlinks,
+        external: kd.external, backlinks: kd.backlinks, updateDifficulty,
       });
       await follow({ projectId, articleId: id }, controller.signal);
     } catch (err) {
@@ -173,6 +175,11 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
             </label>
           </div>
 
+          <label className="mt-3 flex items-start gap-2 text-xs text-white/60">
+            <input type="checkbox" className="mt-0.5" checked={updateDifficulty} onChange={(e) => setUpdateDifficulty(e.target.checked)} />
+            <span>Ask Ubersuggest for an updated difficulty report on the next analysis. This uses your Ubersuggest monthly keyword-metrics quota and can take about 30 seconds.</span>
+          </label>
+
           <div className="mt-4">
             <div className="text-sm font-medium text-white mb-1">Pages that rank for this keyword</div>
             <p className="text-xs text-white/50 mb-2">
@@ -227,6 +234,15 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
                 <div className="app-alert app-alert-info"><span>The keyword has changed since this analysis. Refresh it.</span></div>
               )}
               {result.message && <div className="app-alert app-alert-error" role="alert"><span>{result.message}</span></div>}
+              {result.ubersuggest && result.ubersuggest.status !== "ok" && (
+                <div className={`app-alert ${result.ubersuggest.status === "not_connected" ? "app-alert-info" : "app-alert-error"}`} role="status">
+                  <span>
+                    {result.ubersuggest.message}
+                    {result.ubersuggest.retained ? " The last successful Ubersuggest values are shown." : ""}{" "}
+                    {["not_connected", "reauth_required"].includes(result.ubersuggest.status) && <Link to="/settings?tab=ubersuggest" className="font-semibold underline">Open Ubersuggest settings</Link>}
+                  </span>
+                </div>
+              )}
 
               <div className="text-sm text-white/70">
                 Keyword: <strong className="text-white">{result.keyword}</strong> · {result.country} · Last updated {when(shown.finishedAt)}
@@ -234,7 +250,7 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
 
               <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                 <Tile label="AI Smart SEO KD (overall)" value={scores.overall} note={scores.overall === null ? null : `${scores.band}${scores.provisional ? " · provisional" : ""}`} />
-                <Tile label="External KD" value={result.externalKd?.value ?? null} note={result.externalKd?.source} />
+                <Tile label="External KD" value={result.externalKd?.value ?? null} note={result.externalKd ? `${result.externalKd.source}${result.externalKd.retrievedAt ? ` · ${when(result.externalKd.retrievedAt)}` : ""}${result.externalKd.retained ? " · last successful result" : ""}` : null} />
                 <Tile label="Confidence" value={scores.overall === null ? null : scores.confidence} note={`${scores.coverage}% of the weighting measured`} />
                 <Tile label="Content difficulty" value={scores.contentDifficulty} />
                 <Tile label="Competitor difficulty" value={scores.competitorDifficulty} />
@@ -246,6 +262,8 @@ export default function KdPanel({ projectId, projectDomain, articleId, ensureArt
                 <Tile label="Competitor on-page SEO" value={factor("onPage")} />
                 <Tile label="Search volume" value={result.volume} />
                 <Tile label="CPC (USD)" value={result.cpc} />
+                <Tile label="Paid difficulty" value={result.ubersuggest?.data?.paidDifficulty ?? null} note={result.ubersuggest?.data?.paidDifficulty != null ? "Ubersuggest" : null} />
+                <Tile label="Data provider" value={result.ubersuggest?.data ? "Ubersuggest" : null} note={result.ubersuggest?.data ? `Updated ${when(result.ubersuggest.data.retrievedAt)}${result.ubersuggest.cached ? " · reused (under 6 hours old)" : ""}${result.ubersuggest.data.difficultyUpdated ? " · difficulty report updated" : ""}` : null} />
               </div>
 
               {result.gsc && (

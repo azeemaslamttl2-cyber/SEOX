@@ -10,7 +10,7 @@ const titles = {
   "/seo-tools/domain-separator": "Domain Separator",
   "/seo-tools/word-counter": "Word Counter",
   "/seo-tools/bot-viewer": "Bot Viewer",
-  "/seo-tools/da-pa-checker": "Bulk DA/PA Checker",
+  "/seo-tools/da-pa-checker": "Domain Authority Checker",
   "/seo-tools/sitemap-generator": "Sitemap Generator",
   "/seo-tools/robots-generator": "Robots.txt Generator",
   "/seo-tools/sitemap-extractor": "XML Sitemap Extractor",

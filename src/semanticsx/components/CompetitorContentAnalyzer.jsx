@@ -5,6 +5,8 @@ import {
     Lightbulb, ClipboardList, Zap, RefreshCw
 } from 'lucide-react';
 import { authenticatedFetch } from '../lib/authenticatedFetch.js';
+import { runAiTool } from '../../lib/aiToolsClient.js';
+import { fetchPageViaOwnProxy } from '../../utils/fetchAndParse.js';
 
 const CompetitorContentAnalyzer = () => {
     const [urls, setUrls] = useState(['']);
@@ -80,42 +82,12 @@ const CompetitorContentAnalyzer = () => {
     };
 
     // Fetch URL content via proxy
-    const fetchUrlContent = async (url) => {
-        const cacheBuster = `_cb=${Date.now()}`;
-        const urlWithCacheBust = url.includes('?') ? `${url}&${cacheBuster}` : `${url}?${cacheBuster}`;
-
-        const proxyUrls = [
-            `/api/proxy?url=${encodeURIComponent(urlWithCacheBust)}`,
-            `https://api.allorigins.win/raw?url=${encodeURIComponent(urlWithCacheBust)}`,
-            `https://corsproxy.io/?${encodeURIComponent(urlWithCacheBust)}`
-        ];
-
-        for (const proxyUrl of proxyUrls) {
-            try {
-                const request = proxyUrl.startsWith('/api/') ? authenticatedFetch : fetch;
-                const response = await request(
-                    proxyUrl,
-                    proxyUrl.startsWith('/api/proxy')
-                        ? {
-                            headers: {
-                                'Cache-Control': 'no-cache, no-store, must-revalidate',
-                                'Pragma': 'no-cache'
-                            }
-                        }
-                        : undefined
-                );
-                if (!response.ok) continue;
-                const html = await response.text();
-                if ((html.includes('<!DOCTYPE') || html.includes('<html')) &&
-                    !html.includes('SemanticsX</title>')) {
-                    return html;
-                }
-            } catch (e) {
-                continue;
-            }
-        }
-        throw new Error('Failed to fetch URL content');
-    };
+    const fetchUrlContent = (url) => fetchPageViaOwnProxy(url, {
+        cacheBust: true,
+        fetchImpl: authenticatedFetch,
+        isValid: (html) => (html.includes('<!DOCTYPE') || html.includes('<html')) &&
+            !html.includes('SemanticsX</title>')
+    });
 
     // Extract text content from HTML
     const extractTextFromHtml = (html) => {
@@ -181,20 +153,8 @@ const CompetitorContentAnalyzer = () => {
     };
 
     const callAI = async (operation, inputs) => {
-        const response = await authenticatedFetch('/api/ai-tools', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                operation,
-                inputs
-            })
-        });
-
-        if (!response.ok) throw new Error('AI API error');
-        const data = await response.json();
-        let text = data.text || '{}';
-        text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(text);
+        // Runs through the active AI provider (the old /api/ai-tools route never existed). Errors are thrown, not replaced by sample text.
+        return runAiTool(operation, inputs);
     };
 
     // Extract all data from competitor URLs

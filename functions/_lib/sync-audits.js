@@ -5,7 +5,7 @@ import { sanitizeMessage } from './sync-gsc.js';
 
 // source key (sync settings) -> tool key (saved result)
 const TOOL_KEYS = { eeat: 'eeat', semantic: 'semantic', crawlOptimization: 'crawlOptimization', w3c: 'w3c-validation' };
-export const AUDIT_SOURCE_KEYS = [...Object.keys(TOOL_KEYS), 'gtmetrix'];
+export const AUDIT_SOURCE_KEYS = [...Object.keys(TOOL_KEYS), 'gtmetrix', 'malware'];
 
 const DEFAULT_BUDGET_MS = 60000;
 
@@ -45,6 +45,18 @@ const defaultDeps = {
       return (await import('./gtmetrix-service.js')).getSettings(args);
     },
     startAnalysis: async (args) => (await import('./gtmetrix-service.js')).startAnalysis(args),
+  },
+  // Queues a scan; the malware worker (ClamAV) runs it and the page reads the stored result.
+  malware: {
+    queue: async (project) => {
+      const store = await import('./malware-store.js');
+      const db = await database();
+      const site = await store.projectSite(db, project.user_id, project.project_id);
+      if (!site) return { skipped: 'no_website' };
+      if (!(await store.getConfig(db, project.user_id, project.project_id)).enabled) return { skipped: 'disabled' };
+      const out = await store.enqueueScan(db, { userId: project.user_id, projectId: project.project_id, url: site.url, type: 'scheduled' });
+      return { alreadyRunning: !out.created };
+    },
   },
 };
 
@@ -90,7 +102,15 @@ export function createAuditSources(deps = {}) {
     }
   });
 
-  return [...audits, gtmetrix];
+  const malware = source('malware', async ({ project }) => {
+    try {
+      return done(await d.malware.queue(project));
+    } catch (error) {
+      return failed(sanitizeMessage(error?.message || 'The malware scan could not be queued.'));
+    }
+  });
+
+  return [...audits, gtmetrix, malware];
 }
 
 export const auditSources = createAuditSources();

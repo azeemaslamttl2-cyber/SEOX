@@ -8,6 +8,8 @@ import {
   Inbox,
 } from "lucide-react";
 import { useAdminData } from "../../hooks/useAdminData.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 /* ================================================================
    Main AdminPayments Page
@@ -31,6 +33,9 @@ export default function AdminPayments() {
     if (activeTab === "all") return true;
     return p.status === activeTab;
   });
+
+
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: activeTab });
 
   return (
     <section>
@@ -111,7 +116,7 @@ export default function AdminPayments() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((payment) => (
+              {pageRows.map((payment) => (
                 <tr key={payment.id || `${payment.email}-${payment.date}`} className="border-b border-white/[0.03] transition hover:bg-white/[0.02]">
                   <td className="px-5 py-3.5 text-[13px] text-white/80">{payment.user}</td>
                   <td className="px-4 py-3.5 text-[13px] text-white/60">{payment.plan}</td>
@@ -143,6 +148,7 @@ export default function AdminPayments() {
               ))}
             </tbody>
           </table>
+<Pager {...pagerProps} className="px-5 py-3 border-t border-white/[0.06]" />
         </div>
       )}
     </section>

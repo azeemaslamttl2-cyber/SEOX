@@ -12,6 +12,8 @@ import {
   defaultComparePair, canCompareSelection, promptsEmptyState, PREREQUISITES,
 } from "../../lib/studioPromptsModel.js";
 import StudioChip from "../../components/studio/StudioChip.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 const input = "rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white placeholder:text-white/30 focus:border-sky-400/50 focus:outline-none";
@@ -70,6 +72,7 @@ export default function ArticlePrompts() {
   };
 
   const visible = useMemo(() => sortPrompts(filterPrompts(prompts, filters), sort.key, sort.dir), [prompts, filters, sort]);
+  const { rows: pageRows, pagerProps } = usePagedList(visible, { resetKey: JSON.stringify([filters, sort, projectId]) });
   const mains = useMemo(() => mainTopicOptions(prompts), [prompts]);
   const state = promptsEmptyState({ projectId, loading, error, prompts, visibleCount: visible.length });
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === "desc" ? "asc" : "desc" } : { key, dir: key === "created" || key === "version" ? "desc" : "asc" }));
@@ -121,7 +124,7 @@ export default function ArticlePrompts() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {visible.map((p) => {
+                  {pageRows.map((p) => {
                     const art = articleCell(p);
                     return (
                       <tr key={p.id} className="align-top hover:bg-white/[0.03]">
@@ -138,6 +141,7 @@ export default function ArticlePrompts() {
                   })}
                 </tbody>
               </table>
+              <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
             </div>
           )}
         </>

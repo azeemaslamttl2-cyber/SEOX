@@ -13,6 +13,8 @@ import {
   siteUrlFromId,
   useGscInsights,
 } from "../../context/GscInsightsContext.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 function formatNum(n) {
   const value = Number(n) || 0;
@@ -71,6 +73,7 @@ export default function GscPages() {
       return sortDir === "desc" ? bv - av : av - bv;
     });
   }, [query, selectedData.pages, sortCol, sortDir]);
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: `${query}|${sortCol}|${sortDir}` });
 
   function handleSort(col) {
     if (sortCol === col) setSortDir((current) => (current === "desc" ? "asc" : "desc"));
@@ -197,7 +200,7 @@ export default function GscPages() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((row) => (
+            {pageRows.map((row) => (
               <tr key={row.url} className="border-b border-white/5 transition hover:bg-white/[0.03]">
                 <td className="max-w-[360px] px-3 py-2.5">
                   <a
@@ -232,6 +235,7 @@ export default function GscPages() {
             ))}
           </tbody>
         </table>
+<Pager {...pagerProps} className="px-4 py-3 border-t border-white/[0.06]" />
         {filtered.length === 0 && (
           <div className="px-6 py-14 text-center text-sm text-white/40">
             {isLoadingSelected ? "Loading page rows..." : "No page rows for this period."}

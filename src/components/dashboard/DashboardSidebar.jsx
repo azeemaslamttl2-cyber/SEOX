@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { filterNav, filterItems } from "../../lib/filterNav.js";
+import { filterNav } from "../../lib/filterNav.js";
 import {
   LayoutDashboard,
+  Share2,
   ShieldCheck,
   Brain,
   Bot,
@@ -37,6 +38,7 @@ import {
   Ticket,
   RefreshCcw,
   CalendarDays,
+  ShieldAlert,
 } from "lucide-react";
 
 const nav = [
@@ -55,6 +57,8 @@ const nav = [
       { label: "Semantic Audit", to: "/tech-seo/semantic", icon: Brain },
       { label: "Speed Optimization", to: "/tech-seo/speed", icon: Gauge },
       { label: "GTmetrix", to: "/tech-seo/gtmetrix", icon: Activity },
+      { label: "Website Monitoring", to: "/tech-seo/monitoring", icon: Activity },
+      { label: "Malware & Virus Scanner", to: "/tech-seo/malware-scan", icon: ShieldAlert },
       { label: "Robots.txt Analyzer", to: "/tech-seo/robots", icon: Bot },
       { label: "Crawl Optimization", to: "/tech-seo/crawl", icon: Zap },
       { label: "Backlinks Audit", to: "/tech-seo/backlinks", icon: Link2 },
@@ -104,6 +108,7 @@ const nav = [
     items: [
       { label: "Outline Creator", to: "/content/outline", icon: BookOpen },
       { label: "Content Optimization", to: "/content/optimization", icon: PenTool },
+      { label: "Writing Quality", to: "/content/writing-quality", icon: BookOpen },
       { label: "Entities Extractor", to: "/content/entities-extractor", icon: Hash },
       { label: "NLP Extractor", to: "/content/nlp", icon: Wand2 },
     ],
@@ -126,16 +131,26 @@ const nav = [
       { label: "Tools Hub", to: "/seo-tools", icon: Wrench },
       { label: "Sitemap Generator", to: "/seo-tools/sitemap-generator", icon: ListChecks },
       { label: "Robots Generator", to: "/seo-tools/robots-generator", icon: Bot },
-      { label: "DA/PA Checker", to: "/seo-tools/da-pa-checker", icon: BarChart3 },
+      { label: "Domain Authority Checker", to: "/seo-tools/da-pa-checker", icon: BarChart3 },
     ],
   },
   {
     section: "GEO",
     items: [
-      { label: "Prompt Tracking", to: "/geo/prompt-tracking", icon: Compass },
+      { label: "Prompt Generator", to: "/geo/prompt-tracking", icon: Compass },
       { label: "Brand Sentiment", to: "/geo/brand-sentiment", icon: Users },
       { label: "AI Citation Flow", to: "/geo/citation-flow", icon: Network },
       { label: "AI Chat Console", to: "/geo/ai-chat", icon: MessageSquare },
+    ],
+  },
+  {
+    section: "Social Media",
+    items: [
+      { label: "Social Hub", to: "/social", icon: Share2 },
+      { label: "Connect Accounts", to: "/social/connect", icon: Link2 },
+      { label: "Post Composer", to: "/social/composer", icon: PenTool },
+      { label: "Schedule Calendar", to: "/social/calendar", icon: ListChecks },
+      { label: "Social Analytics", to: "/social/analytics", icon: BarChart3 },
     ],
   },
   {

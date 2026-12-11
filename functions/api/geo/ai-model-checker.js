@@ -1,3 +1,5 @@
+// NOTE: the UI (src/semanticsx/components/AIModelIndexChecker.jsx) currently runs its own browser-side robots check via /api/proxy;
+// this route is its unused server twin. Both are real robots.txt checks (no simulated values). Unifying them is deferred.
 import { configureMysqlConnection, queryOne, update } from '../../_lib/mysql.js';
 import { corsHeaders, emptyResponse, jsonResponse, readJson } from '../../_lib/http.js';
 import { fetchPublicHttpUrl, parsePublicHttpUrl } from '../../_lib/url-security.js';

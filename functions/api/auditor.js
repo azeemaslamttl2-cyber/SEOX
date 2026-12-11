@@ -36,9 +36,7 @@ async function authenticate(request, body, env) {
   const configured = String(env?.ADMIN_TOKEN || '').trim();
   if (configured && token === configured) return { id: 'configured-admin', uid: 'configured-admin' };
 
-  if (token === 'dev' || token === 'admin' || process.env.NODE_ENV === 'development' || process.env.VITE_DEV === 'true') {
-    return { id: 'dev-user', uid: 'dev-user' };
-  }
+  // No literal 'dev'/'admin' tokens and no development-mode bypass: those let anyone read any project's crawl data.
 
   try {
     configureMysqlConnection(env);
@@ -109,14 +107,17 @@ export async function onRequest(context) {
       fail('project_id or url is required.', 400);
     }
 
+    // A signed-in user may read only their own projects; the configured admin token may read any.
+    const ownerSql = user?.id === 'configured-admin' ? '' : ' AND user_id = ?';
+    const ownerParams = user?.id === 'configured-admin' ? [] : [user?.id];
     let projectRow = null;
     if (projectIdInput) {
       projectRow = await queryOne(
         `SELECT id, project_id, project_name, domain, full_url, project_data, created_at, updated_at
          FROM user_projects
-         WHERE project_id = ?
+         WHERE project_id = ?${ownerSql}
          LIMIT 1`,
-        [projectIdInput]
+        [projectIdInput, ...ownerParams]
       );
     }
 
@@ -125,10 +126,10 @@ export async function onRequest(context) {
       projectRow = await queryOne(
         `SELECT id, project_id, project_name, domain, full_url, project_data, created_at, updated_at
          FROM user_projects
-         WHERE domain = ? OR domain = ? OR full_url LIKE ?
+         WHERE (domain = ? OR domain = ? OR full_url LIKE ?)${ownerSql}
          ORDER BY id DESC
          LIMIT 1`,
-        [targetDomain, `www.${targetDomain}`, `%${targetDomain}%`]
+        [targetDomain, `www.${targetDomain}`, `%${targetDomain}%`, ...ownerParams]
       );
     }
 

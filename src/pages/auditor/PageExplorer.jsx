@@ -1,8 +1,11 @@
 import { useDeferredValue, useEffect, useState, useMemo } from "react";
+import { isShortLinkRedirect } from "../../lib/crawlRows.js";
 import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronDown, Code2, Columns3, Download, ExternalLink, FileSearch, Folder, HelpCircle, Plus, RotateCcw, Search, X } from "lucide-react";
 import { useAuditData } from "../../hooks/useAuditData.js";
-import { useCrawlProgress } from "../../context/CrawlContext.jsx";
+import { useCrawlProgress, useProjectSelection } from "../../context/CrawlContext.jsx";
+import { useSegment } from "../../hooks/useSegment.js";
+import { matchesSegment } from "../../lib/segmentFilter.js";
 import Pager from "../../components/Pager.jsx";
 import { useClientPagination } from "../../hooks/useClientPagination.js";
 import { downloadTableCsv } from "../../lib/auditorExport.js";
@@ -124,14 +127,6 @@ function resourceType(resource) {
   return "Resource";
 }
 
-function isWordPressPostIdRedirect(row) {
-  if (Number(row?.status || 0) !== 301) return false;
-  try {
-    return new URL(row.url || "").searchParams.has("p");
-  } catch {
-    return false;
-  }
-}
 
 function pageSortInfo(rawUrl) {
   try {
@@ -440,7 +435,7 @@ function buildPageRows(latestUrls, auditIssues) {
       const isImage = ct.includes("image");
 
       if (!url) return null;
-      if (isWordPressPostIdRedirect(row)) return null;
+      if (isShortLinkRedirect(row)) return null;
 
       const isSuccess = status >= 200 && status < 300;
       const isNoindex = noindexUrls.has(url);
@@ -1040,6 +1035,8 @@ export default function PageExplorer() {
   const [titleOverrides, setTitleOverrides] = useState({});
   const { project } = useAuditData();
   const { stats } = useCrawlProgress();
+  const { selectedProjectId } = useProjectSelection();
+  const { applied: segment } = useSegment(selectedProjectId);
 
   const latestUrls = stats?.latestUrls || [];
   const auditIssues = stats?.auditIssues || {};
@@ -1056,11 +1053,11 @@ export default function PageExplorer() {
 
   // The tab filter and the search box; the advanced rules apply on top.
   const baseUrls = useMemo(() => {
-    const filterMatched = urls.filter((u) => matchesExplorerFilter(u, urlFilter, rowsByUrl));
+    const filterMatched = urls.filter((u) => matchesExplorerFilter(u, urlFilter, rowsByUrl) && matchesSegment(u, segment));
     if (!deferredSearchQuery.trim()) return filterMatched;
     const q = deferredSearchQuery.toLowerCase();
     return filterMatched.filter((u) => rowSearchHaystack(u, searchScope).toLowerCase().includes(q));
-  }, [urls, deferredSearchQuery, urlFilter, rowsByUrl, searchScope]);
+  }, [urls, deferredSearchQuery, urlFilter, rowsByUrl, searchScope, segment]);
 
   const filteredUrls = useMemo(
     () => baseUrls.filter((u) => matchesRules(u, applied.rules, applied.logic, advancedFieldValue)),
@@ -1073,14 +1070,14 @@ export default function PageExplorer() {
 
   const { pageRows, offset, pagerProps } = useClientPagination(
     filteredUrls,
-    JSON.stringify([deferredSearchQuery, filter, urlFilter, searchScope, applied])
+    JSON.stringify([deferredSearchQuery, filter, urlFilter, searchScope, applied, segment])
   );
 
   useEffect(() => {
     setFilter(tabLabelForExplorerFilter(urlFilter));
   }, [urlFilter]);
 
-  const hasUrlFilter = urlFilter !== "all";
+  const hasUrlFilter = urlFilter !== "all" || Boolean(segment);
   const totalCount = hasUrlFilter ? filteredUrls.length : urls.length || project.totalUrls;
 
   function applyExplorerFilter(item) {
@@ -1146,13 +1143,6 @@ export default function PageExplorer() {
       </div>
 
       {/* Filters bar */}
-      {/* z-10, not z-[80]. This bar only has to sit above the table beneath
-          it; its own menus carry `z-index: 100` inside this stacking context
-          (.pe-menu), so they clear the rows regardless. At z-[80] the bar
-          outranked the sticky top bar (z-20) and painted over the project
-          switcher's dropdown — and over the full-screen link panel (z-50)
-          too. Auditor layers: content 0-9, filter bars 10-19, sticky chrome
-          and its menus 20-39, full-screen overlays 50+. */}
       <div className="relative z-10 flex flex-wrap items-center gap-1.5 overflow-visible rounded-2xl border border-white/10 bg-ink-800/60 p-1.5 backdrop-blur">
         {FILTER_TABS.map((tab) => {
           const active = filter === tab.label || (tab.filter && urlFilter === tab.filter);
@@ -1278,7 +1268,7 @@ export default function PageExplorer() {
                   }`}
                 >
                   {t.label}
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] ${active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{t.count}</span>
+                  <span className={`pe-result-count rounded px-1.5 py-0.5 text-[10px] ${active ? "bg-brand-500/30 text-brand-100" : "bg-white/5"}`}>{t.count}</span>
                 </button>
               );
             })}
@@ -1329,15 +1319,15 @@ export default function PageExplorer() {
           <table className="pe-results w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wider text-white/40">
-                <th className="px-3 py-3 font-medium">PR&nbsp;▾</th>
+                <th className="px-3 py-3 font-medium">PR ▾</th>
                 <th className="px-3 py-3 font-medium">URL</th>
                 <th className="px-3 py-3 text-right font-medium">Organic traffic</th>
-                <th className="px-3 py-3 text-center font-medium">HTTP status&nbsp;code</th>
+                <th className="px-3 py-3 text-center font-medium">HTTP status code</th>
                 <th className="px-3 py-3 font-medium">Content type</th>
                 <th className="px-3 py-3 text-center font-medium">Depth</th>
-                <th className="px-3 py-3 text-center font-medium">Is&nbsp;indexable page</th>
-                <th className="px-3 py-3 text-center font-medium">No.&nbsp;of&nbsp;all inlinks</th>
-                <th className="px-3 py-3 font-medium">First found&nbsp;at</th>
+                <th className="px-3 py-3 text-center font-medium">Is indexable page</th>
+                <th className="px-3 py-3 text-right font-medium">No. of all inlinks</th>
+                <th className="px-3 py-3 font-medium">First found at</th>
               </tr>
             </thead>
             <tbody>
@@ -1388,7 +1378,7 @@ export default function PageExplorer() {
                       <td className="px-3 py-3 text-xs text-white/60">{u.ct}</td>
                       <td className="px-3 py-3 text-center tabular-nums text-white/70">{u.depth}</td>
                       <td className="px-3 py-3 text-center text-white/70">{u.indexable ? "Yes" : "No"}</td>
-                      <td className="px-3 py-3 text-center tabular-nums text-brand-300 hover:underline cursor-pointer" onClick={() => setSelectedUrl({ ...u, title: displayTitle })}>{u.inlinks} ↗</td>
+                      <td className="px-3 py-3 text-right tabular-nums text-brand-300 hover:underline cursor-pointer" onClick={() => setSelectedUrl({ ...u, title: displayTitle })}>{u.inlinks} ↗</td>
                       <td className="px-3 py-3 text-xs text-white/50">{crawledAt}</td>
                     </tr>
                   );

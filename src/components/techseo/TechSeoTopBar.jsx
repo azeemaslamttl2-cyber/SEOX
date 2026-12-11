@@ -11,6 +11,8 @@ const titles = {
   "/tech-seo/speed": "Speed Optimization",
   "/tech-seo/w3c": "W3C Validation",
   "/tech-seo/gtmetrix": "GTmetrix Performance",
+  "/tech-seo/monitoring": "Website Monitoring",
+  "/tech-seo/malware-scan": "Malware & Virus Scanner",
   "/tech-seo/wordpress-security": "WordPress Security",
   "/tech-seo/gsc-audit": "GSC Audit",
   "/tech-seo/bing": "Bing Webmaster",

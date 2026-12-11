@@ -1,7 +1,13 @@
 import { useState } from "react";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
+import EngineNote from "../../components/content/EngineNote.jsx";
+import { fetchNlpTool } from "../../lib/entityIntelligenceClient.js";
 import { Hash, Globe, Type, Layers, Sparkles, Loader2 } from "lucide-react";
 import { ngramsData } from "../../data/contentData.js";
-import { generateUniqueNgrams } from "../../lib/contentTools.js";
+import { unavailableMessage } from "../../lib/contentTools.js";
 import { generateUniqueNgramsDeepSeek } from "../../lib/deepseekContent.js";
 import { buildUniqueSeed, extractContentNgrams } from "../../lib/ngramsService.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
@@ -17,13 +23,18 @@ export default function NGramsExtractor() {
   const [uniqueResults, setUniqueResults] = useState([]);
   const [uniqueLoading, setUniqueLoading] = useState(false);
   const [uniqueError, setUniqueError] = useState("");
+  const [engineNote, setEngineNote] = useState("");
+  const persist = useContentModule({ module: "ngrams", data: { mode, url, text, results, activeTab, uniqueResults, engineNote }, restore: (saved) => { setEngineNote(saved?.engineNote ?? ""); setMode(saved?.mode ?? "url"); setUrl(saved?.url ?? ""); setText(saved?.text ?? ""); setResults(saved?.results ?? null); setActiveTab(saved?.activeTab ?? "unigrams"); setUniqueResults(saved?.uniqueResults ?? []); setUniqueError(""); }, generating: loading || uniqueLoading, keep: ["results", "uniqueResults"] });
 
   async function handleExtract() {
     if (loading) return;
     setLoading(true);
     try {
+      const nlp = await fetchNlpTool("ngrams", { mode, text, url });
+      if (nlp) { setResults(nlp.data); setEngineNote(`Extracted with ${[nlp.libraries.spacy && "spaCy", nlp.libraries.nltk && "NLTK", nlp.libraries.huggingface && "Hugging Face NER"].filter(Boolean).join(" + ")} on the NLP service${nlp.corpus ? ` over ${nlp.corpus.suggestions} Google Autocomplete suggestions` : ""}`); return; }
       const result = await extractContentNgrams({ mode, text, url });
       setResults(result.ngrams);
+      setEngineNote("Counted in the browser (the NLP service was unavailable)");
     } catch {
       setResults({ unigrams: [], bigrams: [], trigrams: [] });
     } finally {
@@ -32,6 +43,7 @@ export default function NGramsExtractor() {
   }
 
   async function handleGenerateUnique() {
+    if (results?.unique?.length) { setUniqueResults(results.unique); setUniqueError(""); return; } // NLTK phrases that occur once in this text
     const seed = buildUniqueSeed({ text, url, ngrams: results });
     if (uniqueLoading || !seed.trim()) return;
 
@@ -40,8 +52,8 @@ export default function NGramsExtractor() {
     try {
       setUniqueResults(await generateUniqueNgramsDeepSeek(seed));
     } catch (err) {
-      setUniqueResults(generateUniqueNgrams(seed));
-      setUniqueError(err.message || "AI could not generate unique n-grams. Showing local fallback results.");
+      setUniqueResults([]);
+      setUniqueError(unavailableMessage(err.message || "the AI provider could not generate unique n-grams"));
     } finally {
       setUniqueLoading(false);
     }
@@ -53,8 +65,13 @@ export default function NGramsExtractor() {
     { key: "trigrams", label: "3-gram" },
   ];
 
+  const { rows: gramRows, pagerProps: gramPager } = usePagedList(results?.[activeTab] || [], { resetKey: `${activeTab}|${results?.[activeTab]?.length ?? 0}` });
+  const { rows: uniqueRows, pagerProps: uniquePager } = usePagedList(uniqueResults || [], { resetKey: String(uniqueResults?.length ?? 0) });
+
   return (
     <div className="ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
+      <EngineNote text={engineNote} />
       <div className="ctool-hero">
         <div className="ctool-hero-row">
           <div className="ctool-hero-icon">
@@ -180,12 +197,13 @@ export default function NGramsExtractor() {
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {uniqueResults.map((item) => (
+            {uniqueRows.map((item) => (
               <span key={item} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
                 {item}
               </span>
             ))}
           </div>
+          <Pager {...uniquePager} className="mt-3 border-t border-slate-100 pt-3" />
         </div>
       )}
 
@@ -213,11 +231,11 @@ export default function NGramsExtractor() {
                 <span>Density</span>
               </div>
 
-              {results[activeTab].map((item, i) => (
+              {gramRows.map((item, i) => (
                 <div
                   key={i}
                   className={`grid grid-cols-[2fr_0.8fr_0.8fr] gap-3 px-4 py-2.5 text-sm ${
-                    i < results[activeTab].length - 1 ? "border-b border-slate-100" : ""
+                    i < gramRows.length - 1 ? "border-b border-slate-100" : ""
                   }`}
                 >
                   <span className="font-mono text-slate-700">{item.ngram}</span>
@@ -226,6 +244,7 @@ export default function NGramsExtractor() {
                 </div>
               ))}
             </div>
+            <Pager {...gramPager} className="mt-3" />
           </div>
         </div>
       )}

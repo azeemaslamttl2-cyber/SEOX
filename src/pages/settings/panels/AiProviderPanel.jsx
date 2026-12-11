@@ -29,18 +29,40 @@ import { AI_LOGOS } from "../../../lib/aiProviderLogos.js";
  * active and for every status shown here; this component keeps no copy of it beyond the last response. API keys
  * are typed into a form field, sent once, and never come back: the server returns only a masked preview.
  *
- * Presentation comes from the shared `.settings-*` rules and the `.ai-*` rules in index.css.
+ * Prod-styled variant: Tailwind utilities, because prod's Settings page predates the shared `.settings-*` rules.
  */
 
 const API = "/api/settings/ai-providers";
 
-// STYLE-HOOK: the helpers between these markers are the only place class names are computed. The prod build
-// (whose Settings page predates the .settings-* rules) swaps them for Tailwind equivalents.
-const tileClass = (selected, active) => `ai-tile${selected ? " is-selected" : ""}${active ? " is-active" : ""}`;
-const hintClass = (tone) => `ai-tile-hint is-${tone}`;
-const stepClass = (state) => `ai-step is-${state}`;
-const cardClass = (active) => `settings-card${active ? " ai-card-active" : ""}`;
-// END STYLE-HOOK
+// Prod-styled (Tailwind utility) variant of the AI Integrations panel: prod's Settings page predates the .settings-* rules.
+const ICON = "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl [&_svg]:h-5 [&_svg]:w-5";
+const BANNER = "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
+const BANNER_TONE = {
+  error: "border-red-400/20 bg-red-500/10 text-red-200",
+  success: "border-emerald-400/20 bg-emerald-500/10 text-emerald-200",
+  warning: "border-amber-400/25 bg-amber-500/10 text-amber-200",
+};
+const PILL = "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold";
+const PILL_TONE = {
+  success: "border-emerald-400/25 bg-emerald-500/10 text-emerald-200",
+  error: "border-red-400/25 bg-red-500/10 text-red-200",
+  warning: "border-amber-400/25 bg-amber-500/10 text-amber-200",
+  none: "border-white/10 bg-white/[0.04] text-white/55",
+};
+
+const tileClass = (selected, active) =>
+  `flex w-full flex-col gap-2 rounded-2xl border px-4 py-3.5 text-left transition ${active ? "border-emerald-400/30 bg-emerald-500/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.05]"} ${selected ? "ring-2 ring-brand-500" : ""}`;
+const HINT_TONE = { error: "text-red-300", warning: "text-amber-300", success: "text-emerald-300" };
+const hintClass = (tone) => `text-xs font-semibold leading-snug ${HINT_TONE[tone] || "text-white/45"}`;
+const STEP_STATE = {
+  done: "border-emerald-400/25 bg-emerald-500/10 text-emerald-200",
+  next: "border-brand-500 text-white",
+  todo: "border-white/10 bg-white/[0.03] text-white/45",
+};
+const cardClass = (active) =>
+  `overflow-hidden rounded-2xl border bg-white/[0.03] ${active ? "border-emerald-400/40" : "border-white/10"}`;
+const stepClass = (state) =>
+  `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold [&_svg]:h-3.5 [&_svg]:w-3.5 ${STEP_STATE[state]}`;
 
 const BLURBS = {
   openai: "GPT models through the official OpenAI API.",
@@ -55,7 +77,7 @@ const BLURBS = {
 function Avatar({ id, large = false }) {
   const logo = AI_LOGOS[id];
   return (
-    <span className={large ? "ai-avatar is-lg" : "ai-avatar"} role="img" aria-label={logo?.title || "AI provider"}>
+    <span className={large ? "inline-flex shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/90 shadow-sm h-14 w-14 rounded-2xl [&_svg]:h-8 [&_svg]:w-8 [&_svg]:fill-current" : "inline-flex shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/90 shadow-sm h-[38px] w-[38px] [&_svg]:h-[22px] [&_svg]:w-[22px] [&_svg]:fill-current"} role="img" aria-label={logo?.title || "AI provider"}>
       {logo ? (
         <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" focusable="false">
           {logo.paths.map((path) => (
@@ -200,8 +222,8 @@ function DeepSeekKeyForm({ disabled, onChanged, onNotice }) {
 
   const locked = disabled || loading || saving;
   return (
-    <form onSubmit={save} className="settings-field">
-      <label className="settings-label" htmlFor="deepseek-api-key">
+    <form onSubmit={save} className="space-y-2">
+      <label className="text-sm font-semibold text-white/75" htmlFor="deepseek-api-key">
         DeepSeek API key
       </label>
       <div style={{ display: "flex", gap: 8 }}>
@@ -216,31 +238,31 @@ function DeepSeekKeyForm({ disabled, onChanged, onNotice }) {
           placeholder={
             settings.hasSavedKey ? `Saved (${settings.apiKeyPreview}). Enter a new key to replace it` : "sk-..."
           }
-          className="settings-input"
+          className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition"
         />
         <button
           type="button"
-          className="settings-btn is-icon"
+          className="inline-flex shrink-0 items-center justify-center rounded-xl border border-white/10 px-3 text-white/70 transition hover:bg-white/[0.05] [&_svg]:h-4 [&_svg]:w-4"
           onClick={() => setShowKey((value) => !value)}
           aria-label={showKey ? "Hide key" : "Show key"}
         >
           {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
         </button>
       </div>
-      <p className="settings-hint">
+      <p className="text-xs text-white/45">
         Your own DeepSeek key, used whenever DeepSeek is the active provider
         {settings.envConfigured ? " (a server-wide DeepSeek key is also configured and is used when you have none)" : ""}.{" "}
-        <a className="ai-link" href={KEY_LINKS.deepseek.url} target="_blank" rel="noopener noreferrer">
+        <a className="inline-flex items-center gap-1 font-semibold text-sky-300 underline underline-offset-2 [&_svg]:h-3 [&_svg]:w-3" href={KEY_LINKS.deepseek.url} target="_blank" rel="noopener noreferrer">
           {KEY_LINKS.deepseek.label} <ExternalLink aria-hidden="true" />
         </a>
       </p>
-      <div className="settings-actions">
-        <button type="submit" className="settings-btn is-primary" disabled={locked || (!apiKey.trim() && !clearKey)}>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4" disabled={locked || (!apiKey.trim() && !clearKey)}>
           {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
           {saving ? "Saving..." : "Save API key"}
         </button>
         {settings.hasSavedKey && (
-          <label className="settings-check-inline">
+          <label className="flex items-center gap-2 text-xs text-white/55">
             <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} disabled={locked} />
             Clear saved key
           </label>
@@ -265,15 +287,15 @@ function ProviderTile({ provider, onJump }) {
         }
       }}
     >
-      <span className="ai-tile-top">
+      <span className="flex items-center gap-2.5">
         <Avatar id={provider.id} />
-        <span className="ai-tile-name">{provider.label}</span>
-        <span className="settings-pill" data-tone={info.tone === "error" ? "error" : info.tone}>
+        <span className="min-w-0 flex-1 text-base font-bold leading-tight tracking-tight text-white">{provider.label}</span>
+        <span className={`${PILL} ${PILL_TONE[info.tone] || PILL_TONE.none}`}>
           {info.badge}
         </span>
       </span>
       <span className={hintClass(info.tone)}>{info.hint}</span>
-      <span className="ai-tile-cta">{provider.hasKey ? "Go to settings" : "Add API key"}</span>
+      <span className="mt-auto text-xs font-bold text-brand-400">{provider.hasKey ? "Go to settings" : "Add API key"}</span>
     </div>
   );
 }
@@ -336,19 +358,19 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
 
   return (
     <section className={cardClass(provider.isActive)} id={`ai-card-${provider.id}`}>
-      <div className="ai-head">
+      <div className="flex flex-wrap items-center gap-4 border-b border-white/10 bg-white/[0.03] px-6 py-5">
         <Avatar id={provider.id} large />
-        <div className="ai-head-text">
-          <h2 className="ai-name">{provider.label}</h2>
-          <p className="ai-sub">{BLURBS[provider.id]}</p>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-[22px] font-bold leading-tight tracking-tight text-white">{provider.label}</h2>
+          <p className="mt-1 text-[13.5px] leading-snug text-white/50">{BLURBS[provider.id]}</p>
         </div>
-        <span className="settings-pill" data-tone={info.tone}>
+        <span className={`${PILL} ${PILL_TONE[info.tone] || PILL_TONE.none}`}>
           {info.badge}
         </span>
       </div>
 
-      <div className="settings-card-body">
-        <ol className="ai-steps" aria-label={`${provider.label} setup steps`}>
+      <div className="space-y-4 p-5">
+        <ol className="flex flex-wrap gap-2" aria-label={`${provider.label} setup steps`}>
           {steps.map((step, index) => (
             <li key={step.id} className={stepClass(step.state)}>
               {step.state === "done" ? <CheckCircle2 aria-hidden="true" /> : <span aria-hidden="true">{index + 1}</span>}
@@ -360,55 +382,55 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
         <p className={hintClass(info.tone)}>{info.hint}</p>
 
         {provider.lastError && (
-          <p className="settings-banner" data-tone="error">
+          <p className={`${BANNER} ${BANNER_TONE.error}`}>
             <AlertCircle aria-hidden="true" />
             <span>{provider.lastError}</span>
           </p>
         )}
 
-        <h3 className="ai-subhead">Current settings</h3>
-        <div className="ai-facts">
-          <div className="ai-fact">
-            <span className="ai-fact-label">Model</span>
-            <span className="ai-fact-value">{provider.model || (isDeepSeek ? "deepseek-chat" : "Not selected")}</span>
+        <h3 className="mt-1.5 border-t border-white/10 pt-3.5 text-[11px] font-bold uppercase tracking-wider text-white/40">Current settings</h3>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Model</span>
+            <span className="break-words text-[13px] font-semibold text-white/85">{provider.model || (isDeepSeek ? "deepseek-chat" : "Not selected")}</span>
           </div>
-          <div className="ai-fact">
-            <span className="ai-fact-label">API key</span>
-            <span className="ai-fact-value">
+          <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">API key</span>
+            <span className="break-words text-[13px] font-semibold text-white/85">
               {provider.hasKey
                 ? `${provider.keyPreview || "Set"}${provider.keySource === "env" ? " (server environment)" : ""}`
                 : "Not set"}
             </span>
           </div>
           {provider.connectionType && (
-            <div className="ai-fact">
-              <span className="ai-fact-label">Connection</span>
-              <span className="ai-fact-value">{provider.connectionType}</span>
+            <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Connection</span>
+              <span className="break-words text-[13px] font-semibold text-white/85">{provider.connectionType}</span>
             </div>
           )}
-          <div className="ai-fact">
-            <span className="ai-fact-label">Last tested</span>
-            <span className="ai-fact-value">{formatWhen(provider.lastTestedAt)}</span>
+          <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Last tested</span>
+            <span className="break-words text-[13px] font-semibold text-white/85">{formatWhen(provider.lastTestedAt)}</span>
           </div>
-          <div className="ai-fact">
-            <span className="ai-fact-label">Last success</span>
-            <span className="ai-fact-value">{formatWhen(provider.lastSuccessAt)}</span>
+          <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Last success</span>
+            <span className="break-words text-[13px] font-semibold text-white/85">{formatWhen(provider.lastSuccessAt)}</span>
           </div>
         </div>
 
-        <h3 className="ai-subhead">{isDeepSeek ? "API key" : "Update settings"}</h3>
+        <h3 className="mt-1.5 border-t border-white/10 pt-3.5 text-[11px] font-bold uppercase tracking-wider text-white/40">{isDeepSeek ? "API key" : "Update settings"}</h3>
         {isDeepSeek ? (
           <DeepSeekKeyForm disabled={anyBusy} onChanged={onReload} onNotice={onNotice} />
         ) : (
           <>
             {provider.id === "llama" && (
-              <div className="settings-field">
-                <label className="settings-label" htmlFor="llama-host">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-white/75" htmlFor="llama-host">
                   Where is Llama hosted?
                 </label>
                 <select
                   id="llama-host"
-                  className="settings-input"
+                  className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition"
                   value={host}
                   onChange={(event) => setHost(event.target.value)}
                   disabled={working}
@@ -419,18 +441,18 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
                     </option>
                   ))}
                 </select>
-                <p className="settings-hint">
+                <p className="text-xs text-white/45">
                   {provider.hostOptions.find((option) => option.id === host)?.direct
                     ? "Meta's own Llama API (a preview product; access may require Meta approval)."
                     : "A third-party company hosts the Llama weights. This is not a direct Meta API connection."}
                 </p>
-                {fieldErrors.host && <p className="settings-error">{fieldErrors.host}</p>}
+                {fieldErrors.host && <p className="text-xs text-red-300">{fieldErrors.host}</p>}
               </div>
             )}
 
-            <div className="settings-grid">
-              <div className="settings-field">
-                <label className="settings-label" htmlFor={`${provider.id}-key`}>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-white/75" htmlFor={`${provider.id}-key`}>
                   API key
                 </label>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -443,37 +465,37 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
                     onChange={(event) => setApiKey(event.target.value)}
                     disabled={working}
                     placeholder={provider.hasKey ? `Saved (${provider.keyPreview}). Enter a new key to replace it` : KEY_PLACEHOLDER[provider.id]}
-                    className="settings-input"
+                    className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition"
                   />
                   <button
                     type="button"
-                    className="settings-btn is-icon"
+                    className="inline-flex shrink-0 items-center justify-center rounded-xl border border-white/10 px-3 text-white/70 transition hover:bg-white/[0.05] [&_svg]:h-4 [&_svg]:w-4"
                     onClick={() => setShowKey((value) => !value)}
                     aria-label={showKey ? "Hide key" : "Show key"}
                   >
                     {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                   </button>
                 </div>
-                <p className="settings-hint">
+                <p className="text-xs text-white/45">
                   Stored encrypted on the server and never sent back to the browser.{" "}
                   {keyLink && (
-                    <a className="ai-link" href={keyLink.url} target="_blank" rel="noopener noreferrer">
+                    <a className="inline-flex items-center gap-1 font-semibold text-sky-300 underline underline-offset-2 [&_svg]:h-3 [&_svg]:w-3" href={keyLink.url} target="_blank" rel="noopener noreferrer">
                       {keyLink.label} <ExternalLink aria-hidden="true" />
                     </a>
                   )}
                 </p>
-                {fieldErrors.apiKey && <p className="settings-error">{fieldErrors.apiKey}</p>}
+                {fieldErrors.apiKey && <p className="text-xs text-red-300">{fieldErrors.apiKey}</p>}
               </div>
 
-              <div className="settings-field">
-                <label className="settings-label" htmlFor={`${provider.id}-model`}>
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-white/75" htmlFor={`${provider.id}-model`}>
                   Model
                 </label>
                 <div style={{ display: "flex", gap: 8 }}>
                   {models.length > 0 ? (
                     <select
                       id={`${provider.id}-model`}
-                      className="settings-input"
+                      className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition"
                       value={model}
                       onChange={(event) => setModel(event.target.value)}
                       disabled={working}
@@ -494,12 +516,12 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
                       onChange={(event) => setModel(event.target.value)}
                       disabled={working}
                       placeholder={`e.g. ${provider.suggestedModel}`}
-                      className="settings-input"
+                      className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition"
                     />
                   )}
                   <button
                     type="button"
-                    className="settings-btn is-small"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5"
                     style={{ whiteSpace: "nowrap" }}
                     onClick={loadModels}
                     disabled={working || loadingModels || (!provider.hasKey && !apiKey.trim())}
@@ -508,22 +530,22 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
                     Load models
                   </button>
                 </div>
-                <p className="settings-hint">
+                <p className="text-xs text-white/45">
                   "Load models" asks {provider.label} which models this key can use. You can also type a model id.
                 </p>
-                {fieldErrors.model && <p className="settings-error">{fieldErrors.model}</p>}
+                {fieldErrors.model && <p className="text-xs text-red-300">{fieldErrors.model}</p>}
               </div>
             </div>
 
-            <div className="settings-actions">
-              <button type="button" className="settings-btn is-primary" onClick={save} disabled={anyBusy || !dirty}>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4" onClick={save} disabled={anyBusy || !dirty}>
                 {working === "save" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
                 Save settings
               </button>
               {provider.hasKey && provider.keySource !== "env" && (
                 <button
                   type="button"
-                  className="settings-btn is-danger"
+                  className="inline-flex items-center gap-2 rounded-xl border border-red-400/30 px-4 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4"
                   disabled={anyBusy || provider.isActive}
                   title={provider.isActive ? "Activate another provider before removing this key." : undefined}
                   onClick={() => {
@@ -540,11 +562,11 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
           </>
         )}
 
-        <h3 className="ai-subhead">Test and activate</h3>
-        <div className="settings-actions">
+        <h3 className="mt-1.5 border-t border-white/10 pt-3.5 text-[11px] font-bold uppercase tracking-wider text-white/40">Test and activate</h3>
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            className="settings-btn"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-white/75 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4"
             disabled={anyBusy || !provider.hasKey}
             onClick={() => onAction(provider, { action: "test", provider: provider.id }, null)}
           >
@@ -553,7 +575,7 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
           </button>
           <button
             type="button"
-            className="settings-btn is-primary"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4"
             disabled={anyBusy || provider.isActive || provider.disabled || !provider.hasKey}
             onClick={() => onAction(provider, { action: "activate", provider: provider.id }, `${provider.label} is now the active provider.`)}
           >
@@ -562,7 +584,7 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
           </button>
           <button
             type="button"
-            className="settings-btn is-small"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5"
             disabled={anyBusy || provider.isActive}
             title={provider.isActive ? "Activate another provider before disabling this one." : undefined}
             onClick={() =>
@@ -576,7 +598,7 @@ function ProviderCard({ provider, busy, anyBusy, onAction, onNotice, onReload })
             {provider.disabled ? "Enable provider" : "Disable provider"}
           </button>
         </div>
-        <p className="settings-hint">
+        <p className="text-xs text-white/45">
           Activating runs a real test request first and only switches if it succeeds. If it fails, the current provider
           stays active. Capabilities: text generation{provider.capabilities?.jsonMode === "native" ? ", native JSON mode" : ", JSON by instruction"}
           {provider.capabilities?.streaming ? ", streaming" : ", no streaming"}.
@@ -615,30 +637,30 @@ function NlpEngineSection() {
   const yesNo = (value) => (value ? "Yes" : "No");
 
   return (
-    <section className="settings-card" id="nlp-engine">
-      <div className="settings-card-head">
-        <span className="settings-card-icon" data-tone="info" aria-hidden="true">
+    <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]" id="nlp-engine">
+      <div className="flex items-start gap-3 border-b border-white/10 px-5 py-4">
+        <span className={`${ICON} bg-sky-500/15 text-sky-300`} aria-hidden="true">
           <Brain />
         </span>
-        <div className="settings-card-titles">
+        <div className="min-w-0 flex-1 [&_h2]:font-display [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-white [&_p]:text-xs [&_p]:text-white/40">
           <h2>NLP engine</h2>
           <p>spaCy, NLTK and a Hugging Face model power entity, n-gram, keyword and skip-gram extraction in the Content Writer.</p>
         </div>
-        <div className="settings-card-aside">
-          <span className="settings-pill" data-tone={info.tone}>
+        <div className="shrink-0">
+          <span className={`${PILL} ${PILL_TONE[info.tone] || PILL_TONE.none}`}>
             {info.label}
           </span>
         </div>
       </div>
-      <div className="settings-card-body">
-        <div className="settings-actions">
-          <button type="button" className="settings-btn is-primary" onClick={runTest} disabled={busy}>
+      <div className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4" onClick={runTest} disabled={busy}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Zap aria-hidden="true" />}
             {busy ? "Running a sample extraction..." : "Test NLP engine"}
           </button>
         </div>
         {error && (
-          <p className="settings-banner" data-tone="error">
+          <p className={`${BANNER} ${BANNER_TONE.error}`}>
             <AlertCircle aria-hidden="true" />
             <span>{error}</span>
           </p>
@@ -646,51 +668,51 @@ function NlpEngineSection() {
         {report && (
           <>
             {report.problems?.length > 0 && (
-              <p className="settings-banner" data-tone="warning">
+              <p className={`${BANNER} ${BANNER_TONE.warning}`}>
                 <AlertCircle aria-hidden="true" />
                 <span>{report.problems.join(" ")}</span>
               </p>
             )}
-            <div className="ai-facts">
-              <div className="ai-fact">
-                <span className="ai-fact-label">spaCy</span>
-                <span className="ai-fact-value">{report.spacy.installed ? `${report.spacy.version || "installed"}${report.spacy.model ? ` (${report.spacy.model})` : ""}` : "Not loaded"}</span>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">spaCy</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{report.spacy.installed ? `${report.spacy.version || "installed"}${report.spacy.model ? ` (${report.spacy.model})` : ""}` : "Not loaded"}</span>
               </div>
-              <div className="ai-fact">
-                <span className="ai-fact-label">NLTK</span>
-                <span className="ai-fact-value">{report.nltk.installed ? report.nltk.version || "installed" : "Not available"}</span>
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">NLTK</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{report.nltk.installed ? report.nltk.version || "installed" : "Not available"}</span>
               </div>
-              <div className="ai-fact">
-                <span className="ai-fact-label">Hugging Face model</span>
-                <span className="ai-fact-value">{report.transformers.loaded ? report.transformers.model : `Not loaded${report.transformers.model ? ` (${report.transformers.model})` : ""}`}</span>
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Hugging Face model</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{report.transformers.loaded ? report.transformers.model : `Not loaded${report.transformers.model ? ` (${report.transformers.model})` : ""}`}</span>
               </div>
-              <div className="ai-fact">
-                <span className="ai-fact-label">Service reachable</span>
-                <span className="ai-fact-value">{yesNo(report.service.reachable)}{report.service.ms != null ? ` (${report.service.ms} ms)` : ""}</span>
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Service reachable</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{yesNo(report.service.reachable)}{report.service.ms != null ? ` (${report.service.ms} ms)` : ""}</span>
               </div>
               {report.sample && (
-                <div className="ai-fact">
-                  <span className="ai-fact-label">Sample extraction</span>
-                  <span className="ai-fact-value">{`${report.sample.entities} entities, ${report.sample.ngrams} n-grams, ${report.sample.skipGrams} skip-grams in ${report.sample.ms} ms`}</span>
+                <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Sample extraction</span>
+                  <span className="break-words text-[13px] font-semibold text-white/85">{`${report.sample.entities} entities, ${report.sample.ngrams} n-grams, ${report.sample.skipGrams} skip-grams in ${report.sample.ms} ms`}</span>
                 </div>
               )}
-              <div className="ai-fact">
-                <span className="ai-fact-label">Last successful research</span>
-                <span className="ai-fact-value">{report.lastSuccessAt ? formatWhen(`${String(report.lastSuccessAt).replace(" ", "T")}Z`) : "Never"}</span>
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Last successful research</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{report.lastSuccessAt ? formatWhen(`${String(report.lastSuccessAt).replace(" ", "T")}Z`) : "Never"}</span>
               </div>
-              <div className="ai-fact">
-                <span className="ai-fact-label">Last error</span>
-                <span className="ai-fact-value">{report.lastError ? report.lastError.message : "None"}</span>
+              <div className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-white/40">Last error</span>
+                <span className="break-words text-[13px] font-semibold text-white/85">{report.lastError ? report.lastError.message : "None"}</span>
               </div>
             </div>
             {report.sample?.examples?.entities?.length > 0 && (
-              <p className="settings-hint">Sample entities found: {report.sample.examples.entities.join(", ")}</p>
+              <p className="text-xs text-white/45">Sample entities found: {report.sample.examples.entities.join(", ")}</p>
             )}
-            <p className="settings-hint">{report.nltk.datasets}</p>
+            <p className="text-xs text-white/45">{report.nltk.datasets}</p>
           </>
         )}
         {!report && !error && (
-          <p className="settings-hint">
+          <p className="text-xs text-white/45">
             Press the button to run a real sample extraction through the engine. The status is only "Operational" when that
             extraction really returns entities, n-grams and noun phrases from loaded models.
           </p>
@@ -723,10 +745,10 @@ function UsageSection() {
   }, [load]);
 
   const Table = ({ title, rows }) => (
-    <div className="settings-field">
-      <h3 className="settings-label">{title}</h3>
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-white/75">{title}</h3>
       {rows?.length ? (
-        <table style={{ width: "100%", fontSize: 13 }}>
+        <table className="text-white/70" style={{ width: "100%", fontSize: 13 }}>
           <thead>
             <tr style={{ textAlign: "left" }}>
               <th>Name</th>
@@ -747,23 +769,23 @@ function UsageSection() {
           </tbody>
         </table>
       ) : (
-        <p className="settings-hint">No requests recorded in this period.</p>
+        <p className="text-xs text-white/45">No requests recorded in this period.</p>
       )}
     </div>
   );
 
   return (
-    <section className="settings-card">
-      <div className="settings-card-head">
-        <span className="settings-card-icon" data-tone="info" aria-hidden="true">
+    <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+      <div className="flex items-start gap-3 border-b border-white/10 px-5 py-4">
+        <span className={`${ICON} bg-sky-500/15 text-sky-300`} aria-hidden="true">
           <BarChart3 />
         </span>
-        <div className="settings-card-titles">
+        <div className="min-w-0 flex-1 [&_h2]:font-display [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-white [&_p]:text-xs [&_p]:text-white/40">
           <h2>AI usage</h2>
           <p>Every AI request, whichever provider handled it.</p>
         </div>
-        <div className="settings-card-aside">
-          <select className="settings-input" value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Period">
+        <div className="shrink-0">
+          <select className="settings-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm outline-none transition" value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Period">
             <option value={1}>Last 24 hours</option>
             <option value={7}>Last 7 days</option>
             <option value={30}>Last 30 days</option>
@@ -771,40 +793,40 @@ function UsageSection() {
           </select>
         </div>
       </div>
-      <div className="settings-card-body">
+      <div className="space-y-4 p-5">
         {error && (
-          <p className="settings-banner" data-tone="error">
+          <p className={`${BANNER} ${BANNER_TONE.error}`}>
             <AlertCircle aria-hidden="true" />
             <span>{error}</span>
           </p>
         )}
         {loading && !usage ? (
-          <div className="settings-loading">
+          <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-8 text-sm text-white/50 [&_svg]:h-4 [&_svg]:w-4">
             <Loader2 className="animate-spin" aria-hidden="true" />
             Loading usage...
           </div>
         ) : (
           usage && (
             <>
-              <div className="settings-stats">
-                <div className="settings-stat">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-xs text-white/50 [&_strong]:text-xl [&_strong]:text-white">
                   <span>Requests</span>
                   <strong>{usage.totals.requests}</strong>
                 </div>
-                <div className="settings-stat">
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-xs text-white/50 [&_strong]:text-xl [&_strong]:text-white">
                   <span>Successful</span>
                   <strong>{usage.totals.ok}</strong>
                 </div>
-                <div className="settings-stat">
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-xs text-white/50 [&_strong]:text-xl [&_strong]:text-white">
                   <span>Failed</span>
                   <strong>{usage.totals.failed}</strong>
                 </div>
-                <div className="settings-stat">
+                <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-xs text-white/50 [&_strong]:text-xl [&_strong]:text-white">
                   <span>Tokens reported</span>
                   <strong>{usage.totals.totalTokens}</strong>
                 </div>
               </div>
-              <p className="settings-hint">
+              <p className="text-xs text-white/45">
                 Token counts are the ones each provider reported
                 {usage.totals.callsWithoutTokenCounts ? ` (${usage.totals.callsWithoutTokenCounts} calls reported none)` : ""}. {usage.cost?.note}
               </p>
@@ -883,40 +905,40 @@ export default function AiProviderPanel() {
   }
 
   return (
-    <div className="settings-measure settings-panel">
+    <div className="max-w-4xl space-y-6 pb-10">
       {notice && (
-        <p className="settings-banner" data-tone={notice.tone}>
+        <p className={`${BANNER} ${BANNER_TONE[notice.tone] || BANNER_TONE.error}`}>
           {notice.tone === "error" ? <AlertCircle aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
           <span>{notice.text}</span>
         </p>
       )}
 
       {loading && !data ? (
-        <div className="settings-loading">
+        <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-8 text-sm text-white/50 [&_svg]:h-4 [&_svg]:w-4">
           <Loader2 className="animate-spin" aria-hidden="true" />
           Loading AI providers...
         </div>
       ) : (
         data && (
           <>
-            <section className="ai-hero" aria-label="Active AI provider">
-              <div className="ai-hero-top">
+            <section className="flex flex-col gap-3.5 rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/10 to-white/[0.02] p-6" aria-label="Active AI provider">
+              <div className="flex flex-wrap items-center gap-4">
                 <Avatar id={activeProvider?.id} large />
-                <div className="ai-head-text">
-                  <p className="ai-eyebrow">Active AI provider</p>
-                  <h2 className="ai-hero-name">{data.activeLabel}</h2>
-                  <p className="ai-hero-meta">
+                <div className="min-w-0 flex-1">
+                  <p className="mb-0.5 text-[11.5px] font-extrabold uppercase tracking-widest text-emerald-300">Active AI provider</p>
+                  <h2 className="font-display text-[32px] font-extrabold leading-none tracking-tight text-white">{data.activeLabel}</h2>
+                  <p className="mt-1.5 text-[13.5px] text-white/55">
                     {activeProvider?.model ? `Model: ${activeProvider.model}` : "Default model"}
                     {activeProvider?.hasKey ? ` · API key ${activeProvider.keyPreview || "set"}` : " · No API key"}
                     {activeProvider?.lastSuccessAt ? ` · Last success ${formatWhen(activeProvider.lastSuccessAt)}` : ""}
                   </p>
                 </div>
-                <span className="settings-pill" data-tone="success">
+                <span className={`${PILL} ${PILL_TONE.success}`}>
                   {readyCount} of {data.providers.length} providers have a key
                 </span>
               </div>
               {activeProvider?.lastError && (
-                <p className="settings-banner" data-tone="error">
+                <p className={`${BANNER} ${BANNER_TONE.error}`}>
                   <AlertCircle aria-hidden="true" />
                   <span>
                     {data.activeLabel} is active, but its last test failed: {activeProvider.lastError}
@@ -924,7 +946,7 @@ export default function AiProviderPanel() {
                 </p>
               )}
               {needSetup.length > 0 && (
-                <p className="settings-banner" data-tone="warning">
+                <p className={`${BANNER} ${BANNER_TONE.warning}`}>
                   <AlertCircle aria-hidden="true" />
                   <span>
                     <strong>API key needed for: </strong>
@@ -932,13 +954,13 @@ export default function AiProviderPanel() {
                   </span>
                 </p>
               )}
-              <p className="settings-hint">
+              <p className="text-xs text-white/45">
                 Every AI feature uses this one provider, with no automatic fallback. To switch: add a provider's API key,
                 pick a model, run a test, then press Activate. Requests already running finish on the provider they started with.
               </p>
             </section>
 
-            <div className="ai-tiles" role="group" aria-label="AI providers overview">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label="AI providers overview">
               {ordered.map((provider) => (
                 <ProviderTile key={provider.id} provider={provider} onJump={jumpTo} />
               ))}

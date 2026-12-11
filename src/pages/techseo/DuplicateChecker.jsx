@@ -6,7 +6,6 @@ import {
   Globe,
   StopCircle,
   BarChart3,
-  ArrowUpDown,
 } from "lucide-react";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import {
@@ -22,8 +21,10 @@ import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
 import { useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { duplicateResultCache } from "../../lib/duplicateCache.js";
 import { compactDuplicateResult } from "../../lib/duplicateResult.js";
-import Pager from "../../components/Pager.jsx";
-import { useClientPagination } from "../../hooks/useClientPagination.js";
+import { DuplicateOverview, DuplicatePagesTable } from "../../components/duplicate/DuplicateDetails.jsx";
+import { duplicateCsvRows, duplicateInsights } from "../../lib/duplicateInsights.js";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import SimilarityPanel from "../../components/similarity/SimilarityPanel.jsx";
 
 const EMPTY_DUPLICATE_SUMMARY = {
   uniquePercent: 0,
@@ -71,10 +72,10 @@ function DonutChart({ unique, duplicate, common, size = 140 }) {
   );
 }
 
-function CompArc({ value, percentile, size = 80 }) {
+function CompArc({ value, percent, size = 80 }) {
   const r = (size - 8) / 2;
   const circ = 2 * Math.PI * r;
-  const pct = parseInt(percentile, 10) || 50;
+  const pct = Math.max(0, Math.min(100, Number(percent) || 0));
   const offset = circ - (pct / 100) * circ;
   return (
     <div className="relative flex flex-col items-center" style={{ width: size, height: size }}>
@@ -87,16 +88,32 @@ function CompArc({ value, percentile, size = 80 }) {
   );
 }
 
+// Only the figures this crawl actually computed. The arc fills to the real percentage; no percentile or benchmark is claimed.
 function comparisonFromSummary(summary) {
   return [
-    { metric: "Average Page Size", value: `${summary.avgPageSizeKb || 0}Kb`, percentile: summary.avgPageSizeKb <= 149 ? "70th" : "35th", desc: "Lower page size usually makes crawling and rendering easier." },
-    { metric: "Words per Page", value: formatNumber(summary.avgWordsPerPage || 0), percentile: summary.avgWordsPerPage >= 872 ? "60th" : "35th", desc: "Thin pages are more likely to share duplicate boilerplate." },
-    { metric: "Duplicate Content", value: `${summary.duplicatePercent}%`, percentile: summary.duplicatePercent <= 16 ? "80th" : "30th", desc: "Exact repeated sentences found across crawled pages." },
-    { metric: "Common Content", value: `${summary.commonPercent}%`, percentile: summary.commonPercent <= 29 ? "70th" : "30th", desc: "Repeated common blocks such as templates, excerpts, or product copy." },
+    { metric: "Duplicate Content", value: `${summary.duplicatePercent}%`, percent: summary.duplicatePercent, desc: "Share of sentences that appear word-for-word on more than one crawled page." },
+    { metric: "Common Content", value: `${summary.commonPercent}%`, percent: summary.commonPercent, desc: "Share of repeated blocks (templates, excerpts, product copy) shared across crawled pages." },
   ];
 }
 
-export default function DuplicateChecker() {
+// Two views of the same question: the text repeated across a crawl, and which stored pages resemble each other.
+export default function DuplicatePage() {
+  const { project } = useSelectedProjectDomain();
+  const [view, setView] = useState("text");
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-1">
+        <TabButton active={view === "text"} onClick={() => setView("text")}>Repeated text</TabButton>
+        <TabButton active={view === "similarity"} onClick={() => setView("similarity")}>Page similarity</TabButton>
+      </div>
+      {/* Kept mounted so a running text scan is not lost when the other view is opened. */}
+      <div hidden={view !== "text"}><DuplicateChecker /></div>
+      {view === "similarity" && <SimilarityPanel projectId={String(project?.id || "")} />}
+    </div>
+  );
+}
+
+function DuplicateChecker() {
   const { project, projectUrl, hasProject, displayUrl } = useSelectedProjectDomain();
   const { result: savedResult, saveResult, persistenceError, isPending } = useTechSeoToolResult({
     toolKey: "duplicate",
@@ -119,8 +136,7 @@ export default function DuplicateChecker() {
 
   const isWorking = phase === "discovering" || phase === "crawling" || phase === "analyzing";
   const comparison = useMemo(() => comparisonFromSummary(summary), [summary]);
-  // A new scan, saved result or website replaces the array, which goes back to page 1.
-  const { pageRows, pagerProps } = useClientPagination(duplicatePages, duplicatePages);
+  const insights = useMemo(() => duplicateInsights(duplicatePages), [duplicatePages]);
 
   useEffect(() => {
     scanIdRef.current += 1;
@@ -230,8 +246,7 @@ export default function DuplicateChecker() {
       ["Duplicate percent", summary.duplicatePercent],
       ["Common percent", summary.commonPercent],
       [],
-      ["URL", "Title", "Match Words", "Match %", "Match Pages", "Words"],
-      ...duplicatePages.map((row) => [row.url, row.title, row.matchWords, row.matchPercent, row.matchPages, row.wordCount || row.words]),
+      ...duplicateCsvRows(duplicatePages, insights),
     ];
     downloadTextFile(
       `duplicate-content-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -249,7 +264,7 @@ export default function DuplicateChecker() {
           <div className="duplicate-title flex items-center gap-3">
             <Copy className="h-5 w-5" />
             <div>
-              <h1 className="font-display">Content Duplicate Checker</h1>
+              <h1 className="font-display">Content Similarity &amp; Duplicate Checker</h1>
               <p className="duplicate-description">
                 Crawl your site and detect repeated sentences, paragraphs, and common text blocks across internal pages.
               </p>
@@ -328,62 +343,26 @@ export default function DuplicateChecker() {
           </div>
 
           <div className="mt-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6">
-            <h3 className="font-display text-base font-bold">Comparison Benchmarks</h3>
-            <p className="mt-1 text-xs text-white/35">These indicators compare your crawl against practical duplicate-content benchmarks.</p>
+            <h3 className="font-display text-base font-bold">Measured duplicate figures <ProvenanceBadge status="CALCULATED" title="Calculated from the pages in this crawl only: repeated sentences and repeated blocks divided by all analysed text. Not compared against other sites." /></h3>
+            <p className="mt-1 text-xs text-white/35">Method: text from the crawled pages is split into sentences; repeats across pages are counted. Figures describe this crawl only and are not compared with any benchmark or other sites.</p>
             <div className="mt-5 space-y-4">
               {comparison.map((item, i) => (
                 <div key={i} className="flex items-center gap-5 rounded-xl border border-white/[0.04] bg-white/[0.01] p-4">
-                  <CompArc value={item.value} percentile={item.percentile} />
+                  <CompArc value={item.value} percent={item.percent} />
                   <div className="flex-1">
                     <div className="text-sm font-bold text-white/85">{item.metric}</div>
                     <div className="mt-0.5 text-[11px] text-white/35">{item.desc}</div>
-                    <span className="mt-1 inline-block rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-300">{item.percentile} percentile</span>
                   </div>
                 </div>
               ))}
             </div>
           </div>
+
+          <DuplicateOverview pages={duplicatePages} insights={insights} />
         </>
       )}
 
-      {tab === "duplicate" && (
-        <div className="mt-5">
-          <div className="mb-4 rounded-xl border border-violet-500/20 bg-violet-500/10 px-4 py-2.5">
-            <span className="text-xs text-violet-300">Duplicate rows are sorted by the highest repeated text percentage.</span>
-          </div>
-          <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02]">
-            <div className="grid grid-cols-[2fr_2fr_1fr_1fr_1fr_0.8fr] gap-2 border-b border-white/[0.06] px-5 py-3">
-              <TableHead label="URL" />
-              <TableHead label="Title" />
-              <TableHead label="Match Words" />
-              <TableHead label="Match %" />
-              <TableHead label="Match Pages" />
-              <TableHead label="Words" />
-            </div>
-            {pageRows.map((row, i) => (
-              <div key={`${row.url}-${i}`} className={`grid grid-cols-[2fr_2fr_1fr_1fr_1fr_0.8fr] gap-2 px-5 py-3 transition hover:bg-white/[0.02] ${i < pageRows.length - 1 ? "border-b border-white/[0.03]" : ""}`}>
-                <span className="truncate text-xs text-violet-300">{row.url}</span>
-                <span className="truncate text-xs text-white/60">{row.title}</span>
-                <span className="text-xs font-bold text-white/70">{formatNumber(row.matchWords)}</span>
-                <div className="flex items-center gap-2">
-                  <MatchBar percent={row.matchPercent} />
-                  <span className="text-xs font-bold text-white/70">{row.matchPercent}%</span>
-                </div>
-                <span className="text-xs text-white/50">{row.matchPages}</span>
-                <span className="text-xs text-white/50">{formatNumber(row.wordCount || row.words || 0)}</span>
-              </div>
-            ))}
-            {!duplicatePages.length && (
-              <p className="py-10 text-center text-sm text-white/30">
-                {isWorking ? "Scan in progress..." : "No duplicate content records yet. Run Scan Site to check this website."}
-              </p>
-            )}
-          </div>
-          <Pager {...pagerProps} label="Duplicate content pagination" className="mt-4">
-            <span>Page {pagerProps.page} of {Math.max(1, Math.ceil(pagerProps.total / pagerProps.pageSize))}</span>
-          </Pager>
-        </div>
-      )}
+      {tab === "duplicate" && <DuplicatePagesTable pages={duplicatePages} busy={isWorking} />}
 
       {tab === "skipped" && (
         <div className="mt-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5">
@@ -422,25 +401,6 @@ function StatBox({ value, label, color }) {
     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-center">
       <div className={`font-display text-xl font-black ${color}`}>{value}</div>
       <div className="text-[10px] text-white/35">{label}</div>
-    </div>
-  );
-}
-
-function TableHead({ label }) {
-  return (
-    <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-white/30">
-      {label} <ArrowUpDown className="h-2.5 w-2.5" />
-    </div>
-  );
-}
-
-function MatchBar({ percent }) {
-  let color = "bg-emerald-400";
-  if (percent > 70) color = "bg-rose-500";
-  else if (percent > 40) color = "bg-amber-500";
-  return (
-    <div className="h-2 w-12 overflow-hidden rounded-full bg-white/10">
-      <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, percent)}%` }} />
     </div>
   );
 }

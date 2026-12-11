@@ -10,6 +10,7 @@ import { fetchKdPage } from './kd-fetch.js';
 import { analyzeViaNlp as realAnalyzeViaNlp } from './nlp-client.js';
 import { WRITER_NLP_OPTIONS, aggregateWriterResults, fetchGoogleSuggestions } from './writer-nlp.js';
 import { normalizeDomain } from './studio-serp.js';
+import { ubersuggestMetrics as realUbersuggestMetrics } from './ubersuggest-mcp.js';
 
 export const MAX_COMPETITORS = 10;
 const MIN_PAGE_WORDS = 100;
@@ -109,7 +110,7 @@ function pick(choices, score, notes) {
 }
 
 export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = {}) {
-  const { userId, projectId, keyword, country, competitorUrls = [], external = null, backlinks = {}, ownDomain = '' } = input;
+  const { userId, projectId, keyword, country, competitorUrls = [], external = null, backlinks = {}, ownDomain = '', updateDifficulty = false } = input;
   const dfs = deps.dataForSeo || createDataForSeo({ env, deps });
 
   // ---- competitors: a live SERP when DataForSEO answers, otherwise the user's ranking URLs
@@ -178,13 +179,22 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
   };
   const scores = combine(factors, pages.length);
 
-  // ---- display values (never part of the score)
-  const [difficulty, volume] = scores.overall === null
-    ? [{ ok: false }, { ok: false }]
-    : await Promise.all([dfs.keywordDifficulty(keyword, country), dfs.searchVolume(keyword, country)]);
+  // ---- display values (never part of the score). External KD, volume and CPC come from Ubersuggest (official MCP) when
+  // it is connected; DataForSEO is only asked for what Ubersuggest did not give; a typed KD is the last resort.
+  const ub = await (deps.ubersuggestMetrics || realUbersuggestMetrics)(
+    { keyword, country, updateDifficulty, userId, projectId }, { db, env, fetchImpl: deps.fetchImpl },
+  ).catch((error) => ({ provider: 'Ubersuggest', status: 'unavailable', message: String(error?.message || 'Ubersuggest lookup failed.').slice(0, 200), data: null, retained: false, cached: false }));
+  const ubData = ub.data || null;
+  const needDfs = scores.overall !== null && (ubData?.externalKd == null || ubData?.searchVolume == null || ubData?.cpc == null);
+  const [difficulty, volume] = !needDfs ? [{ ok: false }, { ok: false }]
+    : await Promise.all([
+      ubData?.externalKd == null ? dfs.keywordDifficulty(keyword, country) : { ok: false },
+      ubData?.searchVolume == null || ubData?.cpc == null ? dfs.searchVolume(keyword, country) : { ok: false },
+    ]);
   const typed = Number(external?.value);
   let externalKd = null;
-  if (difficulty.ok && typeof difficulty.data === 'number') externalKd = { value: difficulty.data, source: 'DataForSEO' };
+  if (ubData?.externalKd != null) externalKd = { value: ubData.externalKd, source: 'Ubersuggest', retrievedAt: ubData.retrievedAt || null, retained: Boolean(ub.retained) };
+  else if (difficulty.ok && typeof difficulty.data === 'number') externalKd = { value: difficulty.data, source: 'DataForSEO' };
   else if (external?.value !== '' && external?.value !== null && external?.value !== undefined && typed >= 0 && typed <= 100) {
     externalKd = { value: typed, source: String(external.tool || 'entered by you').slice(0, 60) };
   }
@@ -229,7 +239,13 @@ export async function runKdAnalysis(input, { env = {}, db = null, deps = {} } = 
 
   return {
     version: KD_VERSION, weights: KD_WEIGHTS, keyword, country, scores, factors, competitors, competitorListSource,
-    externalKd, volume: volume.data?.volume ?? null, cpc: volume.data?.cpc ?? null,
+    externalKd, volume: ubData?.searchVolume ?? volume.data?.volume ?? null, cpc: ubData?.cpc ?? volume.data?.cpc ?? null,
+    // Separate from AI Smart SEO KD: what Ubersuggest reported, when, and why a lookup did not work (the last good values are kept).
+    ubersuggest: {
+      provider: 'Ubersuggest', status: ub.status, message: ub.message || null, retained: Boolean(ub.retained), cached: Boolean(ub.cached),
+      updateRequested: Boolean(updateDifficulty),
+      data: ubData ? { externalKd: ubData.externalKd, searchVolume: ubData.searchVolume, cpc: ubData.cpc, paidDifficulty: ubData.paidDifficulty, language: ubData.language, locId: ubData.locId, retrievedAt: ubData.retrievedAt, difficultyUpdated: Boolean(ubData.difficultyUpdated) } : null,
+    },
     supporting, entities: nlp.entities, gsc, explanation, message,
   };
 }

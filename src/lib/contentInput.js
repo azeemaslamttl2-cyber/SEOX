@@ -52,7 +52,7 @@ export function normalizeOptionalBoolean(value, field) {
   return value;
 }
 
-export const GENERIC_AI_FAILURE = "The AI request failed. Showing local fallback results.";
+export const GENERIC_AI_FAILURE = "The AI request failed.";
 
 /**
  * Mark an error whose message is safe to show a caller: one we authored, or one
@@ -78,12 +78,12 @@ export function safeAiReason(error, fallback = GENERIC_AI_FAILURE) {
 }
 
 /**
- * Run an AI generator with a local fallback, reproducing what the pages do:
- * show the AI result when it works, otherwise the local result plus the reason.
+ * Run an AI generator. The result is the AI output when it works; otherwise `result` is null (unless an
+ * explicit `fallback` is given) and `ai.reason` says why. No template fallback is invented.
  *
  * @param {object} options
  * @param {() => Promise<any>} options.run the AI call
- * @param {() => any} options.fallback the local generator
+ * @param {() => any} [options.fallback] optional real alternative engine (never template text)
  * @param {(value: any) => boolean} [options.isUsable] defaults to "non-empty"
  * @param {string} [options.emptyReason] reason used when the AI result is unusable
  * @returns {Promise<{ result: any, ai: { applied: boolean, reason: string } }>}
@@ -104,12 +104,12 @@ export async function runWithAiFallback({ run, fallback, isUsable, emptyReason }
       return { result, ai: { applied: true, reason: "" } };
     }
     return {
-      result: fallback(),
+      result: typeof fallback === "function" ? fallback() : null,
       ai: { applied: false, reason: emptyReason || "The AI returned no usable result." },
     };
   } catch (error) {
     return {
-      result: fallback(),
+      result: typeof fallback === "function" ? fallback() : null,
       ai: { applied: false, reason: safeAiReason(error) },
     };
   }

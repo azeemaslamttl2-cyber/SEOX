@@ -310,7 +310,7 @@ export default function PageListPanel({ project, onOpenPage, analyzePage, refres
       </div>
 
       {home && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/30 bg-brand-500/[0.06] px-4 py-4">
+        <div className="opl-home flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/30 bg-brand-500/[0.06] px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500/20 text-brand-200">
               <Home className="h-4 w-4" />

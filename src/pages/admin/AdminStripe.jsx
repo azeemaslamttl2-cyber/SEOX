@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { getSessionToken } from '../../lib/authSession.js';
 import { formatNumber } from "../../hooks/useAdminData.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 function StatCard({ icon: Icon, value, label, color, iconBg }) {
   return (
@@ -48,6 +50,7 @@ function StatusBadge({ account }) {
 
 export default function AdminStripe() {
   const [accounts, setAccounts] = useState([]);
+  const { rows: pageRows, pagerProps } = usePagedList(accounts, { resetKey: String(accounts.length) });
   const [summary, setSummary] = useState({ total: 0, complete: 0, actionNeeded: 0, payoutsEnabled: 0 });
   const [loading, setLoading] = useState(true);
   const [busyAccount, setBusyAccount] = useState("");
@@ -222,7 +225,7 @@ export default function AdminStripe() {
                 </td>
               </tr>
             )}
-            {!loading && accounts.map((account) => (
+            {!loading && pageRows.map((account) => (
               <tr key={account.accountId || account.uid} className="border-b border-white/[0.03] transition hover:bg-white/[0.02]">
                 <td className="px-5 py-3.5">
                   <div className="text-[13px] font-semibold text-white">{account.name || "Unnamed account"}</div>
@@ -246,6 +249,7 @@ export default function AdminStripe() {
             ))}
           </tbody>
         </table>
+        <Pager {...pagerProps} className="border-t border-white/[0.06] px-5 py-3" />
       </div>
     </section>
   );

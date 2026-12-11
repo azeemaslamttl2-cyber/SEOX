@@ -15,7 +15,6 @@
  */
 import {
   extractNgramsFromText,
-  generateUniqueNgrams,
   getSourceText,
 } from "./contentTools.js";
 import { generateUniqueNgramsDeepSeek } from "./deepseekContent.js";
@@ -30,7 +29,7 @@ export const NGRAM_SIZES = [1, 2, 3];
 export const SIZE_KEYS = { 1: "unigrams", 2: "bigrams", 3: "trigrams" };
 
 export const UNIQUE_FALLBACK_MESSAGE =
-  "AI could not generate unique n-grams. Showing local fallback results.";
+  "AI could not generate unique n-grams.";
 
 function validationError(message, field) {
   const error = new Error(message);
@@ -193,7 +192,7 @@ export async function extractContentNgrams(options = {}) {
     result.unique.ngrams = await generateUniqueNgramsDeepSeek(seed, { apiKey: options.apiKey });
     result.unique.applied = true;
   } catch (error) {
-    result.unique.ngrams = generateUniqueNgrams(seed);
+    result.unique.ngrams = [];
     result.unique.reason = safeAiReason(error, UNIQUE_FALLBACK_MESSAGE);
   }
 

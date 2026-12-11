@@ -5,6 +5,8 @@ import IssueTable from "../../components/auditor/IssueTable.jsx";
 import { downloadAllIssues, issueExportRows } from "../../lib/auditorExport.js";
 import { useAuditData } from "../../hooks/useAuditData.js";
 import { useCrawl, formatDuration } from "../../context/CrawlContext.jsx";
+import { nextCrawlProgress } from "../../lib/crawlProgress.js";
+import { actualIssueCount, issueItems } from "../../lib/issueCounts.js";
 
 export default function AuditorIssues() {
   const [tab, setTab] = useState("actual");
@@ -13,30 +15,25 @@ export default function AuditorIssues() {
   const { project, status: crawlStatus, stats, startCrawl } = useCrawl();
   const isCrawling = crawlStatus === "crawling";
 
-  // Total grows as links are discovered, so the share crawled can dip; keep the
-  // bar monotonic within a run and reset it when a new crawl starts.
+  // The total grows as links are discovered, so the raw share stalls; see lib/crawlProgress.js.
   const crawled = stats?.crawledCount || 0;
   const scheduled = stats?.scheduled || 0;
   const limit = project?.urlLimit > 0 ? project.urlLimit : Infinity;
-  const total = Math.min(limit, crawled + scheduled);
-  const rawPct = total > 0 ? Math.min(99, Math.round((crawled / total) * 100)) : 0;
   const runKey = stats?.startedAt ? String(new Date(stats.startedAt).getTime()) : "";
-  const peak = useRef({ key: "", pct: 0 });
-  if (peak.current.key !== runKey) peak.current = { key: runKey, pct: 0 };
-  peak.current.pct = Math.max(peak.current.pct, rawPct);
-  const pct = peak.current.pct;
+  const progress = useRef(null);
+  progress.current = nextCrawlProgress(progress.current, { crawled, scheduled, limit, runKey });
+  const total = progress.current.total;
+  const pct = Math.round(progress.current.pct);
   const searchQuery = searchParams.get("q")?.trim() || "";
   const hasIssues = useMemo(() => issueExportRows(issueCategories).length > 0, [issueCategories]);
 
   const tabs = useMemo(() => {
-    const rows = issueCategories.flatMap((cat) =>
-      cat.subgroups ? cat.subgroups.flatMap((group) => group.items) : cat.items
-    );
+    const rows = issueItems(issueCategories);
     return [
       {
         key: "actual",
         label: "Actual",
-        count: rows.filter((item) => (item.crawled || 0) > 0).length,
+        count: actualIssueCount(issueCategories),
       },
       { key: "new", label: "New", count: rows.filter((item) => item.isNew).length },
       { key: "all", label: "All tracked", count: rows.length },
@@ -159,7 +156,7 @@ export default function AuditorIssues() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <Loader2 className="h-4 w-4 animate-spin text-brand-400" />
-              Crawling {project?.domain || project?.name || "site"}
+              Crawling {project?.domain || project?.name || "site"}
             </div>
             <span className="font-display text-sm font-bold tabular-nums text-white">
               {total > 0 ? `${pct}%` : "Starting…"}

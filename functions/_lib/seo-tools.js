@@ -46,23 +46,117 @@ export function editUrls(input) {
   return { operation, input: text, result, text: result.join('\n'), inputLineCount: lines.length, outputLineCount: result.length };
 }
 
-export function estimateDaPa(input) {
-  const text = requireText(input.text);
-  const domains = linesFromText(text);
-  const results = domains.map((domain) => {
-    const host = domain.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-    const seed = Array.from(host).reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    return { domain: host, da: 10 + (seed % 81), pa: 8 + ((seed * 7) % 83), spam: (seed * 3) % 6 };
-  });
-  return { results, count: results.length };
+export function estimateDaPa() {
+  // The old implementation hashed the hostname into DA/PA/spam. Removed: use /api/seo-tools/da-pa-checker
+  // (functions/_lib/domain-authority.js), which returns Open PageRank / DataForSEO Rank or UNAVAILABLE.
+  const error = new Error('DA/PA estimation was removed. Use /api/seo-tools/da-pa-checker (Open PageRank / DataForSEO Rank).');
+  error.status = 410;
+  throw error;
 }
 
-export function viewAsBot(input) {
-  const url = requireText(input.url, 'url');
-  if (!url.trim()) invalid('url is required.');
+// robots.txt product tokens (parseRobots matches on the first UA token, not the full browser-style string).
+const BOT_ROBOTS_TOKENS = {
+  Googlebot: 'Googlebot', Bingbot: 'bingbot', Facebook: 'facebookexternalhit', Twitter: 'Twitterbot',
+  Baidu: 'Baiduspider', Yandex: 'YandexBot', DuckDuckGo: 'DuckDuckBot', 'GPTBot (OpenAI)': 'GPTBot',
+};
+const BOT_VIEW_NOTE = 'The user-agent is simulated from this server (the request does not come from the real bot network) and JavaScript is not rendered, so the page is shown as raw HTML.';
+
+function decodeEntities(value) {
+  return String(value || '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ');
+}
+function stripTagsText(html) {
+  return decodeEntities(String(html || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+function attrOf(tag, name) {
+  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+  return m ? decodeEntities(m[2] ?? m[3] ?? m[4] ?? '') : '';
+}
+function metaContent(html, name) {
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (attrOf(m[0], 'name').toLowerCase() === name) return attrOf(m[0], 'content').trim();
+  }
+  return '';
+}
+
+/** Pure HTML summary used by the Bot Viewer (title, meta, canonical, robots, H1s, word count). */
+export function summariseBotHtml(html) {
+  const source = String(html || '');
+  const title = stripTagsText(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(source)?.[1] || '');
+  let canonical = '';
+  for (const m of source.matchAll(/<link\b[^>]*>/gi)) {
+    if (attrOf(m[0], 'rel').toLowerCase().split(/\s+/).includes('canonical')) { canonical = attrOf(m[0], 'href').trim(); break; }
+  }
+  const h1s = [...source.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => stripTagsText(m[1])).filter(Boolean).slice(0, 20);
+  const body = source.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<head\b[\s\S]*?<\/head>/i, ' ');
+  const wordCount = stripTagsText(body).split(/\s+/).filter(Boolean).length;
+  return { title, metaDescription: metaContent(source, 'description'), canonical, metaRobots: metaContent(source, 'robots'), h1s, wordCount };
+}
+
+/**
+ * Real server-side "view as bot": one SSRF-safe fetch with the bot's user-agent plus a robots.txt verdict.
+ * `deps` lets tests inject fetchPage/parseRobots/isAllowedByRobots; server code loads sync-crawl-fetch lazily
+ * so this module stays importable from the browser bundle (BulkDaPaChecker imports estimateDaPa from here).
+ * Failure => throws a 502 error (UNAVAILABLE); never returns stub values.
+ */
+export async function viewAsBot(input, deps = {}) {
+  const url = requireText(input?.url, 'url').trim();
+  if (!url) invalid('url is required.');
   const bot = String(input.bot || input.selectedBot || 'Googlebot');
   if (!Object.prototype.hasOwnProperty.call(BOT_USER_AGENTS, bot)) invalid('Unsupported bot.');
-  return { bot, url, userAgent: BOT_USER_AGENTS[bot], status: 200, title: 'Example Page Title', meta: 'Page meta description as seen by the crawler.' };
+  let target;
+  try { target = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`); } catch { invalid('url must be a valid HTTP or HTTPS URL.'); }
+  if (!['http:', 'https:'].includes(target.protocol)) invalid('url must be a valid HTTP or HTTPS URL.');
+  const userAgent = BOT_USER_AGENTS[bot];
+  const mod = deps.fetchPage ? null : await import('./sync-crawl-fetch.js');
+  const fetchPage = deps.fetchPage || mod.fetchPage;
+  const parseRobots = deps.parseRobots || mod.parseRobots;
+  const isAllowedByRobots = deps.isAllowedByRobots || mod.isAllowedByRobots;
+  const now = deps.now || (() => new Date());
+
+  let page;
+  try {
+    page = await fetchPage(target.toString(), { userAgent, timeoutMs: 15000, maxBytes: 2_000_000 });
+  } catch (error) {
+    const failure = new Error(`Page could not be fetched as ${bot}: ${error?.message || 'fetch failed'}`);
+    failure.status = 502;
+    failure.provenance = 'UNAVAILABLE';
+    throw failure;
+  }
+  const fetchedAt = now().toISOString();
+
+  // robots.txt verdict for the REQUESTED path (the verdict never blocks the single page fetch above).
+  let robots = { decision: 'unknown', allowed: null, robotsUrl: `${target.origin}/robots.txt`, reason: 'robots.txt could not be fetched.' };
+  try {
+    const r = await fetchPage(robots.robotsUrl, { userAgent, timeoutMs: 10000, maxBytes: 500_000 });
+    if (r.status === 404 || r.status === 410) {
+      robots = { ...robots, decision: 'allowed', allowed: true, reason: `No robots.txt (HTTP ${r.status}); everything is allowed by default.`, httpStatus: r.status };
+    } else if (r.status >= 200 && r.status < 300) {
+      const rules = parseRobots(r.text, BOT_ROBOTS_TOKENS[bot] || bot);
+      const allowed = isAllowedByRobots(`${target.pathname}${target.search}`, rules);
+      robots = {
+        ...robots, decision: allowed ? 'allowed' : 'blocked', allowed, httpStatus: r.status,
+        reason: allowed ? `robots.txt allows ${bot} to crawl this path.` : `robots.txt disallows ${bot} from crawling this path.`,
+        matchedRules: { disallow: rules.disallow.slice(0, 50), allow: rules.allow.slice(0, 50) },
+      };
+    } else {
+      robots = { ...robots, httpStatus: r.status, reason: `robots.txt returned HTTP ${r.status}; verdict unknown.` };
+    }
+  } catch (error) {
+    robots = { ...robots, reason: `robots.txt could not be fetched: ${error?.message || 'fetch failed'}` };
+  }
+
+  const isHtml = /html/i.test(page.contentType || '');
+  const summary = isHtml ? summariseBotHtml(page.text) : { title: '', metaDescription: '', canonical: '', metaRobots: '', h1s: [], wordCount: 0 };
+  return {
+    bot, url: target.toString(), requestedUrl: url, finalUrl: page.finalUrl, redirected: page.finalUrl !== target.toString(),
+    userAgent, status: page.status,
+    headers: { contentType: page.contentType || '', xRobotsTag: page.xRobotsTag || '', sizeKb: page.sizeKb, truncated: !!page.truncated },
+    title: summary.title, meta: summary.metaDescription, metaDescription: summary.metaDescription,
+    canonical: summary.canonical, metaRobots: summary.metaRobots, h1s: summary.h1s, wordCount: summary.wordCount,
+    htmlParsed: isHtml, robots, loadMs: page.loadMs, fetchedAt,
+    provenance: 'MEASURED', note: BOT_VIEW_NOTE, schema_version: 2,
+  };
 }
 
 export function generateRobots(input = {}) {

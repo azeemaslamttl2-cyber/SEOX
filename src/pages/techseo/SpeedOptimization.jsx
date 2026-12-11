@@ -21,6 +21,7 @@ import { buildSpeedResult, normalizeSpeedUrl } from "../../lib/speedTestResult.j
 import { STATUS_META, UNMEASURED, scoreBand, speedMetricDisplay, speedMetricStatus } from "../../lib/speedMetrics.js";
 import { useSelectedProjectDomain } from "../../hooks/useSelectedProjectDomain.js";
 import ToolLoadingBanner from "../../components/techseo/ToolLoadingBanner.jsx";
+import CruxRealUserVitals from "../../components/techseo/CruxRealUserVitals.jsx";
 import { projectIdFor, useTechSeoToolResult } from "../../hooks/useTechSeoToolResult.js";
 import { useSpeedWatch } from "../../hooks/useSpeedWatch.js";
 import { speedRunState, startSpeedRun, subscribeSpeedRuns } from "../../lib/speedRun.js";
@@ -211,8 +212,8 @@ export default function SpeedOptimization() {
     const rows = [
       ["URL", d.url],
       ["Report generated", formatReportTime(d.analyzedAt) || "Not tested"],
-      ["Mobile score", d.mobile.score],
-      ["Desktop score", d.desktop.score],
+      ["Mobile score", Number.isFinite(d.mobile?.score) ? d.mobile.score : "Unavailable"],
+      ["Desktop score", Number.isFinite(d.desktop?.score) ? d.desktop.score : "Unavailable"],
       ["Total resources", d.resourceSummary?.totalResources ?? "Unknown"],
       ["CDN resources", d.resourceSummary?.cdnResources ?? "Unknown"],
       [],
@@ -317,18 +318,28 @@ export default function SpeedOptimization() {
               </div>
             </div>
             <div className="ml-auto">
-              <SpeedRing score={item.score} size={100} />
+              {Number.isFinite(item.score) ? (
+                <SpeedRing score={item.score} size={100} />
+              ) : (
+                <div className="flex h-[100px] w-[100px] flex-col items-center justify-center rounded-full border border-dashed border-white/15 text-center" title={item.reason || "PageSpeed returned no score"}>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-300">Unavailable</span>
+                  <span className="mt-0.5 px-2 text-[9px] text-white/40">No score returned</span>
+                </div>
+              )}
             </div>
           </div>
         ))}
       </div>
 
-      {/* ─── Core Web Vitals ─── */}
+      {/* ─── Real-user Core Web Vitals (Chrome UX Report): field data, separate from the Lighthouse lab data below ─── */}
+      <CruxRealUserVitals projectId={project?.id} url={d.url || ""} psiField={d.psiField} />
+
+      {/* ─── Lab data (Lighthouse) ─── */}
       <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-5">
         <div className="flex items-center gap-2 mb-4">
           <Activity className="h-5 w-5 text-emerald-400" />
-          <span className="font-display text-base font-bold">Core Web Vitals</span>
-          <span className="text-[11px] text-white/40">Measured on mobile</span>
+          <span className="font-display text-base font-bold">Lab data (Lighthouse)</span>
+          <span className="text-[11px] text-white/40">Controlled test on mobile. This is lab data, not real-user data.</span>
           <span className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-white/50">
             {Object.values(STATUS_META).map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { LayoutDashboard, LogOut, Settings, ShieldCheck, ChevronDown } from "lucide-react";
+import { LayoutDashboard, Share2, LogOut, Settings, ShieldCheck, ChevronDown } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { logout } from "../lib/auth.js";
 import Avatar from "./Avatar.jsx";

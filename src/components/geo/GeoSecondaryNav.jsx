@@ -19,7 +19,7 @@ const nav = [
   {
     section: "GEO Intelligence",
     items: [
-      { label: "Prompt Tracking", to: "/geo/prompt-tracking", icon: Crosshair },
+      { label: "Prompt Generator", to: "/geo/prompt-tracking", icon: Crosshair },
       { label: "Brand Sentiment", to: "/geo/brand-sentiment", icon: HeartPulse },
       { label: "AI Citation Flow", to: "/geo/citation-flow", icon: Quote },
       { label: "Competitor Research", to: "/geo/competitor-research", icon: Swords },

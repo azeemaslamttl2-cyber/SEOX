@@ -279,7 +279,7 @@ export default function KeywordCannibalization() {
                 type="button"
                 onClick={() => changeFilter(setStatus)(c.value)}
                 aria-pressed={status === c.value}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${status === c.value ? "border-white/30 text-white/80" : "border-white/10 text-white/45"}`}
+                className={`kc-chip rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${status === c.value ? "border-white/30 text-white/80" : "border-white/10 text-white/45"}`}
               >
                 {c.label} ({c.count.toLocaleString("en-US")})
               </button>
@@ -321,7 +321,7 @@ export default function KeywordCannibalization() {
               return (
                 <Fragment key={key}>
                   <div className={`keyword-cannibalization-row ${GRID} items-center border-b border-white/[0.03] px-5 py-3 transition hover:bg-white/[0.02]`}>
-                    <button type="button" className="text-white/40 hover:text-white/80" onClick={() => toggleRow(key)} aria-expanded={open} aria-controls={`kc-detail-${key}`} aria-label={`${open ? "Hide" : "Show"} competing URLs for ${row.keyword}`}>
+                    <button type="button" className="kc-expand text-white/40 hover:text-white/80" onClick={() => toggleRow(key)} aria-expanded={open} aria-controls={`kc-detail-${key}`} aria-label={`${open ? "Hide" : "Show"} competing URLs for ${row.keyword}`}>
                       {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     </button>
                     <span className="kc-keyword block truncate" title={row.keyword}>{row.keyword}</span>

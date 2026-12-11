@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { BarChart3, ChevronDown, Globe, Radar, TrendingUp } from "lucide-react";
 import BrandRadarDataForSeoStatus from "../../components/brandradar/BrandRadarDataForSeoStatus.jsx";
+import BrandRadarWebSection from "../../components/brandradar/BrandRadarWebSection.jsx";
+import BrandRadarOrganicSection from "../../components/brandradar/BrandRadarOrganicSection.jsx";
 import {
   formatCompactNumber,
   formatPercent,
@@ -11,7 +13,24 @@ import {
   useBrandRadarTopPages,
 } from "../../lib/brandRadarDataforseo.js";
 
-const metricTabs = ["Mentions", "Citations", "Impressions", "AI Share of Voice"];
+const metricTabs = ["Mentions", "Cited sources", "Impressions", "AI search volume", "Share of voice"];
+const METRIC_TAB_HINTS = {
+  Mentions: "Number of AI answers (from DataForSEO LLM Mentions) that mention the brand.",
+  "Cited sources": "Sum of mentions of the source domains cited inside this brand's results. It is not a count of citations of the brand's own website.",
+  Impressions: "Impressions as reported by the provider for these mentions. Shown as 0 when the provider reports none; it never falls back to AI search volume.",
+  "AI search volume": "The provider's estimated AI search volume. A separate figure from impressions.",
+  "Share of voice": "Share of voice among the names you entered (the brand and the competitors you typed), not among the whole market.",
+};
+
+function SetupState() {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-12 text-center">
+      <Radar className="mx-auto h-8 w-8 text-white/25" />
+      <h3 className="mt-3 text-sm font-semibold text-white/70">Select a project or enter a brand to begin</h3>
+      <p className="mt-1 text-xs text-white/35">No request has been made. Brand Radar only contacts the data provider once it has a brand or domain to look up.</p>
+    </div>
+  );
+}
 
 function EmptyState({ title = "No live DataForSEO data returned" }) {
   return (
@@ -54,9 +73,10 @@ function TabPills({ tabs, active, onChange }) {
 
 function metricValue(brand, platformKey, metricTab) {
   const platform = platformKey === "all" ? brand : brand.platforms?.[platformKey] || {};
-  if (metricTab === "AI Share of Voice") return platformKey === "all" ? formatPercent(brand.share_of_voice) : "-";
-  if (metricTab === "Impressions") return formatCompactNumber(platform.impressions || platform.ai_search_volume || 0);
-  if (metricTab === "Citations") {
+  if (metricTab === "Share of voice") return platformKey === "all" ? formatPercent(brand.share_of_voice) : "-";
+  if (metricTab === "Impressions") return formatCompactNumber(platform.impressions || 0);
+  if (metricTab === "AI search volume") return formatCompactNumber(platform.ai_search_volume || 0);
+  if (metricTab === "Cited sources") {
     const platforms = platformKey === "all" ? Object.values(brand.platforms || {}) : [platform];
     const citations = platforms
       .flatMap((item) => item?.sources_domain || [])
@@ -66,7 +86,7 @@ function metricValue(brand, platformKey, metricTab) {
   return formatCompactNumber(platform.mentions || 0);
 }
 
-export default function BrandRadarOverview() {
+export default function BrandRadarOverview({ embedded = false }) {
   const [metricTab, setMetricTab] = useState("Mentions");
   const config = useBrandRadarConfig();
   const metricsState = useBrandRadarMetrics(config);
@@ -87,9 +107,10 @@ export default function BrandRadarOverview() {
   const topPages = pagesState.data?.results || [];
 
   return (
-    <section className="space-y-5 pb-16">
-      <BrandRadarDataForSeoStatus loading={metricsState.loading} error={metricsState.error} data={metricsState.data} />
+    <section className={embedded ? "mt-8 space-y-5" : "space-y-5 pb-16"}>
+      <BrandRadarDataForSeoStatus state={metricsState} />
 
+      {!embedded && (
       <div className="radar-page-hero">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="radar-page-title flex items-center gap-3">
@@ -104,19 +125,22 @@ export default function BrandRadarOverview() {
             </div>
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-white/55">
-            DataForSEO live metrics
+            DataForSEO LLM Mentions (provider-stored data)
           </div>
         </div>
       </div>
+      )}
 
-      {!brands.length && !metricsState.loading ? (
+      {metricsState.needsSetup ? (
+        <SetupState />
+      ) : !brands.length && !metricsState.loading ? (
         <EmptyState />
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               icon={Radar}
-              label="AI Share of Voice"
+              label="Share of voice among the names you entered"
               value={primaryBrand ? formatPercent(primaryBrand.share_of_voice) : "-"}
               hint={primaryBrand?.name}
             />
@@ -136,12 +160,15 @@ export default function BrandRadarOverview() {
               icon={Globe}
               label="Impressions"
               value={formatCompactNumber(primaryBrand?.impressions || 0)}
-              hint="DataForSEO LLM mentions"
+              hint="Provider-reported; 0 when none"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabPills tabs={metricTabs} active={metricTab} onChange={setMetricTab} />
+            <div>
+              <TabPills tabs={metricTabs} active={metricTab} onChange={setMetricTab} />
+              <p className="mt-1.5 max-w-xl text-[11px] text-white/35">{METRIC_TAB_HINTS[metricTab]}</p>
+            </div>
             <span className="text-xs text-white/35">{formatCompactNumber(metricsState.data?.total_count || brands.length)} brand rows</span>
           </div>
 
@@ -180,7 +207,7 @@ export default function BrandRadarOverview() {
         <DataTable
           title="Top Cited Domains"
           empty="No cited domains returned."
-          columns={["Domain", "Mentions", "AI Volume", "Impressions"]}
+          columns={["Domain (cited source)", "Mentions", "AI search volume", "Impressions"]}
           rows={topDomains.map((domain) => [
             domain.domain,
             formatCompactNumber(domain.mentions),
@@ -200,6 +227,10 @@ export default function BrandRadarOverview() {
           ])}
         />
       </div>
+
+      <BrandRadarOrganicSection />
+
+      <BrandRadarWebSection show="mentions" />
     </section>
   );
 }

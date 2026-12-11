@@ -16,6 +16,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useAdminData } from "../../hooks/useAdminData.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const avatarColors = ["#2d2b6f", "#4197cb", "#6abf4b", "#c76c61", "#df3c27"];
 
@@ -47,6 +49,9 @@ export default function AdminAffiliates() {
       a.email.toLowerCase().includes(search.toLowerCase()) ||
       a.code.toLowerCase().includes(search.toLowerCase())
   );
+
+
+  const { rows: pageRows, pagerProps } = usePagedList(filtered, { resetKey: search });
 
   const totalAffiliates = affiliates.length;
   const activeAffiliates = affiliates.filter((a) => a.status === "active").length;
@@ -120,7 +125,7 @@ export default function AdminAffiliates() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((affiliate, i) => (
+              {pageRows.map((affiliate, i) => (
                 <tr key={affiliate.id || `${affiliate.email}-${affiliate.code}`}>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -182,6 +187,7 @@ export default function AdminAffiliates() {
               ))}
             </tbody>
           </table>
+<Pager {...pagerProps} className="px-5 py-3 border-t border-white/[0.06]" />
         </div>
       ) : (
         <div

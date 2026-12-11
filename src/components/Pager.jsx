@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { PAGE_SIZE_OPTIONS, pageItems, pageRange } from "../lib/pagination.js";
+import { PAGE_SIZE_OPTIONS, needsPager, pageItems, pageRange } from "../lib/pagination.js";
 
 /**
  * The app's one pagination bar: rows-per-page choice, "Showing 1–10 of 125 records" and numbered page buttons.
- * Renders nothing for an empty first page. `children` are extra notes shown next to the record count.
+ * Renders nothing when there are 10 records or fewer (everything is already on screen). `children` are extra notes shown next to the record count.
  */
 export default function Pager({ page, pageSize, total, onPage, onPageSize, disabled = false, label = "Pagination", className = "", children }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -12,7 +12,7 @@ export default function Pager({ page, pageSize, total, onPage, onPageSize, disab
   useEffect(() => {
     if (!disabled && total > 0 && page > totalPages) onPage(totalPages);
   }, [disabled, total, page, totalPages, onPage]);
-  if (!total && page <= 1) return null;
+  if (!needsPager(total)) return null;
   const [first, last] = pageRange(page, pageSize, total);
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 text-xs text-white/50 ${className}`}>

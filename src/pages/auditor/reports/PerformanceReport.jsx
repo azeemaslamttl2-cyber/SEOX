@@ -1,14 +1,15 @@
-import { Info, Settings2 } from "lucide-react";
 import DonutChart from "../../../components/auditor/DonutChart.jsx";
 import ReportShell, { ChartCard } from "../../../components/auditor/ReportShell.jsx";
 import { useAuditData } from "../../../hooks/useAuditData.js";
-import { useCrawlProgress } from "../../../context/CrawlContext.jsx";
+import { useCrawlProgress, useProjectSelection } from "../../../context/CrawlContext.jsx";
+import CruxRealUserVitals from "../../../components/techseo/CruxRealUserVitals.jsx";
 import { issueGroupsForCategory, issueRowsForGroups, TrackedIssuesPanel } from "../../../lib/auditor/reports/ReportInsights.jsx";
 import { fileSizeSegments, loadTimeSegments, safeSegments } from "../../../lib/auditor/reports/liveReportData.js";
 
 export default function PerformanceReport() {
   const { issueCategories } = useAuditData();
   const { stats } = useCrawlProgress();
+  const { project } = useProjectSelection();
   const latestUrls = stats?.latestUrls || [];
   const encodingCounts = latestUrls.reduce((acc, row) => {
     const encoding = row.contentEncoding || row.audit?.contentEncoding || "Unknown";
@@ -36,16 +37,7 @@ export default function PerformanceReport() {
               <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-white/40">
                 Core Web Vitals
               </p>
-              <div className="flex items-start gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.05] px-4 py-3">
-                <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-300" />
-                <p className="text-sm text-white/75">
-                  To get page speed data from Google PageSpeed Insights, enable Core Web Vitals in{" "}
-                  <a className="inline-flex items-center gap-1 text-brand-300 hover:underline">
-                    <Settings2 className="h-3.5 w-3.5" /> Crawl settings
-                  </a>
-                  .
-                </p>
-              </div>
+              {project?.id ? (<CruxRealUserVitals projectId={project.id} compact title="Real-user Core Web Vitals (Chrome UX Report)" />) : (<p className="text-sm text-white/55">Select a project to see its real-user Core Web Vitals.</p>)}
             </div>
 
             <div>

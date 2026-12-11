@@ -8,7 +8,6 @@ const MAX_TOKEN_LENGTH = 512;
 const MAX_CONTENT_LENGTH = 50_000;
 const MAX_KEYWORDS = 10;
 const PROMPTS_PER_MODEL = 5;
-const MODELS = ['chatgpt', 'gemini', 'claude', 'perplexity', 'grok'];
 const STOP_WORDS = new Set([
   'about', 'after', 'again', 'also', 'because', 'being', 'could', 'from',
   'have', 'into', 'more', 'most', 'other', 'over', 'some', 'such', 'than',
@@ -93,15 +92,19 @@ function promptVariants(keyword, siteName) {
   ];
 }
 
-function generatePromptResults({ keywords, siteName }) {
-  return keywords.map((keyword) => {
-    const variants = promptVariants(keyword, siteName);
-    return {
-      keyword,
-      prompts: Object.fromEntries(MODELS.map((model) => [model, variants.slice(0, PROMPTS_PER_MODEL)])),
-    };
-  });
+/** Templated prompts per keyword. They are NOT run against any AI platform and are identical for every platform. */
+export function generatePromptTemplates({ keywords, siteName }) {
+  return keywords.map((keyword) => ({
+    keyword,
+    prompts: promptVariants(keyword, siteName).slice(0, PROMPTS_PER_MODEL),
+  }));
 }
+
+export const PROMPT_EXECUTION_UNAVAILABLE = {
+  status: 'UNAVAILABLE',
+  provenance: 'UNAVAILABLE',
+  reason: 'Executing prompts and tracking answers is not available yet. These are generated prompt templates, not run against any AI platform.',
+};
 
 async function authenticate(token, env) {
   const configuredAdminToken = String(env?.ADMIN_TOKEN || '').trim();
@@ -171,15 +174,18 @@ export async function onRequest({ request, env }) {
     const contentText = cleanText(parsed.contentText).slice(0, MAX_CONTENT_LENGTH);
     const siteName = cleanText(parsed.audit?.titleText || parsed.headings?.[0]?.text || hostFor(finalUrl));
     const extractedKeywords = extractKeywords(contentText, parsed.headings);
-    const promptsByLlm = generatePromptResults({ keywords: extractedKeywords, siteName });
+    const promptTemplates = generatePromptTemplates({ keywords: extractedKeywords, siteName });
     const promptTracking = {
+      schema_version: 2,
+      method: 'Keywords extracted from the page text and headings (CALCULATED) combined with fixed prompt templates. No prompt is run against any AI platform.',
       url: targetUrl.toString(),
       finalUrl,
       siteName,
       analyzedAt: new Date().toISOString(),
       extractedKeywords,
       pageTextSample: contentText.slice(0, 2_000),
-      promptsByLlm,
+      promptTemplates,
+      execution: PROMPT_EXECUTION_UNAVAILABLE,
       source: {
         title: parsed.audit?.titleText || '',
         metaDescription: parsed.audit?.metaDescriptionText || '',
@@ -194,7 +200,8 @@ export async function onRequest({ request, env }) {
         ...existingProjectData,
         geo: {
           ...(existingProjectData.geo && typeof existingProjectData.geo === 'object' && !Array.isArray(existingProjectData.geo) ? existingProjectData.geo : {}),
-          prompt_tracking: promptTracking,
+          // New key: legacy geo.prompt_tracking results are left untouched in the database.
+          prompt_generator: promptTracking,
         },
       };
       await update(
@@ -205,7 +212,7 @@ export async function onRequest({ request, env }) {
     return jsonResponse({
       success: true,
       status: 'success',
-      message: 'Prompt tracking completed successfully.',
+      message: 'Prompt templates generated successfully.',
       data: { project_id: project?.project_id || null, url: targetUrl.toString(), prompt_tracking: promptTracking },
     }, 200, headers);
   } catch (error) {

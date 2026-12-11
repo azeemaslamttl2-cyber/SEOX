@@ -4,6 +4,8 @@ import { ArrowDownRight, ArrowUpRight, GitCompareArrows, Loader2, Minus } from "
 import { Card, Empty } from "./ui.jsx";
 import { gtmetrixApi } from "../../lib/gtmetrixApi.js";
 import { formatBytes, formatDate, formatDelta, formatMs, gradeTone } from "../../lib/gtmetrixFormat.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const shortDate = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
 
@@ -76,6 +78,9 @@ export default function GtmetrixHistory({ history, selectedId, onSelect }) {
     try { setComparison(await gtmetrixApi.compare(a.id, b.id)); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
+  // Display paging only: the trend charts and the two-report comparison use every saved report.
+  const { rows: pageHistory, pagerProps } = usePagedList(history, { resetKey: history[0]?.id ?? "" });
+
   if (history.length === 0) {
     return <Card title="Historical performance"><Empty title="No saved reports yet">Run a test to start building this website's performance history.</Empty></Card>;
   }
@@ -102,7 +107,7 @@ export default function GtmetrixHistory({ history, selectedId, onSelect }) {
           <table className="w-full min-w-[720px] text-xs">
             <thead><tr className="border-b border-white/10 text-left text-[11px] uppercase tracking-wider text-white/40"><th className="w-8 py-2" /><th className="py-2 font-semibold">Date</th><th className="py-2 font-semibold">Grade</th><th className="py-2 text-right font-semibold">Perf.</th><th className="py-2 text-right font-semibold">Struct.</th><th className="py-2 text-right font-semibold">LCP</th><th className="py-2 text-right font-semibold">TBT</th><th className="py-2 text-right font-semibold">CLS</th><th className="py-2 text-right font-semibold">Size</th><th className="py-2 text-right font-semibold">Req.</th></tr></thead>
             <tbody>
-              {history.map((h) => (
+              {pageHistory.map((h) => (
                 <tr key={h.id} className={`border-b border-white/[0.05] ${h.id === selectedId ? "bg-brand-500/[0.06]" : ""}`}>
                   <td className="py-2"><input type="checkbox" checked={picked.includes(h.id)} onChange={() => toggle(h.id)} aria-label={`Select report from ${formatDate(h.date)} for comparison`} /></td>
                   <td className="py-2"><button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => onSelect(h.id)}>{formatDate(h.date)}</button>{h.id === selectedId && <span className="ml-2 text-[10px] text-brand-300">viewing</span>}</td>
@@ -118,6 +123,7 @@ export default function GtmetrixHistory({ history, selectedId, onSelect }) {
               ))}
             </tbody>
           </table>
+          <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
         </div>
       </Card>
 

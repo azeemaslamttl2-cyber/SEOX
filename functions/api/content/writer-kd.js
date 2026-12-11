@@ -26,7 +26,7 @@ function cleanInput(body) {
   }
   const external = body.external && typeof body.external === 'object'
     ? { value: body.external.value, tool: String(body.external.tool || '').slice(0, 60) } : null;
-  return { competitorUrls: urls, backlinks, external };
+  return { competitorUrls: urls, backlinks, external, updateDifficulty: body.updateDifficulty === true };
 }
 
 export async function onRequest({ request, env }, deps = {}) {

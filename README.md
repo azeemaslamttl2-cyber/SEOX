@@ -55,16 +55,6 @@ GET /api/project-details?admin_token=<token>&project_id=<project-id>
 ```
 
 The API returns `project_id`, `project_data`, `full_url`, and `project_name`.
-
-To create or update a project, send a `POST` request to:
-
-```
-POST /api/add-project-detail
-```
-
-The POST body should include `admin_token`, `project_id`, `project_name`,
-`full_url`, and optional `project_data`.
-
 It returns `401` for an invalid token, `404` for a missing project, `400` for
 missing/invalid input, and `500` for unexpected server errors.
 

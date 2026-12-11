@@ -1,12 +1,12 @@
 import { corsHeaders, emptyResponse, jsonResponse } from '../../_lib/http.js';
 import { configureMysqlConnection, queryOne } from '../../_lib/mysql.js';
-import { estimateDaPa } from '../../_lib/seo-tools.js';
+import { checkDomainAuthority } from '../../_lib/domain-authority.js';
 
 const MAX_TOKEN_LENGTH = 512;
 
 function apiError(error, headers) {
   const status = Number.isInteger(error?.status) ? error.status : 500;
-  const message = status >= 500 ? 'DA/PA check failed.' : error.message;
+  const message = status >= 500 ? 'Domain authority check failed.' : error.message;
   if (status >= 500) console.error(error);
   return jsonResponse({
     success: false,
@@ -20,7 +20,7 @@ function apiError(error, headers) {
   }, status, headers);
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, deps = {} }) {
   const headers = {
     ...corsHeaders('POST, OPTIONS'),
     'Cache-Control': 'no-store',
@@ -62,15 +62,12 @@ export async function onRequest({ request, env }) {
     }
     if (!admin) return apiError(Object.assign(new Error('Invalid admin token.'), { status: 401 }), headers);
 
-    const processed = estimateDaPa(input);
+    const processed = await checkDomainAuthority(input, { env, deps });
     return jsonResponse({
       success: true,
       status: 'success',
-      message: 'DA/PA check completed successfully.',
-      data: {
-        results: processed.results,
-        count: processed.count,
-      },
+      message: 'Domain authority check completed.',
+      data: processed,
       meta: {
         adminId: admin.id,
         processedAt: new Date().toISOString(),

@@ -344,8 +344,21 @@ export function getInsightsWindow(days = 90, now = new Date()) {
  * rows (sorted by clicks) so the result stays small enough for project_data.
  * `request(body)` must resolve to an array of rows.
  */
+const MAX_PAGES = 4; // 4 x 25000 = 100000 rows per report query
 export async function runGscInsights({ request, site, days = 90, searchType = "Web", device = "All", limit = 500 }) {
   const { currentStart, currentEnd, previousStart, previousEnd } = getInsightsWindow(days);
+  // Search Console returns at most `rowLimit` rows per request (25000). When a page comes back full, ask for the next
+  // one with startRow so large properties are not silently cut off. Capped so one report stays bounded.
+  const requestAll = async (body) => {
+    const rows = [];
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const batch = await request(page === 0 ? body : { ...body, startRow: page * body.rowLimit });
+      const list = Array.isArray(batch) ? batch : [];
+      rows.push(...list);
+      if (list.length < body.rowLimit) break;
+    }
+    return rows;
+  };
   const base = { searchType, device };
   const current = { ...base, startDate: currentStart, endDate: currentEnd };
   const previous = { ...base, startDate: previousStart, endDate: previousEnd };
@@ -353,11 +366,11 @@ export async function runGscInsights({ request, site, days = 90, searchType = "W
     await Promise.all([
       request(buildRequestBody({ ...current, dimensions: ["date"], rowLimit: 1000 })),
       request(buildRequestBody({ ...previous, dimensions: ["date"], rowLimit: 1000 })),
-      request(buildRequestBody({ ...current, dimensions: ["query"], rowLimit: 25000 })),
-      request(buildRequestBody({ ...previous, dimensions: ["query"], rowLimit: 25000 })),
-      request(buildRequestBody({ ...current, dimensions: ["page"], rowLimit: 25000 })),
-      request(buildRequestBody({ ...previous, dimensions: ["page"], rowLimit: 25000 })),
-      request(buildRequestBody({ ...current, dimensions: ["query", "page"], rowLimit: 25000 })),
+      requestAll(buildRequestBody({ ...current, dimensions: ["query"], rowLimit: 25000 })),
+      requestAll(buildRequestBody({ ...previous, dimensions: ["query"], rowLimit: 25000 })),
+      requestAll(buildRequestBody({ ...current, dimensions: ["page"], rowLimit: 25000 })),
+      requestAll(buildRequestBody({ ...previous, dimensions: ["page"], rowLimit: 25000 })),
+      requestAll(buildRequestBody({ ...current, dimensions: ["query", "page"], rowLimit: 25000 })),
       request(buildRequestBody({ ...current, dimensions: ["device"], rowLimit: 50 })),
     ]);
 

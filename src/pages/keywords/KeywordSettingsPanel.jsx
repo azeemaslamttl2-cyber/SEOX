@@ -107,7 +107,7 @@ function Panel({ projectId, onForbidden }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section className="gke-filters" aria-label="Brand and keyword settings">
-      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button type="button" className="gke-settings-toggle flex w-full items-center gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <Chevron className="h-4 w-4 text-white/40" aria-hidden="true" />
         <Settings className="h-4 w-4 text-white/40" aria-hidden="true" />
         <span className="text-sm font-bold text-white/70">Brand &amp; keyword settings</span>

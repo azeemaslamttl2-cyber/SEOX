@@ -202,10 +202,9 @@ export default function BingWebmaster() {
     url.searchParams.set("service", "bing");
     url.searchParams.set("action", action);
     // No override typed: the server uses the key from Settings > General.
-    if (trimmedKey) url.searchParams.set("apikey", trimmedKey);
     Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
     const token = getSessionToken();
-    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(trimmedKey ? { "X-Bing-Api-Key": trimmedKey } : {}) };
     const response = await fetch(url.toString(), { headers });
     const payload = await response.json().catch(() => null);
     if (!response.ok) throw new Error(payload?.error || `Bing API returned HTTP ${response.status}`);

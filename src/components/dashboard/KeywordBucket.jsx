@@ -4,6 +4,8 @@ import { FolderOpen, Hash, Loader2, RefreshCw } from "lucide-react";
 import KeywordBucketGscView, { KeywordModuleLinks } from "./KeywordBucketGscView.jsx";
 import useKeywordBucketGsc from "../../hooks/useKeywordBucketGsc.js";
 import { isGscTab, tabCountText } from "../../lib/keywordBucketModel.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const ENDPOINT = "/api/keywords/bucket";
 const TABS = [
@@ -108,6 +110,7 @@ export default function KeywordBucket({ project }) {
   }, [projectId]);
 
   const keywords = bucket?.keywords || [];
+  const { rows: pageRows, pagerProps } = usePagedList(keywords, { resetKey: String(keywords.length) });
   const busy = status === "loading" || status === "generating";
 
   // New / Low Hanging / Lost come from the server-side keyword intelligence dataset (one dashboard request per project + range).
@@ -178,9 +181,9 @@ export default function KeywordBucket({ project }) {
       )}
 
       {isAi && keywords.length > 0 && (
-        <div className="max-h-96 overflow-auto">
+        <div>
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
+            <thead className="bg-[#171a2b] text-[10px] uppercase tracking-wider text-white/40">
               <tr>
                 <th className="px-6 py-2 font-semibold">Keyword</th>
                 <th className="px-3 py-2 text-right font-semibold">Est. volume</th>
@@ -189,7 +192,7 @@ export default function KeywordBucket({ project }) {
               </tr>
             </thead>
             <tbody>
-              {keywords.map((item) => (
+              {pageRows.map((item) => (
                 <tr key={item.keyword} className="border-t border-white/5">
                   <td className="px-6 py-2 text-white/80">{item.keyword}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-white/60">{formatVolume(item.search_volume)}</td>
@@ -207,6 +210,7 @@ export default function KeywordBucket({ project }) {
               ))}
             </tbody>
           </table>
+<Pager {...pagerProps} className="border-t border-white/[0.06] px-6 py-3" />
         </div>
       )}
 

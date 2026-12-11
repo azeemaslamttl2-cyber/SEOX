@@ -1,0 +1,22 @@
+[Unit]
+Description=SEOX page similarity service (datasketch MinHash)
+After=network.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP@/minhash-service
+EnvironmentFile=@APP@/minhash-service/service.env
+ExecStart=@APP@/minhash-service/.venv/bin/python server.py
+Restart=always
+RestartSec=5
+MemoryMax=1500M
+CPUQuota=200%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

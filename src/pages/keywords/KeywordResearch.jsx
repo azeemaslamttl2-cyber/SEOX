@@ -30,6 +30,7 @@ const MATCH_LABELS = { exact: "Exact", phrase: "Contains phrase", "all-words": "
 const NO_PROPERTY_CODES = ["GSC_NOT_CONNECTED", "GSC_SITE_NOT_FOUND", "GSC_REAUTH"];
 const GRID = "grid grid-cols-[2fr_0.9fr_0.7fr_0.9fr_0.7fr_0.8fr] gap-3";
 
+import MozKeywordPanel from "../../components/moz/MozKeywordPanel.jsx";
 export default function KeywordResearch() {
   const [mode, setMode] = useState("seed");
   // Seed keyword and domain keep their own text, so switching modes never mixes them up.
@@ -396,6 +397,8 @@ export default function KeywordResearch() {
           </div>
         )}
       </div>
+
+      <MozKeywordPanel projectId={projectId} seed={mode === "seed" ? query : ""} />
 
       <AiKeywordInsights
         seed={query}

@@ -2,9 +2,11 @@
 // selected keywords. The results live in the article's saved state.
 import { useEffect, useRef, useState } from "react";
 import { Loader2, MessageCircleQuestion, RefreshCw } from "lucide-react";
-import { allKeywords, fetchQuestionSuggestions, groupSuggestions, savedSuggestionsFor } from "../../lib/writerQuestionKeywords.js";
+import { fetchQuestionSuggestions, savedSuggestionsFor } from "../../lib/writerQuestionKeywords.js";
+import { questionSections } from "../../lib/writerKeywordEngine.js";
+import { KeywordRow } from "./KeywordCollectionBar.jsx";
 
-export default function QuestionKeywordsPanel({ keyword, country, projectId, value, onChange, checked, onToggle }) {
+export default function QuestionKeywordsPanel({ keyword, country, projectId, value, onChange, collection, filter, isChecked, onToggle, kdFor, onRetryKd }) {
   const seed = String(keyword || "").trim();
   const current = value?.keyword && value.keyword.toLowerCase() === seed.toLowerCase() ? value : null;
   const [loading, setLoading] = useState(false);
@@ -42,8 +44,9 @@ export default function QuestionKeywordsPanel({ keyword, country, projectId, val
     return () => clearTimeout(timer);
   }, [seed, current]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sections = current ? groupSuggestions(current.results, seed) : [];
-  const total = allKeywords(sections).length;
+  // The same canonical records every other list uses: one keyword, one place, filtered by the step's filters.
+  const sections = current ? questionSections(collection, filter) : [];
+  const total = sections.reduce((sum, section) => sum + section.groups.reduce((n, group) => n + group.records.length, 0), 0);
 
   return (
     <div className="ctool-card">
@@ -58,11 +61,11 @@ export default function QuestionKeywordsPanel({ keyword, country, projectId, val
         </button>
       </div>
       <p className="text-sm text-white/50 mb-4">
-        Google autocomplete for “{seed || "your keyword"}”. Each appears once. Tick the ones to include; the article prompt takes up to 25 ticked keywords.
+        Google autocomplete for “{seed || "your keyword"}”. Each appears once, in the section it fits. Tick the ones to include; only ticked, relevant keywords reach the article prompt.
       </p>
       {error && <div className="app-alert app-alert-error mb-3" role="alert"><span>{error}</span></div>}
       {!seed && <p className="text-sm text-white/40">Enter the main keyword first.</p>}
-      {current && total === 0 && !loading && <p className="text-sm text-white/40">Google returned no suggestions for this keyword.</p>}
+      {current && total === 0 && !loading && <p className="text-sm text-white/40">No keywords match the current filters (Google may also have returned nothing for this keyword).</p>}
 
       {sections.map((section) => (
         <div key={section.label} className="mb-4">
@@ -72,14 +75,11 @@ export default function QuestionKeywordsPanel({ keyword, country, projectId, val
               <div key={group.name} className="rounded-xl border border-white/10 bg-white/[0.02]">
                 <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
                   <span className="text-sm font-semibold text-white/80">{group.name}</span>
-                  <span className="text-xs text-brand-500">{group.keywords.length} {group.keywords.length === 1 ? "keyword" : "keywords"}</span>
+                  <span className="text-xs text-brand-500">{group.records.length} {group.records.length === 1 ? "keyword" : "keywords"}</span>
                 </div>
                 <div className="max-h-64 overflow-y-auto px-3 py-2 space-y-1.5">
-                  {group.keywords.map((item) => (
-                    <label key={item} className="flex items-start gap-2 text-xs text-white/70 cursor-pointer">
-                      <input type="checkbox" className="mt-0.5" checked={checked.has(item)} onChange={() => onToggle(item)} />
-                      <span>{item}</span>
-                    </label>
+                  {group.records.map((record) => (
+                    <KeywordRow key={record.id} record={record} isChecked={isChecked(record.keyword)} onToggle={onToggle} className="text-xs text-white/70" kd={kdFor?.(record.keyword)} onRetryKd={() => onRetryKd?.(record.keyword)} />
                   ))}
                 </div>
               </div>

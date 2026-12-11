@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useMemo } from "react";
 import ReportShell, { ChartCard } from "../../../components/auditor/ReportShell.jsx";
 import DonutChart from "../../../components/auditor/DonutChart.jsx";
@@ -117,6 +118,9 @@ export default function ContentReport() {
           <TrackedIssuesPanel rows={allContentRows} groups={contentGroups} />
         ) : (
           <div className="space-y-4">
+            <Link to="/content/writing-quality" className="block rounded-2xl border border-slate-200 bg-white p-4 text-sm font-semibold text-brand-600 hover:border-brand-500">
+              Check spelling and grammar across this website →
+            </Link>
             <ChartCard title="URLs by word count" hint>
               <WordCountHistogram buckets={liveContent.wordBuckets} />
             </ChartCard>

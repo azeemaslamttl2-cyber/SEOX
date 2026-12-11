@@ -7,8 +7,7 @@ import { generateEntityGroups } from '../../../src/lib/entitiesGeneratorService.
  * POST /api/content/entities-generator
  *
  * JSON interface to the same logic behind the /content/entities-generator page:
- * DeepSeek-generated SEO entities per keyword, with the page's local generator
- * as the fallback when DeepSeek is unavailable.
+ * AI-generated SEO entities per keyword; unavailable (no template output) when the AI fails.
  */
 
 function apiError(error, headers) {
@@ -49,7 +48,7 @@ export async function onRequest({ request, env }) {
         status: 'success',
         message: result.ai.applied
           ? 'Entities generated successfully.'
-          : 'Entities generated using the local fallback generator.',
+          : 'Entities unavailable: the AI provider did not return a result. No placeholder results are shown.',
         data: result,
       },
       200,

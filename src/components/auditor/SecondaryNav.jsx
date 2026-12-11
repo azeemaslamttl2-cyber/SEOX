@@ -1,13 +1,15 @@
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { filterNav, filterItems } from "../../lib/filterNav.js";
+import { useAuditData } from "../../hooks/useAuditData.js";
+import { actualIssueCount } from "../../lib/issueCounts.js";
 
 const nav = [
   {
     section: "Audit",
     items: [
       { label: "Overview", to: "/auditor", end: true },
-      { label: "All issues", to: "/auditor/issues", badge: "7" },
+      { label: "All issues", to: "/auditor/issues", badgeKey: "issues" },
       { label: "Bulk export", to: "/auditor/export" },
       { label: "Project history", to: "/auditor/history" },
       { label: "Crawl log", to: "/auditor/log" },
@@ -61,6 +63,8 @@ function Badge({ kind, children }) {
 
 export default function SecondaryNav() {
   const { canRoute } = useAuth();
+  const { issueCategories } = useAuditData();
+  const badges = { issues: actualIssueCount(issueCategories) };
   return (
     <aside className="app-sidebar no-scrollbar sticky top-0 hidden h-screen w-[232px] flex-shrink-0 overflow-y-auto border-r border-white/10 bg-ink-900/60 px-3 py-5 md:block">
       <nav className="space-y-5">
@@ -92,8 +96,8 @@ export default function SecondaryNav() {
                           <span className="h-1 w-1 rounded-full bg-brand-400" />
                         )}
                         <span className="truncate">{item.label}</span>
-                        {item.badge && (
-                          <Badge kind={item.badgeKind}>{item.badge}</Badge>
+                        {(item.badge || (item.badgeKey && badges[item.badgeKey] > 0)) && (
+                          <Badge kind={item.badgeKind}>{item.badge || badges[item.badgeKey]}</Badge>
                         )}
                       </>
                     )}

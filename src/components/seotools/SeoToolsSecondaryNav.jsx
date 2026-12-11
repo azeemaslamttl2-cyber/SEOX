@@ -10,7 +10,7 @@ const nav = [
   { label: "Domain Separator", to: "/seo-tools/domain-separator", icon: Globe },
   { label: "Word Counter", to: "/seo-tools/word-counter", icon: Hash },
   { label: "Bot Viewer", to: "/seo-tools/bot-viewer", icon: Eye },
-  { label: "Bulk DA/PA Checker", to: "/seo-tools/da-pa-checker", icon: ArrowUpDown },
+  { label: "Domain Authority Checker", to: "/seo-tools/da-pa-checker", icon: ArrowUpDown },
   { label: "Sitemap Generator", to: "/seo-tools/sitemap-generator", icon: Map },
   { label: "Robots.txt Generator", to: "/seo-tools/robots-generator", icon: FileCode2 },
   { label: "XML Sitemap Extractor", to: "/seo-tools/sitemap-extractor", icon: FileCode },

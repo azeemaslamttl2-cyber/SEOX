@@ -4,6 +4,8 @@ import JiraAdminTokenGate from "../jira/JiraAdminTokenGate.jsx";
 import { getJiraAdminToken } from "../../lib/jiraAdminToken.js";
 import { prepareUrls } from "../../lib/indexingUrls.js";
 import { fetchIndexingHistory, fetchIndexingStatus, submitIndexingUrls } from "../../lib/googleIndexingApi.js";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../Pager.jsx";
 
 const CONCURRENCY = 3;
 
@@ -41,7 +43,9 @@ export default function GoogleIndexingPanel({ onSubmittedChange }) {
   const [running, setRunning] = useState(false);
   const [batchError, setBatchError] = useState("");
   const [config, setConfig] = useState(null);
-  const [history, setHistory] = useState({ items: [], loading: false, error: "" });
+  const [history, setHistory] = useState({ items: [], total: 0, loading: false, error: "" });
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(10);
   const cancelled = useRef(false);
 
   const parsed = useMemo(() => prepareUrls(text), [text]);
@@ -50,12 +54,13 @@ export default function GoogleIndexingPanel({ onSubmittedChange }) {
     if (!getJiraAdminToken()) return;
     setHistory((h) => ({ ...h, loading: true, error: "" }));
     try {
-      const data = await fetchIndexingHistory({ limit: 50 });
-      setHistory({ items: data.items, loading: false, error: "" });
+      // Server-side paging: only this page's rows are fetched; `total` is the whole history.
+      const data = await fetchIndexingHistory({ limit: historyPageSize, offset: (historyPage - 1) * historyPageSize });
+      setHistory({ items: data.items, total: Number.isFinite(data.total) ? data.total : data.items.length, loading: false, error: "" });
     } catch (caught) {
       setHistory((h) => ({ ...h, loading: false, error: caught.message }));
     }
-  }, []);
+  }, [historyPage, historyPageSize]);
 
   useEffect(() => {
     if (!adminToken) {
@@ -66,11 +71,13 @@ export default function GoogleIndexingPanel({ onSubmittedChange }) {
     fetchIndexingStatus()
       .then((data) => live && setConfig(data))
       .catch((caught) => live && setConfig({ configured: false, message: caught.message }));
-    loadHistory();
     return () => {
       live = false;
     };
-  }, [adminToken, loadHistory]);
+  }, [adminToken]);
+
+  // History is its own request (and refetches on page change) without re-reading the connection status.
+  useEffect(() => { if (adminToken) loadHistory(); }, [adminToken, loadHistory]);
 
   useEffect(() => () => {
     cancelled.current = true;
@@ -282,6 +289,10 @@ export default function GoogleIndexingPanel({ onSubmittedChange }) {
               submittedAt: item.submittedAt,
               type: item.type,
             }))}
+            serverPager={{
+              page: historyPage, pageSize: historyPageSize, total: history.total, disabled: history.loading,
+              onPage: setHistoryPage, onPageSize: (size) => { setHistoryPageSize(size); setHistoryPage(1); },
+            }}
           />
         )}
       </div>
@@ -289,7 +300,11 @@ export default function GoogleIndexingPanel({ onSubmittedChange }) {
   );
 }
 
-function ResultsTable({ rows }) {
+function ResultsTable({ rows, serverPager = null }) {
+  // Its own page state per table (the batch results and the history list are paged independently).
+  const client = usePagedList(rows, { resetKey: rows.length === 0 });
+  const pageRows = serverPager ? rows : client.rows;
+  const pagerProps = serverPager || client.pagerProps;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
@@ -302,7 +317,7 @@ function ResultsTable({ rows }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => (
+          {pageRows.map((row, i) => (
             <tr key={`${row.url}-${i}`} className="border-t border-white/[0.05] align-top">
               <td className="max-w-[260px] break-all py-2 pr-3 font-mono text-white/70">{row.url}</td>
               <td className="py-2 pr-3">
@@ -318,6 +333,7 @@ function ResultsTable({ rows }) {
           ))}
         </tbody>
       </table>
+      <Pager {...pagerProps} className="pt-3" />
     </div>
   );
 }

@@ -1,8 +1,16 @@
 import { useState } from "react";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
+import { useContentModule } from "../../hooks/useContentModule.js";
+import ContentSaveStatus from "../../components/content/ContentSaveStatus.jsx";
+import EngineNote from "../../components/content/EngineNote.jsx";
+import { fetchNlpTool } from "../../lib/entityIntelligenceClient.js";
 import { Sparkles, Lightbulb, Loader2 } from "lucide-react";
 import { uniqueNgramsData } from "../../data/contentData.js";
 import { generateUniqueNgramPhrases } from "../../lib/uniqueNgramsService.js";
 import ProcessingStatus from "../../components/content/ProcessingStatus.jsx";
+import ProvenanceBadge from "../../components/ProvenanceBadge.jsx";
+import { unavailableMessage } from "../../lib/contentTools.js";
 
 export default function UniqueNGrams() {
   const d = uniqueNgramsData;
@@ -10,25 +18,44 @@ export default function UniqueNGrams() {
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [engineNote, setEngineNote] = useState("");
+  const [source, setSource] = useState(null); // "nlp" (measured on the NLP service) | "ai" | null
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const persist = useContentModule({ module: "unique-ngrams", data: { topic, results, engineNote }, restore: (saved) => { setEngineNote(saved?.engineNote ?? ""); setTopic(saved?.topic ?? ""); setResults(saved?.results ?? null); setError(""); }, generating: loading });
 
   async function handleGenerate() {
     if (loading || !topic.trim()) return;
     setLoading(true);
     setError("");
     try {
+      const nlp = await fetchNlpTool("unique-ngrams", { topic });
+      if (nlp) { setSource("nlp"); setUpdatedAt(new Date()); setResults(nlp.data); setEngineNote(`Extracted with ${[nlp.libraries.spacy && "spaCy", nlp.libraries.nltk && "NLTK", nlp.libraries.huggingface && "Hugging Face NER"].filter(Boolean).join(" + ")} on the NLP service${nlp.corpus ? ` over ${nlp.corpus.suggestions} Google Autocomplete suggestions` : ""}`); return; }
       const result = await generateUniqueNgramPhrases({ topic });
+      if (!result.available) {
+        setResults(null);
+        setSource(null);
+        setEngineNote("");
+        setError(unavailableMessage(result.reason));
+        return;
+      }
       setResults(result.ngrams);
-      if (!result.ai.applied) setError(result.ai.reason);
+      setSource("ai");
+      setUpdatedAt(new Date());
+      setEngineNote("Engine: active AI provider (the NLP service had no result)");
     } catch (err) {
       setResults(null);
-      setError(err.message || "DeepSeek could not generate n-grams. Showing local fallback results.");
+      setError(unavailableMessage(err.message || "the AI provider could not generate n-grams"));
     } finally {
       setLoading(false);
     }
   }
 
+  const { rows: pageRows, pagerProps } = usePagedList(results || [], { resetKey: String(results?.length ?? 0) });
+
   return (
     <div className="ctool-page space-y-6">
+      <ContentSaveStatus persist={persist} />
+      <EngineNote text={engineNote} />
       <div className="ctool-hero">
         <div className="ctool-hero-row">
           <div className="ctool-hero-icon">
@@ -36,10 +63,10 @@ export default function UniqueNGrams() {
           </div>
           <div className="min-w-0">
             <h1 className="ctool-title font-display">
-              Unique N-Grams Generator
+              Unique N-Grams
             </h1>
             <p className="ctool-subtitle">
-              Generate original, high-value word combinations that help your content stand out in search.
+              Find multi-word phrases that appear only once in the text or suggestions analysed in this run, or ask the AI for uncommon phrase ideas. Uniqueness is not measured against any wider corpus.
             </p>
           </div>
         </div>
@@ -89,13 +116,13 @@ export default function UniqueNGrams() {
           </div>
           <h3 className="ctool-empty-title">Generate Unique N-Grams</h3>
           <p className="ctool-empty-text">
-            Enter any topic to generate unique, uncommon word sequences that help your content stand out and rank higher.
+            Enter a topic. With the NLP service, "unique" means a phrase seen only once in the analysed suggestions of this run. Without it, the AI proposes uncommon phrases (not verified as rare). If neither works, nothing is shown.
           </p>
 
           <div className="ctool-note mt-4 mx-auto max-w-lg text-left">
             <p className="text-[11px] text-slate-700">
               <span className="ctool-note-lead mr-1">Example</span>
-              For "health benefits of hot water", instead of generic phrases, get unique ones like "drinking hot water after dinner" or "drinking hot water during winter" that have less competition.
+              Phrases are candidates for sub-headings or examples. No ranking or competition claim is made.
             </p>
           </div>
 
@@ -118,13 +145,15 @@ export default function UniqueNGrams() {
               <Lightbulb className="ctool-card-icon h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-800">Generated Unique N-Grams</h3>
-              <p className="text-[11px] text-slate-500">{results.length} items generated</p>
+              <h3 className="text-sm font-bold text-slate-800">Single-occurrence phrases</h3>
+              <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">{results.length} items
+                {source === "nlp" ? <ProvenanceBadge status="CALCULATED" title="Counted on the NLP service: phrases that occur once in the analysed suggestions of this run." /> : <ProvenanceBadge status="AI_GENERATED" />}
+                {updatedAt && <span>Updated {updatedAt.toLocaleString()}</span>}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {results.map((ngram, i) => (
+            {pageRows.map((ngram, i) => (
               <button
                 key={i}
                 className="ctool-chip ctool-chip-btn"
@@ -134,6 +163,7 @@ export default function UniqueNGrams() {
               </button>
             ))}
           </div>
+          <Pager {...pagerProps} className="mt-3 border-t border-slate-100 pt-3" />
         </div>
       )}
     </div>

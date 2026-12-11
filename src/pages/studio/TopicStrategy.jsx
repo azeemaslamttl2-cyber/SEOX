@@ -12,6 +12,8 @@ import {
 import CompetitorResearchPanel from "../../components/studio/CompetitorResearchPanel.jsx";
 import SemanticAnalysisPanel from "../../components/studio/SemanticAnalysisPanel.jsx";
 import StudioChip from "../../components/studio/StudioChip.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40";
 const input = "rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-white placeholder:text-white/30 focus:border-sky-400/50 focus:outline-none";
@@ -84,6 +86,8 @@ export default function TopicStrategy() {
   const visible = useMemo(() => sortTree(filterTree(tree, filters), sort.key, sort.dir), [tree, filters, sort]);
   const filtering = filters.status !== "all" || filters.approval !== "all" || filters.search.trim() !== "";
   const rows = useMemo(() => flattenTree(visible, expanded, { forceExpand: filtering }), [visible, expanded, filtering]);
+  // Paging is display only: select-all, bulk approve/reject and the counts keep working on every filtered row.
+  const { rows: pageRows, pagerProps } = usePagedList(rows, { resetKey: JSON.stringify([filters, sort, projectId]) });
   const visibleIds = rows.map((r) => r.topic.id);
   const headState = selectionState(selected, visibleIds);
   const state = topicsEmptyState({ projectId, loading, error, tree, visibleCount: visible.length });
@@ -180,7 +184,7 @@ export default function TopicStrategy() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {rows.map(({ topic: t, depth, hasChildren, expanded: isOpen }) => {
+                  {pageRows.map(({ topic: t, depth, hasChildren, expanded: isOpen }) => {
                     const s = t.statuses || {};
                     const rowBusy = busy === `t${t.id}`;
                     return (
@@ -229,6 +233,7 @@ export default function TopicStrategy() {
                   })}
                 </tbody>
               </table>
+              <Pager {...pagerProps} className="border-t border-white/10 px-3 py-3" />
             </div>
           )}
         </>

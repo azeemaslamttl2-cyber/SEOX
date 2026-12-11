@@ -6,6 +6,7 @@ import { installAuthenticatedApiFetch } from "./lib/authenticatedApiFetch.js";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { CrawlProvider } from "./context/CrawlContext.jsx";
 import { ProjectsProvider } from "./context/ProjectsContext.jsx";
+import { MalwareScannerProvider } from "./context/MalwareScannerContext.jsx";
 import RootLayout from "./layouts/RootLayout.jsx";
 import AuthLayout from "./layouts/AuthLayout.jsx";
 import DashboardLayout from "./layouts/DashboardLayout.jsx";
@@ -121,9 +122,11 @@ const CrawlOptimization = lazy(() => import("./pages/techseo/CrawlOptimization.j
 const SpeedOptimization = lazy(() => import("./pages/techseo/SpeedOptimization.jsx"));
 const W3CValidator = lazy(() => import("./pages/techseo/W3CValidator.jsx"));
 const GtmetrixAudit = lazy(() => import("./pages/techseo/GtmetrixAudit.jsx"));
+const WebsiteMonitoring = lazy(() => import("./pages/techseo/WebsiteMonitoring.jsx"));
+const MalwareScanner = lazy(() => import("./pages/techseo/MalwareScanner.jsx"));
 const GscAudit = lazy(() => import("./pages/techseo/GscAudit.jsx"));
 const BingWebmaster = lazy(() => import("./pages/techseo/BingWebmaster.jsx"));
-const BacklinksAudit = lazy(() => import("./pages/techseo/BacklinksAudit.jsx"));
+const BacklinksPage = lazy(() => import("./pages/techseo/BacklinksPage.jsx"));
 const DuplicateChecker = lazy(() => import("./pages/techseo/DuplicateChecker.jsx"));
 const SemanticAudit = lazy(() => import("./pages/techseo/SemanticAudit.jsx"));
 const WordPressSecurity = lazy(() => import("./pages/techseo/WordPressSecurity.jsx"));
@@ -175,6 +178,7 @@ const SkipGramWords = lazy(() => import("./pages/content/SkipGramWords.jsx"));
 const ContentOptimization = lazy(() => import("./pages/content/ContentOptimization.jsx"));
 const ChatGPTWatermarkRemover = lazy(() => import("./pages/content/ChatGPTWatermarkRemover.jsx"));
 const AIContentHelper = lazy(() => import("./pages/content/AIContentHelper.jsx"));
+const WritingQuality = lazy(() => import("./pages/content/WritingQuality.jsx"));
 const ContentWriterDashboard = lazy(() => import("./pages/content/ContentWriterDashboard.jsx"));
 // 316 KB on its own - given a dedicated chunk so the rest of the content
 // section does not have to carry it.
@@ -220,6 +224,7 @@ const AdminAffiliates = lazy(() => import("./pages/admin/AdminAffiliates.jsx"));
 const AdminAccessControl = lazy(() => import("./pages/admin/AdminAccessControl.jsx"));
 const AdminEmailSettings = lazy(() => import("./pages/admin/AdminEmailSettings.jsx"));
 const AdminAlerts = lazy(() => import("./pages/admin/AdminAlerts.jsx"));
+const AdminSchedule = lazy(() => import("./pages/admin/AdminSchedule.jsx"));
 const AdminApis = lazy(() => import("./pages/admin/AdminApis.jsx"));
 
 /* ---- Google Business Profile ---- */
@@ -276,6 +281,14 @@ const SemanticKeywordAnalyzer = lazy(() => import("./semanticsx/components/Seman
 const CompetitorContentAnalyzer = lazy(() => import("./semanticsx/components/CompetitorContentAnalyzer.jsx"));
 const YoutubeSEOChecker = lazy(() => import("./semanticsx/components/YoutubeSEOChecker.jsx"));
 
+/* ---- Social Media Suite ---- */
+const SocialLayout = lazy(() => import("./layouts/SocialLayout.jsx"));
+const SocialOverview = lazy(() => import("./pages/social/SocialOverview.jsx"));
+const SocialConnect = lazy(() => import("./pages/social/SocialConnect.jsx"));
+const SocialComposer = lazy(() => import("./pages/social/SocialComposer.jsx"));
+const SocialCalendar = lazy(() => import("./pages/social/SocialCalendar.jsx"));
+const SocialAnalytics = lazy(() => import("./pages/social/SocialAnalytics.jsx"));
+
 /**
  * Error boundary for everything the router renders.
  *
@@ -318,6 +331,7 @@ export default function App() {
     <AuthProvider>
       <ProjectsProvider>
         <CrawlProvider>
+          <MalwareScannerProvider>
           <BrowserRouter>
             <RouteTransitionOverlay />
             {/* Safety net. Each layout carries its own loading and error
@@ -376,6 +390,7 @@ export default function App() {
               <Route path="/admin/access" element={<AdminAccessControl />} />
               <Route path="/admin/email" element={<AdminEmailSettings />} />
               <Route path="/admin/alerts" element={<AdminAlerts />} />
+              <Route path="/admin/schedule" element={<AdminSchedule />} />
             </Route>
 
             {/* Admin Panel */}
@@ -523,9 +538,11 @@ export default function App() {
               <Route path="/tech-seo/speed" element={<SpeedOptimization />} />
               <Route path="/tech-seo/w3c" element={<W3CValidator />} />
               <Route path="/tech-seo/gtmetrix" element={<GtmetrixAudit />} />
+              <Route path="/tech-seo/monitoring" element={<WebsiteMonitoring />} />
+              <Route path="/tech-seo/malware-scan" element={<MalwareScanner />} />
               <Route path="/tech-seo/gsc-audit" element={<GscAudit />} />
               <Route path="/tech-seo/bing" element={<BingWebmaster />} />
-              <Route path="/tech-seo/backlinks" element={<BacklinksAudit />} />
+              <Route path="/tech-seo/backlinks" element={<BacklinksPage />} />
               <Route path="/tech-seo/duplicate" element={<DuplicateChecker />} />
               <Route path="/tech-seo/screaming-frog" element={<ScreamingFrogAnalyzer />} />
               <Route path="/tech-seo/wordpress-security" element={<WordPressSecurity />} />
@@ -627,6 +644,7 @@ export default function App() {
               <Route path="/content/ngrams" element={<NGramsExtractor />} />
               <Route path="/content/nlp" element={<NLPExtractor />} />
               <Route path="/content/grammar" element={<GrammarGenerator />} />
+              <Route path="/content/writing-quality" element={<WritingQuality />} />
               <Route path="/content/unique-ngrams" element={<UniqueNGrams />} />
               <Route path="/content/skip-gram" element={<SkipGramWords />} />
               <Route path="/content/optimization" element={<ContentOptimization />} />
@@ -752,6 +770,23 @@ export default function App() {
               <Route path="/youtube/*" element={<Navigate to="/youtube/seo-checker" replace />} />
             </Route>
 
+            {/* Social Media Suite */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <SocialLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/social" element={<SocialOverview />} />
+              <Route path="/social/overview" element={<SocialOverview />} />
+              <Route path="/social/connect" element={<SocialConnect />} />
+              <Route path="/social/composer" element={<SocialComposer />} />
+              <Route path="/social/calendar" element={<SocialCalendar />} />
+              <Route path="/social/analytics" element={<SocialAnalytics />} />
+              <Route path="/social/*" element={<Navigate to="/social" replace />} />
+            </Route>
+
             {/* Auth pages (split-screen brand layout) */}
             <Route element={<AuthLayout />}>
               <Route path="/login" element={<Login />} />
@@ -763,6 +798,7 @@ export default function App() {
               </Routes>
             </RoutedContent>
           </BrowserRouter>
+          </MalwareScannerProvider>
         </CrawlProvider>
       </ProjectsProvider>
     </AuthProvider>

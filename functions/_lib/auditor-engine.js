@@ -243,7 +243,7 @@ export function buildAuditorApiPayload(project, rawStats = {}) {
   const resourceCount = Math.max(0, latestUrls.length - pagesCount);
   const errorCount = (byStatus['4xx'] || 0) + (byStatus['5xx'] || 0) + latestUrls.filter((r) => r.status === 0 || r.status >= 400).length;
   const redirectCount = (byStatus['3xx'] || 0) + latestUrls.filter((r) => r.status >= 300 && r.status < 400).length;
-  const health = crawledCount > 0 ? Math.max(30, Math.min(100, Math.round(((crawledCount - errorCount) / crawledCount) * 100))) : 0;
+  const health = crawledCount > 0 ? Math.max(0, Math.min(100, Math.round(((crawledCount - errorCount) / crawledCount) * 100))) : 0;
 
   // Transform issues
   const allIssuesFlat = [];
@@ -363,8 +363,9 @@ export function buildAuditorApiPayload(project, rawStats = {}) {
       healthScore: {
         score: health,
         grade: health >= 90 ? 'Excellent' : health >= 75 ? 'Good' : 'Needs work',
-        trend: defaultHealthScore?.trend ? [...defaultHealthScore.trend.slice(0, -1), health] : [health],
-        dates: defaultHealthScore?.dates || ['18 Mar', '1 Apr', '8 Apr', '15 Apr', '22 Apr', '13 May'],
+        // Only this crawl's real value; no invented history bars or dates.
+        trend: crawledCount > 0 ? [health] : [],
+        dates: [],
       },
       httpStatusCodes: {
         total: latestUrls.length,

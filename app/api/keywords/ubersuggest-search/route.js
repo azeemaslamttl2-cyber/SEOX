@@ -10,6 +10,10 @@ export async function POST(request) {
   return onRequest({ request, env: process.env });
 }
 
+export async function PATCH(request) {
+  return onRequest({ request, env: process.env });
+}
+
 export async function OPTIONS(request) {
   return onRequest({ request, env: process.env });
 }

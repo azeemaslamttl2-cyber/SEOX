@@ -99,8 +99,7 @@ test('all spec 8.1 inputs are in the DATA given to the AI', async () => {
   assert.equal(ai.calls.length, 1);
   const call = ai.calls[0];
   assert.equal(call.feature, 'studio.prompt');
-  // validation runs in the handler after repairPromptJson (not inside the AI client, which would reject repairable slips first)
-  assert.equal(call.schema, undefined);
+  assert.equal(call.schema, PROMPT_SCHEMA);
   const d = call.data;
   for (const k of ['businessProfile', 'mainTopic', 'supportingTopic', 'parentTopic', 'siblingTopics', 'topicDescription', 'primaryKeyword', 'secondaryKeywords', 'gsc', 'searchIntent', 'targetAudience',
     'competitorResearch', 'competitorStructures', 'contentGaps', 'semantic', 'existingPages', 'internalLinkCandidates', 'existingCoverage', 'recommendedDepth', 'qualityRequirements', 'geo']) {
@@ -391,106 +390,4 @@ test('observed competitor research is labelled as such', async () => {
   const ai = fakeAi();
   await drain(db, mkDeps(ai, gsc));
   assert.equal(ai.calls[0].data.competitorResearch.basis, 'observed_competitors');
-});
-
-// ---- prompt_text is assembled by the server (the model used to write every section twice and was cut off at the token limit)
-function noPromptText(over = {}) { const j = aiJson(over); delete j.prompt_text; return j; }
-
-test('a reply without prompt_text is valid: the sections alone are what the model must write', () => {
-  assert.equal(validatePromptOutput(noPromptText()).ok, true);
-  assert.equal(PROMPT_SCHEMA.required.includes('prompt_text'), false);
-  assert.equal(validatePromptOutput(aiJson({ prompt_text: 'too short' })).ok, false, 'a prompt_text that IS supplied is still checked');
-});
-
-test('the server assembles prompt_text from the structured sections, with the mandatory rules and only allowed links', async () => {
-  const { db } = await setup();
-  const ai = fakeAi(() => noPromptText());
-  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
-  assert.equal(ai.calls.length, 1, 'one AI call is enough now');
-  const row = db.t.prompts[0];
-  assert.ok(row, 'a prompt version was saved');
-  assert.ok(row.prompt_text.length >= MIN_PROMPT_TEXT);
-  assert.deepEqual(missingMandatoryRules(row.prompt_text), []);
-  for (const needle of ['Running shoes: A Practical Buying Guide'.slice(0, 13), 'Types of running shoes', 'Cushioning and drop', 'How often replace?', 'injury prevention', 'running shoes']) {
-    assert.ok(row.prompt_text.includes(needle), `prompt_text should include: ${needle}`);
-  }
-  assert.match(row.prompt_text, /mysite\.com\/shoes/);
-  assert.doesNotMatch(row.prompt_text, /evil\.example/);
-  assert.equal(stage(db).status, 'done');
-});
-
-test('the system prompt tells the model not to write prompt_text and to keep lists short', async () => {
-  const { PROMPT_SYSTEM } = await import('../functions/_lib/studio-prompts.js');
-  assert.match(PROMPT_SYSTEM, /do not (?:write|include) prompt_text/i);
-  assert.match(PROMPT_SYSTEM, /at most \d+ (?:items|entries)/i);
-});
-
-test('the system prompt shows the full JSON shape: every key the schema requires appears in it, and omitting keys is forbidden', async () => {
-  const { PROMPT_SYSTEM } = await import('../functions/_lib/studio-prompts.js');
-  const keys = new Set();
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    for (const k of node.required || []) keys.add(k);
-    for (const v of Object.values(node.properties || {})) walk(v);
-    if (node.items) walk(node.items);
-  };
-  walk(PROMPT_SCHEMA);
-  assert.ok(keys.size > 30);
-  const missing = [...keys].filter((k) => !PROMPT_SYSTEM.includes(`"${k}"`));
-  assert.deepEqual(missing, []);
-  assert.match(PROMPT_SYSTEM, /never omit a key/i);
-});
-
-test('missing mandatory quality rules in the AI reply are added by the server instead of failing the prompt', async () => {
-  const { db } = await setup();
-  const ai = fakeAi(() => noPromptText({ quality_rules: ['Original content only', 'Accurate information', 'Write clearly', 'Use short paragraphs', 'Cover the topic fully'] }));
-  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
-  assert.equal(ai.calls.length, 1, 'no retry needed');
-  const row = db.t.prompts[0];
-  assert.ok(row, 'prompt saved');
-  const s = JSON.parse(row.structured);
-  assert.deepEqual(missingMandatoryRules(s.quality_rules.join(' \n ')), []);
-  assert.ok(s.quality_rules.includes('Write clearly'), 'the model rules are kept');
-  assert.equal(stage(db).status, 'done');
-});
-
-test('small formatting slips in the AI reply are repaired by the server (long title/meta, list instead of text)', async () => {
-  const { repairPromptJson } = await import('../functions/_lib/studio-prompts.js');
-  const j = noPromptText();
-  j.seo.seo_title = 'Running Shoes: The Complete Beginner Guide To Choosing Cushioned Road Shoes Fast';
-  j.seo.meta_description = 'word '.repeat(60);
-  j.topic_info.target_audience = ['Beginner runners', 'Weekend joggers'];
-  const out = repairPromptJson(j);
-  assert.ok(out.seo.seo_title.length <= 60 && out.seo.seo_title.length > 30, out.seo.seo_title);
-  assert.ok(!/\s$/.test(out.seo.seo_title));
-  assert.ok(out.seo.meta_description.length <= 160);
-  assert.equal(out.topic_info.target_audience, 'Beginner runners, Weekend joggers');
-  assert.equal(validatePromptOutput(out).ok, true);
-  assert.equal(repairPromptJson(null), null);
-});
-
-test('the prompt job repairs and saves a reply with a long title and list-valued audience on the first call', async () => {
-  const { db } = await setup();
-  const ai = fakeAi(() => { const j = noPromptText(); j.seo.seo_title = 'x'.repeat(40) + ' ' + 'y'.repeat(40); j.topic_info.target_audience = ['a', 'b']; return j; });
-  await drain(db, mkDeps(ai, { source: 'profile_only', reason: 'gsc_unavailable' }));
-  assert.equal(ai.calls.length, 1);
-  assert.equal(stage(db).status, 'done');
-});
-
-test('DATA gains seoIntelligence only when stored NLP research exists (otherwise data and hash are unchanged)', async () => {
-  const run = async (loadSeoIntel) => {
-    const { db, gsc } = await setup();
-    const ai = fakeAi();
-    await drain(db, mkDeps(ai, gsc, loadSeoIntel ? { loadSeoIntel } : {}));
-    return ai.calls[0].data;
-  };
-  const baseline = await run(null);
-  const none = await run(async () => null);
-  const withIntel = await run(async (_db, arg) => ({ note: 'n', commonPhrases: [{ phrase: 'trail grip', competitorPages: 2 }], seen: arg.topicId }));
-  assert.equal('seoIntelligence' in baseline, false);
-  assert.deepEqual(none, baseline);
-  assert.equal(withIntel.seoIntelligence.commonPhrases[0].phrase, 'trail grip');
-  assert.equal(withIntel.seoIntelligence.seen, 2);
-  const broken = await run(async () => { throw new Error('boom'); });
-  assert.deepEqual(broken, baseline);
 });

@@ -233,7 +233,7 @@ export async function getSyncSettings(userId, projectId, db = defaultDb) {
 // ---------- module schedules ----------
 
 const MODULE_TABLE = 'project_sync_module_schedules';
-const INTEGRATION_MODULES = ['pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix'];
+const INTEGRATION_MODULES = ['pagespeed', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix', 'malware'];
 
 const rowToModule = (row) => ({
   enabled: !!row.enabled,

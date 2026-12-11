@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { FileCode, Globe } from "lucide-react";
 import ToolHeader from "../../components/seotools/ToolHeader.jsx";
+import { usePagedList } from "../../hooks/usePagedList.js";
+import Pager from "../../components/Pager.jsx";
 
 export default function XmlSitemapExtractor() {
   const [url, setUrl] = useState("");
@@ -22,6 +24,8 @@ export default function XmlSitemapExtractor() {
       setLoading(false);
     }
   }
+
+  const { rows: pageRows, pagerProps } = usePagedList(results || [], { resetKey: String(results?.length ?? 0) });
 
   return (
     <div className="space-y-4">
@@ -56,10 +60,11 @@ export default function XmlSitemapExtractor() {
         <div className="stool-card">
           <h3 className="stool-title mb-3">Extracted URLs ({results.length})</h3>
           <div className="space-y-1">
-            {results.map((u, i) => (
+            {pageRows.map((u, i) => (
               <div key={i} className="stool-code stool-code-click">{u}</div>
             ))}
           </div>
+          <Pager {...pagerProps} className="mt-3" />
         </div>
       )}
     </div>

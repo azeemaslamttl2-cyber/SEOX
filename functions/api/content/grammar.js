@@ -8,7 +8,7 @@ export const onRequest = createContentEndpoint({
   message: (result) =>
     result.ai.applied
       ? 'Grammar relationships generated successfully.'
-      : 'Grammar relationships generated using the local fallback generator.',
+      : 'Grammar relationships unavailable: the AI provider did not return a result. No placeholder results are shown.',
   run: async (body, { apiKey, notConfigured }) => {
     const result = await generateGrammarRelationships({
       topic: body?.topic,

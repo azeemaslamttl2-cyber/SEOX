@@ -285,7 +285,7 @@ const SiteDetailView = ({ site, apiKey, onBack }) => {
         setIsLoading(true);
         try {
             // Fetch queries
-            const queriesRes = await fetch(`/api/webmaster-api?service=bing&action=getStats&apikey=${encodeURIComponent(apiKey)}&siteUrl=${encodeURIComponent(site.siteUrl)}`);
+            const queriesRes = await fetch(`/api/webmaster-api?service=bing&action=getStats&siteUrl=${encodeURIComponent(site.siteUrl)}`, { headers: { "X-Bing-Api-Key": apiKey } });
             let queries = [];
             if (queriesRes.ok) {
                 const data = await queriesRes.json();
@@ -306,7 +306,7 @@ const SiteDetailView = ({ site, apiKey, onBack }) => {
             }
 
             // Fetch pages
-            const pagesRes = await fetch(`/api/webmaster-api?service=bing&action=getPageStats&apikey=${encodeURIComponent(apiKey)}&siteUrl=${encodeURIComponent(site.siteUrl)}`);
+            const pagesRes = await fetch(`/api/webmaster-api?service=bing&action=getPageStats&siteUrl=${encodeURIComponent(site.siteUrl)}`, { headers: { "X-Bing-Api-Key": apiKey } });
             let pages = [];
             if (pagesRes.ok) {
                 const data = await pagesRes.json();
@@ -664,7 +664,7 @@ const BingBulkAnalysisPage = () => {
         setIsLoadingSites(true);
         setError('');
         try {
-            const res = await fetch(`/api/webmaster-api?service=bing&action=getSites&apikey=${encodeURIComponent(apiKey)}`);
+            const res = await fetch(`/api/webmaster-api?service=bing&action=getSites`, { headers: { "X-Bing-Api-Key": apiKey } });
             if (!res.ok) {
                 if (res.status === 401 || res.status === 403) { setIsConfigured(false); throw new Error('Invalid API key'); }
                 throw new Error('Failed to fetch sites');
@@ -684,7 +684,7 @@ const BingBulkAnalysisPage = () => {
     const fetchSiteData = async (siteUrl) => {
         setLoadingStates(prev => ({ ...prev, [siteUrl]: true }));
         try {
-            const res = await fetch(`/api/webmaster-api?service=bing&action=getStats&apikey=${encodeURIComponent(apiKey)}&siteUrl=${encodeURIComponent(siteUrl)}`);
+            const res = await fetch(`/api/webmaster-api?service=bing&action=getStats&siteUrl=${encodeURIComponent(siteUrl)}`, { headers: { "X-Bing-Api-Key": apiKey } });
             if (!res.ok) throw new Error('Failed');
             const data = await res.json();
             const raw = data.d || data.queries || [];

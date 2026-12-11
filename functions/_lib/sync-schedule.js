@@ -15,7 +15,7 @@ export const FREQUENCIES = Object.freeze({
   custom: null
 });
 
-export const SYNC_INTEGRATION_KEYS = Object.freeze(['pagespeed', 'gbp', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix']);
+export const SYNC_INTEGRATION_KEYS = Object.freeze(['pagespeed', 'gbp', 'eeat', 'semantic', 'crawlOptimization', 'w3c', 'gtmetrix', 'malware']);
 
 export const MIN_CUSTOM_INTERVAL_MINUTES = 60;
 export const MAX_CUSTOM_INTERVAL_MINUTES = 525600;

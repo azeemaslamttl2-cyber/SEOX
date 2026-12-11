@@ -19,6 +19,7 @@ import { onRequest as semanticCompetitorsOnRequest } from "./functions/api/seman
 import { onRequest as aclOnRequest } from "./functions/api/acl.js";
 import { onRequest as emailSettingsOnRequest } from "./functions/api/email-settings.js";
 import { onRequest as alertsOnRequest } from "./functions/api/alerts.js";
+import { onRequest as scheduleOnRequest } from "./functions/api/schedule.js";
 import { onRequest as adminDataOnRequest } from "./functions/api/admin-data.js";
 import { onRequest as alertsClientOnRequest } from "./functions/api/alerts-client.js";
 import { startAlertTicker } from "./functions/_lib/alerts-core.js";
@@ -37,10 +38,11 @@ import { onRequest as studioTopicsOnRequest } from "./functions/api/studio/topic
 import { onRequest as studioCompetitorsOnRequest } from "./functions/api/studio/competitors.js";
 import { onRequest as studioSemanticOnRequest } from "./functions/api/studio/semantic.js";
 import { onRequest as seoResearchOnRequest } from "./functions/api/seo/research.js";
+import { onRequest as brandRadarWebOnRequest } from "./functions/api/brand-radar/web.js";
 import { onRequest as writerNlpOnRequest } from "./functions/api/content/writer-nlp.js";
 import { onRequest as writerKdOnRequest } from "./functions/api/content/writer-kd.js";
-import { onRequest as entityExtractionsOnRequest } from "./functions/api/schema/entity-extractions.js";
 import { onRequest as contentWriterMergeOnRequest } from "./functions/api/content-writer-merge.js";
+import { onRequest as entityExtractionsOnRequest } from "./functions/api/schema/entity-extractions.js";
 import { onRequest as studioPromptsOnRequest } from "./functions/api/studio/prompts.js";
 import { onRequest as studioArticlesOnRequest } from "./functions/api/studio/articles.js";
 import { onRequest as studioEditorOnRequest } from "./functions/api/studio/editor.js";
@@ -49,6 +51,15 @@ import { onRequest as studioPublishOnRequest } from "./functions/api/studio/publ
 import { onRequest as studioCalendarOnRequest } from "./functions/api/studio/calendar.js";
 import { onRequest as studioPerformanceOnRequest } from "./functions/api/studio/performance.js";
 import { onRequest as gtmetrixOnRequest } from "./functions/api/gtmetrix.js";
+import { onRequest as cruxOnRequest } from "./functions/api/crux.js";
+import { onRequest as mozSettingsOnRequest } from "./functions/api/integrations/moz.js";
+import { onRequest as mozDataOnRequest } from "./functions/api/moz.js";
+import { onRequest as renderOnRequest } from "./functions/api/render.js";
+import { onRequest as minhashOnRequest } from "./functions/api/seo/minhash.js";
+import { onRequest as writingQualityOnRequest } from "./functions/api/content/writing-quality.js";
+import { onRequest as monitoringOnRequest } from "./functions/api/tech-seo/monitoring.js";
+import { onRequest as malwareScanOnRequest } from "./functions/api/tech-seo/malware-scan.js";
+import { onRequest as ubersuggestMcpOnRequest } from "./functions/api/ubersuggest-mcp.js";
 import { onRequest as jiraConnectOnRequest } from "./functions/api/jira/connect.js";
 import { onRequest as jiraStatusOnRequest } from "./functions/api/jira/status.js";
 import { onRequest as jiraMetadataOnRequest } from "./functions/api/jira/metadata.js";
@@ -125,7 +136,7 @@ import { onRequest as aiSuggestionsOnRequest } from "./functions/api/ai-suggesti
 import { onRequestGet as authOnRequestGet, onRequestPost as authOnRequestPost } from "./functions/api/auth.js";
 import fetchUrlMetaHandler from "./functions/_handlers/fetch-url-meta.js";
 import webmasterApiHandler from "./functions/_handlers/webmaster-api.js";
-import { verifyFirebaseIdToken } from "./functions/_lib/firebase-rest.js";
+import { requireAuthenticatedUser } from "./functions/_lib/request-auth.js";
 import { runNodeHandler } from "./functions/_lib/node-handler-adapter.js";
 import proxyHandler from "./functions/_handlers/proxy.js";
 import { fetchPublicHttpUrl, parsePublicHttpUrl } from "./functions/_lib/url-security.js";
@@ -141,14 +152,11 @@ const TEXT_TYPES = [
   "image/svg+xml",
 ];
 
+// A real session check. This used to accept ANY Authorization header (a stub that never verified the token), which let
+// anyone reach /api/crawler/fetch and /api/webmaster-api. It now verifies the signed access token like /api/proxy does.
 async function verifyDevApiRequest(req) {
-  const headers = new Headers();
-  const authorization = req.headers.authorization || req.headers.Authorization;
-  if (authorization) headers.set("authorization", authorization);
-  return verifyFirebaseIdToken(
-    new Request("http://127.0.0.1/auth", { headers }),
-    loadDevApiEnv()
-  );
+  // Pass the env files explicitly: under `vite preview` they are not in process.env.
+  return requireAuthenticatedUser(req, loadDevApiEnv());
 }
 
 function parseEnvFile(pathname) {
@@ -467,6 +475,7 @@ const GBP_ROUTES = {
   "/api/acl": aclOnRequest,
   "/api/email-settings": emailSettingsOnRequest,
   "/api/alerts": alertsOnRequest,
+  "/api/schedule": scheduleOnRequest,
   "/api/admin-data": adminDataOnRequest,
   "/api/alerts-client": alertsClientOnRequest,
   "/api/gbp/reviews": gbpReviewsOnRequest,
@@ -530,6 +539,7 @@ const STUDIO_ROUTES = {
   "/api/studio/competitors": studioCompetitorsOnRequest,
   "/api/studio/semantic": studioSemanticOnRequest,
   "/api/seo/research": seoResearchOnRequest,
+  "/api/brand-radar/web": brandRadarWebOnRequest,
   "/api/content/writer-nlp": writerNlpOnRequest,
   "/api/content/writer-kd": writerKdOnRequest,
   "/api/schema/entity-extractions": entityExtractionsOnRequest,
@@ -542,6 +552,15 @@ const STUDIO_ROUTES = {
   "/api/studio/calendar": studioCalendarOnRequest,
   "/api/studio/performance": studioPerformanceOnRequest,
   "/api/gtmetrix": gtmetrixOnRequest,
+  "/api/crux": cruxOnRequest,
+  "/api/integrations/moz": mozSettingsOnRequest,
+  "/api/moz": mozDataOnRequest,
+  "/api/render": renderOnRequest,
+  "/api/seo/minhash": minhashOnRequest,
+  "/api/content/writing-quality": writingQualityOnRequest,
+  "/api/tech-seo/monitoring": monitoringOnRequest,
+  "/api/tech-seo/malware-scan": malwareScanOnRequest,
+  "/api/ubersuggest-mcp": ubersuggestMcpOnRequest,
 };
 
 function registerStudioMiddleware(server) {
@@ -2579,7 +2598,7 @@ function sendJson(res, status, payload) {
 }
 
 export default defineConfig({
-  plugins: [react(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), crawlerApiPlugin(), aiSuggestionsApiPlugin(), alertsTickerPlugin()],
+  plugins: [react(), alertsTickerPlugin(), proxyApiPlugin(), deepseekApiPlugin(), deepseekSettingsApiPlugin(), fetchUrlMetaApiPlugin(), pagespeedApiPlugin(), speedApiPlugin(), wordpressSecurityApiPlugin(), screamingFrogApiPlugin(), webmasterApiPlugin(), autocompleteApiPlugin(), gscTokenApiPlugin(), gbpApiPlugin(), studioApiPlugin(), jiraApiPlugin(), projectsApiPlugin(), projectDetailsApiPlugin(), settingsApiPlugin(), backlinksAnalyzeApiPlugin(), w3cValidationApiPlugin(), expiredDomainsCheckApiPlugin(), backlinkCleanerApiPlugin(), backlinkIndexerApiPlugin(), keywordResearchApiPlugin(), ubersuggestApiPlugin(), authApiPlugin(), contentOutlineApiPlugin(), entitiesExtractorApiPlugin(), entitiesGeneratorApiPlugin(), contentNgramsApiPlugin(), contentNlpApiPlugin(), contentGrammarApiPlugin(), contentUniqueNgramsApiPlugin(), contentSkipGramApiPlugin(), contentOptimizationApiPlugin(), contentWatermarkRemoverApiPlugin(), contentSemanticGeneratorApiPlugin(), contentAnalyzerApiPlugin(), aiHelperApiPlugin(), textEditorApiPlugin(), domainSeparatorApiPlugin(), wordCounterApiPlugin(), botViewerApiPlugin(), daPaCheckerApiPlugin(), metaExtractorApiPlugin(), sitemapExtractorApiPlugin(), seoToolsApiPlugin(), promptTrackingApiPlugin(), brandSentimentApiPlugin(), citationFlowApiPlugin(), competitorResearchApiPlugin(), internalLinksApiPlugin(), aiChatApiPlugin(), nlpEntitiesApiPlugin(), llmsGeneratorApiPlugin(), aiModelCheckerApiPlugin(), aiCompatibilityApiPlugin(), semanticWriterEditorApiPlugin(), contentWriterApiPlugin(), auditorApiPlugin(), aiSuggestionsApiPlugin(), crawlerApiPlugin()],
   server: {
     port: 3000,
     host: true,

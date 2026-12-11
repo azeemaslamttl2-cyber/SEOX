@@ -47,21 +47,11 @@ DATAFORSEO_LOGIN
 DATAFORSEO_PASSWORD
 FIREBASE_SERVICE_ACCOUNT_KEY
 STRIPE_SECRET_KEY
-AUTH_JWT_SECRET
-WPSCAN_API_TOKEN
 ```
 
 `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` power keyword tools and the
 DataForSEO-backed Brand Radar API calls. Users can still provide credentials in
 the app for local testing, but server secrets are preferred for production.
-
-`WPSCAN_API_TOKEN` is optional and powers only the vulnerability-database half
-of Tech SEO > WordPress Security. Without it the scan still fingerprints the
-site and lists core, plugin and theme versions; it just cannot match them
-against known CVEs, and the page says so. Note the licensing: the free tier is
-25 requests a day and is for non-commercial use only, so a commercial
-deployment needs a paid WPScan plan. There is no in-app settings field for this
-token - it is read from the environment only.
 
 Server configuration:
 
@@ -69,10 +59,6 @@ Server configuration:
 FIREBASE_PROJECT_ID
 ADMIN_EMAILS
 APP_URL
-AUTH_JWT_SECRET
-GOOGLE_CLIENT_ID
-GOOGLE_CLIENT_SECRET
-GOOGLE_AUTH_REDIRECT_URI
 ADMIN_PAYMENTS_COLLECTION
 ADMIN_NICHES_COLLECTION
 ADMIN_AFFILIATES_COLLECTION
@@ -86,23 +72,8 @@ as one secret. As an alternative, configure `FIREBASE_PROJECT_ID`,
 `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` separately.
 
 `APP_URL` should be the production origin, for example
-`https://aismart.thetowertech.com`. It may be omitted for initial testing because the
+`https://app.example.com`. It may be omitted for initial testing because the
 Stripe route falls back to the request origin.
-
-`AUTH_JWT_SECRET` must be the same random value used by the login and API
-functions, and must be at least 32 characters. If it changes, users must sign
-in again because existing sessions become invalid.
-
-For Google login in production, set `APP_URL` to the public site origin, for
-example `https://aismart.thetowertech.com`, and register this callback URL in
-Google Cloud Console:
-
-```text
-https://aismart.thetowertech.com/api/auth/google/callback
-```
-
-Do not set `GOOGLE_AUTH_REDIRECT_URI` or `GOOGLE_OAUTH_REDIRECT_URI` to a
-`localhost` or `127.0.0.1` URL in the Production environment.
 
 Do not prefix server-only variables with `VITE_`. Vite-prefixed values are
 embedded in the browser bundle.
